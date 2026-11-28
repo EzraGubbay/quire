@@ -180,12 +180,21 @@ export const Citation = z.strictObject({
 });
 export type Citation = z.infer<typeof Citation>;
 
+/**
+ * Why an assistant message failed: the `error` event that ended the turn, minus `type`. `kind` is an open set
+ * (see CONTRACT.md); it is absent on rows that failed before the server recorded it.
+ */
+export const MessageFailure = ErrorBody.extend({ kind: z.string().optional() });
+export type MessageFailure = z.infer<typeof MessageFailure>;
+
 export const ChatMessage = z.object({
   id: Id,
   role: z.enum(['user', 'assistant']),
   content: z.string(),
   citations: z.array(Citation),
   error: z.string().nullable(),
+  /** Non-null exactly when `error` is. */
+  failure: MessageFailure.nullable(),
   createdAt: Iso,
 });
 export type ChatMessage = z.infer<typeof ChatMessage>;

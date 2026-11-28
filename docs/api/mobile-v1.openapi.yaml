@@ -556,6 +556,7 @@ paths:
                   content: What is convolution?
                   citations: []
                   error: null
+                  failure: null
                   createdAt: '2026-11-03T10:01:00Z'
                 - id: 7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d
                   role: assistant
@@ -563,7 +564,26 @@ paths:
                   citations:
                     - { n: 1, kind: document, id: 6f1c2a52-8b0e-4c6a-9d63-2a3a7c1d9e10, title: Lecture 3 - Convolution, pageNo: 7 }
                   error: null
+                  failure: null
                   createdAt: '2026-11-03T10:01:05Z'
+                - id: e3f4a5b6-2c3d-4e4f-8a5b-6c7d8e9f0a1b
+                  role: user
+                  content: Summarise the whole course
+                  citations: []
+                  error: null
+                  failure: null
+                  createdAt: '2026-11-03T10:03:00Z'
+                - id: f4a5b6c7-3d4e-4f5a-9b6c-7d8e9f0a1b2c
+                  role: assistant
+                  content: ''
+                  citations: []
+                  error: System-wide monthly AI budget reached ($25.00 of $25.00). Resets 1 Dec. Raise it in Settings.
+                  failure:
+                    code: rate_limited
+                    message: System-wide monthly AI budget reached ($25.00 of $25.00). Resets 1 Dec. Raise it in Settings.
+                    retryable: false
+                    kind: budget
+                  createdAt: '2026-11-03T10:03:01Z'
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '500': { $ref: '#/components/responses/Internal' }
@@ -602,28 +622,28 @@ paths:
                 normal:
                   summary: Answer streams to completion
                   value: |
-                        {"type":"user","message":{"id":"c1d2e3f4-0a1b-4c2d-8e3f-4a5b6c7d8e9f","role":"user","content":"What is convolution?","citations":[],"error":null,"createdAt":"2026-11-03T10:01:00Z"}}
+                        {"type":"user","message":{"id":"c1d2e3f4-0a1b-4c2d-8e3f-4a5b6c7d8e9f","role":"user","content":"What is convolution?","citations":[],"error":null,"failure":null,"createdAt":"2026-11-03T10:01:00Z"}}
                         {"type":"delta","text":"Convolution slides "}
                         {"type":"delta","text":"one signal over another [1]."}
-                        {"type":"done","message":{"id":"7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d","role":"assistant","content":"Convolution slides one signal over another [1].","citations":[{"n":1,"kind":"document","id":"6f1c2a52-8b0e-4c6a-9d63-2a3a7c1d9e10","title":"Lecture 3 - Convolution","pageNo":7}],"error":null,"createdAt":"2026-11-03T10:01:05Z"}}
+                        {"type":"done","message":{"id":"7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d","role":"assistant","content":"Convolution slides one signal over another [1].","citations":[{"n":1,"kind":"document","id":"6f1c2a52-8b0e-4c6a-9d63-2a3a7c1d9e10","title":"Lecture 3 - Convolution","pageNo":7}],"error":null,"failure":null,"createdAt":"2026-11-03T10:01:05Z"}}
                 error-mid-stream:
                   summary: Provider fails after the stream started (HTTP status stays 200)
                   value: |
-                        {"type":"user","message":{"id":"c1d2e3f4-0a1b-4c2d-8e3f-4a5b6c7d8e9f","role":"user","content":"What is convolution?","citations":[],"error":null,"createdAt":"2026-11-03T10:01:00Z"}}
+                        {"type":"user","message":{"id":"c1d2e3f4-0a1b-4c2d-8e3f-4a5b6c7d8e9f","role":"user","content":"What is convolution?","citations":[],"error":null,"failure":null,"createdAt":"2026-11-03T10:01:00Z"}}
                         {"type":"delta","text":"Convolution slides "}
                         {"type":"error","code":"ai_unavailable","message":"The AI service is currently unavailable","kind":"quota","retryable":false}
                 error-budget:
                   summary: AI budget exhausted after the user message was saved (terminal, not retryable)
                   value: |
-                        {"type":"user","message":{"id":"c1d2e3f4-0a1b-4c2d-8e3f-4a5b6c7d8e9f","role":"user","content":"Summarise the whole course","citations":[],"error":null,"createdAt":"2026-11-03T10:01:00Z"}}
+                        {"type":"user","message":{"id":"c1d2e3f4-0a1b-4c2d-8e3f-4a5b6c7d8e9f","role":"user","content":"Summarise the whole course","citations":[],"error":null,"failure":null,"createdAt":"2026-11-03T10:01:00Z"}}
                         {"type":"error","code":"rate_limited","message":"System-wide monthly AI budget reached ($25.00 of $25.00). Resets 1 Dec. Raise it in Settings.","kind":"budget","retryable":false}
                 markdown:
                   summary: Answer with Markdown and a LaTeX block, streamed in two deltas
                   value: |
-                        {"type":"user","message":{"id":"d2e3f4a5-1b2c-4d3e-9f4a-5b6c7d8e9f0a","role":"user","content":"Explain convolution with the formula","citations":[],"error":null,"createdAt":"2026-11-03T10:02:00Z"}}
+                        {"type":"user","message":{"id":"d2e3f4a5-1b2c-4d3e-9f4a-5b6c7d8e9f0a","role":"user","content":"Explain convolution with the formula","citations":[],"error":null,"failure":null,"createdAt":"2026-11-03T10:02:00Z"}}
                         {"type":"delta","text":"## Convolution\n\nConvolution is defined as "}
                         {"type":"delta","text":"$$ (f * g)(t) = \\int_{-\\infty}^{\\infty} f(\\tau)\\, g(t - \\tau)\\, d\\tau $$\n\n- It is commutative\n- See `conv()` [1]."}
-                        {"type":"done","message":{"id":"8b9c0d1e-2f3a-4b4c-9d5e-6f7a8b9c0d1e","role":"assistant","content":"## Convolution\n\nConvolution is defined as $$ (f * g)(t) = \\int_{-\\infty}^{\\infty} f(\\tau)\\, g(t - \\tau)\\, d\\tau $$\n\n- It is commutative\n- See `conv()` [1].","citations":[{"n":1,"kind":"document","id":"6f1c2a52-8b0e-4c6a-9d63-2a3a7c1d9e10","title":"Lecture 3 - Convolution","pageNo":7}],"error":null,"createdAt":"2026-11-03T10:02:05Z"}}
+                        {"type":"done","message":{"id":"8b9c0d1e-2f3a-4b4c-9d5e-6f7a8b9c0d1e","role":"assistant","content":"## Convolution\n\nConvolution is defined as $$ (f * g)(t) = \\int_{-\\infty}^{\\infty} f(\\tau)\\, g(t - \\tau)\\, d\\tau $$\n\n- It is commutative\n- See `conv()` [1].","citations":[{"n":1,"kind":"document","id":"6f1c2a52-8b0e-4c6a-9d63-2a3a7c1d9e10","title":"Lecture 3 - Convolution","pageNo":7}],"error":null,"failure":null,"createdAt":"2026-11-03T10:02:05Z"}}
         '400': { $ref: '#/components/responses/InvalidRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -1036,15 +1056,30 @@ components:
         id: { type: string }
         title: { type: string }
         pageNo: { type: integer }
+    MessageFailure:
+      description: |
+        Why an assistant message failed: the `error` event that ended the turn, minus `type`. `kind` is an open set
+        and is absent on messages that failed before the server recorded it (those report `internal` and
+        `retryable: true`). `budget` means the system-wide monthly AI budget, shared by all users.
+      allOf:
+        - $ref: '#/components/schemas/ErrorBody'
+        - type: object
+          properties:
+            kind: { type: string }
     ChatMessage:
       type: object
-      required: [id, role, content, citations, error, createdAt]
+      required: [id, role, content, citations, error, failure, createdAt]
       properties:
         id: { type: string }
         role: { type: string, enum: [user, assistant] }
         content: { type: string }
         citations: { type: array, items: { $ref: '#/components/schemas/Citation' } }
         error: { type: [string, 'null'] }
+        failure:
+          description: Non-null exactly when `error` is.
+          oneOf:
+            - $ref: '#/components/schemas/MessageFailure'
+            - type: 'null'
         createdAt: { type: string, format: date-time }
     PostMessageRequest:
       type: object

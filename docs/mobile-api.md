@@ -145,6 +145,11 @@ provider account refuses requests) and `other`. The server decides `retryable` p
 alone, never from `kind`. A system-wide budget, quota or auth failure is not retryable; a throttle or an
 unexpected server failure is, unless the provider answered with a 4xx status.
 
+A failed answer is also kept: `GET .../messages` returns it as an assistant message whose `error` is set and whose
+`failure` (`code`, `message`, `retryable`, `kind?`) repeats the `error` event that ended the turn; `failure` is
+`null` exactly when `error` is. A message that failed before 1.3.0 reports `internal`, `retryable: true` and no
+`kind`.
+
 Failures before the stream starts (bad body, unknown thread, AI down at the start) are a normal
 non-200 response in the error envelope. Citations never carry the web-only `href`.
 

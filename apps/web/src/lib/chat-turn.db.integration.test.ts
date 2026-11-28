@@ -10,6 +10,7 @@ import { type Project, projects } from '@/db/schema';
 import { BudgetError, ProviderError } from '@/lib/ai/answer';
 import { addMessage, createThread, listMessages } from './chat';
 import { startChatTurn } from './chat-turn';
+import { toMessage } from './mobile/chat';
 
 // Keep the real error classes; only the model call is replaced, so a turn fails the way a real one would.
 const failure = vi.hoisted(() => ({ next: undefined as unknown }));
@@ -100,6 +101,10 @@ describe.skipIf(!run)('failed chat turn persistence (integration)', () => {
         errorKind: kind,
         errorRetryable: retryable,
       });
+      // The mobile history reports the same failure; the user row has none.
+      const wire = (await listMessages(thread.id)).map(toMessage);
+      expect(wire.at(-1)?.failure).toMatchObject({ message: (err as Error).message, retryable, kind });
+      expect(wire.slice(0, -1).every((m) => m.failure === null)).toBe(true);
     }
   });
 });

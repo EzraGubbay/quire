@@ -5,6 +5,7 @@ import { parse } from 'yaml';
 import type { z } from 'zod';
 import {
   API_VERSION,
+  ChatMessage,
   ChatStreamEvent,
   ERROR_CODES,
   ERROR_RETRYABLE,
@@ -252,6 +253,28 @@ describe('zod schemas', () => {
 
   it('the spec ErrorBody requires code, message and retryable', () => {
     expect(spec.components.schemas.ErrorBody.required).toEqual(['code', 'message', 'retryable']);
+  });
+
+  it('ChatMessage requires failure, and a failure requires retryable', () => {
+    const msg = {
+      id: 'm',
+      role: 'assistant',
+      content: '',
+      citations: [],
+      error: null,
+      createdAt: '2026-01-01T00:00:00Z',
+    };
+    expect(ChatMessage.safeParse({ ...msg, failure: null }).success).toBe(true);
+    expect(ChatMessage.safeParse(msg).success).toBe(false);
+    const failure = { code: 'internal', message: 'm' };
+    expect(ChatMessage.safeParse({ ...msg, error: 'm', failure }).success).toBe(false);
+    expect(
+      ChatMessage.safeParse({ ...msg, error: 'm', failure: { ...failure, retryable: true } }).success,
+    ).toBe(true);
+  });
+
+  it('the spec ChatMessage lists failure as required', () => {
+    expect(spec.components.schemas.ChatMessage.required).toContain('failure');
   });
 
   it('ChatStreamEvent rejects an unknown event type', () => {
