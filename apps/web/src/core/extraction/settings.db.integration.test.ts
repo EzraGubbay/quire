@@ -51,10 +51,10 @@ describe.skipIf(!run)('extraction.mcp setting (integration)', () => {
     let data: Data = {};
     await rolledBack(async (tx) => {
       await seed(tx, (cur) => ({ ...cur, debug: true, extraction: { other: 1 } }));
-      await setExtractionMcpMode(tx, 'v2');
+      await setExtractionMcpMode(tx, 'v2', { by: 'user-a' });
       seen.push(await getExtractionMcpMode(tx));
       data = ((await readRow(tx))?.data as Data) ?? {};
-      await setExtractionMcpMode(tx, 'legacy');
+      await setExtractionMcpMode(tx, 'legacy', { by: 'user-a' });
       seen.push(await getExtractionMcpMode(tx));
     });
     expect(seen).toEqual(['v2', 'legacy']);
@@ -67,7 +67,7 @@ describe.skipIf(!run)('extraction.mcp setting (integration)', () => {
     let err: unknown;
     await rolledBack(async (tx) => {
       const prev = (await readRow(tx))?.data;
-      err = await setExtractionMcpMode(tx, 'x' as never).catch((e) => e);
+      err = await setExtractionMcpMode(tx, 'x' as never, { by: 'user-a' }).catch((e) => e);
       unchanged = JSON.stringify((await readRow(tx))?.data) === JSON.stringify(prev);
     });
     expect(err).toBeInstanceOf(RangeError);
@@ -77,9 +77,9 @@ describe.skipIf(!run)('extraction.mcp setting (integration)', () => {
   it('records who changed the mode and when', async () => {
     let state: Awaited<ReturnType<typeof getExtractionMcpState>> | undefined;
     await rolledBack(async (tx) => {
-      await setExtractionMcpMode(tx, 'v2', { by: 'ezra', at: new Date('2026-11-28T10:00:00Z') });
+      await setExtractionMcpMode(tx, 'v2', { by: 'user-a', at: new Date('2026-11-28T10:00:00Z') });
       state = await getExtractionMcpState(tx);
     });
-    expect(state).toEqual({ mode: 'v2', changedBy: 'ezra', changedAt: '2026-11-28T10:00:00.000Z' });
+    expect(state).toEqual({ mode: 'v2', changedBy: 'user-a', changedAt: '2026-11-28T10:00:00.000Z' });
   });
 });

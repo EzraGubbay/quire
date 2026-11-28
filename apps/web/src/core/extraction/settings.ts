@@ -53,19 +53,20 @@ export async function getExtractionMcpState(db: ExtractionDb): Promise<Extractio
 
 /**
  * Keeps every other key, including siblings under `data.extraction`. RangeError on an unknown mode.
- * System-wide: `opts.by` (the acting login) and `opts.at` are recorded as `mcpChangedBy` / `mcpChangedAt`.
+ * System-wide: `opts.by` (the acting login, required so the audit fields never go stale) and `opts.at` are
+ * recorded as `mcpChangedBy` / `mcpChangedAt`.
  */
 export async function setExtractionMcpMode(
   db: ExtractionDb,
   mode: ExtractionMcpMode,
-  opts: { by?: string; at?: Date } = {},
+  opts: { by: string; at?: Date },
 ): Promise<void> {
   if (!EXTRACTION_MCP_MODES.includes(mode))
     throw new RangeError(`unknown extraction.mcp mode: ${String(mode)}`);
-  const patch: Record<string, unknown> = { mcp: mode };
-  if (opts.by) {
-    patch.mcpChangedBy = opts.by;
-    patch.mcpChangedAt = (opts.at ?? new Date()).toISOString();
-  }
-  await mergeSettingsKey(db, 'extraction', patch);
+  if (!opts.by) throw new RangeError('setExtractionMcpMode needs the acting login');
+  await mergeSettingsKey(db, 'extraction', {
+    mcp: mode,
+    mcpChangedBy: opts.by,
+    mcpChangedAt: (opts.at ?? new Date()).toISOString(),
+  });
 }

@@ -19,11 +19,11 @@ describe('ExtractionModePanel', () => {
   it('shows who changed it and when', () => {
     render(
       <ExtractionModePanel
-        state={{ mode: 'v2', changedBy: 'ezra', changedAt: '2026-11-28T10:05:00.000Z' }}
+        state={{ mode: 'v2', changedBy: 'user-a', changedAt: '2026-11-28T10:05:00.000Z' }}
       />,
     );
     expect(screen.getByTestId('extraction-mode-current').textContent).toBe(
-      'Claude reads: New extraction (v2) · changed by ezra at 2026-11-28 10:05 UTC',
+      'Claude reads: New extraction (v2) · changed by user-a at 2026-11-28 10:05 UTC',
     );
   });
 

@@ -25,8 +25,8 @@ describe('parseExtractionMcpState', () => {
   it('reads mode, actor and time', () => {
     const at = '2026-11-28T10:00:00.000Z';
     expect(
-      parseExtractionMcpState({ extraction: { mcp: 'v2', mcpChangedBy: 'ezra', mcpChangedAt: at } }),
-    ).toEqual({ mode: 'v2', changedBy: 'ezra', changedAt: at });
+      parseExtractionMcpState({ extraction: { mcp: 'v2', mcpChangedBy: 'user-a', mcpChangedAt: at } }),
+    ).toEqual({ mode: 'v2', changedBy: 'user-a', changedAt: at });
   });
 
   it('defaults to legacy with no audit fields for missing or malformed data', () => {
