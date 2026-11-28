@@ -6,6 +6,8 @@ import {
   chatEventStream,
   errorKind,
   errorRetryable,
+  replayEventStream,
+  webStreamShape,
 } from './chat-stream';
 
 async function lines(stream: ReadableStream<Uint8Array>): Promise<Array<Record<string, unknown>>> {
@@ -180,5 +182,76 @@ describe('errorKind', () => {
     expect(errorKind(new ProviderError('x', 'rate_limit'))).toBe('rate_limit');
     expect(errorKind(new Error('x'))).toBe('other');
     expect(errorKind(Object.create(BudgetError.prototype))).toBe('budget');
+  });
+});
+
+describe('chatEventStream onClose', () => {
+  it('runs once, after done and after the answer was saved', async () => {
+    const order: string[] = [];
+    const stream = chatEventStream(
+      deps({
+        saveAnswer: async () => {
+          order.push('saved');
+          return 'SAVED';
+        },
+        onClose: () => order.push('closed'),
+      }),
+    );
+    expect(order).toEqual([]);
+    await lines(stream);
+    expect(order).toEqual(['saved', 'closed']);
+  });
+
+  it('runs once, after the failure was saved, when the turn fails', async () => {
+    const order: string[] = [];
+    const stream = chatEventStream(
+      deps({
+        run: async () => {
+          throw new Error('boom');
+        },
+        saveFailure: async () => {
+          order.push('failure saved');
+          return 'F';
+        },
+        onClose: () => order.push('closed'),
+      }),
+    );
+    await lines(stream);
+    expect(order).toEqual(['failure saved', 'closed']);
+  });
+
+  it('a throwing hook does not break the stream', async () => {
+    const events = await lines(
+      chatEventStream(
+        deps({
+          onClose: () => {
+            throw new Error('hook');
+          },
+        }),
+      ),
+    );
+    expect(events.at(-1)).toMatchObject({ type: 'done' });
+  });
+});
+
+describe('replayEventStream', () => {
+  it('emits exactly user then done, with no deltas', async () => {
+    const events = await lines(replayEventStream(webStreamShape<string>(), 'U', 'A', true));
+    expect(events).toEqual([
+      { type: 'user', message: 'U' },
+      { type: 'done', message: 'A', fallback: true },
+    ]);
+  });
+
+  it('uses the shape it is given', async () => {
+    const shape: ChatStreamShape<string> = {
+      user: (m) => ({ type: 'user', id: m }),
+      done: (m, fallback) => ({ type: 'done', id: m, fallback }),
+      error: () => ({}),
+    };
+    expect(await lines(replayEventStream(shape, 'u1', 'a1', false))).toEqual([
+      { type: 'user', id: 'u1' },
+      { type: 'done', id: 'a1', fallback: false },
+    ]);
   });
 });

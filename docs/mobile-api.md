@@ -156,6 +156,31 @@ A failed answer is also kept: `GET .../messages` returns it as an assistant mess
 Failures before the stream starts (bad body, unknown thread, AI down at the start) are a normal
 non-200 response in the error envelope. Citations never carry the web-only `href`.
 
+### Idempotent retries (from 1.5.0)
+
+Send an optional `Idempotency-Key` header (a UUID v4 per question) so a re-sent question is never answered twice.
+The key is scoped to the thread; a blank or over-255-character value is `400`.
+
+| Earlier turn with this key | Response |
+|---|---|
+| Completed | `200` with the stored `user` and `done` events only, header `Idempotent-Replayed: true`. No model call, nothing stored |
+| Still running | `429` `rate_limited`, `retryable: true`: send the same request again shortly |
+| Failed, aborted or lost, and the thread's last question | `200` live stream that answers the same question again; the `user` event carries the original message and the failed answer is dropped |
+| Failed, aborted or lost, but a later question exists | `400` `invalid_request`: ask again with a new key |
+| Any, but the `question` differs | `400` `invalid_request` |
+
+Without a key every request is a new question. To retry a failed message when no key is known (for example after
+reloading history), send `{"retry": true}` instead of a question and no `Idempotency-Key`: the server asks the
+thread's last question again without storing a new `user` message (`400` if the thread has no question, `429` while
+it is still being answered).
+
+```sh
+curl -N -X POST "$BASE/api/mobile/v1/courses/$COURSE/threads/$THREAD/messages" \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -H "Idempotency-Key: $(uuidgen)" \
+  -d '{"question":"What is convolution?"}'
+```
+
 ```sh
 curl -N -X POST "$BASE/api/mobile/v1/courses/$COURSE/threads/$THREAD/messages" \
   -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \

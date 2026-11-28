@@ -27,7 +27,7 @@ the spec).
 ## 3. Allowed in v1
 
 - New endpoints.
-- New optional request fields and query parameters.
+- New optional request fields, request headers and query parameters.
 - New response fields. Clients must ignore unknown keys.
 - New response headers.
 - New named examples.
@@ -132,3 +132,18 @@ Planned (Android drift-check story); none of the following is live yet:
 
 Responses are scoped to the authenticated caller, and `GET /me` `login` identifies it. Clients must not assume
 that a server has a single account.
+
+## 12. Idempotency keys
+
+- Header `Idempotency-Key`: 1 to 255 characters after trimming; a UUID v4 is recommended but not required. A blank
+  or over-long value is `400 invalid_request`.
+- Scope: uploads, per account and course; chat messages (from 1.5.0), per thread.
+- Replaying a completed request answers the stored outcome without redoing the work. A chat replay sets the
+  response header `Idempotent-Replayed: true`.
+- A request whose first attempt is still running answers `429 rate_limited` with `retryable: true`.
+- Reusing a chat key for a different question is `400 invalid_request`. Uploads differ: they return the original
+  job whatever the new body says.
+- A failed or abandoned chat turn is re-run for the same question when it is the thread's last; a later question
+  makes it `400`.
+- The in-flight check lives in one server process, which matches the deployment. The stored question is unique per
+  key either way.

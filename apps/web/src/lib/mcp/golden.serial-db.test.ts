@@ -1,8 +1,10 @@
 // @vitest-environment node
 // Golden transcripts of both MCP servers against a seeded, synthetic course and research project, through the
-// real SDK over an in-memory transport. Opt-in, like the other db.integration tests, and ONLY against a
-// throwaway database (the seed deletes its own rows, but a dev database holding real data must never be used):
-//   QUIRE_DB_TESTS=1 DATABASE_URL=postgres://… pnpm --filter web exec vitest run golden
+// real SDK over an in-memory transport. Opt-in, and ONLY against a throwaway database (the seed deletes its
+// own rows, but a dev database holding real data must never be used). It runs in the serial DB lane, never in
+// parallel with other DB test files: client.listResources() lists every course, so a course another file
+// deletes mid-run would make the listing throw:
+//   QUIRE_DB_TESTS=1 DATABASE_URL=postgres://… pnpm --filter web exec vitest run golden.serial-db --no-file-parallelism
 // Regenerate the goldens with UPDATE_GOLDENS=1 and review the diff: it is the intended behaviour change.
 import { randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';

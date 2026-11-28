@@ -477,6 +477,76 @@ test.describe
       expect(anon.status()).toBe(401);
     });
 
+    test('S7.2 · an Idempotency-Key makes a retried question replay, re-run or be refused', async ({
+      request,
+    }) => {
+      const created = await request.post(`${BASE}/courses/${seeded.slug}/threads`, {
+        headers: bearer(),
+        data: {},
+      });
+      const freshId = ((await created.json()) as { id: string }).id;
+      const url = `${BASE}/courses/${seeded.slug}/threads/${freshId}/messages`;
+      type Ev = { type: string; message?: { id: string }; retryable?: boolean };
+      const post = (data: unknown, key?: string) =>
+        request.post(url, { headers: { ...bearer(), ...(key ? { 'Idempotency-Key': key } : {}) }, data });
+      const events = async (res: APIResponse) =>
+        (await res.text())
+          .split('\n')
+          .filter(Boolean)
+          .map((l) => JSON.parse(l) as Ev);
+      const stamp = Date.now();
+      const K1 = `e2e-s72-a-${stamp}`;
+      const K2 = `e2e-s72-b-${stamp}`;
+
+      // 1. First send is a live turn.
+      const q1 = `What is convolution? ${stamp}`;
+      const first = await post({ question: q1 }, K1);
+      expect(first.status()).toBe(200);
+      expect(first.headers()['idempotent-replayed']).toBeUndefined();
+      const firstEvents = await events(first);
+      expect(firstEvents.at(-1)?.type).toBe('done');
+
+      // 2. Same key and question: the stored user and answer, no deltas.
+      const replay = await post({ question: q1 }, K1);
+      expect(replay.status()).toBe(200);
+      expect(replay.headers()['idempotent-replayed']).toBe('true');
+      const replayEvents = await events(replay);
+      expect(replayEvents.map((e) => e.type)).toEqual(['user', 'done']);
+      expect(replayEvents.map((e) => e.message?.id)).toEqual([
+        firstEvents[0]?.message?.id,
+        firstEvents.at(-1)?.message?.id,
+      ]);
+
+      // 3. Same key, another question.
+      await expectEnvelope(await post({ question: 'Something else' }, K1), 400, 'invalid_request');
+
+      // 4. A failed turn re-runs for the same question row.
+      const q2 = `MOCK_FAIL_ALWAYS S7.2 ${stamp}`;
+      const failed = await events(await post({ question: q2 }, K2));
+      expect(failed.at(-1)).toMatchObject({ type: 'error', retryable: true });
+      const rerun = await post({ question: q2 }, K2);
+      expect(rerun.status()).toBe(200);
+      expect(rerun.headers()['idempotent-replayed']).toBeUndefined();
+      const rerunEvents = await events(rerun);
+      expect(rerunEvents.at(-1)?.type).toBe('error');
+      expect(rerunEvents[0]?.message?.id).toBe(failed[0]?.message?.id);
+
+      // 5. History: one question row each; the first failed stub was dropped.
+      const history = await authedGet(request, url);
+      const messages = (await history.json()) as Array<{
+        role: string;
+        error: string | null;
+        content: string;
+      }>;
+      expect(messages.filter((m) => m.role === 'user').map((m) => m.content)).toEqual([q1, q2]);
+      expect(messages.filter((m) => m.error)).toHaveLength(1);
+      expect(messages.slice(0, -1).every((m) => m.error === null)).toBe(true);
+
+      // 6. A key cannot go with { retry: true }, and must be 1 to 255 characters.
+      await expectEnvelope(await post({ retry: true }, `e2e-s72-c-${stamp}`), 400, 'invalid_request');
+      await expectEnvelope(await post({ question: 'q' }, 'x'.repeat(256)), 400, 'invalid_request');
+    });
+
     // ── Upload: async + idempotent (QMOB-E1-S8 / #39) ─────────────────────────────────────────────────
 
     test('QMOB-E1-S8 · upload a PDF, get a job, and poll it to completion', async ({ request }) => {
