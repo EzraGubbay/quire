@@ -76,7 +76,7 @@ describe('error codes and stream shape', () => {
     expect(ChatStreamEvent.parse(s.done(row, true))).toMatchObject({
       fallback: true,
     });
-    const e = ChatStreamEvent.parse(s.error({ message: 'm', kind: 'budget', saved: row }));
+    const e = ChatStreamEvent.parse(s.error({ message: 'm', kind: 'budget', retryable: false, saved: row }));
     expect(e).toMatchObject({
       type: 'error',
       code: 'rate_limited',

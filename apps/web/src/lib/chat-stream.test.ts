@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { BudgetError, ProviderError } from '@/lib/ai/answer';
-import { type ChatStreamDeps, type ChatStreamShape, chatEventStream, errorKind } from './chat-stream';
+import {
+  type ChatStreamDeps,
+  type ChatStreamShape,
+  chatEventStream,
+  errorKind,
+  errorRetryable,
+} from './chat-stream';
 
 async function lines(stream: ReadableStream<Uint8Array>): Promise<Array<Record<string, unknown>>> {
   const text = await new Response(stream).text();
@@ -76,6 +82,67 @@ describe('chatEventStream (web shape)', () => {
       kind: 'quota',
       saved: 'FAIL:quota hit:part',
     });
+  });
+});
+
+const summary = {
+  monthToDate: 25,
+  cap: 25,
+  fraction: 1,
+  state: 'capped' as const,
+  resetsOn: '1 Dec',
+  byTask: [],
+  byDay: [],
+};
+
+describe('errorRetryable', () => {
+  it.each([
+    ['budget', new BudgetError(summary, 0.1), false],
+    ['provider rate_limit 429', new ProviderError('slow', 'rate_limit', 429), true],
+    ['provider quota', new ProviderError('quota', 'quota', 429), false],
+    ['provider auth', new ProviderError('key', 'auth', 401), false],
+    ['provider other 500', new ProviderError('down', 'other', 500), true],
+    ['provider other, no status', new ProviderError('timeout', 'other'), true],
+    ['provider other 400', new ProviderError('bad', 'other', 400), false],
+    ['plain Error', new Error('boom'), true],
+  ])('%s -> %s', (_name, err, expected) => {
+    expect(errorRetryable(err)).toBe(expected);
+  });
+});
+
+describe('chatEventStream failure metadata', () => {
+  it('hands saveFailure the kind and retryable it also puts on the error info', async () => {
+    const calls: Array<{ kind: string; retryable: boolean }> = [];
+    const infos: Array<{ kind: string; retryable: boolean }> = [];
+    const shape: ChatStreamShape<string> = {
+      user: (m) => m,
+      done: (m) => m,
+      error: (i) => {
+        infos.push({ kind: i.kind, retryable: i.retryable });
+        return i.message;
+      },
+    };
+    for (const err of [new BudgetError(summary, 0.1), new Error('boom')]) {
+      await lines(
+        chatEventStream(
+          deps({
+            shape,
+            run: async () => {
+              throw err;
+            },
+            saveFailure: async (_m, _p, meta) => {
+              calls.push(meta);
+              return 'S';
+            },
+          }),
+        ),
+      );
+    }
+    expect(calls).toEqual([
+      { kind: 'budget', retryable: false },
+      { kind: 'other', retryable: true },
+    ]);
+    expect(infos).toEqual(calls);
   });
 });
 

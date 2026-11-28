@@ -74,11 +74,13 @@ export async function startChatTurn(args: {
       await touchThread(threadId);
       return saved;
     },
-    saveFailure: (message, partial) =>
+    saveFailure: (message, partial, meta) =>
       addMessage(threadId, {
         role: 'assistant',
         content: partial,
         error: message,
+        errorKind: meta.kind,
+        errorRetryable: meta.retryable,
       }),
   });
 }
