@@ -8,6 +8,7 @@
 import { createHash } from 'node:crypto';
 import { PermanentJobError } from '@/core/jobs/queue';
 import type { JobHandler } from '@/core/jobs/worker';
+import type { PdfV2PageInput } from './pdf-v2';
 import {
   ExtractionSkipped,
   type ExtractPayload,
@@ -34,6 +35,19 @@ export type ExtractDoc = PlanDoc & { id: string; fileSize: number | null };
 export interface PdfPages {
   pageCount: number;
   page(pageNo: number): Promise<{ text: string; figure: boolean; math: boolean }>;
+  close(): Promise<unknown> | unknown;
+}
+
+/** One page as the pdf-v2 reader returns it: the pdf-v1 baseline and the input of the pdf-v2 passes. */
+export interface PdfV2ReadPage {
+  baseline: { text: string; figure: boolean; math: boolean };
+  page: PdfV2PageInput;
+}
+
+/** The page reader behind pdf-v2: one pass over each page yields both the baseline and the layout v2 input. */
+export interface PdfV2Source {
+  pageCount: number;
+  page(pageNo: number): Promise<PdfV2ReadPage>;
   close(): Promise<unknown> | unknown;
 }
 

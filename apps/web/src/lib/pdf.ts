@@ -1,4 +1,6 @@
 // Server-side PDF text extraction with pdf.js (legacy build runs in Node without a DOM).
+import type { PdfV2Source } from '@/core/extraction/job';
+import type { FigurePlacement } from '@/core/extraction/pdf-v2';
 import { openPdf } from '@/core/pdf/open';
 import { isSymbolFont, type LayoutLine, layoutPage, MATH_HEAVY_SCORE, type PdfTextItem } from './pdf-layout';
 
@@ -160,24 +162,43 @@ const FORM_MIN_COVERAGE = 0.03;
 const FORM_MAX_COVERAGE = 0.9;
 const FORM_MIN_PATHS = 5;
 
+const round1 = (n: number): number => Math.round(n);
+const round2 = (n: number): number => Math.round(n * 100) / 100;
+/** A placement's position: the scale terms to 0.01 and the offsets to 1 pt, so the same picture matches across pages. */
+const roundedCtm = (m: Matrix): string =>
+  `${round2(m[0])},${round2(m[1])},${round2(m[2])},${round2(m[3])},${round1(m[4])},${round1(m[5])}`;
+
+/** Pixel size of a painted image. The object id is not stable across pages, so it is never part of a key. */
+function pixelSize(args: unknown[] | null | undefined): string {
+  const [first, w, h] = args ?? [];
+  if (typeof w === 'number' && typeof h === 'number') return `${w}x${h}`;
+  const inline = first as { width?: unknown; height?: unknown } | null | undefined;
+  if (typeof inline?.width === 'number' && typeof inline.height === 'number') {
+    return `${inline.width}x${inline.height}`;
+  }
+  return '1x1';
+}
+
 /**
  * Share of the page (0–1) covered by embedded raster images and drawn form XObjects, from a pdf.js operator
  * list. An image is painted into the unit square of the current transform, so its area is the determinant;
  * the transform is tracked through save/restore/transform and nested forms. Pure: unit-tests on hand-built
- * operator lists.
+ * operator lists. When `placements` is given, every picture counted is also recorded there with a key that is the
+ * same for the same picture at the same place (for the pdf-v2 template filter); the result does not change.
  */
 export function imageCoverage(
   fnArray: ArrayLike<number>,
   argsArray: ArrayLike<unknown>,
   ops: Record<string, number>,
   pageArea: number,
+  placements?: FigurePlacement[],
 ): number {
   if (!(pageArea > 0)) return 0;
   const imageOps = new Set(IMAGE_OPS.map((n) => ops[n]));
   const paintOps = new Set(PAINT_OPS.map((n) => ops[n]));
   let ctm: Matrix = [1, 0, 0, 1, 0, 0];
   const saved: Matrix[] = [];
-  const forms: { area: number; paths: number }[] = [];
+  const forms: { area: number; paths: number; key: string }[] = [];
   let covered = 0;
   for (let i = 0; i < fnArray.length; i++) {
     const fn = fnArray[i] as number;
@@ -193,18 +214,25 @@ export function imageCoverage(
       const [matrix, bbox] = (args ?? []) as [ArrayLike<number> | null, ArrayLike<number> | null];
       if (matrix) ctm = multiply(ctm, Array.from(matrix) as Matrix);
       const [x0 = 0, y0 = 0, x1 = 0, y1 = 0] = bbox ? Array.from(bbox) : [];
-      forms.push({ area: Math.abs((x1 - x0) * (y1 - y0)) * scaleOf(ctm), paths: 0 });
+      forms.push({
+        area: Math.abs((x1 - x0) * (y1 - y0)) * scaleOf(ctm),
+        paths: 0,
+        key: `form:${[x0, y0, x1, y1].map(round1).join(',')}:${roundedCtm(ctm)}`,
+      });
     } else if (fn === ops.paintFormXObjectEnd) {
       ctm = saved.pop() ?? ctm;
       const form = forms.pop();
       const share = form ? form.area / pageArea : 0;
       if (form && form.paths >= FORM_MIN_PATHS && share >= FORM_MIN_COVERAGE && share <= FORM_MAX_COVERAGE) {
         covered += form.area;
+        placements?.push({ key: form.key, area: Math.min(form.area, pageArea) });
       }
     } else if (fn === ops.constructPath && args && paintOps.has(args[0] as number)) {
       for (const form of forms) form.paths++;
     } else if (imageOps.has(fn)) {
-      covered += Math.min(scaleOf(ctm), pageArea);
+      const area = Math.min(scaleOf(ctm), pageArea);
+      covered += area;
+      placements?.push({ key: `img:${pixelSize(args)}:${roundedCtm(ctm)}`, area });
     }
   }
   return Math.min(1, covered / pageArea);
@@ -280,6 +308,86 @@ export async function openPdfAnalyzer(data: Uint8Array, minFigureChars = 0): Pro
         const figure =
           text.length >= minFigureChars ? await figureOnPage(pdfjs, page).catch(() => false) : false;
         return { text, figure, math: mathScore >= MATH_HEAVY_SCORE };
+      } finally {
+        page.cleanup();
+      }
+    },
+    close: () => doc.destroy(),
+  };
+}
+
+/** The BaseFont name of every font a text item uses, which pdf.js only knows once the operator list was read. */
+function baseFontNames(page: PdfPage, items: unknown[]): Record<string, string | undefined> {
+  const names: Record<string, string | undefined> = {};
+  for (const it of items as { fontName?: string }[]) {
+    const font = it.fontName;
+    if (!font || font in names) continue;
+    try {
+      names[font] = page.commonObjs.has(font)
+        ? (page.commonObjs.get(font)?.name as string | undefined)
+        : undefined;
+    } catch {
+      names[font] = undefined;
+    }
+  }
+  return names;
+}
+
+/**
+ * The page reader behind the pdf-v2 extractor. One pass over each page returns the pdf-v1 baseline (identical
+ * to `openPdfAnalyzer`, so the baseline written next to pdf-v2 stays comparable) and the layout v2 lines,
+ * font names and picture placements that the pdf-v2 passes need. The operator list is read for every page,
+ * sparse ones included; an operator list failure costs the placements and font names, never the text.
+ */
+export async function openPdfV2Reader(data: Uint8Array, minFigureChars = 0): Promise<PdfV2Source> {
+  const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const doc = await openPdf(data);
+  return {
+    pageCount: doc.numPages,
+    async page(pageNo) {
+      const page = await doc.getPage(pageNo);
+      try {
+        const content = await page.getTextContent();
+        const v1 = layoutItems(content.items);
+        const [x0 = 0, y0 = 0, x1 = 0, y1 = 0] = page.view;
+        const width = Math.abs(x1 - x0);
+        const height = Math.abs(y1 - y0);
+        let coverage = 0;
+        const placements: FigurePlacement[] = [];
+        let fontNames: Record<string, string | undefined> = {};
+        try {
+          const list = await page.getOperatorList();
+          fontNames = baseFontNames(page, content.items);
+          coverage = imageCoverage(
+            list.fnArray,
+            list.argsArray,
+            pdfjs.OPS as unknown as Record<string, number>,
+            width * height,
+            placements,
+          );
+        } catch {
+          placements.length = 0;
+          coverage = 0;
+          fontNames = {};
+        }
+        const v2 = layoutItems(content.items, { version: 2, styles: content.styles, fontNames, lines: true });
+        return {
+          baseline: {
+            text: v1.text,
+            figure: v1.text.length >= minFigureChars && coverage >= FIGURE_MIN_COVERAGE,
+            math: v1.mathScore >= MATH_HEAVY_SCORE,
+          },
+          page: {
+            pageNo,
+            width,
+            height,
+            text: v2.text,
+            ...(v2.lines ? { lines: v2.lines } : {}),
+            math: v2.mathScore >= MATH_HEAVY_SCORE,
+            unmapped: v2.unmapped ?? 0,
+            placements,
+          },
+        };
       } finally {
         page.cleanup();
       }

@@ -80,7 +80,7 @@ export const LABEL_SHORT_SHARE = 0.5;
 export const LABEL_LINE_GAP = 4;
 
 /** The same share as lib/pdf.ts (v1): a page whose pictures cover this much of it is a figure page. */
-const FIGURE_MIN_COVERAGE = 0.02;
+export const FIGURE_MIN_COVERAGE = 0.02;
 
 /** The font size most characters of the document are set in. Bucketed to 0.1 pt, so it is cheap on big documents. */
 function medianFontSize(pages: readonly PdfV2PageInput[]): number {
