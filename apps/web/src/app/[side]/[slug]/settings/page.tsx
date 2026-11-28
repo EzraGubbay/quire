@@ -39,7 +39,7 @@ export default async function ProjectSettingsPage({ params }: { params: Promise<
           meta={projectMeta(project)}
         />
       )}
-      {integrity && <SessionCheckPanel report={integrity} base={base} />}
+      {integrity && <SessionCheckPanel report={integrity} base={base} slug={slug} />}
       {extraction && <ExtractionPanel slug={slug} base={base} overview={extraction} />}
       {!lite && (
         <MacrosPanel

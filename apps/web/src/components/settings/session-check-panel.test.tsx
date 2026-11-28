@@ -1,5 +1,5 @@
 import { render, screen, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   ANOMALY_KINDS,
   type SessionAnomaly,
@@ -7,6 +7,20 @@ import {
   type SessionRef,
 } from '@/core/sessions/integrity';
 import { SessionCheckPanel } from './session-check-panel';
+
+vi.mock('@ezragubbay/folio', () => ({
+  // folio pulls in better-react-mathjax (CJS named exports break under vitest on Linux); a plain button suffices.
+  Button: ({
+    variant: _v,
+    size: _s,
+    ...props
+  }: { variant?: string; size?: string } & Record<string, unknown>) => <button type="button" {...props} />,
+}));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+vi.mock('@/app/actions/session-repair', () => ({
+  previewSessionRepairAction: vi.fn(),
+  applySessionRepairAction: vi.fn(),
+}));
 
 const ref = (id: string, kind: 'lecture' | 'recitation', number: number, title = ''): SessionRef => ({
   id,
@@ -79,12 +93,12 @@ const report = (list: SessionAnomaly[]): SessionIntegrityReport => ({
 
 describe('SessionCheckPanel', () => {
   it('says so when there is nothing to report', () => {
-    render(<SessionCheckPanel report={report([])} base="/c/x" />);
+    render(<SessionCheckPanel report={report([])} base="/c/x" slug="x" />);
     expect(screen.getByTestId('session-check-empty').textContent).toBe('No issues found.');
   });
 
   it('renders one group per kind, in report order, with an id on each item', () => {
-    render(<SessionCheckPanel report={report(anomalies)} base="/c/x" />);
+    render(<SessionCheckPanel report={report(anomalies)} base="/c/x" slug="x" />);
     const groups = screen.getAllByTestId('session-check-group');
     expect(groups.map((g) => g.getAttribute('data-kind'))).toEqual([...ANOMALY_KINDS]);
     expect(screen.getAllByTestId('session-anomaly').map((i) => i.getAttribute('data-anomaly-id'))).toEqual(
@@ -94,27 +108,29 @@ describe('SessionCheckPanel', () => {
   });
 
   it('words the mismatch and duplicate evidence', () => {
-    render(<SessionCheckPanel report={report(anomalies)} base="/c/x" />);
+    render(<SessionCheckPanel report={report(anomalies)} base="/c/x" slug="x" />);
     const items = screen.getAllByTestId('session-anomaly');
     expect(items[0]?.textContent).toContain('Lecture 3 appears 2 times.');
-    expect(items[1]?.textContent).toBe(
+    expect(items[1]?.textContent).toContain(
       'Title "Lecture 3 — Sync" names Lecture 3, but it is in Lecture 5 — Other. Lecture 3: Lecture 3 — Sync',
     );
-    expect(items[2]?.textContent).toBe(
+    expect(items[2]?.textContent).toContain(
       '"Lecture 3 — Sync" is in Lecture 5 — Other, but that is the title of Lecture 3 — Sync.',
     );
   });
 
   it('links sessions and documents under the base', () => {
-    render(<SessionCheckPanel report={report(anomalies)} base="/c/x" />);
+    render(<SessionCheckPanel report={report(anomalies)} base="/c/x" slug="x" />);
     const hrefs = screen.getAllByRole('link').map((a) => a.getAttribute('href'));
     expect(hrefs).toContain('/c/x/lectures/s3');
     expect(hrefs).toContain('/c/x/documents/d1');
     expect(hrefs).toContain('/c/x/recitations/r2');
   });
 
-  it('has no buttons', () => {
-    render(<SessionCheckPanel report={report(anomalies)} base="/c/x" />);
-    expect(within(screen.getByTestId('session-check')).queryAllByRole('button')).toEqual([]);
+  it('has one Preview fix button per anomaly and nothing else', () => {
+    render(<SessionCheckPanel report={report(anomalies)} base="/c/x" slug="x" />);
+    const buttons = within(screen.getByTestId('session-check')).queryAllByRole('button');
+    expect(buttons).toHaveLength(anomalies.length);
+    for (const b of buttons) expect(b).toHaveAttribute('data-testid', 'repair-open');
   });
 });
