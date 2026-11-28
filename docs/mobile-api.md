@@ -66,6 +66,7 @@ Paths are relative to `/api/mobile/v1`. `{course}` is a course slug or UUID.
 | GET | `/threads` | Recent chat threads across courses with at least one message (`?limit=1..100`, default 20) | 200 |
 | GET | `/courses/{course}/threads` | Threads of a course that have at least one message | 200 |
 | POST | `/courses/{course}/threads` | Create a thread (reuses an empty thread in the same scope; empty threads are pruned after 24 h) | 201 |
+| POST | `/courses/{course}/files/{fileId}/thread` | The file's chat thread: the one the web Ask panel opens, or a new one | 200 / 201 |
 | DELETE | `/courses/{course}/threads/{threadId}` | Delete a thread | 204 |
 | GET | `/courses/{course}/threads/{threadId}/messages` | Thread history | 200 |
 | POST | `/courses/{course}/threads/{threadId}/messages` | Ask a question; answer streams as NDJSON | 200 |
@@ -128,6 +129,8 @@ curl "$BASE/api/mobile/v1/uploads/$UPLOAD_ID" -H "Authorization: Bearer $TOKEN"
 - Uploads land in the course root (no folder targeting).
 
 ## Chat stream (NDJSON)
+
+To ask about a file, call `POST /courses/{course}/files/{fileId}/thread` (from 1.4.0) instead of listing threads and creating one: the server picks the thread the web Ask panel opens, or creates it, and concurrent calls return the same thread. Both `200` and `201` are success.
 
 `POST .../threads/{threadId}/messages` with `{"question": "..."}` responds `200` with
 `Content-Type: application/x-ndjson`: one JSON event per line.

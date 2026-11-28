@@ -1,4 +1,5 @@
 import { eq } from 'drizzle-orm';
+import { setSettingsKey } from '@/core/settings/store';
 import { db } from '@/db/client';
 import { settings } from '@/db/schema';
 
@@ -12,8 +13,5 @@ export async function getThemeSetting(): Promise<ThemeSetting> {
 }
 
 export async function saveThemeSetting(theme: ThemeSetting): Promise<void> {
-  const [row] = await db.select().from(settings).where(eq(settings.id, 1)).limit(1);
-  const data = { ...((row?.data as Record<string, unknown>) ?? {}), theme };
-  if (row) await db.update(settings).set({ data, updatedAt: new Date() }).where(eq(settings.id, 1));
-  else await db.insert(settings).values({ id: 1, data });
+  await setSettingsKey(db, 'theme', theme);
 }
