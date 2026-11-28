@@ -692,5 +692,91 @@ function layoutLines(lines: Line[], rules: Rules): PageLayout {
 
 /** Layout v2: the v1 pipeline plus the repairs below (each one is opt-in through `version: 2`). */
 function layoutPageV2(items: PdfTextItem[]): PageLayout {
-  return { ...layoutLines(buildLines(items), V1_RULES), unmapped: 0 };
+  const repaired = repairGlyphs(items);
+  return { ...layoutLines(buildLines(repaired.items), V2_RULES), unmapped: repaired.unmapped };
+}
+
+const V2_RULES: Rules = { ...V1_RULES, v2: true };
+
+// ---- v2: glyph repair -------------------------------------------------------------------------------------
+
+/**
+ * When a glyph has no text mapping pdf.js emits its character code as the character, which for low codes is a
+ * control character (and a text column cannot hold those). Show it as U+FFFD instead of letting it vanish
+ * silently, so a reader sees that something is missing rather than a plausible but wrong text.
+ */
+const CONTROL = /(?![\t\n])\p{Cc}/gu;
+const HAS_CONTROL = /(?![\t\n])\p{Cc}/u;
+const UNMAPPED = '\uFFFD';
+
+/**
+ * Adobe's Symbol font draws big delimiters from pieces (top, extender, middle, bottom) that pdf.js reports as
+ * private-use characters. The bottom piece stands for the whole delimiter; the other pieces say nothing.
+ */
+const SYMBOL_PIECES: Record<string, string> = {
+  '\uF8ED': '(',
+  '\uF8F8': ')',
+  '\uF8F0': '[',
+  '\uF8FB': ']',
+  '\uF8F3': '{',
+  '\uF8FE': '}',
+  '\uF8E8': '\u00AE',
+  '\uF8E9': '\u00A9',
+  '\uF8EA': '\u2122',
+};
+const SYMBOL_PIECE = /[\uF8E5-\uF8FE]/;
+const SYMBOL_PIECES_G = /[\uF8E5-\uF8FE]/g;
+
+function repairGlyphs(items: PdfTextItem[]): { items: PdfTextItem[]; unmapped: number } {
+  let unmapped = 0;
+  const out = items.map((it) => {
+    const hasControl = HAS_CONTROL.test(it.str);
+    const hasPiece = SYMBOL_PIECE.test(it.str);
+    if (!hasControl && !hasPiece) return it;
+    // A zero-width control glyph is pdf.js's stand-in for a space-like glyph, not missing content.
+    if (hasControl && it.width === 0 && it.str.replace(CONTROL, '') === '') return { ...it, str: '' };
+    let str = it.str.replace(CONTROL, () => {
+      unmapped++;
+      return UNMAPPED;
+    });
+    if (hasPiece) str = str.replace(SYMBOL_PIECES_G, (c) => SYMBOL_PIECES[c] ?? '');
+    return { ...it, str };
+  });
+  return { items: centrePieces(out, items), unmapped };
+}
+
+/**
+ * The bottom piece of a stacked delimiter sits about a line below the text it belongs to. Put the surviving
+ * delimiter at the middle of its pieces' heights so it stays on the line of the text it brackets.
+ */
+function centrePieces(repaired: PdfTextItem[], original: PdfTextItem[]): PdfTextItem[] {
+  const pieces = original
+    .map((it, i) => ({ it, i }))
+    .filter(({ it }) => it.str.length === 1 && SYMBOL_PIECE.test(it.str))
+    .sort((a, b) => a.it.x - b.it.x || b.it.y - a.it.y);
+  if (pieces.length < 2) return repaired;
+  const out = repaired.slice();
+  let cluster: typeof pieces = [];
+  const flush = () => {
+    if (cluster.length > 1) {
+      const mid = cluster.reduce((sum, p) => sum + p.it.y, 0) / cluster.length;
+      for (const p of cluster) {
+        const kept = out[p.i] as PdfTextItem;
+        if (kept.str !== '') out[p.i] = { ...kept, y: mid };
+      }
+    }
+    cluster = [];
+  };
+  for (const p of pieces) {
+    const last = cluster[cluster.length - 1];
+    if (
+      last &&
+      (Math.abs(last.it.x - p.it.x) >= 0.5 * p.it.fontSize || last.it.y - p.it.y > 2.5 * p.it.fontSize)
+    ) {
+      flush();
+    }
+    cluster.push(p);
+  }
+  flush();
+  return out;
 }

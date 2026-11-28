@@ -1,0 +1,85 @@
+import { createHash } from 'node:crypto';
+import { describe, expect, it } from 'vitest';
+import { openPdf } from '@/core/pdf/open';
+import { layoutItems } from './pdf';
+import { samplePdf } from './testing/sample-pdf';
+import { type TinyFontOptions, type TinyRun, tinyPdf } from './testing/tiny-pdf';
+
+// Glitch shapes that need a real pdf.js: it is pdf.js that turns an unmapped glyph into a control character,
+// so these run synthetic PDFs through the real worker and compare the v1 and v2 layouts.
+async function extract(runs: TinyRun[], fonts: Record<string, TinyFontOptions> = {}) {
+  const doc = await openPdf(tinyPdf([{ runs }], { fonts }));
+  try {
+    const content = await (await doc.getPage(1)).getTextContent();
+    return {
+      v1: layoutItems(content.items),
+      v2: layoutItems(content.items, { version: 2, styles: content.styles }),
+    };
+  } finally {
+    await doc.destroy();
+  }
+}
+const run = (font: string, x: number, glyphs: string, size = 10, y = 700): TinyRun => ({
+  font,
+  size,
+  x,
+  y,
+  glyphs,
+});
+
+describe('tinyPdf options', () => {
+  it('does not change the bytes of a PDF that uses no options', () => {
+    expect(createHash('sha256').update(samplePdf()).digest('hex')).toBe(
+      '6761e065e59088a9273ed1e2b0f0016475c8eb545683b842041f630e64d88ed4',
+    );
+  });
+});
+
+describe('layout v2: glyphs pdf.js cannot map', () => {
+  it('shows a dropped multiplication sign as U+FFFD instead of deleting it', async () => {
+    const { v1, v2 } = await extract(
+      [run('a', 72, '(3'), run('star', 85, '*'), run('b', 93, '(4 + 2) - 1)')],
+      { star: { toUnicode: false } },
+    );
+    expect(v1.text).toBe('(3 (4 + 2) - 1)');
+    expect(v2.text).toBe('(3 \uFFFD (4 + 2) - 1)');
+    expect(v2.unmapped).toBe(1);
+  });
+
+  it('keeps a stretched parenthesis whose glyph maps to a control character visible', async () => {
+    const { v1, v2 } = await extract([run('a', 72, 'O#n \u22C5 (N + M)#')], {
+      a: { toUnicode: { '#': '\u0003' } },
+    });
+    expect(v1.text).toBe('On \u22C5 (N + M)');
+    expect(v2.text).toBe('O\uFFFDn \u22C5 (N + M)\uFFFD');
+    expect(v2.unmapped).toBe(2);
+  });
+
+  it('keeps the keyword of a C signature when its font has no text map', async () => {
+    const { v1, v2 } = await extract(
+      [run('a', 72, 'void PageRank(Graph* g,'), run('kw', 190, 'int'), run('b', 208, 'n, float* rank)')],
+      { kw: { toUnicode: false } },
+    );
+    expect(v1.text).toBe('void PageRank(Graph* g, n, float* rank)');
+    expect(v2.text).toBe('void PageRank(Graph* g, \uFFFD\uFFFD\uFFFD n, float* rank)');
+    expect(v2.unmapped).toBe(3);
+  });
+
+  it("turns the pieces of Symbol's big delimiters back into the delimiter", async () => {
+    // Each paren is a column of top / extender / bottom pieces, vertically centred on the text baseline.
+    const pieces = (x: number, top: string, ext: string, bottom: string): TinyRun[] => [
+      run('sym', x, top, 10, 710),
+      run('sym', x, ext, 10, 700),
+      run('sym', x, bottom, 10, 690),
+    ];
+    const { v1, v2 } = await extract([
+      run('a', 72, 'O'),
+      ...pieces(77, '\uF8EB', '\uF8EC', '\uF8ED'),
+      run('a', 83, 'n \u22C5 (N + M)'),
+      ...pieces(138, '\uF8F6', '\uF8F7', '\uF8F8'),
+    ]);
+    expect(v1.text).toMatch(/\uF8EB/);
+    expect(v2.text).toBe('O(n \u22C5 (N + M))');
+    expect(v2.unmapped).toBe(0);
+  });
+});
