@@ -1,6 +1,7 @@
+import { linearizeOmml } from './omml';
 import { child, children, type XNode } from './xml';
 
-/** Stands in for an equation until the OMML linearizer replaces `mathText`. */
+/** Stands in for an equation that has no readable text. */
 export const MATH_PLACEHOLDER = '[math]';
 
 /** Markup-compatibility namespace prefixes this reader understands; a Choice that needs anything else is skipped. */
@@ -16,9 +17,9 @@ export function mcBranch(alt: XNode): XNode[] {
   return child(alt, 'mc:Fallback')?.children ?? [];
 }
 
-export function mathText(_node: XNode, onMath: () => void): string {
+export function mathText(node: XNode, onMath: () => void): string {
   onMath();
-  return MATH_PLACEHOLDER;
+  return linearizeOmml(node, { mcBranch }) || MATH_PLACEHOLDER;
 }
 
 /** Every text node of every a:t child, so CDATA sections and entity splits are not lost. */

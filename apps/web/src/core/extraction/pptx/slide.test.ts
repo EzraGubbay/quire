@@ -115,9 +115,9 @@ describe('paragraph text', () => {
     expect(r.flags.picture).toBe(false);
   });
 
-  it('S10 replaces an equation with a placeholder and flags it', () => {
+  it('S10 linearizes an equation in place and flags it', () => {
     const r = read([sp([para([run('T = '), math('FALLBACK'), run('.')])], { box: bx(0, 0) })]);
-    expect(r.text).toBe('T = [math].');
+    expect(r.text).toBe('T = x.');
     expect(r.flags.math).toBe(true);
     expect(r.text).not.toContain('FALLBACK');
   });
@@ -290,7 +290,7 @@ describe('tables, frames and alternate content', () => {
   it('S27 uses the known Choice and never also the Fallback', () => {
     const alt = `<mc:AlternateContent><mc:Choice Requires="a14">${sp([para([run('E = '), math()])], { box: bx(0, 0) })}</mc:Choice><mc:Fallback>${pic(bx(0, 0))}</mc:Fallback></mc:AlternateContent>`;
     const r = read([alt]);
-    expect(r.text).toBe('E = [math]');
+    expect(r.text).toBe('E = x');
     expect(r.flags.math).toBe(true);
     expect(r.flags.picture).toBe(false);
   });
@@ -321,6 +321,52 @@ describe('defence in depth', () => {
     const wrapped: PptxPackage = { ...real, part: () => layoutRoot };
     const e2 = errOf(() => readSlide(wrapped, real.slides[0] as SlideRef));
     expect([e2.code, e2.part]).toEqual(['unsupported', 'ppt/slides/slide1.xml']);
+  });
+
+  describe('equations', () => {
+    const mr = (t: string): string => `<m:r><m:t xml:space="preserve">${t}</m:t></m:r>`;
+    const eq = (omml: string): string =>
+      `<mc:AlternateContent><mc:Choice Requires="a14"><a14:m>${omml}</a14:m></mc:Choice><mc:Fallback>${run('FALLBACK')}</mc:Fallback></mc:AlternateContent>`;
+    const frac = (n: string, d: string): string =>
+      `<m:f><m:num>${mr(n)}</m:num><m:den>${mr(d)}</m:den></m:f>`;
+    const bigO = `<m:oMath>${mr('O')}<m:d><m:e>${mr('n·')}<m:d><m:e>${mr('N+M')}</m:e></m:d></m:e></m:d></m:oMath>`;
+
+    it('S33 keeps an equation in logical order inside a Hebrew paragraph', () => {
+      const r = read([
+        sp([para([run('הסיבוכיות היא '), eq(bigO), run(' במקרה הגרוע')], { rtl: true })], { box: bx(0, 0) }),
+      ]);
+      expect(r.text).toBe('הסיבוכיות היא O(n·(N+M)) במקרה הגרוע');
+    });
+
+    it('S34 reads a display equation as one line of linear math', () => {
+      const spaced = [frac('n', '2'), mr(' + '), frac('n', '4'), mr(' + '), frac('n', '8')].join('');
+      const r = read([
+        sp([para([eq(`<m:oMathPara><m:oMath>${spaced}</m:oMath></m:oMathPara>`)])], { box: bx(0, 0) }),
+      ]);
+      expect(r.text).toBe('n/2 + n/4 + n/8');
+      expect(r.flags.math).toBe(true);
+    });
+
+    it('S35 keeps the placeholder for an equation with no readable text', () => {
+      const r = read([sp([para([eq('<m:oMathPara><m:oMath/></m:oMathPara>')])], { box: bx(0, 0) })]);
+      expect(r.text).toBe('[math]');
+      expect(r.flags.math).toBe(true);
+    });
+
+    it('S36 reads an equation inside a table cell', () => {
+      const cell = (paras: string): string =>
+        `<a:tc><a:txBody><a:bodyPr/><a:lstStyle/>${paras}</a:txBody></a:tc>`;
+      const sq = `<m:oMath><m:sSup><m:e>${mr('x')}</m:e><m:sup>${mr('2')}</m:sup></m:sSup></m:oMath>`;
+      const r = read([tableFrame([tr([cell(para('a')), cell(para([eq(sq)]))])], bx(0, 0))]);
+      expect(r.text).toBe('a | x^2');
+      expect(r.flags.table).toBe(true);
+      expect(r.flags.math).toBe(true);
+    });
+
+    it('S37 strips bidi controls that sit inside math text', () => {
+      const r = read([sp([para([eq(`<m:oMath>${mr('a\u200Fb')}</m:oMath>`)])], { box: bx(0, 0) })]);
+      expect(r.text).toBe('ab');
+    });
   });
 
   it('S31 reads an empty slide without a shape tree', () => {
