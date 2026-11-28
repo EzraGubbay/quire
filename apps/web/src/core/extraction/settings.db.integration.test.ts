@@ -2,7 +2,8 @@
 // extraction.mcp setting against a real, migrated Postgres. Opt-in:
 //   QUIRE_DB_TESTS=1 DATABASE_URL=postgres://… pnpm --filter web exec vitest run db.integration
 // Settings row 1 is shared with other test files running in parallel, so every case runs inside a transaction
-// that is rolled back: the row lock serializes against them and nothing leaks.
+// that is rolled back: the row lock serializes against them and nothing leaks. Never commit to the settings row
+// here (the whole-row check below would race); committed cases belong in core/settings/settings.serial-db.test.ts.
 import { eq } from 'drizzle-orm';
 import { afterAll, describe, expect, it } from 'vitest';
 import { db, getSql } from '@/db/client';

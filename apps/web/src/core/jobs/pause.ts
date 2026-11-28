@@ -1,7 +1,8 @@
 // Operator pause flag for the jobs worker: `settings.data.jobs.paused`. While set, the worker claims nothing
-// new; a job already running continues. Read-modify-write on settings row 1, like the other settings flags.
+// new; a job already running continues. System-wide, not per-user. Written atomically per key (core/settings/store).
 import { eq } from 'drizzle-orm';
 import { settings } from '@/db/schema';
+import { mergeSettingsKey } from '../settings/store';
 import type { JobsExecutor } from './queue';
 
 type JobsSettings = { jobs?: { paused?: unknown } & Record<string, unknown> } & Record<string, unknown>;
@@ -16,8 +17,5 @@ export async function jobsPaused(db: JobsExecutor): Promise<boolean> {
 }
 
 export async function setJobsPaused(db: JobsExecutor, paused: boolean): Promise<void> {
-  const { exists, data: current } = await readData(db);
-  const data = { ...current, jobs: { ...current.jobs, paused } };
-  if (exists) await db.update(settings).set({ data, updatedAt: new Date() }).where(eq(settings.id, 1));
-  else await db.insert(settings).values({ id: 1, data });
+  await mergeSettingsKey(db, 'jobs', { paused });
 }
