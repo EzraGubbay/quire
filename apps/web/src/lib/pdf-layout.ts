@@ -307,12 +307,15 @@ function gapIsSpace(a: Item, b: Item): boolean {
 function tidyItems(items: Item[], rules: Rules = V1_RULES): Item[] {
   const out: Item[] = [];
   let pending = '';
+  // v2 compares with the last copy seen (kept or dropped), so a tall bar built from many copies collapses fully.
+  let seen: Item | undefined;
   for (const it of items) {
-    const prev = out[out.length - 1];
+    const prev = rules.v2 ? seen : out[out.length - 1];
     if (COMBINING_ONLY.test(it.str.trim())) {
       pending += it.str.trim();
       continue;
     }
+    seen = it;
     if (prev && rules.duplicate(prev, it)) continue;
     if (pending) {
       const [first = '', ...rest] = codePoints(it.str);
@@ -388,9 +391,11 @@ function hasBase(
   line: Line,
 ): boolean {
   const tol = 0.15 * line.fs;
+  // TeX leaves an italic correction between a base and its script (and may paint the superscript first).
+  const left = 0.5 * line.fs;
   const [x0, x1] = span;
   if (prev && (Math.abs(x0 - prev[0]) <= tol || Math.abs(x0 - prev[1]) <= tol)) return true;
-  return bases.some((b) => (b.rtl ? b.x - tol <= x1 && x1 <= b.x + tol : b.x <= x0 && x0 <= b.right + tol));
+  return bases.some((b) => (b.rtl ? b.x - tol <= x1 && x1 <= b.x + tol : b.x <= x0 && x0 <= b.right + left));
 }
 
 /** A superscript marker (a footnote number or sign) with nothing before it on the line. */
@@ -748,6 +753,7 @@ function isCodeLine(line: Line): boolean {
   const known = codeLines.get(line);
   if (known !== undefined) return known;
   let mono = 0;
+  let monoLetters = 0;
   let all = 0;
   const advances: number[] = [];
   for (const it of line.items) {
@@ -755,11 +761,12 @@ function isCodeLine(line: Line): boolean {
     all += chars;
     if (!it.mono) continue;
     mono += chars;
+    if (LETTER.test(it.str)) monoLetters++;
     const n = codePoints(it.str).length;
     if (n > 1 && it.fontSize > 0) advances.push(it.width / (n * it.fontSize));
   }
   let code = false;
-  if (mono >= 8 && mono >= 0.8 * all && advances.length > 0) {
+  if (mono >= 8 && monoLetters > 0 && mono >= 0.8 * all && advances.length > 0) {
     advances.sort((x, y) => x - y);
     const median = advances[Math.floor(advances.length / 2)] as number;
     code = median >= 0.52 && median <= 0.66 && advances.every((a) => Math.abs(a - median) <= 0.06 * median);
@@ -827,6 +834,7 @@ const SYMBOL_PIECES: Record<string, string> = {
   '\uF8EA': '\u2122',
 };
 const SYMBOL_PIECE = /[\uF8E5-\uF8FE]/;
+const BOTTOM_PIECE = /[\uF8ED\uF8F8\uF8F0\uF8FB\uF8F3\uF8FE]/;
 const SYMBOL_PIECES_G = /[\uF8E5-\uF8FE]/g;
 
 function repairGlyphs(items: PdfTextItem[]): { items: PdfTextItem[]; unmapped: number } {
@@ -873,11 +881,13 @@ function centrePieces(repaired: PdfTextItem[], original: PdfTextItem[]): PdfText
     const last = cluster[cluster.length - 1];
     if (
       last &&
-      (Math.abs(last.it.x - p.it.x) >= 0.5 * p.it.fontSize || last.it.y - p.it.y > 2.5 * p.it.fontSize)
+      (Math.abs(last.it.x - p.it.x) >= 0.5 * p.it.fontSize || last.it.y - p.it.y > 1.2 * p.it.fontSize)
     ) {
       flush();
     }
     cluster.push(p);
+    // The bottom piece ends a delimiter: the next piece at this x belongs to another one.
+    if (BOTTOM_PIECE.test(p.it.str)) flush();
   }
   flush();
   return out;

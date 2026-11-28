@@ -45,16 +45,16 @@ describe('layout v2: glyph repair', () => {
 
   it('keeps only the delimiter piece of a Symbol big delimiter', () => {
     const pieces = [
-      make('', 72, 710),
-      make('', 72, 700),
-      make('', 72, 690),
+      make('\uF8EB', 72, 710),
+      make('\uF8EC', 72, 700),
+      make('\uF8ED', 72, 690),
       make('x', 78, 700, { eol: true }),
     ];
     expect(v2(pieces).text).toBe('(x');
   });
 
   it('maps the Symbol trademark pieces to their signs', () => {
-    expect(v2([make('a', 72, 700, { eol: true })]).text).toBe('a®©™');
+    expect(v2([make('a\uF8E8\uF8E9\uF8EA', 72, 700, { eol: true })]).text).toBe('a®©™');
   });
 });
 
@@ -158,5 +158,48 @@ describe('layout v2: scripts need a base', () => {
       expect(v2(code(0.5)).text).toBe('Graph^* g, int n, float');
       expect(v2(code(0.6, false)).text).toBe('Graph^* g, int n, float');
     });
+  });
+});
+
+describe('layout v2: review fixes', () => {
+  it('keeps a superscript set after an italic correction (V^2, Y^n)', () => {
+    expect(v2([make('V', 72, 700), make('2', 79.5, 704, { size: 7, eol: true })]).text).toBe('V^2');
+    expect(v2([make('Y', 72, 700), make('n', 79.5, 704, { size: 7, eol: true })]).text).toBe('Y^n');
+  });
+
+  it('keeps both limits of an integral painted superscript first', () => {
+    const items = [
+      make('∫', 72, 700, { width: 4.44 }),
+      make('1', 78.7, 705, { size: 7 }),
+      make('0', 76.4, 695, { size: 7 }),
+      make('f(x) dx', 86, 700, { eol: true }),
+    ];
+    expect(v2(items).text).toBe('∫^1_0 f(x) dx');
+  });
+
+  it('collapses a bar built from four copies', () => {
+    const copies = [700, 693.4, 686.8, 680.2].map((y) => make('∣', 82, y, { size: 10.9 }));
+    const items = [make('a', 72, 700), ...copies, make('b', 90, 700, { eol: true })];
+    expect(v2(items).text).toBe('a ∣ b');
+    const parens = [700, 693.4, 686.8, 680.2].map((y) => make('(', 82, y));
+    expect(v2([make('a', 72, 700), ...parens, make('b', 90, 700, { eol: true })]).text).toBe('a ( b');
+  });
+
+  it('does not merge the delimiters of two equations stacked at the same x', () => {
+    const column = (top: number) => [
+      make('\uF8EB', 72, top + 10),
+      make('\uF8EC', 72, top),
+      make('\uF8ED', 72, top - 10),
+      make('x', 78, top, { eol: true }),
+    ];
+    expect(v2([...column(700), ...column(600)]).text).toBe('(x\n(x');
+  });
+
+  it('does not take a line of digits for code', () => {
+    const items = [
+      make('103 102 101', 72, 700, { mono: true, width: 66, eol: true }),
+      make('5', 142, 704, { size: 7, mono: true }),
+    ];
+    expect(v2(items).text).toBe(v1(items).text);
   });
 });
