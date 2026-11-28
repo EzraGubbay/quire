@@ -49,6 +49,24 @@ describe('layout v2: glyph repair', () => {
     });
   });
 
+  it('keeps U+FFFD for single-word ligature items of an italic font whose spaces are separate items', () => {
+    const it = (str: string, x: number) => make(str, x, 700, { font: 'italic' });
+    const items = [
+      make('We', 72, 700),
+      it(' ', 82),
+      it('de\u0001ne', 87),
+      it(' ', 112),
+      it('speci\u0001c', 117),
+      it(' ', 152),
+      it('pro\u0001le', 157),
+    ];
+    items[items.length - 1] = { ...(items[items.length - 1] as PdfTextItem), eol: true };
+    expect(v2(items)).toMatchObject({
+      text: 'We de\uFFFDne speci\uFFFDc pro\uFFFDle',
+      unmapped: 3,
+    });
+  });
+
   it('keeps U+FFFD when an in-item control recurs fewer than three times', () => {
     expect(v2([make('This\u0003is\u0003a test', 72, 700, { eol: true })])).toMatchObject({
       text: 'This\uFFFDis\uFFFDa test',

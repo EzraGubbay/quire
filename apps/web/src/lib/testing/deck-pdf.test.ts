@@ -38,8 +38,8 @@ describe('the synthetic deck through pdf-v2', () => {
     const reader = await openPdfV2Reader(deckPdf(), 40);
     try {
       const two = await reader.page(2);
-      expect(two.page.text).toContain('α ≤ β');
-      expect(two.baseline.text).not.toContain('≤');
+      expect(two.page.text).toContain('\u03B1 \u2264 \u03B2');
+      expect(two.baseline.text).not.toContain('\u2264');
       const nine = await reader.page(9);
       expect(nine.page.text).toContain('This line has no real spaces');
       expect(nine.page.unmapped).toBe(0);

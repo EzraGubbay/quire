@@ -83,7 +83,7 @@ export function deckPdf(): Uint8Array {
 /** What pdf-v2 writes for each page of the deck: running header/footer stripped, footnote linked, labels collapsed. */
 export const DECK_TEXT_V2: string[] = [
   'Body text of slide 1 in the deck.\nAlgorithms · Lecture 3',
-  'Body text of slide 2 in the deck.\nThe relation α ≤ β\nChapter 2: Sorting',
+  'Body text of slide 2 in the deck.\nThe relation \u03B1 \u2264 \u03B2\nChapter 2: Sorting',
   'Body text of slide 3 in the deck.\nExample',
   'Body text of slide 4 in the deck.',
   'Body text of slide 5 in the deck.\nBreak recursion[2] into smaller parts.\n[2] Proof in the appendix.',

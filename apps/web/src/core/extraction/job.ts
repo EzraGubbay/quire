@@ -119,9 +119,9 @@ export function createExtractHandler(deps: ExtractDeps): JobHandler<unknown> {
     const runPdfV2 = async (doc: ExtractDoc, version: number): Promise<void> => {
       if (!doc.filePath) throw new ExtractionSkipped('no_pdf_rendering');
       const pageCount = doc.pageCount ?? 0;
-      if ((doc.fileSize ?? 0) > deps.maxPdfBytes) {
-        throw new ExtractionSkipped('pdf_too_large', `${Math.ceil((doc.fileSize ?? 0) / 1048576)} MiB`);
-      }
+      const tooLarge = (size: number) =>
+        new ExtractionSkipped('pdf_too_large', `${Math.ceil(size / 1048576)} MiB`);
+      if ((doc.fileSize ?? 0) > deps.maxPdfBytes) throw tooLarge(doc.fileSize ?? 0);
       let bytes: Uint8Array | undefined;
       try {
         bytes = await deps.readFile(doc.filePath);
@@ -129,6 +129,8 @@ export function createExtractHandler(deps: ExtractDeps): JobHandler<unknown> {
         if (isEnoent(err)) throw new ExtractionSkipped('no_pdf_rendering', 'the PDF file is missing');
         throw err;
       }
+      // The recorded size may be null or stale: the bytes read are what counts.
+      if (bytes.byteLength > deps.maxPdfBytes) throw tooLarge(bytes.byteLength);
       const sourceHash = sha256(bytes);
       if (!force) {
         const [have, baseline] = await Promise.all([

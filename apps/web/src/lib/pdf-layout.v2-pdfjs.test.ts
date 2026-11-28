@@ -97,6 +97,24 @@ describe('layout v2: Word Symbol characters through pdf.js', () => {
   });
 });
 
+describe('layout v2: unmapped glyphs in an italic font next to a roman font that writes spaces', () => {
+  it('keeps U+FFFD in single-word italic items instead of folding them to spaces', async () => {
+    const { v2 } = await extract(
+      [
+        run('rm', 72, 'We '),
+        run('it', 87, 'deFne'),
+        run('rm', 112, ' the '),
+        run('it', 137, 'speciFc'),
+        run('rm', 172, ' and '),
+        run('it', 197, 'proFle'),
+      ],
+      { it: { toUnicode: { F: '\u0001' } } },
+    );
+    expect(v2.text).toBe('We de\uFFFDne the speci\uFFFDc and pro\uFFFDle');
+    expect(v2.unmapped).toBe(3);
+  });
+});
+
 describe('layout v2: glyphs pdf.js cannot map', () => {
   it('shows a dropped multiplication sign as U+FFFD instead of deleting it', async () => {
     const { v1, v2 } = await extract(

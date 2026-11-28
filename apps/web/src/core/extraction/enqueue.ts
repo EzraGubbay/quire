@@ -3,6 +3,7 @@ import { and, eq, inArray, sql } from 'drizzle-orm';
 import { type JobsExecutor, jobQueue } from '@/core/jobs/queue';
 import type { Db } from '@/db/client';
 import { documents, jobs, pageExtractions } from '@/db/schema';
+import { PDF_V2_EXTRACTOR } from './pdf-v2';
 import {
   comparableContentHash,
   EXTRACT_JOB,
@@ -100,6 +101,11 @@ export async function enqueueProjectExtractions(
   for (const doc of docs) {
     const plan = planExtraction(doc);
     if ('skip' in plan) {
+      counts.ineligible++;
+      continue;
+    }
+    // A PDF over the limit would die at once in the job: it is skipped here, not queued again on every run.
+    if (plan.extractor === PDF_V2_EXTRACTOR && (doc.fileSize ?? 0) > opts.maxPdfBytes) {
       counts.ineligible++;
       continue;
     }

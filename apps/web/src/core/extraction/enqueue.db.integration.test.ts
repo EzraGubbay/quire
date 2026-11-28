@@ -170,6 +170,16 @@ describe.runIf(run)('extract job enqueue (db)', () => {
     expect(await jobFor(pdfOnly.id)).toBeDefined();
   });
 
+  it('counts an oversize pdf-v2 PDF as ineligible and queues nothing, even when forced', async () => {
+    const pid = await newProject();
+    const big = await newDoc(pid, { originalPath: null, fileSize: MAX_PDF + 1 });
+    for (const force of [false, true]) {
+      const counts = await enqueueProjectExtractions(db, [pid], { maxPdfBytes: MAX_PDF, force });
+      expect(counts).toEqual({ queued: 0, alreadyQueued: 0, upToDate: 0, ineligible: 1 });
+    }
+    expect(await jobFor(big.id)).toBeUndefined();
+  });
+
   it('cancels queued and retrying jobs of one project only, never a running one', async () => {
     const [pa, pb] = [await newProject(), await newProject()];
     const [queued, retrying, running, other] = [

@@ -963,28 +963,36 @@ function spaceGlyphKeys(items: PdfTextItem[]): Set<string> {
 }
 
 const INNER_CONTROL = /(?<=[\p{L}\p{Nd}])(?![\t\n])\p{Cc}(?=[\p{L}\p{Nd}])/gu;
-const REAL_SPACE = /[\p{L}\p{Nd}] [\p{L}\p{Nd}]/u;
 
 /**
  * Some producers write a word space as a control glyph in the middle of an item ("This\u0003is"). Such a
- * character is a space only when it recurs (three or more times on the page, between letters or digits) and its
- * font never writes a real space between words: a font that does is mapping something else to the control (an
- * unmapped fi or fl ligature, say), and that must stay visible as U+FFFD.
+ * character is a space only when it recurs (three or more times on the page, between letters or digits), at least
+ * one item holds it twice (a real space glyph spans several words in one item; a ligature word rarely holds two),
+ * and its font writes no real space anywhere on the page. pdf.js splits items at every font change, so an italic
+ * word arrives alone and its font's spaces come as separate " " items: any U+0020 in an item of the font counts.
+ * A font that writes real spaces is mapping something else to the control (an unmapped fi or fl ligature, say),
+ * and that must stay visible as U+FFFD.
  */
 function inItemSpaceKeys(items: PdfTextItem[]): Set<string> {
   const counts = new Map<string, number>();
+  const repeated = new Set<string>();
   const realSpaces = new Set<string>();
   for (const it of items) {
-    if (REAL_SPACE.test(it.str)) realSpaces.add(it.fontName);
+    if (it.str.includes(' ')) realSpaces.add(it.fontName);
     if (!HAS_CONTROL.test(it.str)) continue;
+    const inItem = new Map<string, number>();
     for (const m of it.str.matchAll(INNER_CONTROL)) {
       const key = `${it.fontName}|${m[0]}`;
       counts.set(key, (counts.get(key) ?? 0) + 1);
+      inItem.set(key, (inItem.get(key) ?? 0) + 1);
     }
+    for (const [key, n] of inItem) if (n >= 2) repeated.add(key);
   }
   return new Set(
     [...counts]
-      .filter(([key, n]) => n >= 3 && !realSpaces.has(key.slice(0, key.lastIndexOf('|'))))
+      .filter(
+        ([key, n]) => n >= 3 && repeated.has(key) && !realSpaces.has(key.slice(0, key.lastIndexOf('|'))),
+      )
       .map(([k]) => k),
   );
 }

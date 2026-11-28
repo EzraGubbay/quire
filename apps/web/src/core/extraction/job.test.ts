@@ -423,6 +423,16 @@ describe('extract job handler', () => {
       expect(r.writes).toEqual([]);
     });
 
+    it('skips a PDF whose bytes exceed the limit even when the recorded size is null or small', async () => {
+      const r = rig({
+        doc: v2Doc({ fileSize: null }),
+        deps: { maxPdfBytes: 2, readFile: async () => new Uint8Array(3 * 1048576) },
+      });
+      await expect(run(r)).rejects.toMatchObject({ reason: 'pdf_too_large', detail: '3 MiB' });
+      expect(r.writes).toEqual([]);
+      expect(r.openPdfV2).not.toHaveBeenCalled();
+    });
+
     it('skips as no_pdf_rendering when the PDF file is missing, and retries on other read failures', async () => {
       const enoent = Object.assign(new Error('gone'), { code: 'ENOENT' });
       const r = rig({
