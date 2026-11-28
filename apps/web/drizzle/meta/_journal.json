@@ -134,6 +134,13 @@
       "when": 1795886343802,
       "tag": "0018_black_magik",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1795890820605,
+      "tag": "0019_fluffy_baron_strucker",
+      "breakpoints": true
     }
   ]
 }

@@ -1,0 +1,2 @@
+ALTER TABLE "chat_messages" ADD COLUMN "client_key" text;--> statement-breakpoint
+CREATE INDEX "chat_messages_thread_client_key_idx" ON "chat_messages" USING btree ("thread_id","client_key") WHERE "chat_messages"."client_key" IS NOT NULL AND "chat_messages"."role" = 'user';
