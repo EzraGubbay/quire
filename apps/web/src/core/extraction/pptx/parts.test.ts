@@ -125,4 +125,12 @@ describe('diagramText', () => {
     expect(diagramText(parseXml('<p:sld xmlns:p="u"/>', 'x'), () => {})).toBe('');
     expect(dgm([])).toBe('');
   });
+
+  it('D9 survives a long chain of empty nodes without recursing deep', () => {
+    for (const len of [5000, 15000]) {
+      const chain = Array.from({ length: len }, (_, i) => n(`e${i}`, ' ', i ? { parent: `e${i - 1}` } : {}));
+      expect(() => dgm(chain)).not.toThrow();
+      expect(dgm(chain)).toBe('');
+    }
+  });
 });

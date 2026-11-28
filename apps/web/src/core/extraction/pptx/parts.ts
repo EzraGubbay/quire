@@ -160,12 +160,14 @@ export function diagramText(root: XNode, onMath: () => void): string {
       : [...points].filter(([id]) => isNode(id) && !hasParent.has(id)).map(([id]) => id);
 
   let count = 0;
+  // Every visit counts, empty nodes included, so a long chain of empty points cannot recurse deep.
+  let visits = 0;
   const seen = new Set<string>();
   // A node without text is skipped and its children stay at the same depth.
   const build = (ids: string[], depth: number): DiagramItem[] => {
     const out: DiagramItem[] = [];
     for (const id of ids) {
-      if (depth > MAX_DIAGRAM_DEPTH || count >= MAX_DIAGRAM_NODES) break;
+      if (depth > MAX_DIAGRAM_DEPTH || count >= MAX_DIAGRAM_NODES || ++visits > MAX_DIAGRAM_NODES * 10) break;
       if (seen.has(id)) continue;
       seen.add(id);
       const text = points.get(id)?.text ?? '';

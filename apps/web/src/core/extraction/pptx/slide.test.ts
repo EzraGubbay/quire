@@ -550,6 +550,30 @@ describe('tables, frames and alternate content', () => {
     }
   });
 
+  it('S26h still reads the other slides when one has a very long chain of empty SmartArt nodes', () => {
+    const rels = [{ id: 'rId9', type: 'diagramData', target: '../diagrams/data1.xml' }];
+    // Lean points (about 100 bytes each) keep the part under the 1 MiB aux cap.
+    const N = 8000;
+    const pts = Array.from({ length: N }, (_, i) => `<dgm:pt modelId="e${i}"/>`).join('');
+    const cxns = Array.from(
+      { length: N },
+      (_, i) => `<dgm:cxn srcId="${i ? `e${i - 1}` : 'doc'}" destId="e${i}" srcOrd="0"/>`,
+    ).join('');
+    const chain = `<dgm:dataModel xmlns:dgm="http://schemas.openxmlformats.org/drawingml/2006/diagram"><dgm:ptLst><dgm:pt modelId="doc" type="doc"/>${pts}</dgm:ptLst><dgm:cxnLst>${cxns}</dgm:cxnLst></dgm:dataModel>`;
+    expect(chain.length).toBeLessThan(MAX_AUX_PART_BYTES);
+    const pkg = openPptx(
+      tinyPptx(
+        [
+          { shapes: [diagramFrame('rId9', bx(0, 0)), sp([para('first')], { box: bx(0, IN) })], rels },
+          { shapes: [sp([para('second')], { box: bx(0, 0) })] },
+        ],
+        { extra: { 'ppt/diagrams/data1.xml': chain } },
+      ),
+    );
+    expect(readSlide(pkg, pkg.slides[0] as SlideRef).text).toBe('first');
+    expect(readSlide(pkg, pkg.slides[1] as SlideRef).text).toBe('second');
+  });
+
   it('S26g reads a Hebrew diagram and Hebrew text in one row right to left', () => {
     const rels = [{ id: 'rId9', type: 'diagramData', target: '../diagrams/data1.xml' }];
     const pkg = openPptx(
