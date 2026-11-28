@@ -1,10 +1,12 @@
 import NextLink from 'next/link';
 import { notFound } from 'next/navigation';
 import { CoursePanel } from '@/components/settings/course-panel';
+import { ExtractionPanel } from '@/components/settings/extraction-panel';
 import { MacrosPanel } from '@/components/settings/macros-panel';
 import { ReindexPanel } from '@/components/settings/reindex-panel';
 import { SessionCheckPanel } from '@/components/settings/session-check-panel';
 import s from '@/components/settings/settings.module.css';
+import { loadExtractionOverview } from '@/lib/extraction-preview';
 import { listMacros } from '@/lib/macros';
 import { currentFeature } from '@/lib/platform-server';
 import { getProjectBySlug, projectBase, projectMeta } from '@/lib/projects';
@@ -24,6 +26,7 @@ export default async function ProjectSettingsPage({ params }: { params: Promise<
   ]);
   const lite = full.level === 'lite';
   const integrity = project.kind === 'course' && !lite ? await loadSessionIntegrity(project.id) : null;
+  const extraction = project.kind === 'course' && !lite ? await loadExtractionOverview(project.id) : null;
   return (
     <div className={s.wrap}>
       <NextLink href={`${base}/overview`} className={s.crumb}>
@@ -37,6 +40,7 @@ export default async function ProjectSettingsPage({ params }: { params: Promise<
         />
       )}
       {integrity && <SessionCheckPanel report={integrity} base={base} />}
+      {extraction && <ExtractionPanel slug={slug} base={base} overview={extraction} />}
       {!lite && (
         <MacrosPanel
           scope="project"

@@ -82,4 +82,14 @@ describe('layout v2: glyphs pdf.js cannot map', () => {
     expect(v2.text).toBe('O(n \u22C5 (N + M))');
     expect(v2.unmapped).toBe(0);
   });
+
+  it.each([0.389, 0.278])('keeps a lone unmapped glyph of advance %s em visible', async (advance) => {
+    const { v1, v2 } = await extract(
+      [run('a', 72, '(3'), run('star', 83, '*'), run('b', 84 + advance * 10, '(4 + 2) - 1)')],
+      { star: { toUnicode: false, advance } },
+    );
+    expect(v1.text).toBe('(3(4 + 2) - 1)');
+    expect(v2.text).toBe('(3\uFFFD(4 + 2) - 1)');
+    expect(v2.unmapped).toBe(1);
+  });
 });

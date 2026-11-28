@@ -1,0 +1,103 @@
+.badge {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--eg-rule);
+  font: 500 12px / 1.5 var(--eg-font-ui);
+  color: var(--eg-text);
+  white-space: nowrap;
+}
+.badge[data-state="failed"],
+.badge[data-state="skipped"] {
+  color: var(--eg-text);
+  font-weight: 600;
+  border-color: currentColor;
+}
+.badge[data-state="stale"],
+.badge[data-state="retrying"] {
+  color: var(--eg-text-2);
+  border-style: dashed;
+}
+.note {
+  display: block;
+  margin-top: 2px;
+  color: var(--eg-muted);
+  font: 400 12px / 1.4 var(--eg-font-ui);
+  overflow-wrap: anywhere;
+}
+.tag {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: var(--eg-surface-2);
+  color: var(--eg-text-2);
+  font: 500 11px / 1.6 var(--eg-font-ui);
+}
+.head {
+  display: grid;
+  gap: 6px;
+}
+.toolbar {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  font: 400 13px / 1.4 var(--eg-font-ui);
+}
+.page {
+  display: grid;
+  gap: 8px;
+  padding-top: 16px;
+  border-top: 1px solid var(--eg-rule);
+}
+.pageNo {
+  margin: 0;
+  font: 600 14px / 1.2 var(--eg-font-heading);
+}
+.cols {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+@media (max-width: 900px) {
+  .cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.col {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+  min-width: 0;
+}
+.colTitle {
+  margin: 0;
+  font: 600 11px / 1 var(--eg-font-ui);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--eg-muted);
+}
+.text {
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--eg-rule);
+  border-radius: 6px;
+  background: var(--eg-surface);
+  font: 400 12.5px / 1.5 var(--eg-font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  unicode-bidi: plaintext;
+}
+.text[data-empty="true"] {
+  color: var(--eg-muted);
+  font-style: italic;
+}
+.stats {
+  color: var(--eg-muted);
+  font: 400 12px / 1.4 var(--eg-font-ui);
+}
+.page[data-differs="true"] .pageNo::after {
+  content: " \00B7  differs";
+  font-weight: 400;
+  color: var(--eg-text-2);
+}

@@ -254,6 +254,28 @@ test.describe
       expect((await res.body()).length).toBe(0);
     });
 
+    test('S8.1 · file content answers HEAD and honours If-Range only for the strong ETag', async ({
+      request,
+    }) => {
+      expect(etag).toBeTruthy();
+      const url = `${BASE}/courses/${seeded.slug}/files/${lectureFileId}/content?format=pdf`;
+      const head = await request.head(url, { headers: bearer() });
+      expect(head.status()).toBe(200);
+      const h = head.headers();
+      expect(h.etag).toBe(etag);
+      expect(Number(h['content-length'])).toBeGreaterThan(0);
+      expect(h['content-disposition']).toMatch(/filename="[^"]+"; filename\*=UTF-8''/);
+      expect((await head.body()).length).toBe(0);
+
+      const resumed = await authedGet(request, url, { Range: 'bytes=0-9', 'If-Range': etag });
+      expect(resumed.status()).toBe(206);
+      const weak = await authedGet(request, url, { Range: 'bytes=0-9', 'If-Range': `W/${etag}` });
+      expect(weak.status()).toBe(200);
+      expect((await weak.body()).length).toBe(Number(weak.headers()['content-length']));
+
+      expect((await request.head(url)).status()).toBe(401);
+    });
+
     // ── Notes: read-only Markdown (QMOB-E1-S6 / #37) ─────────────────────────────────────────────────
 
     test('QMOB-E1-S6 · notes list and read return metadata and raw Markdown', async ({ request }) => {
