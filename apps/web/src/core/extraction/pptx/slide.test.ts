@@ -57,6 +57,13 @@ describe('paragraph text', () => {
     expect(r.text).toBe('האלגוריתם PageRank רץ בזמן O(n)');
   });
 
+  it('S2a normalises C1 controls and Unicode line separators', () => {
+    const t = 'a\u2028b\u2029c\u0085d\u0090e';
+    expect(read([sp([para(t)], { box: bx(0, 0) })]).text).toBe('a\nb\nc\nde');
+    const rows = [tr([tc([t])])];
+    expect(read([tableFrame(rows, bx(0, 0))]).text).toBe('a b c de');
+  });
+
   it('S2 joins split runs without separators', () => {
     expect(read([sp([para([run('1'), run('0')])], { box: bx(0, 0) })]).text).toBe('10');
   });
@@ -249,6 +256,111 @@ describe('reading order', () => {
   });
 });
 
+describe('direction', () => {
+  const eq = () => math('x');
+  const heb = (t: string) => run(t, { lang: 'he-IL' });
+  const rowOf = (a: string[], b: string[]) =>
+    read([sp([para(a)], { box: bx(0, 0) }), sp([para(b)], { box: bx(3 * IN, 0) })]).text;
+
+  it('orders a row of Hebrew boxes right to left even when each starts with an equation', () => {
+    expect(rowOf([eq(), heb(' ראשון')], [eq(), heb(' שני')])).toBe('x שני\n\nx ראשון');
+  });
+
+  it('takes the direction from the first letters after an equation-only paragraph', () => {
+    const r = read([
+      sp([para([eq()]), para([heb('ראשון')])], { box: bx(0, 0) }),
+      sp([para([eq()]), para([heb('שני')])], { box: bx(3 * IN, 0) }),
+    ]);
+    expect(r.text).toBe('x\nשני\n\nx\nראשון');
+  });
+
+  it('ignores a leading footnote marker', () => {
+    const sup = (t: string) => run(t, { baseline: 30000 });
+    expect(rowOf([sup('2'), heb(' ראשון')], [sup('2'), heb(' שני')])).toBe('[2] שני\n\n[2] ראשון');
+  });
+
+  it('lets an explicit rtl="0" win over Hebrew text', () => {
+    const ltr = (t: string) => `<a:p><a:pPr rtl="0"/>${run(t)}</a:p>`;
+    const r = read([sp([ltr('אחד')], { box: bx(0, 0) }), sp([ltr('שתיים')], { box: bx(3 * IN, 0) })]);
+    expect(r.text).toBe('אחד\n\nשתיים');
+  });
+});
+
+describe('scripts', () => {
+  const SUP = 30000;
+  const SUB = -25000;
+  const sup = (t: string) => run(t, { baseline: SUP });
+  const sub = (t: string) => run(t, { baseline: SUB });
+  const line = (...parts: string[]) => read([sp([para(parts)], { box: bx(0, 0) })]).text;
+
+  it('reads a leading footnote marker as [2], with or without a space', () => {
+    expect(line(sup('2'), run('Break the problem'))).toBe('[2] Break the problem');
+    expect(line(sup('2'), run(' Break the problem'))).toBe('[2] Break the problem');
+  });
+
+  it('reads symbol markers at the start', () => {
+    expect(line(sup('*'), run('Note'))).toBe('[*] Note');
+    expect(line(sup('†'), run('Note'))).toBe('[†] Note');
+  });
+
+  it('reads a marker after a word or punctuation as a footnote reference', () => {
+    expect(line(run('problem'), sup('2'), run(' is hard'))).toBe('problem[2] is hard');
+    expect(line(run('end.'), sup('3'))).toBe('end.[3]');
+    expect(line(run('בעיה'), sup('2'))).toBe('בעיה[2]');
+  });
+
+  it('reads exponents', () => {
+    expect(line(run('x'), sup('2'), run(' + y'), sup('2'))).toBe('x^2 + y^2');
+    expect(line(run('O(n'), sup('2'), run(')'))).toBe('O(n^2)');
+    expect(line(run('2'), sup('n+1'))).toBe('2^(n+1)');
+    expect(line(run('10'), sup('9'))).toBe('10^9');
+    expect(line(run('sec'), sup('2'), run('(x)'))).toBe('sec^2(x)');
+    expect(line(run('x'), sup('2'), run('y'))).toBe('x^2 y');
+    expect(line(run('2'), sup('1'), sup('0'))).toBe('2^10');
+  });
+
+  it('glues ordinals and trademark signs', () => {
+    expect(line(run('1'), sup('st'), run(' place'))).toBe('1st place');
+    expect(line(run('4'), sup('th'))).toBe('4th');
+    expect(line(run('Brand'), sup('TM'))).toBe('Brand™');
+    expect(line(run('Brand'), sup('SM'))).toBe('Brand℠');
+    expect(line(run('Brand'), sup('®'))).toBe('Brand®');
+  });
+
+  it('reads subscripts and never turns them into footnotes', () => {
+    expect(line(run('x'), sub('i'))).toBe('x_i');
+    expect(line(run('log'), sub('2'), run(' n'))).toBe('log_2 n');
+    expect(line(run('H'), sub('2'), run('O'))).toBe('H_2 O');
+    expect(line(run('problem'), sub('2'), run(' is hard'))).toBe('problem_2 is hard');
+  });
+
+  it('keeps a subscript and a superscript together as x_i^2', () => {
+    expect(line(run('x'), sub('i'), sup('2'))).toBe('x_i^2');
+    expect(line(run('σ'), sub('x'), sup('2'))).toBe('σ_x^2');
+    expect(line(run('CO'), sub('2'), sup('3'))).toBe('CO_2^3');
+    expect(line(run('Σ x'), sub('i'), sup('2'))).toBe('Σ x_i^2');
+  });
+
+  it('never writes a bare caret for an unmarked script with no base', () => {
+    expect(line(sup('n+1'), run(' items'))).toBe('n+1 items');
+    expect(line(sub('i'), run(' items'))).toBe('i items');
+  });
+
+  it('keeps whitespace-only script runs as normal text', () => {
+    expect(line(run('a'), sup(' '), run('b'))).toBe('a b');
+  });
+
+  it('accepts a strict percentage baseline', () => {
+    const strict = run('2', { baseline: '30%' });
+    expect(line(strict, run(' Break'))).toBe('[2] Break');
+  });
+
+  it('applies the rules inside table cells', () => {
+    const cell = `<a:tc><a:txBody><a:bodyPr/><a:lstStyle/>${para([run('x'), sup('2')])}</a:txBody></a:tc>`;
+    expect(read([tableFrame([tr([cell, tc(['b'])])], bx(0, 0))]).text).toBe('x^2 | b');
+  });
+});
+
 describe('tables, frames and alternate content', () => {
   it('S23 reads a table as pipe-separated rows', () => {
     const r = read([
@@ -264,7 +376,7 @@ describe('tables, frames and alternate content', () => {
     expect(r.flags.table).toBe(true);
   });
 
-  it('S24 skips merge continuations and keeps empty cells and multi-paragraph cells', () => {
+  it('S24 skips horizontal merge continuations and keeps empty, vertically merged and multi-paragraph cells', () => {
     const rows = [
       tr([tc(['x'], ' gridSpan="2"'), tc([''], ' hMerge="1"'), tc(['z'])]),
       tr([tc(['p']), tc([''], ' vMerge="1"'), tc(['q'])]),
@@ -272,7 +384,24 @@ describe('tables, frames and alternate content', () => {
       tr([tc(['one', 'two']), tc(['end'])]),
       tr([tc(['']), tc([''])]),
     ];
-    expect(read([tableFrame(rows, bx(0, 0))]).text).toBe('x | z\np | q\nx |  | z\none two | end');
+    expect(read([tableFrame(rows, bx(0, 0))]).text).toBe('x | z\np |  | q\nx |  | z\none two | end');
+  });
+
+  it('S24b ignores stale text inside a vMerge continuation', () => {
+    const rows = [
+      tr([tc(['d']), tc(['e']), tc(['f'])]),
+      tr([tc(['d']), tc(['STALE'], ' vMerge="1"'), tc(['f'])]),
+      tr([tc(['g']), tc(['STALE'], ' hMerge="1" vMerge="1"'), tc(['h'])]),
+    ];
+    expect(read([tableFrame(rows, bx(0, 0))]).text).toBe('d | e | f\nd |  | f\ng | h');
+  });
+
+  it('S24a keeps columns aligned across a merged block', () => {
+    const rows = [
+      tr([tc(['a'], ' gridSpan="2" rowSpan="2"'), tc([''], ' hMerge="1"'), tc(['b'])]),
+      tr([tc([''], ' rowSpan="2" vMerge="1"'), tc([''], ' hMerge="1" vMerge="1"'), tc(['c'])]),
+    ];
+    expect(read([tableFrame(rows, bx(0, 0))]).text).toBe('a | b\n | c');
   });
 
   it('S25 orders a table by its p:xfrm', () => {
