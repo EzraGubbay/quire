@@ -99,3 +99,64 @@ describe('layout v2: stacked delimiter dedupe', () => {
     expect(v2(items).text).not.toBe(v1(items).text);
   });
 });
+
+describe('layout v2: scripts need a base', () => {
+  it('turns a superscript at the start of a line into a footnote marker', () => {
+    const items = [
+      make('2', 72, 702, { size: 6 }),
+      make('Break the problem into parts.', 76, 700, { size: 9, eol: true }),
+    ];
+    expect(v1(items).text).toBe('^2Break the problem into parts.');
+    expect(v2(items).text).toBe('[2] Break the problem into parts.');
+  });
+
+  it('keeps a superscript that touches its base', () => {
+    const items = [
+      make('recursion', 72, 700),
+      make('2', 117, 704, { size: 7 }),
+      make('is used', 124, 700, { eol: true }),
+    ];
+    expect(v1(items).text).toBe('recursion^2 is used');
+    expect(v2(items).text).toBe('recursion^2 is used');
+  });
+
+  it('reads a superscript that floats away from every base as plain text', () => {
+    const items = [make('word', 72, 700), make('x', 102, 704, { size: 7, eol: true })];
+    expect(v1(items).text).toBe('word^x');
+    expect(v2(items).text).toBe('word x');
+  });
+
+  it('lets a superscript share the base of the subscript before it (x_i^2)', () => {
+    const items = [
+      make('value', 72, 700),
+      make('i', 97, 698.5, { size: 7 }),
+      make('2', 97, 704, { size: 7, eol: true }),
+    ];
+    expect(v2(items).text).toBe('value_i^2');
+  });
+
+  it('puts a footnote marker at the right edge of a right-to-left line', () => {
+    const items = [make('שלב', 100, 700, { rtl: true }), make('3', 116, 704, { size: 6, eol: true })];
+    expect(v2(items).text).toBe('[3] שלב');
+  });
+
+  describe('code lines', () => {
+    const code = (advance: number, mono = true): PdfTextItem[] => {
+      const w = (n: number, size = 10) => n * advance * size;
+      return [
+        make('Graph', 72, 700, { mono, width: w(5) }),
+        make('*', 72 + w(5), 702, { mono, size: 7.5, width: w(1, 7.5) }),
+        make(' g, int n, float', 72 + w(5) + w(1, 7.5), 700, { mono, width: w(16), eol: true }),
+      ];
+    };
+    it('gives a monospace line no scripts', () => {
+      expect(v1(code(0.6)).text).toBe('Graph^* g, int n, float');
+      expect(v2(code(0.6)).text).toBe('Graph* g, int n, float');
+    });
+    it('still reads a pointer-sized script after a base in a line that is not code', () => {
+      // 0.5 em runs are what any equal-width subset font gives: not a code font.
+      expect(v2(code(0.5)).text).toBe('Graph^* g, int n, float');
+      expect(v2(code(0.6, false)).text).toBe('Graph^* g, int n, float');
+    });
+  });
+});
