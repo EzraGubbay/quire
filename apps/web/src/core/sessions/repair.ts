@@ -126,7 +126,7 @@ interface Planned {
   build: (choice: RepairChoice) => Built;
 }
 
-/** Plans one anomaly: the options on offer (default first) and how to build the ops for a chosen one. */
+/** Plans one anomaly: the options on offer (one is flagged as the default) and how to build the ops for a chosen one. */
 function planned(state: RepairState, a: SessionAnomaly): Planned {
   const nextNumber = (kind: SessionKind): number =>
     Math.max(0, ...state.sessions.filter((s) => s.kind === kind).map((s) => s.number)) + 1;
@@ -209,9 +209,132 @@ function planned(state: RepairState, a: SessionAnomaly): Planned {
         }),
       };
     }
-    default:
-      throw new RepairPlanError('choice_not_available', 'No repair is available for this problem yet.');
+    case 'file_number_mismatch': {
+      const { document: doc, session: o, fileKind, fileNumber, candidates } = a;
+      const parsedTitle = parseSessionName(doc.name)?.title ?? '';
+      const named = candidates[0];
+      // A session that holds only this deck, with a free number: renumbering keeps the deck and its note together.
+      const canRenumber = candidates.length === 0 && fileKind === o.kind && o.documentCount === 1;
+      const target = named
+        ? named.displayTitle
+        : `${displayTitleOf(fileKind, fileNumber, parsedTitle)} (new)`;
+      const options: RepairOption[] = [
+        ...(canRenumber
+          ? [
+              {
+                choice: { kind: 'renumber_session' } as RepairChoice,
+                label: `Renumber ${o.displayTitle} to ${KIND_LABEL[o.kind]} ${fileNumber}`,
+                isDefault: true,
+              },
+            ]
+          : []),
+        { choice: { kind: 'move_to_named' }, label: `Move the deck to ${target}`, isDefault: !canRenumber },
+        { choice: { kind: 'detach' }, label: 'Take the deck out of its session', isDefault: false },
+      ];
+      return {
+        options,
+        build: (choice) => {
+          const from = ptrOf(o);
+          if (choice.kind === 'renumber_session')
+            return {
+              ops: [{ op: 'renumberSession', session: from, from: o.number, to: fileNumber }],
+              warnings: [],
+            };
+          if (choice.kind === 'detach') return { ops: [moveDoc(doc, from, null)], warnings: [] };
+          if (named) return { ops: [moveDoc(doc, from, ptrOf(named))], warnings: [] };
+          const create = createSessionOp(fileKind, fileNumber, parsedTitle);
+          const created = (create as Extract<RepairOp, { op: 'createSession' }>).session;
+          return { ops: [create, moveDoc(doc, from, created)], warnings: [] };
+        },
+      };
+    }
+    case 'title_from_other_file': {
+      const { document: doc, session: o } = a;
+      const hasFile = doc.originalName !== null;
+      const retitle = (to: string): RepairOp[] =>
+        to === doc.title ? [] : [{ op: 'retitleDoc', docId: doc.id, docName: doc.name, from: doc.title, to }];
+      const fromFile = (): RepairOp[] => retitle(deckTitleFromFile(doc.name, o));
+      const toSession = (): RepairOp[] => retitle(o.displayTitle);
+      const warn = ['Wiki links that use the old title will no longer match it.'];
+      const source = a.sources.length === 1 && a.variant === 'other_session' ? a.sources[0] : undefined;
+      const fileOption = (isDefault: boolean): RepairOption => ({
+        choice: { kind: 'retitle_from_file' },
+        label: 'Retitle the deck from its file name',
+        isDefault,
+      });
+      if (a.variant === 'own_session')
+        return {
+          options: [fileOption(true)],
+          build: () => ({ ops: fromFile(), warnings: warn }),
+        };
+      // Default: the deck takes its own session's title. If its file name would then still disagree with the
+      // session (which re-reports the same problem), the file-name title is the default instead.
+      const sessionFixes = repairEffect(state, { anomalyId: a.id, ops: toSession() }).resolved;
+      const fileDefault = hasFile && !sessionFixes;
+      return {
+        options: [
+          {
+            choice: { kind: 'retitle_to_session' },
+            label: `Retitle the deck to ${o.displayTitle}`,
+            isDefault: !fileDefault,
+          },
+          ...(hasFile ? [fileOption(fileDefault)] : []),
+          ...(source
+            ? [
+                {
+                  choice: { kind: 'move_to_source' } as RepairChoice,
+                  label: `Move the deck to ${source.displayTitle}`,
+                  isDefault: false,
+                },
+              ]
+            : []),
+        ],
+        build: (choice) => {
+          if (choice.kind === 'move_to_source' && source)
+            return { ops: [moveDoc(doc, ptrOf(o), ptrOf(source))], warnings: [] };
+          const ops = choice.kind === 'retitle_from_file' ? fromFile() : toSession();
+          return { ops, warnings: warn };
+        },
+      };
+    }
+    case 'unnumbered_deck': {
+      const { document: doc, candidates } = a;
+      const first = candidates[0];
+      return {
+        options: [
+          {
+            choice: first ? { kind: 'attach', sessionId: first.id } : { kind: 'attach' },
+            label: first ? `Attach the deck to ${first.displayTitle}` : 'Attach the deck to a session',
+            isDefault: true,
+          },
+        ],
+        build: (choice) => {
+          if (choice.kind !== 'attach') throw new RepairPlanError('choice_not_available', 'Not available.');
+          if (choice.sessionId) {
+            const s = state.sessions.find((x) => x.id === choice.sessionId);
+            if (!s) throw new RepairPlanError('bad_session', 'That session no longer exists.');
+            return { ops: [moveDoc(doc, null, ptrOf(s))], warnings: [] };
+          }
+          if (a.parsedNumber === undefined)
+            throw new RepairPlanError('choice_not_available', 'The file name has no number: pick a session.');
+          const title = parseSessionName(doc.name)?.title ?? '';
+          const create = createSessionOp(a.parsedKind, a.parsedNumber, title);
+          const created = (create as Extract<RepairOp, { op: 'createSession' }>).session;
+          return { ops: [create, moveDoc(doc, null, created)], warnings: [] };
+        },
+      };
+    }
   }
+}
+
+/** The title a deck gets from its file name, the way an upload names it: "Lecture 3 — Sync". */
+function deckTitleFromFile(name: string, o: { kind: SessionKind; number: number }): string {
+  const p = parseSessionName(name);
+  if (p) return displayTitleOf(p.kind, p.number ?? o.number, p.title);
+  return name
+    .replace(/\.[A-Za-z0-9]{1,5}$/, '')
+    .replace(/[_-]+/g, ' ')
+    .trim();
 }
 
 /** Applies ops to a copy of the state. Pure; mirrors what the database writes, including the FK set-null. */
