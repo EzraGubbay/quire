@@ -35,7 +35,7 @@ export const UNKNOWN_PAGE_CAP = 2000;
 /** A page with less extractable text than this is treated as a figure / scan. */
 export const SPARSE_CHARS = 40;
 /** Don't extract text on the fly from PDFs bigger than this (pages are normally stored at upload). */
-const MAX_ON_THE_FLY_BYTES = 60 * 1024 * 1024;
+export const MAX_ON_THE_FLY_BYTES = 60 * 1024 * 1024;
 /** Bump when the extractor's output changes: it is part of the on-disk cache name. */
 const TEXT_CACHE_VERSION = 1;
 
