@@ -150,7 +150,7 @@ describe('planRepair: duplicate_number', () => {
       expect(plan.ops.filter((o) => o.op === 'moveNote')).toHaveLength(1);
       expect(plan.ops.find((o) => o.op === 'moveNote')).toMatchObject({ to: { id: a.id } });
       expect(plan.warnings).toEqual([
-        'Lecture 1 will have 2 notes; the lecture page shows the older one. Both stay in Notes.',
+        'Lecture 1 will have 2 notes; the lecture page shows the older one. All tied notes stay in Notes.',
       ]);
     });
     it('(c) both empty: the dropped note moves, nothing unlinked', () => {
@@ -165,6 +165,15 @@ describe('planRepair: duplicate_number', () => {
       const plan = planRepair(s, 'duplicate_number:lecture:1');
       expect(simulateRepair(s, plan.ops).notes).toHaveLength(2);
     });
+  });
+
+  it('caps the default renumber target at 999', () => {
+    const a = sess('lecture', 999, '', 1);
+    const b = sess('lecture', 999, '', 2);
+    const s = state({ sessions: [a, b] });
+    expect(err(() => planRepair(s, 'duplicate_number:lecture:999', { kind: 'renumber' })).code).toBe(
+      'number_taken',
+    );
   });
 
   it('renumbers the newest to max+1 and refuses a taken number', () => {
@@ -209,6 +218,17 @@ describe('planRepair: empty_session and errors', () => {
     expect(types(plan.ops)).toEqual(['moveNote', 'deleteSession']);
     expect(plan.ops[0]).toMatchObject({ noteId: n.id, to: null });
     expect(repairEffect(s, plan)).toEqual({ resolved: true, introduced: [] });
+  });
+
+  it('unlinks only textless notes, so a text note keeps the session from being deleted', () => {
+    const a = { ...sess('lecture', 1, '', 1), hasNoteText: false };
+    const empty = note('scratch', a.id, false, 1);
+    const real = note('real', a.id, true, 2);
+    const s: RepairState = { sessions: [a], documents: [], notes: [empty, real] };
+    const plan = planRepair(s, `empty_session:${a.id}`);
+    expect(plan.ops.filter((o) => o.op === 'moveNote')).toEqual([
+      expect.objectContaining({ noteId: empty.id }),
+    ]);
   });
 
   it('rejects an unknown anomaly and a choice the anomaly does not offer', () => {
@@ -355,22 +375,36 @@ describe('planRepair: title_from_other_file', () => {
     expect(plan.choice).toEqual({ kind: 'retitle_from_file' });
     expect(plan.ops[0]).toMatchObject({ to: 'Lecture 2 — Trees' });
     expect(repairEffect(s, plan).resolved).toBe(true);
-    const same = doc('Lecture 2 — Trees', o.id, { originalName: 'Lecture 2 - Trees.pptx' });
-    // The title already equals the file title, yet the session carries "Heaps": the plan has nothing to change
-    // only when the retitle is a no-op, so build the no-op directly.
-    const noop = state({
-      sessions: [{ ...o, title: 'Trees', displayTitle: 'Lecture 2 — Trees' }],
-      documents: [same],
-    });
-    expect(err(() => planRepair(noop, `title_from_other_file:${same.id}`)).code).toBe('anomaly_not_found');
   });
 
-  it('non-conforming file names use the upload default rule', () => {
-    const o = sess('lecture', 2, 'Heaps', 1);
-    const d = doc('Lecture 2 — Heaps', o.id, { originalName: 'My_Fancy-Notes.pptx' });
-    // Not a title-copy by name: detection needs a parsed file title, so there is no anomaly to plan.
-    const s = state({ sessions: [o], documents: [d, doc('y', o.id)] });
-    expect(err(() => planRepair(s, `title_from_other_file:${d.id}`)).code).toBe('anomaly_not_found');
+  it('reaches nothing_to_do when the file title already equals the deck title', () => {
+    const l1 = sess('lecture', 1, 'Locks', 1);
+    const l2 = sess('lecture', 2, 'SIMD', 2);
+    const d = doc('Lecture 1 — Locks', l2.id, { originalName: 'Lecture 1 - Locks.pptx' });
+    const s = state({ sessions: [l1, l2], documents: [d, doc('y', l2.id)] });
+    expect(
+      err(() => planRepair(s, `title_from_other_file:${d.id}`, { kind: 'retitle_from_file' })).code,
+    ).toBe('nothing_to_do');
+  });
+
+  it('non-parsing file names use the upload default rule', () => {
+    const l1 = sess('lecture', 1, 'Locks', 1);
+    const l2 = sess('lecture', 2, 'SIMD', 2);
+    const d = doc('Lecture 1 — Locks', l2.id, { originalName: 'My_Fancy-Notes.pptx' });
+    const s = state({ sessions: [l1, l2], documents: [d, doc('y', l2.id)] });
+    const plan = planRepair(s, `title_from_other_file:${d.id}`, { kind: 'retitle_from_file' });
+    expect(plan.ops[0]).toMatchObject({ op: 'retitleDoc', to: 'My Fancy Notes' });
+  });
+
+  it('a file with no number keeps the session kind and number, never another session title', () => {
+    const o = sess('lecture', 2, 'SIMD', 1);
+    const rec = sess('recitation', 2, 'Heaps', 2);
+    const d = doc('Recitation 2 — Heaps', o.id, { originalName: 'Tirgul Heaps.pptx' });
+    const s = state({ sessions: [o, rec], documents: [d, doc('y', o.id)] });
+    const plan = planRepair(s, `title_from_other_file:${d.id}`, { kind: 'retitle_from_file' });
+    expect(plan.ops[0]).toMatchObject({ to: 'Lecture 2 — Heaps' });
+    expect(repairEffect(s, plan).resolved).toBe(true);
+    expect(repairEffect(s, planRepair(s, `title_from_other_file:${d.id}`)).resolved).toBe(true);
   });
 });
 

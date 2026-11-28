@@ -153,7 +153,11 @@ function planned(state: RepairState, a: SessionAnomaly): Planned {
             isDefault: true,
           },
           {
-            choice: { kind: 'renumber', sessionId: newest.id, number: nextNumber(a.sessionKind) },
+            choice: {
+              kind: 'renumber',
+              sessionId: newest.id,
+              number: Math.min(999, nextNumber(a.sessionKind)),
+            },
             label: `Renumber ${newest.displayTitle} to the next free number`,
             isDefault: false,
           },
@@ -162,7 +166,7 @@ function planned(state: RepairState, a: SessionAnomaly): Planned {
           if (choice.kind === 'merge') return buildMerge(inGroup(choice.keepId));
           if (choice.kind !== 'renumber') throw new RepairPlanError('choice_not_available', 'Not available.');
           const s = inGroup(choice.sessionId);
-          const to = choice.number ?? nextNumber(a.sessionKind);
+          const to = choice.number ?? Math.min(999, nextNumber(a.sessionKind));
           const taken = state.sessions.some((x) => x.kind === s.kind && x.number === to);
           if (!Number.isInteger(to) || to < 0 || to > 999 || taken)
             throw new RepairPlanError('number_taken', `${KIND_LABEL[s.kind]} ${to} is not available.`);
@@ -194,7 +198,7 @@ function planned(state: RepairState, a: SessionAnomaly): Planned {
         const withText = [...keptNotes, ...droppedNotes.map((x) => x.n)].filter((n) => n.hasText).length;
         if (withText > 1)
           warnings.push(
-            `${KIND_LABEL[keep.kind]} ${keep.number} will have ${withText} notes; the lecture page shows the older one. Both stay in Notes.`,
+            `${KIND_LABEL[keep.kind]} ${keep.number} will have ${withText} notes; the ${keep.kind} page shows the older one. All tied notes stay in Notes.`,
           );
         return { ops, warnings };
       }
@@ -204,7 +208,12 @@ function planned(state: RepairState, a: SessionAnomaly): Planned {
       return {
         options: [{ choice: { kind: 'delete' }, label: `Delete ${s.displayTitle}`, isDefault: true }],
         build: () => ({
-          ops: [...notesIn(s.id).map((n) => moveNote(n, ptrOf(s), null)), deleteSessionOp(s)],
+          ops: [
+            ...notesIn(s.id)
+              .filter((n) => !n.hasText)
+              .map((n) => moveNote(n, ptrOf(s), null)),
+            deleteSessionOp(s),
+          ],
           warnings: [],
         }),
       };
@@ -330,7 +339,8 @@ function planned(state: RepairState, a: SessionAnomaly): Planned {
 /** The title a deck gets from its file name, the way an upload names it: "Lecture 3 — Sync". */
 function deckTitleFromFile(name: string, o: { kind: SessionKind; number: number }): string {
   const p = parseSessionName(name);
-  if (p) return displayTitleOf(p.kind, p.number ?? o.number, p.title);
+  // A file that names no number says nothing about the session's number, so it keeps the session's kind and number.
+  if (p) return displayTitleOf(p.number === undefined ? o.kind : p.kind, p.number ?? o.number, p.title);
   return name
     .replace(/\.[A-Za-z0-9]{1,5}$/, '')
     .replace(/[_-]+/g, ' ')
