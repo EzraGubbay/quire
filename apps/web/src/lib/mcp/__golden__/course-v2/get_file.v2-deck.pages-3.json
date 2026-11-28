@@ -1,0 +1,33 @@
+{
+  "request": {
+    "method": "tools/call",
+    "name": "get_file",
+    "arguments": {
+      "course": "<slug:course>",
+      "fileId": "<id:v2-deck>",
+      "pages": "3"
+    }
+  },
+  "response": {
+    "content": [
+      {
+        "type": "text",
+        "lines": [
+          "# Lecture 3 deck",
+          "Course: Golden Course <run> · 3 pages · showing page 3",
+          "",
+          "--- Page 3 · Code ---",
+          "Code",
+          "",
+          "int *p = &x;",
+          "",
+          "n/2 + n/4",
+          "",
+          "[2] Break the problem",
+          "",
+          "[Pages 3 contain formulas whose layout (fractions, sums, limits) is flattened in this text. Call get_page_images with pages=\"3\" to read them exactly.]"
+        ]
+      }
+    ]
+  }
+}

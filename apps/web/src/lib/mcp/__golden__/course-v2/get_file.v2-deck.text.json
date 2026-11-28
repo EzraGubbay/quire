@@ -1,0 +1,43 @@
+{
+  "request": {
+    "method": "tools/call",
+    "name": "get_file",
+    "arguments": {
+      "course": "<slug:course>",
+      "fileId": "<id:v2-deck>"
+    }
+  },
+  "response": {
+    "content": [
+      {
+        "type": "text",
+        "lines": [
+          "# Lecture 3 deck",
+          "Course: Golden Course <run> · 3 pages · showing pages 1-3",
+          "",
+          "--- Page 1 · Complexity ---",
+          "Complexity",
+          "",
+          "Cost is O(n·(N+M)) in the worst case",
+          "",
+          "--- Page 2 · מיון מהיר – Quicksort [figure: get_page_images pages=2] ---",
+          "מיון מהיר – Quicksort",
+          "",
+          "המערך ממוין עם pivot בכל שלב",
+          "",
+          "--- Page 3 · Code ---",
+          "Code",
+          "",
+          "int *p = &x;",
+          "",
+          "n/2 + n/4",
+          "",
+          "[2] Break the problem",
+          "",
+          "[Pages 2 contain images or figures that this text does not include. Call get_page_images with pages=\"2\" to see them.]",
+          "[Pages 1,3 contain formulas whose layout (fractions, sums, limits) is flattened in this text. Call get_page_images with pages=\"1,3\" to read them exactly.]"
+        ]
+      }
+    ]
+  }
+}
