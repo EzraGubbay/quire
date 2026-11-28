@@ -118,13 +118,19 @@ export function createExtractHandler(deps: ExtractDeps): JobHandler<unknown> {
     const sourceHash = sha256(original);
     const pdfTooBig = (doc.fileSize ?? 0) > deps.maxPdfBytes;
 
+    let pdfBytes: Uint8Array | undefined;
     if (!force) {
       const [have, baseline] = await Promise.all([
         deps.readExtraction(documentId, plan.extractor, plan.version),
         pdfTooBig ? undefined : deps.readExtraction(documentId, 'pdf-v1', PDF_V1_VERSION),
       ]);
       const haveOk = have?.sourceHash === sourceHash && have.pages.length === pageCount;
-      if (haveOk && (pdfTooBig || baseline?.pages.length === pageCount)) return;
+      if (haveOk && pdfTooBig) return;
+      if (haveOk && baseline?.pages.length === pageCount && baseline.sourceHash !== null) {
+        // The baseline is current only while it was read from the PDF the document holds now.
+        pdfBytes = await deps.readFile(doc.filePath);
+        if (sha256(pdfBytes) === baseline.sourceHash) return;
+      }
     }
 
     // Phase 1: the PPTX text. Any PptxError means this deck cannot be read: never mix partial PPTX text with anything.
@@ -159,7 +165,7 @@ export function createExtractHandler(deps: ExtractDeps): JobHandler<unknown> {
     if (!pdfTooBig) {
       let analyzer: PdfPages | undefined;
       try {
-        const pdf = await deps.readFile(doc.filePath);
+        const pdf = pdfBytes ?? (await deps.readFile(doc.filePath));
         pdfHash = sha256(pdf);
         analyzer = await deps.openPdf(pdf);
         const pages: ExtractedPage[] = [];
