@@ -4,6 +4,7 @@
 // project / document / session / homework libs — no new queries except lemidaFilesByProject.
 import { stat } from 'node:fs/promises';
 import type { LemidaKind } from '@quire/shared';
+import { documentMarkdown } from '@/core/markdown/document';
 import { safeFileName } from '@/core/text/names';
 import type { Document, Session } from '@/db/schema';
 import { countDocuments, getDocument, listDocuments, listFolders, listPracticeExams } from '@/lib/documents';
@@ -227,7 +228,7 @@ export async function resolveFile(
 
   if (chosen === 'markdown') {
     if (doc.kind !== 'markdown') throw new Error('This file has no markdown body.');
-    const text = `# ${doc.title}\n\n${doc.markdownBody ?? ''}`;
+    const text = documentMarkdown(doc.title, doc.markdownBody);
     return {
       ...base,
       kind: 'markdown',
