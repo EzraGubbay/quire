@@ -1,7 +1,7 @@
 // @vitest-environment node
 // Golden transcripts for tools/list and resources/templates/list of both MCP servers. The tool descriptions
 // are a prompt contract, so any change must show up as a reviewable diff. Needs no database, so it runs in
-// every CI job. Regenerate with UPDATE_GOLDENS=1 (see golden.db.integration.test.ts for the seeded part).
+// every CI job. Regenerate with UPDATE_GOLDENS=1 (see golden.serial-db.test.ts for the seeded part).
 import { mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
