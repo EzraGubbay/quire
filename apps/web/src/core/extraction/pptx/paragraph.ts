@@ -56,7 +56,7 @@ function runs(nodes: XNode[], onMath: () => void): string {
 }
 
 /**
- * Normalises line breaks, drops bidi controls, the BOM and C0 controls (keeping tab and newline, and the
+ * Normalises line breaks (including NEL, U+2028 and U+2029), drops bidi controls, the BOM, C1 and C0 controls (keeping tab and newline, and the
  * joiners ZWJ/ZWNJ), trims line ends but keeps leading spaces (code indentation). Whitespace-only -> ''.
  */
 export function cleanText(s: string): string {
@@ -64,6 +64,9 @@ export function cleanText(s: string): string {
     .replace(/\r\n?/g, '\n')
     // biome-ignore lint/suspicious/noControlCharactersInRegex: the vertical tab is PowerPoint's soft line break.
     .replace(/\u000B/g, '\n')
+    // NEL and the Unicode line and paragraph separators are line breaks too; the other C1 controls are noise.
+    .replace(/[\u0085\u2028\u2029]/g, '\n')
+    .replace(/[\u0080-\u0084\u0086-\u009F]/g, '')
     .replace(/[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '')
     // biome-ignore lint/suspicious/noControlCharactersInRegex: matching control characters is exactly the point.
     .replace(/[\u0000-\u0008\u000C-\u001F\u007F]/g, '')

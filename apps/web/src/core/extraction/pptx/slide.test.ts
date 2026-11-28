@@ -57,6 +57,13 @@ describe('paragraph text', () => {
     expect(r.text).toBe('האלגוריתם PageRank רץ בזמן O(n)');
   });
 
+  it('S2a normalises C1 controls and Unicode line separators', () => {
+    const t = 'a\u2028b\u2029c\u0085d\u0090e';
+    expect(read([sp([para(t)], { box: bx(0, 0) })]).text).toBe('a\nb\nc\nde');
+    const rows = [tr([tc([t])])];
+    expect(read([tableFrame(rows, bx(0, 0))]).text).toBe('a b c de');
+  });
+
   it('S2 joins split runs without separators', () => {
     expect(read([sp([para([run('1'), run('0')])], { box: bx(0, 0) })]).text).toBe('10');
   });
