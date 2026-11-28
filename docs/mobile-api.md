@@ -261,6 +261,12 @@ per error code) plus the chat streams as `.ndjson` (`postMessage.200.normal.ndjs
 FCM `data` map exactly as sent, generated from the builders in `apps/web/src/lib/mobile/push/events.ts`. Apps
 can test against them offline.
 
+`INDEX.json` in the same directory is a manifest generated with the fixtures: `contractVersion` (the spec
+`info.version`), `files` (every fixture name mapped to the lowercase hex sha256 of its exact bytes, names
+sorted) and `generatedFrom` (the sha256 of the OpenAPI file). It is plain 2-space JSON with LF line endings and
+a trailing newline; a `.gitattributes` rule keeps `docs/api/` on LF so the hashes match on every checkout. See
+[`api/CONTRACT.md`](api/CONTRACT.md) for how clients use it.
+
 They are generated from the spec: edit the examples in the OpenAPI file, then run
 `pnpm --filter web mobile:fixtures`. A unit test fails when the committed fixtures are stale, and a
 second test parses every example with the zod schemas in `apps/web/src/lib/mobile/schema.ts`.

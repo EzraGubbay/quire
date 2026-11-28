@@ -1,9 +1,11 @@
 // @vitest-environment node
+import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { buildFixtures, FIXTURES_DIR, SPEC_PATH } from './fixtures';
+import { parse } from 'yaml';
+import { buildFixtures, FIXTURES_DIR, INDEX_NAME, SPEC_PATH } from './fixtures';
 import { PUSH_TYPES, PushPayload, pushFixtureName, pushFixtures } from './push/events';
-import { ChatStreamEvent, ERROR_CODES, ErrorEnvelope } from './schema';
+import { API_VERSION, ChatStreamEvent, ERROR_CODES, ErrorEnvelope } from './schema';
 
 const specText = readFileSync(SPEC_PATH, 'utf8');
 const built = buildFixtures(specText);
@@ -75,5 +77,43 @@ describe('mobile contract fixtures', () => {
     const done = md.at(-1);
     expect(deltas.length).toBe(2);
     expect(done?.type === 'done' ? done.message.content : null).toBe(deltas.join(''));
+  });
+});
+
+describe('INDEX.json', () => {
+  const sha256 = (b: string | Uint8Array) => createHash('sha256').update(b).digest('hex');
+  const text = built.get(INDEX_NAME) as string;
+  const index = JSON.parse(text) as {
+    contractVersion: string;
+    files: Record<string, string>;
+    generatedFrom: string;
+  };
+  const fixtureNames = [...built.keys()].filter((n) => n !== INDEX_NAME).sort();
+
+  it('is generated', () => {
+    expect(text).toBeDefined();
+  });
+
+  it('records the contract version, equal to API_VERSION and info.version', () => {
+    expect(index.contractVersion).toBe(API_VERSION);
+    expect(index.contractVersion).toBe(String(parse(specText).info.version));
+  });
+
+  it('hashes the raw bytes of the spec', () => {
+    expect(index.generatedFrom).toBe(sha256(readFileSync(SPEC_PATH)));
+  });
+
+  it('lists every fixture, sorted, with the hash of the bytes on disk', () => {
+    expect(Object.keys(index.files)).toEqual(fixtureNames);
+    for (const [name, hash] of Object.entries(index.files)) {
+      expect(sha256(readFileSync(`${dir}${name}`)), name).toBe(hash);
+    }
+  });
+
+  it('is deterministic LF JSON with the keys in a fixed order', () => {
+    expect(buildFixtures(specText).get(INDEX_NAME)).toBe(text);
+    expect(text.endsWith('}\n')).toBe(true);
+    expect(text).not.toContain('\r');
+    expect(Object.keys(index)).toEqual(['contractVersion', 'files', 'generatedFrom']);
   });
 });
