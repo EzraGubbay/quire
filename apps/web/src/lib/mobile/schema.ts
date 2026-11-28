@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { PUSH_CATEGORIES } from './push/events';
 
 /** Semver of the v1 contract. Additive-only within v1; breaking changes ship as /v2. */
-export const API_VERSION = '1.3.0';
+export const API_VERSION = '1.4.0';
 
 // ── Error envelope ──────────────────────────────────────────────────────────────────────────────────
 
@@ -287,6 +287,8 @@ export const responseSchemas = {
   'GET /threads 200': z.array(Thread),
   'GET /courses/{course}/threads 200': z.array(Thread),
   'POST /courses/{course}/threads 201': Thread,
+  'POST /courses/{course}/files/{fileId}/thread 200': Thread,
+  'POST /courses/{course}/files/{fileId}/thread 201': Thread,
   'GET /courses/{course}/threads/{threadId}/messages 200': z.array(ChatMessage),
   'POST /courses/{course}/uploads 202': UploadJob,
   'GET /uploads/{uploadId} 200': UploadJob,

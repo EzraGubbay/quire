@@ -65,12 +65,21 @@ const listMessages = vi.fn(async (_threadId: string) => []);
 vi.mock('@/lib/chat', () => ({ listThreads, createThread, getThread, deleteThread, listMessages }));
 vi.mock('@/lib/ai/provider', () => ({ aiConfigured: vi.fn(() => false) }));
 vi.mock('@/lib/chat-turn', () => ({ startChatTurn: vi.fn() }));
+// Core takes (db, { projectId, documentId }); the spy records the project id as its first argument.
+const fileThreadProject = vi.fn((_projectId: string) => undefined);
+vi.mock('@/core/chat/document-thread', () => ({
+  getOrCreateDocumentThread: async (_db: unknown, scope: { projectId: string }) => {
+    fileThreadProject(scope.projectId);
+    return { thread, created: false };
+  },
+}));
 
 const notesList = await import('./notes/route');
 const notesOne = await import('./notes/[noteId]/route');
 const threadsRoute = await import('./threads/route');
 const threadOne = await import('./threads/[threadId]/route');
 const messages = await import('./threads/[threadId]/messages/route');
+const fileThread = await import('./files/[fileId]/thread/route');
 
 const AUTH = { authorization: 'Bearer dev-token' };
 
@@ -86,7 +95,7 @@ interface Case {
 }
 
 const params = (ref: string, extra: Record<string, string> = {}) => ({
-  params: Promise.resolve({ course: ref, noteId: NOTE_ID, threadId: THREAD_ID, ...extra }),
+  params: Promise.resolve({ course: ref, noteId: NOTE_ID, threadId: THREAD_ID, fileId: NOTE_ID, ...extra }),
 });
 const req = (method: string, headers: Record<string, string>, body?: unknown) =>
   new Request('http://localhost/x', {
@@ -146,6 +155,13 @@ const cases: Case[] = [
     run: (ref, h = AUTH) =>
       messages.POST(req('POST', h, { question: 'hi' }), params(ref, { threadId: THREAD_ID })),
     downstream: () => getThread,
+  },
+  {
+    name: 'files/[fileId]/thread POST',
+    okStatus: 200,
+    notFound: 'Course not found',
+    run: (ref, h = AUTH) => fileThread.POST(req('POST', h), params(ref)),
+    downstream: () => fileThreadProject,
   },
 ];
 
