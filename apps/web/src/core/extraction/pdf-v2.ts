@@ -306,6 +306,58 @@ export function collapseDiagramLabels(lines: readonly PdfLine[]): { lines: PdfLi
   return { lines: out, collapsed };
 }
 
+const MARK = '\\p{Nd}{1,2}|[*\u2020\u2021\u00A7]';
+const FOOTNOTE_LINE = new RegExp(`^(?:\\[(${MARK})\\]|(${MARK}))\\s+\\p{L}`, 'u');
+// A word of at least three letters followed by a raised marker (layout v2 writes a superscript as ^2 or ^{12}).
+const AFTER_WORD_MARKER = new RegExp(
+  `(\\p{L}{3,})\\^(?:\\{(${MARK})\\}|(${MARK}))(?=$|[\\s.,;:!?)\\]])`,
+  'gu',
+);
+
+/**
+ * After-word footnote markers: `problem^2` becomes `problem[2]` when the same page has a smaller line at the
+ * bottom that starts with that marker (`2 Proof in the appendix.`, which becomes `[2] Proof...`). The matching
+ * footnote line is the only signal that makes this safe: `n^2` and `x^2` stay as they are. A footnote that
+ * continues on the next page keeps its raised marker, which is the safe direction.
+ */
+export function linkFootnotes(
+  lines: readonly PdfLine[],
+  height: number,
+  bodyFs: number,
+): { lines: PdfLine[]; linked: number } {
+  const notes = new Map<string, number[]>();
+  let topNote = Number.NEGATIVE_INFINITY;
+  lines.forEach((l, i) => {
+    if (l.y > FOOTNOTE_ZONE * height || l.fs > FOOTNOTE_MAX_FS * bodyFs) return;
+    const m = FOOTNOTE_LINE.exec(l.text);
+    const mark = m?.[1] ?? m?.[2];
+    if (mark === undefined) return;
+    notes.set(mark, [...(notes.get(mark) ?? []), i]);
+    topNote = Math.max(topNote, l.y);
+  });
+  if (notes.size === 0) return { lines: [...lines], linked: 0 };
+  const out = lines.map((l) => ({ ...l }));
+  const used = new Set<string>();
+  let linked = 0;
+  for (const l of out) {
+    if (l.y <= topNote) continue;
+    l.text = l.text.replace(AFTER_WORD_MARKER, (whole, base: string, braced?: string, bare?: string) => {
+      const mark = braced ?? bare ?? '';
+      if (!notes.has(mark)) return whole;
+      used.add(mark);
+      linked++;
+      return `${base}[${mark}]`;
+    });
+  }
+  for (const mark of used) {
+    for (const i of notes.get(mark) ?? []) {
+      const l = out[i] as PdfLine;
+      if (!l.text.startsWith('[')) l.text = `[${mark}] ${l.text.slice(mark.length).trimStart()}`;
+    }
+  }
+  return { lines: out, linked };
+}
+
 /** Pages with no lines of their own keep their layout text; this builds the text of the others. */
 const joinLines = (lines: readonly PdfLine[]): string =>
   lines
@@ -336,6 +388,11 @@ export function pdfV2Pages(pages: readonly PdfV2PageInput[]): { pages: Extracted
     if (lines && drop) {
       lines = lines.filter((_, i) => !drop.has(i));
       stats.running += drop.size;
+    }
+    if (lines) {
+      const linked = linkFootnotes(lines, page.height, bodyFs);
+      lines = linked.lines;
+      stats.footnotes += linked.linked;
     }
     let diagrams = 0;
     if (lines) {

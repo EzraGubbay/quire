@@ -327,3 +327,65 @@ describe('pdfV2Pages: scattered diagram labels', () => {
     );
   });
 });
+
+describe('pdfV2Pages: after-word footnote markers', () => {
+  const small = (text: string, y = 80, fs = 8) => line(text, y, { fs });
+  const textOf = (lines: PdfLine[]) => {
+    // Body text of size 10 dominates, so the footnote line (8) is clearly smaller.
+    const filler = Array.from({ length: 3 }, (_, i) =>
+      line('A long filler line of ordinary body text.', 500 - i * 20),
+    );
+    return pdfV2Pages([page(1, [...filler, ...lines])]);
+  };
+
+  it('C1: links the marker and rewrites the bare footnote line', () => {
+    const result = textOf([line('Break recursion^2 into parts.', 600), small('2 Proof in the appendix.')]);
+    const out = result.pages[0]?.text.split('\n') ?? [];
+    expect(out).toContain('Break recursion[2] into parts.');
+    expect(out).toContain('[2] Proof in the appendix.');
+    expect(result.stats.footnotes).toBe(1);
+  });
+
+  it('C2: a footnote line that already reads [2] is left alone and the ref is rewritten', () => {
+    const out = textOf([line('Break recursion^2 into parts.', 600), small('[2] Proof in the appendix.')])
+      .pages[0]?.text;
+    expect(out).toContain('Break recursion[2] into parts.');
+    expect(out).toContain('[2] Proof in the appendix.');
+  });
+
+  it('C3: a marker without a footnote line is unchanged', () => {
+    expect(textOf([line('Break recursion^2 into parts.', 600)]).pages[0]?.text).toContain('recursion^2');
+  });
+
+  it('C4: a short base (n^2, T(n) = n^2) is never a footnote ref', () => {
+    const out = textOf([line('T(n) = n^2 and O(n^2).', 600), small('2 Proof in the appendix.')]).pages[0]
+      ?.text;
+    expect(out).toContain('T(n) = n^2 and O(n^2).');
+    expect(out).toContain('\n2 Proof in the appendix.');
+  });
+
+  it('C5: a footnote-like line at body size, or in the top zone, rewrites nothing', () => {
+    const body10 = textOf([line('Break recursion^2 into parts.', 600), line('2 Proof in the appendix.', 80)]);
+    expect(body10.pages[0]?.text).toContain('recursion^2');
+    const top = textOf([line('Break recursion^2 into parts.', 400), small('2 Proof in the appendix.', 700)]);
+    expect(top.pages[0]?.text).toContain('recursion^2');
+  });
+
+  it('C6: a two-digit marker in braces', () => {
+    const out = textOf([line('The problem^{12} again.', 600), small('12 See chapter two.')]).pages[0]?.text;
+    expect(out).toContain('The problem[12] again.');
+    expect(out).toContain('[12] See chapter two.');
+  });
+
+  it('C7: an asterisk marker', () => {
+    const out = textOf([line('A word^* here.', 600), small('* Note that this holds.')]).pages[0]?.text;
+    expect(out).toContain('A word[*] here.');
+    expect(out).toContain('[*] Note that this holds.');
+  });
+
+  it('only links a marker that has its own footnote', () => {
+    const out = textOf([line('Alpha^3 and beta^2 end.', 600), small('2 Proof in the appendix.')]).pages[0]
+      ?.text;
+    expect(out).toContain('Alpha^3 and beta[2] end.');
+  });
+});
