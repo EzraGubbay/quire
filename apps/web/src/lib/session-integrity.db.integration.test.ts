@@ -3,7 +3,7 @@
 //   QUIRE_DB_TESTS=1 DATABASE_URL=postgres://… pnpm --filter web exec vitest run session-integrity.db.integration
 // Every row belongs to run-unique projects and is deleted afterwards (the project cascade); never truncates.
 import { randomUUID } from 'node:crypto';
-import { eq, inArray } from 'drizzle-orm';
+import { asc, eq, inArray } from 'drizzle-orm';
 import { afterAll, describe, expect, it } from 'vitest';
 import { db, getSql } from '@/db/client';
 import { assignments, documents, folders, lemidaFiles, notes, projects, sessions } from '@/db/schema';
@@ -35,10 +35,19 @@ async function newDoc(projectId: string, title: string, extra: Partial<typeof do
   if (!d) throw new Error('no doc');
   return d;
 }
+// Rows are ordered by id: without ORDER BY, Postgres may return them in a different order between the two reads.
 const snapshot = async (projectId: string) => ({
-  sessions: await db.select().from(sessions).where(eq(sessions.projectId, projectId)),
-  documents: await db.select().from(documents).where(eq(documents.projectId, projectId)),
-  notes: await db.select().from(notes).where(eq(notes.projectId, projectId)),
+  sessions: await db
+    .select()
+    .from(sessions)
+    .where(eq(sessions.projectId, projectId))
+    .orderBy(asc(sessions.id)),
+  documents: await db
+    .select()
+    .from(documents)
+    .where(eq(documents.projectId, projectId))
+    .orderBy(asc(documents.id)),
+  notes: await db.select().from(notes).where(eq(notes.projectId, projectId)).orderBy(asc(notes.id)),
 });
 
 describe.skipIf(!run)('session integrity loader (integration)', () => {

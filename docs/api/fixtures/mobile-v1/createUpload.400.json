@@ -1,6 +1,7 @@
 {
   "error": {
     "code": "invalid_request",
-    "message": "Idempotency-Key header is required"
+    "message": "Idempotency-Key header is required",
+    "retryable": false
   }
 }

@@ -464,6 +464,10 @@ export const chatMessages = pgTable(
     outputTokens: integer('output_tokens'),
     costUsd: real('cost_usd'),
     error: text('error'),
+    /** Why a failed turn failed (open set: budget, quota, rate_limit, auth, other). Null on success and on rows that failed before this was recorded. */
+    errorKind: text('error_kind'),
+    /** Whether re-asking the same question unchanged may succeed, decided when the turn failed. Null as for errorKind. */
+    errorRetryable: boolean('error_retryable'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index('chat_messages_thread_idx').on(t.threadId, t.createdAt)],

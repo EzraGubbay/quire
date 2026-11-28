@@ -22,6 +22,8 @@ export interface TinyPage {
   runs: TinyRun[];
   /** An embedded raster image drawn into this box. */
   image?: { x: number; y: number; width: number; height: number };
+  /** More images (the same raster, drawn after `image`), one placement each. */
+  images?: { x: number; y: number; width: number; height: number }[];
 }
 
 export const PAGE_WIDTH = 595;
@@ -56,6 +58,8 @@ export interface TinyFontOptions {
   toUnicode?: false | Record<string, string>;
   /** Advance of every glyph, as a fraction of the font size (default `GLYPH_EM`). */
   advance?: number;
+  /** The BaseFont name in the font descriptor (default `Tiny-<name>`). Keep names distinct between fonts. */
+  fontName?: string;
 }
 
 export function tinyPdf(
@@ -102,7 +106,7 @@ export function tinyPdf(
     const toUnicode = fontOpts.toUnicode === false ? undefined : add(stream('', cmap));
     // pdf.js only starts a new text item at a font change when the fonts' names differ.
     const descriptor = add(
-      `<< /Type /FontDescriptor /FontName /Tiny-${name} /Flags 4 /FontBBox [0 0 500 700] /ItalicAngle 0 ` +
+      `<< /Type /FontDescriptor /FontName /${fontOpts.fontName ?? `Tiny-${name}`} /Flags 4 /FontBBox [0 0 500 700] /ItalicAngle 0 ` +
         '/Ascent 700 /Descent 0 /CapHeight 700 /StemV 80 >>',
     );
     return add(
@@ -129,6 +133,9 @@ export function tinyPdf(
     }
     if (page.image) {
       const { x, y, width, height } = page.image;
+      ops.push(`q ${width} 0 0 ${height} ${x} ${y} cm /Im0 Do Q`);
+    }
+    for (const { x, y, width, height } of page.images ?? []) {
       ops.push(`q ${width} 0 0 ${height} ${x} ${y} cm /Im0 Do Q`);
     }
     const content = add(stream('', ops.join('\n')));
