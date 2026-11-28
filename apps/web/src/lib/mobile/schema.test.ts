@@ -192,6 +192,30 @@ describe('response examples vs zod (drift guard)', () => {
       for (const l of lines) expect(ChatStreamEvent.safeParse(JSON.parse(l)).success, l).toBe(true);
     }
   });
+
+  it('NDJSON error lines carry the retryable the server decides for their kind', () => {
+    const r = all.find(
+      (x) => x.key === 'POST /courses/{course}/threads/{threadId}/messages' && x.status === '200',
+    );
+    const nd = r?.content['application/x-ndjson'] as Resp['content'][string];
+    const expected: Record<string, boolean> = { budget: false, quota: false, auth: false, rate_limit: true };
+    let seen = 0;
+    for (const ex of examplesOf(nd))
+      for (const l of String(ex).split('\n').filter(Boolean)) {
+        const ev = JSON.parse(l);
+        if (ev.type !== 'error') continue;
+        seen++;
+        expect(ev.retryable, l).toBe(expected[ev.kind]);
+      }
+    expect(seen).toBeGreaterThanOrEqual(2);
+  });
+
+  it('ChatStreamEvent rejects an error line without retryable', () => {
+    expect(ChatStreamEvent.safeParse({ type: 'error', code: 'internal', message: 'm' }).success).toBe(false);
+    expect(
+      ChatStreamEvent.safeParse({ type: 'error', code: 'internal', message: 'm', retryable: true }).success,
+    ).toBe(true);
+  });
 });
 
 describe('zod schemas', () => {

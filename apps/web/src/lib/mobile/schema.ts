@@ -198,7 +198,13 @@ export const ChatStreamEvent = z.discriminatedUnion('type', [
   z.object({ type: z.literal('user'), message: ChatMessage }),
   z.object({ type: z.literal('delta'), text: z.string() }),
   z.object({ type: z.literal('done'), message: ChatMessage, fallback: z.boolean().optional() }),
-  z.object({ type: z.literal('error'), code: ErrorCode, message: z.string(), kind: z.string().optional() }),
+  z.object({
+    type: z.literal('error'),
+    code: ErrorCode,
+    message: z.string(),
+    kind: z.string().optional(),
+    retryable: z.boolean(),
+  }),
 ]);
 export type ChatStreamEvent = z.infer<typeof ChatStreamEvent>;
 

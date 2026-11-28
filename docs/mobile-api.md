@@ -137,7 +137,13 @@ curl "$BASE/api/mobile/v1/uploads/$UPLOAD_ID" -H "Authorization: Bearer $TOKEN"
 | `user` | `message` | The persisted user message. Always first. |
 | `delta` | `text` | A chunk of the answer; concatenate in order. Zero or more. |
 | `done` | `message`, `fallback?` | The persisted assistant message (with `citations`). Terminal. |
-| `error` | `code`, `message`, `kind?` | The answer failed after the stream began. Terminal. `code` is an error code below. |
+| `error` | `code`, `message`, `kind?`, `retryable` | The answer failed after the stream began. Terminal. `code` is an error code below. |
+
+`kind` is an open set (tolerate unknown values): `budget` (the system-wide monthly AI budget, shared by all
+users, is used up), `rate_limit` (the server's AI provider is throttling), `quota` and `auth` (the server's AI
+provider account refuses requests) and `other`. The server decides `retryable` per failure; offer Retry from it
+alone, never from `kind`. A system-wide budget, quota or auth failure is not retryable; a throttle or an
+unexpected server failure is, unless the provider answered with a 4xx status.
 
 Failures before the stream starts (bad body, unknown thread, AI down at the start) are a normal
 non-200 response in the error envelope. Citations never carry the web-only `href`.

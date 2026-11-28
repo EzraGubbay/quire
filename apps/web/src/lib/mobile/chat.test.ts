@@ -77,10 +77,33 @@ describe('error codes and stream shape', () => {
       fallback: true,
     });
     const e = ChatStreamEvent.parse(s.error({ message: 'm', kind: 'budget', retryable: false, saved: row }));
-    expect(e).toMatchObject({
+    expect(e).toEqual({
       type: 'error',
       code: 'rate_limited',
+      message: 'm',
       kind: 'budget',
+      retryable: false,
+    });
+  });
+
+  it('error carries retryable true for a provider throttle', () => {
+    const row = {
+      id: 'm1',
+      role: 'assistant',
+      content: '',
+      citations: [],
+      error: 'slow',
+      createdAt: new Date(),
+    };
+    const e = ChatStreamEvent.parse(
+      mobileStreamShape().error({ message: 'slow', kind: 'rate_limit', retryable: true, saved: row }),
+    );
+    expect(e).toEqual({
+      type: 'error',
+      code: 'rate_limited',
+      message: 'slow',
+      kind: 'rate_limit',
+      retryable: true,
     });
   });
 });

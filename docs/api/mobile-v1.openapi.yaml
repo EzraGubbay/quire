@@ -572,6 +572,18 @@ paths:
       description: |
         Streams one JSON event per line: `user` first, zero or more `delta`, then `done` or `error`.
         Failures before the stream starts use the normal error envelope (e.g. 503 `ai_unavailable`).
+
+        The `error` line carries `code`, `message`, `kind` and `retryable`. The server decides `retryable` per
+        failure and stores it with the failed answer; clients offer Retry from it alone, never from `code` or
+        `kind`:
+
+        | `kind` | `code` | `retryable` | Cause |
+        |---|---|---|---|
+        | `budget` | `rate_limited` | false | The system-wide monthly AI budget (shared by all users, not a per-user quota) is used up, or the provider blocks requests for budget reasons |
+        | `rate_limit` | `rate_limited` | true | The server's AI provider is throttling requests |
+        | `quota` | `ai_unavailable` | false | The server's AI provider account is out of quota |
+        | `auth` | `ai_unavailable` | false | The server's AI provider credential is refused |
+        | `other` | `internal` | true, unless the provider answered with a 4xx status | Unexpected failure, provider outage or timeout |
       operationId: postMessage
       tags: [chat]
       requestBody:
@@ -599,12 +611,12 @@ paths:
                   value: |
                         {"type":"user","message":{"id":"c1d2e3f4-0a1b-4c2d-8e3f-4a5b6c7d8e9f","role":"user","content":"What is convolution?","citations":[],"error":null,"createdAt":"2026-11-03T10:01:00Z"}}
                         {"type":"delta","text":"Convolution slides "}
-                        {"type":"error","code":"ai_unavailable","message":"The AI service is currently unavailable","kind":"quota"}
+                        {"type":"error","code":"ai_unavailable","message":"The AI service is currently unavailable","kind":"quota","retryable":false}
                 error-budget:
                   summary: AI budget exhausted after the user message was saved (terminal, not retryable)
                   value: |
                         {"type":"user","message":{"id":"c1d2e3f4-0a1b-4c2d-8e3f-4a5b6c7d8e9f","role":"user","content":"Summarise the whole course","citations":[],"error":null,"createdAt":"2026-11-03T10:01:00Z"}}
-                        {"type":"error","code":"rate_limited","message":"You have reached this month's AI budget","kind":"budget"}
+                        {"type":"error","code":"rate_limited","message":"System-wide monthly AI budget reached ($25.00 of $25.00). Resets 1 Dec. Raise it in Settings.","kind":"budget","retryable":false}
                 markdown:
                   summary: Answer with Markdown and a LaTeX block, streamed in two deltas
                   value: |

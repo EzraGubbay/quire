@@ -78,11 +78,12 @@ export function mobileStreamShape(): ChatStreamShape<MessageRow> {
   return {
     user: (m) => ({ type: 'user', message: toMessage(m) }),
     done: (m, fallback) => ({ type: 'done', message: toMessage(m), fallback }),
-    error: ({ message, kind }) => ({
+    error: ({ message, kind, retryable }) => ({
       type: 'error',
       code: errorCodeFor(kind),
       message,
       kind,
+      retryable,
     }),
   };
 }
