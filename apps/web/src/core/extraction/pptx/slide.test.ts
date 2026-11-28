@@ -2,6 +2,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   br,
+  chartFrame,
+  chartXml,
   fld,
   graphicFrame,
   group,
@@ -18,7 +20,7 @@ import {
 } from '@/lib/testing/tiny-pptx';
 import { PptxError } from './errors';
 import { openPptx, type PptxPackage, type SlideRef } from './presentation';
-import { noFlags, readSlide } from './slide';
+import { MAX_AUX_PART_BYTES, noFlags, readSlide } from './slide';
 
 const bx = (x: number, y: number, cx = IN, cy = IN / 2): TinyBox => ({ x, y, cx, cy });
 const read = (shapes: string[], opts?: TinyPptxOptions) => {
@@ -436,6 +438,85 @@ describe('tables, frames and alternate content', () => {
     expect(r.text).toBe('');
     expect(r.flags.chart).toBe(true);
     expect(r.flags.smartArt).toBe(true);
+  });
+
+  it('S26a reads a chart title and series names behind the frame', () => {
+    const xml = chartXml({ title: 'Revenue', series: ['EU', 'US'] });
+    const pkg = openPptx(
+      tinyPptx(
+        [
+          {
+            shapes: [chartFrame('rId9', bx(0, 0, 4 * IN, 3 * IN))],
+            rels: [{ id: 'rId9', type: 'chart', target: '../charts/chart1.xml' }],
+          },
+        ],
+        { extra: { 'ppt/charts/chart1.xml': xml } },
+      ),
+    );
+    const r = readSlide(pkg, pkg.slides[0] as SlideRef);
+    expect(r.text).toBe('[chart] Revenue; series: EU, US');
+    expect(r.flags.chart).toBe(true);
+  });
+
+  it('S26b keeps the chart flag and never throws when the chart part is unusable', () => {
+    const rels = [{ id: 'rId9', type: 'chart', target: '../charts/chart1.xml' }];
+    // Incompressible padding, so the part is over the cap and still within the zip ratio limit.
+    let seed = 1;
+    const noise = Array.from({ length: MAX_AUX_PART_BYTES }, () => {
+      seed = (seed * 1103515245 + 12345) % 2147483648;
+      return String.fromCharCode(97 + ((seed >> 16) % 26));
+    }).join('');
+    const big = chartXml({ title: 'Big' }).replace('</c:chartSpace>', `<!--${noise}--></c:chartSpace>`);
+    const cases: Record<string, TinyPptxOptions['extra']> = {
+      'a missing part': {},
+      'a malformed part': { 'ppt/charts/chart1.xml': '<c:chartSpace><oops></c:chartSpace>' },
+      'a wrong root': { 'ppt/charts/chart1.xml': '<p:sld xmlns:p="u"/>' },
+      'an oversize part': { 'ppt/charts/chart1.xml': big },
+    };
+    for (const [label, extra] of Object.entries(cases)) {
+      const pkg = openPptx(
+        tinyPptx([{ shapes: [chartFrame('rId9', bx(0, 0, 4 * IN, 3 * IN))], rels }], { extra }),
+      );
+      const r = readSlide(pkg, pkg.slides[0] as SlideRef);
+      expect([label, r.text, r.flags.chart]).toEqual([label, '', true]);
+    }
+  });
+
+  it('S26c ignores a chart relationship of another type or one that points at the slide', () => {
+    const frame = chartFrame('rId9', bx(0, 0, 4 * IN, 3 * IN));
+    const wrongType = openPptx(
+      tinyPptx([{ shapes: [frame], rels: [{ id: 'rId9', type: 'image', target: '../charts/chart1.xml' }] }], {
+        extra: { 'ppt/charts/chart1.xml': chartXml({ title: 'T' }) },
+      }),
+    );
+    expect(readSlide(wrongType, wrongType.slides[0] as SlideRef).text).toBe('');
+    const self = openPptx(
+      tinyPptx([{ shapes: [frame], rels: [{ id: 'rId9', type: 'chart', target: 'slide1.xml' }] }]),
+    );
+    expect(readSlide(self, self.slides[0] as SlideRef)).toMatchObject({ text: '', flags: { chart: true } });
+  });
+
+  it('S26d reads a chart inside a group', () => {
+    const xml = chartXml({ title: 'Inner' });
+    const pkg = openPptx(
+      tinyPptx(
+        [
+          {
+            shapes: [
+              group([chartFrame('rId9', bx(0, 0, IN, IN))], {
+                off: [0, 0],
+                ext: [IN, IN],
+                chOff: [0, 0],
+                chExt: [IN, IN],
+              }),
+            ],
+            rels: [{ id: 'rId9', type: 'chart', target: '../charts/chart1.xml' }],
+          },
+        ],
+        { extra: { 'ppt/charts/chart1.xml': xml } },
+      ),
+    );
+    expect(readSlide(pkg, pkg.slides[0] as SlideRef).text).toBe('[chart] Inner');
   });
 
   it('S27 uses the known Choice and never also the Fallback', () => {

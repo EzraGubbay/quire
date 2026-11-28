@@ -1,5 +1,6 @@
 import { PptxError } from './errors';
 import { explicitRtl, letterRtl, mcBranch, paragraphParts, tableText } from './paragraph';
+import { chartText } from './parts';
 import type { PptxPackage, Rel, SlideRef } from './presentation';
 import { child, children, path, type XNode } from './xml';
 
@@ -204,8 +205,11 @@ function walk(nodes: XNode[], t: Tx, top: boolean, ctx: Ctx): Block[] {
         ctx.flags.table = true;
         const tbl = data && child(data, 'a:tbl');
         add(tbl ? tableText(tbl, ctx.onMath) : '', mapBox(rawBox(child(n, 'p:xfrm')), t));
-      } else if (uri.endsWith('/chart')) ctx.flags.chart = true;
-      else if (uri.endsWith('/diagram')) ctx.flags.smartArt = true;
+      } else if (uri.endsWith('/chart')) {
+        ctx.flags.chart = true;
+        const rid = data && child(data, 'c:chart')?.attrs['r:id'];
+        add(ctx.aux(rid, /\/chart$/i, chartText) ?? '', mapBox(rawBox(child(n, 'p:xfrm')), t));
+      } else if (uri.endsWith('/diagram')) ctx.flags.smartArt = true;
     } else if (n.name === 'p:grpSp' && !isHidden(n)) {
       const x = path(n, 'p:grpSpPr', 'a:xfrm');
       const local = x && groupLocal(x);

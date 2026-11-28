@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { EMU_PER_INCH as IN, para, run, sp, tinyPptx } from '@/lib/testing/tiny-pptx';
+import { chartFrame, chartXml, EMU_PER_INCH as IN, para, run, sp, tinyPptx } from '@/lib/testing/tiny-pptx';
 import { PptxError } from './errors';
 import { PPTX_EXTRACTOR, PPTX_READER_VERSION, pptxSlides, readPptx } from './index';
 import { openPptx, type PptxPackage, type SlideRef } from './presentation';
@@ -112,6 +112,22 @@ describe('readPptx', () => {
     expect(t.live.size).toBe(0);
     const again = t.wrapped.part('ppt/slides/slide1.xml');
     expect(again).not.toBe(t.first.get('ppt/slides/slide1.xml'));
+  });
+
+  it('I6b reads a chart with at most three parsed parts alive and releases them all', () => {
+    const slides = Array.from({ length: 5 }, () => ({
+      shapes: [chartFrame('rId9', box(0, 0))],
+      rels: [{ id: 'rId9', type: 'chart', target: '../charts/chart1.xml' }],
+    }));
+    const t = track(
+      openPptx(
+        tinyPptx(slides, { extra: { 'ppt/charts/chart1.xml': chartXml({ title: 'T', series: ['A'] }) } }),
+      ),
+    );
+    const out = [...pptxSlides(t.wrapped)];
+    expect(out.map((s) => s.text)).toEqual(slides.map(() => '[chart] T; series: A'));
+    expect(t.max()).toBeLessThanOrEqual(3);
+    expect(t.live.size).toBe(0);
   });
 
   it('I7 bounds the layout cache and still orders by each layout', () => {

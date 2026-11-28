@@ -175,6 +175,32 @@ export const graphicFrame = (uriSuffix: 'chart' | 'diagram', box: TinyBox): stri
   `<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="6" name="Frame"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr>` +
   `${xfrm(box, 'p:xfrm')}<a:graphic><a:graphicData uri="${NS_A}/${uriSuffix}"/></a:graphic></p:graphicFrame>`;
 
+const NS_C = 'http://schemas.openxmlformats.org/drawingml/2006/chart';
+
+/** A chart graphicFrame that points at the slide relationship `rid`. */
+export const chartFrame = (rid: string, box: TinyBox): string =>
+  `<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="7" name="Chart"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr>` +
+  `${xfrm(box, 'p:xfrm')}<a:graphic><a:graphicData uri="${NS_C}"><c:chart xmlns:c="${NS_C}" r:id="${rid}"/></a:graphicData></a:graphic></p:graphicFrame>`;
+
+/**
+ * A chart part. `title` is a rich title, `titleRef` a cached string-reference title, `series` the series
+ * names (each as a cached string reference).
+ */
+export const chartXml = (opts: { title?: string; titleRef?: string; series?: string[] } = {}): string => {
+  const title = opts.title
+    ? `<c:title><c:tx><c:rich><a:bodyPr/><a:p><a:r><a:t>${escapeXml(opts.title)}</a:t></a:r></a:p></c:rich></c:tx></c:title>`
+    : opts.titleRef
+      ? `<c:title><c:tx><c:strRef><c:f>Sheet1!$A$1</c:f><c:strCache><c:ptCount val="1"/><c:pt idx="0"><c:v>${escapeXml(opts.titleRef)}</c:v></c:pt></c:strCache></c:strRef></c:tx></c:title>`
+      : '';
+  const ser = (opts.series ?? [])
+    .map(
+      (name, i) =>
+        `<c:ser><c:idx val="${i}"/><c:order val="${i}"/><c:tx><c:strRef><c:f>Sheet1!$B$1</c:f><c:strCache><c:ptCount val="1"/><c:pt idx="0"><c:v>${escapeXml(name)}</c:v></c:pt></c:strCache></c:strRef></c:tx></c:ser>`,
+    )
+    .join('');
+  return `${DECL}<c:chartSpace xmlns:c="${NS_C}" xmlns:a="${NS_A}" xmlns:r="${NS_R}"><c:chart>${title}<c:plotArea><c:barChart>${ser}</c:barChart></c:plotArea></c:chart></c:chartSpace>`;
+};
+
 /** A whole slide part around the given shapes. */
 export const slideXml = (shapes: string[], opts: { show?: boolean } = {}): string =>
   `${DECL}<p:sld ${ROOT_NS}${opts.show === false ? ' show="0"' : ''}><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>${shapes.join('')}</p:spTree></p:cSld></p:sld>`;
@@ -184,6 +210,8 @@ export interface TinySlide {
   /** A whole slide part; overrides `shapes`. */
   xml?: string;
   show?: boolean;
+  /** Extra relationships of this slide. A `type` containing `://` is used as is, else it is under the OOXML relationships namespace. */
+  rels?: { id: string; type: string; target: string }[];
 }
 
 export interface TinyPptxOptions {
@@ -263,6 +291,11 @@ export function tinyPptx(slides: TinySlide[], opts: TinyPptxOptions = {}): Uint8
     files[`ppt/slides/slide${i + 1}.xml`] = s.xml ?? slideXml(s.shapes ?? [], { show: s.show });
     files[`ppt/slides/_rels/slide${i + 1}.xml.rels`] = rels([
       rel('rId1', 'slideLayout', '../slideLayouts/slideLayout1.xml'),
+      ...(s.rels ?? []).map((r) =>
+        r.type.includes('://')
+          ? `<Relationship Id="${r.id}" Type="${escapeXml(r.type)}" Target="${escapeXml(r.target)}"/>`
+          : rel(r.id, r.type, r.target),
+      ),
     ]);
   });
 
