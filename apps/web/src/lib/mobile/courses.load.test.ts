@@ -114,3 +114,17 @@ describe('course-file loaders (characterization)', () => {
     expect(await loadCourseDetail('kairos')).toBeNull();
   });
 });
+
+describe('query counts', () => {
+  it('loadCourseFiles resolves once and lists documents once', async () => {
+    await loadCourseFiles('parallel');
+    expect(listDocuments).toHaveBeenCalledTimes(1);
+    expect(getProjectBySlug.mock.calls.length + getProjectById.mock.calls.length).toBe(1);
+  });
+  it('loadCourseDetail lists documents once and counts no course', async () => {
+    await loadCourseDetail('parallel');
+    expect(listDocuments).toHaveBeenCalledTimes(1);
+    expect(listProjects).not.toHaveBeenCalled();
+    expect(countDocuments).not.toHaveBeenCalled();
+  });
+});

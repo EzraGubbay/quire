@@ -1,10 +1,11 @@
-// Thin mobile mappers + loaders for /api/mobile/v1/courses. Data assembly and labelling are reused from
-// lib/mcp/courses (listCourses / listCourseFiles / resolveCourse) and lib/sessions — nothing is re-labelled here.
+// Thin mobile mappers + loaders for /api/mobile/v1/courses. Data assembly and labelling come from the shared
+// catalog (core/catalog/course-files.ts) via lib/mcp/courses (loadCatalog / courseSummary / resolveCourse)
+// and lib/sessions; nothing is re-labelled here.
 import type { Session } from '@/db/schema';
-import { listDocuments } from '@/lib/documents';
 import {
-  listCourseFiles,
+  courseSummary,
   listCourses,
+  loadCatalog,
   type CourseFile as McpCourseFile,
   type CourseSummary as McpCourseSummary,
   resolveCourse,
@@ -79,22 +80,14 @@ export const loadCourses = (): Promise<CourseSummary[]> => listCourses();
 export async function loadCourseDetail(course: string): Promise<CourseDetail | null> {
   const p = await courseProject(course);
   if (!p) return null;
-  const [all, sessions, { files }, notes] = await Promise.all([
-    listCourses(),
-    listSessions(p.id),
-    listCourseFiles(p.id),
-    listNotes(p.id),
-  ]);
-  const summary = all.find((c) => c.id === p.id);
-  return summary ? toCourseDetail(summary, sessions, files, notes.length) : null;
+  const [sessions, files, notes] = await Promise.all([listSessions(p.id), loadCatalog(p), listNotes(p.id)]);
+  return toCourseDetail(courseSummary(p, files.length), sessions, files, notes.length);
 }
 
 export async function loadCourseFiles(course: string): Promise<CourseFile[] | null> {
   const p = await courseProject(course);
   if (!p) return null;
-  const [{ files }, docs] = await Promise.all([listCourseFiles(p.id), listDocuments(p.id)]);
-  const updated = new Map(docs.map((d) => [d.id, d.updatedAt]));
-  return files.map((f) => toCourseFile(f, updated.get(f.fileId) ?? new Date(0)));
+  return (await loadCatalog(p)).map((f) => toCourseFile(f, f.updatedAt));
 }
 
 export async function loadCourseSessions(course: string): Promise<CourseSession[] | null> {
