@@ -1,0 +1,246 @@
+import { createHash } from 'node:crypto';
+import { describe, expect, it, vi } from 'vitest';
+import { PermanentJobError } from '@/core/jobs/queue';
+import type { Job } from '@/db/schema';
+import { para, sp, tinyPptx } from '@/lib/testing/tiny-pptx';
+import { createExtractHandler, type ExtractDeps, type ExtractDoc, type PdfPages } from './job';
+import { ExtractionSkipped, PDF_V1_VERSION } from './plan';
+import { PPTX_READER_VERSION } from './pptx';
+import type { ExtractedPage, Extraction } from './store';
+
+const ID = '11111111-1111-4111-8111-111111111111';
+const sha = (b: Uint8Array) => createHash('sha256').update(b).digest('hex');
+const slide = (text: string, show = true) => ({ shapes: [sp([para(text)])], show });
+const PDF = new Uint8Array([1, 2, 3, 4]);
+
+const baseDoc = (over: Partial<ExtractDoc> = {}): ExtractDoc => ({
+  id: ID,
+  kind: 'pdf',
+  filePath: 'p/d.pdf',
+  originalPath: 'p/d.original.pptx',
+  pageCount: 2,
+  fileSize: PDF.byteLength,
+  ...over,
+});
+
+interface Rig {
+  deps: ExtractDeps;
+  writes: { extractor: string; version: number; pages: ExtractedPage[]; sourceHash: string }[];
+  log: ReturnType<typeof vi.fn>;
+  openPdf: ReturnType<typeof vi.fn>;
+  readExtraction: ReturnType<typeof vi.fn>;
+}
+function rig(opts: {
+  doc?: ExtractDoc | undefined;
+  original?: Uint8Array | Error;
+  analyzer?: PdfPages | Error;
+  existing?: Record<string, Extraction>;
+  deps?: Partial<ExtractDeps>;
+}): Rig {
+  const writes: Rig['writes'] = [];
+  const log = vi.fn();
+  const doc = 'doc' in opts ? opts.doc : baseDoc();
+  const analyzer: PdfPages =
+    opts.analyzer instanceof Error || opts.analyzer === undefined
+      ? {
+          pageCount: 2,
+          page: async (n) => ({ text: `pdf ${n}`, figure: n === 2, math: false }),
+          close: async () => {},
+        }
+      : opts.analyzer;
+  const openPdf = vi.fn(async () => {
+    if (opts.analyzer instanceof Error) throw opts.analyzer;
+    return analyzer;
+  });
+  const readExtraction = vi.fn(async (_d: string, extractor: string, version: number) => {
+    return opts.existing?.[`${extractor}@${version}`];
+  });
+  const original = opts.original ?? tinyPptx([slide('one'), slide('hidden', false), slide('two')]);
+  const deps: ExtractDeps = {
+    loadDocument: async () => doc,
+    readFile: async (rel) => {
+      if (rel.includes('original')) {
+        if (original instanceof Error) throw original;
+        return original;
+      }
+      return PDF;
+    },
+    openPdf,
+    readExtraction,
+    writeExtraction: async (_d, extractor, version, pages, o) => {
+      writes.push({ extractor, version, pages, sourceHash: o.sourceHash });
+      return pages.length;
+    },
+    maxPdfBytes: 1000,
+    log,
+    yieldNow: async () => {},
+    cooldownMs: 0,
+    ...opts.deps,
+  };
+  return { deps, writes, log, openPdf, readExtraction };
+}
+
+const run = (r: Rig, payload: unknown = { documentId: ID }, signal = new AbortController().signal) =>
+  createExtractHandler(r.deps)({ payload } as unknown as Job & { payload: unknown }, {
+    signal,
+    workerId: 'w',
+    heartbeat: async () => true,
+  });
+
+describe('extract job handler', () => {
+  it('writes pptx-v1 by PDF page (hidden slide skipped) and the pdf-v1 baseline', async () => {
+    const r = rig({});
+    await run(r);
+    expect(r.writes.map((w) => `${w.extractor}@${w.version}`)).toEqual([
+      `pptx-v1@${PPTX_READER_VERSION}`,
+      `pdf-v1@${PDF_V1_VERSION}`,
+    ]);
+    expect(r.writes[0]?.pages.map((p) => [p.pageNo, p.text])).toEqual([
+      [1, 'one'],
+      [2, 'two'],
+    ]);
+    expect(r.writes[1]?.pages.map((p) => [p.pageNo, p.text, p.flags.picture])).toEqual([
+      [1, 'pdf 1', false],
+      [2, 'pdf 2', true],
+    ]);
+  });
+
+  it('records sha256 of the bytes each extractor read', async () => {
+    const original = tinyPptx([slide('a'), slide('b')]);
+    const r = rig({ original });
+    await run(r);
+    expect(r.writes[0]?.sourceHash).toBe(sha(original));
+    expect(r.writes[1]?.sourceHash).toBe(sha(PDF));
+  });
+
+  it('skips on a slide/page count mismatch without writing or opening the PDF', async () => {
+    const r = rig({ doc: baseDoc({ pageCount: 3 }) });
+    const err = await run(r).catch((e) => e);
+    expect(err).toBeInstanceOf(ExtractionSkipped);
+    expect(err.message).toBe('slide_count_mismatch: visible 2, PDF pages 3');
+    expect(r.writes).toEqual([]);
+    expect(r.openPdf).not.toHaveBeenCalled();
+  });
+
+  it('skips an unreadable deck as pptx_unreadable with the code', async () => {
+    const r = rig({ original: new Uint8Array([9, 9, 9, 9]) });
+    await expect(run(r)).rejects.toMatchObject({ reason: 'pptx_unreadable', detail: 'not_zip' });
+    const big = rig({
+      original: tinyPptx([slide('x'.repeat(400)), slide('y')]),
+      deps: {
+        zipLimits: {
+          maxEntryBytes: 200,
+          maxTotalBytes: 1 << 20,
+          maxEntries: 100,
+          maxRatio: 200,
+          ratioMinBytes: 1 << 20,
+        },
+      },
+    });
+    await expect(run(big)).rejects.toMatchObject({ reason: 'pptx_unreadable', detail: 'zip_limits' });
+    expect(big.writes).toEqual([]);
+  });
+
+  it('skips when the original is missing, and retries (plain error) on other read failures', async () => {
+    const enoent = Object.assign(new Error('gone'), { code: 'ENOENT' });
+    await expect(run(rig({ original: enoent }))).rejects.toMatchObject({ reason: 'original_missing' });
+    const eio = Object.assign(new Error('disk'), { code: 'EIO' });
+    const err = await run(rig({ original: eio })).catch((e) => e);
+    expect(err).toBe(eio);
+    expect(err).not.toBeInstanceOf(PermanentJobError);
+  });
+
+  it('skips a missing document and a document with nothing to extract', async () => {
+    await expect(run(rig({ doc: undefined }))).rejects.toMatchObject({ reason: 'document_gone' });
+    await expect(run(rig({ doc: baseDoc({ originalPath: null }) }))).rejects.toMatchObject({
+      reason: 'no_v2_extractor',
+    });
+  });
+
+  it('rejects a bad payload as permanent but not as a skip', async () => {
+    const err = await run(rig({}), { documentId: 'nope' }).catch((e) => e);
+    expect(err).toBeInstanceOf(PermanentJobError);
+    expect(err).not.toBeInstanceOf(ExtractionSkipped);
+  });
+
+  it('does nothing when both sets are current, unless forced', async () => {
+    const original = tinyPptx([slide('a'), slide('b')]);
+    const page = (n: number): ExtractedPage => ({
+      pageNo: n,
+      text: '',
+      flags: { math: false, picture: false, chart: false, smartArt: false, table: false },
+    });
+    const ext = (extractor: 'pptx-v1' | 'pdf-v1', version: number, sourceHash: string): Extraction => ({
+      documentId: ID,
+      extractor,
+      version,
+      sourceHash,
+      createdAt: new Date(),
+      pages: [page(1), page(2)],
+    });
+    const existing = {
+      [`pptx-v1@${PPTX_READER_VERSION}`]: ext('pptx-v1', PPTX_READER_VERSION, sha(original)),
+      [`pdf-v1@${PDF_V1_VERSION}`]: ext('pdf-v1', PDF_V1_VERSION, sha(PDF)),
+    };
+    const r = rig({ original, existing });
+    await run(r);
+    expect(r.writes).toEqual([]);
+    expect(r.openPdf).not.toHaveBeenCalled();
+    await run(r, { documentId: ID, force: true });
+    expect(r.writes).toHaveLength(2);
+    // A changed original is not current.
+    const changed = rig({ original: tinyPptx([slide('c'), slide('d')]), existing });
+    await run(changed);
+    expect(changed.writes).toHaveLength(2);
+  });
+
+  it('stops without writing when aborted mid-run, but completes when aborted during the cooldown', async () => {
+    const ac = new AbortController();
+    const r = rig({ deps: { yieldNow: async () => ac.abort() } });
+    await expect(run(r, { documentId: ID }, ac.signal)).rejects.toThrow();
+    expect(r.writes).toEqual([]);
+
+    const ac2 = new AbortController();
+    const r2 = rig({
+      deps: {
+        cooldownMs: 60_000,
+        cooldown: async (_ms, s) => {
+          ac2.abort();
+          expect(s).toBe(ac2.signal);
+        },
+      },
+    });
+    await expect(run(r2, { documentId: ID }, ac2.signal)).resolves.toBeUndefined();
+    expect(r2.writes).toHaveLength(2);
+  });
+
+  it('skips as time_budget when over the run budget', async () => {
+    let t = 0;
+    const r = rig({ deps: { now: () => (t += 400_000), maxRunMs: 600_000 } });
+    await expect(run(r)).rejects.toMatchObject({ reason: 'time_budget' });
+    expect(r.writes).toEqual([]);
+  });
+
+  it('replaces lone surrogates in slide text and title', async () => {
+    const lone = String.fromCharCode(0xd800);
+    const r = rig({ original: tinyPptx([slide(`a${lone}b`), slide('ok')]) });
+    await run(r);
+    const text = r.writes[0]?.pages[0]?.text ?? '';
+    expect(Array.from(text).map((c) => c.codePointAt(0))).toContain(0xfffd);
+    expect(text.includes(lone)).toBe(false);
+  });
+
+  it('skips the baseline for an oversize PDF', async () => {
+    const r = rig({ doc: baseDoc({ fileSize: 5000 }) });
+    await run(r);
+    expect(r.writes.map((w) => w.extractor)).toEqual(['pptx-v1']);
+    expect(r.openPdf).not.toHaveBeenCalled();
+  });
+
+  it('keeps pptx-v1 when the baseline fails, and logs only the error name', async () => {
+    const r = rig({ analyzer: new TypeError('secret detail') });
+    await run(r);
+    expect(r.writes.map((w) => w.extractor)).toEqual(['pptx-v1']);
+    expect(r.log).toHaveBeenCalledWith('[extract] pdf-v1 baseline failed (TypeError)');
+  });
+});
