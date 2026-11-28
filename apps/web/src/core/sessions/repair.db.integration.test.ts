@@ -79,8 +79,12 @@ async function newCourse(label: string) {
   projectIds.push(p.id);
   return p;
 }
+// Each fixture session gets its own whole-second createdAt: the loader reads dates with millisecond
+// precision, so sessions inserted in the same millisecond would tie and "oldest" would be a coin flip.
+let sessionClock = 0;
 async function newSession(projectId: string, kind: 'lecture' | 'recitation', number: number, title: string) {
-  const [x] = await db.insert(sessions).values({ projectId, kind, number, title }).returning();
+  const createdAt = new Date(Date.UTC(2026, 0, 1) + ++sessionClock * 1000);
+  const [x] = await db.insert(sessions).values({ projectId, kind, number, title, createdAt }).returning();
   if (!x) throw new Error('no session');
   return x;
 }
