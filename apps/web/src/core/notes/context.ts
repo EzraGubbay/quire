@@ -1,6 +1,7 @@
 // Note rules shared by every transport: each note's folder and session context, and which note is a session's note. Plain Drizzle reads (no
 // Next-coupled lib); the context reads are injectable so the builder unit-tests with fakes.
 import { and, asc, eq, isNotNull } from 'drizzle-orm';
+import { documentMarkdown } from '@/core/markdown/document';
 import { db } from '@/db/client';
 import { type Folder, folders, type Note, notes, type Session, sessions } from '@/db/schema';
 
@@ -88,3 +89,6 @@ export async function sessionNoteIds(projectId: string): Promise<Map<string, str
   for (const r of rows) if (r.sessionId) out.set(r.sessionId, r.id);
   return out;
 }
+
+/** A note as Markdown: `# title`, a blank line, the body. */
+export const noteMarkdown = (n: Pick<Note, 'title' | 'body'>): string => documentMarkdown(n.title, n.body);

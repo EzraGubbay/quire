@@ -1,5 +1,6 @@
 // Read-only data assembly for the Quire Research MCP server. Only ever resolves kind='research' projects
 // (RESEARCH_SCOPE), so a course slug or id is "No research project found", exactly like a missing slug.
+import { buildNoteContexts, noteMarkdown } from '@/core/notes/context';
 import type { Document } from '@/db/schema';
 import { countDocuments, listDocuments, listFolders } from '@/lib/documents';
 import { RESEARCH_SCOPE, resolveProjectIn } from '@/lib/mcp/scope';
@@ -94,7 +95,7 @@ export async function listProjectFiles(ref: string) {
     listSources(project.id),
   ]);
   const docFolder = new Map(docFolders.map((f) => [f.id, f.name]));
-  const noteFolder = new Map(noteFolders.map((f) => [f.id, f.name]));
+  const noteCtx = buildNoteContexts(notes, noteFolders, []);
   return {
     project: { slug: project.slug, name: project.name },
     documents: docs.map(
@@ -117,7 +118,7 @@ export async function listProjectFiles(ref: string) {
     notes: notes.map((n) => ({
       noteId: n.id,
       title: n.title,
-      folder: n.folderId ? (noteFolder.get(n.folderId) ?? null) : null,
+      folder: noteCtx.get(n.id)?.folder ?? null,
       updatedAt: n.updatedAt.toISOString(),
     })),
     sources: sources.map((s) => ({
@@ -150,5 +151,5 @@ export async function getNoteMarkdown(ref: string, noteId: string): Promise<stri
   const project = await requireResearchProject(ref);
   const note = await getNote(project.id, noteId);
   if (!note) throw new Error(`No note "${noteId}" in project "${project.slug}"`);
-  return `# ${note.title}\n\n${note.body}`;
+  return noteMarkdown(note);
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { buildNoteContexts, type NoteContextSources, noteContexts } from './context';
+import { buildNoteContexts, type NoteContextSources, noteContexts, noteMarkdown } from './context';
 
 const note = (id: string, folderId: string | null = null, sessionId: string | null = null) => ({
   id,
@@ -62,5 +62,12 @@ describe('noteContexts', () => {
     expect((await noteContexts('p', [], src)).size).toBe(0);
     expect(src.folders).not.toHaveBeenCalled();
     expect(src.sessions).not.toHaveBeenCalled();
+  });
+});
+
+describe('noteMarkdown', () => {
+  it('is the title heading, a blank line, then the body', () => {
+    expect(noteMarkdown({ title: 'T', body: 'b' })).toBe('# T\n\nb');
+    expect(noteMarkdown({ title: 'T', body: '' })).toBe('# T\n\n');
   });
 });
