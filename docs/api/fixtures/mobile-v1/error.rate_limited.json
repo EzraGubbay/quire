@@ -1,6 +1,7 @@
 {
   "error": {
     "code": "rate_limited",
-    "message": "Too many requests; retry later"
+    "message": "Too many requests; retry later",
+    "retryable": true
   }
 }

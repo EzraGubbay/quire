@@ -6,6 +6,7 @@ import path from 'node:path';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 import { parse as parseYaml } from 'yaml';
+import { ERROR_RETRYABLE } from '@/lib/mobile/schema';
 
 /** Roots to walk. Code that moves (for example into `core/`) must be added here. */
 const ROOTS = [
@@ -14,6 +15,7 @@ const ROOTS = [
   path.resolve(__dirname, '../pairing-codes/route.ts'), // mobile-adjacent route outside v1, still uses fail()
 ];
 const SPEC_PATH = path.resolve(__dirname, '../../../../../../../docs/api/mobile-v1.openapi.yaml');
+const DOC_PATH = path.resolve(__dirname, '../../../../../../../docs/mobile-api.md');
 const RESPOND = path.join('lib', 'mobile', 'respond.ts');
 /** fail() calls that pass a status override (third argument). Each entry says why. */
 const STATUS_OVERRIDES: Record<string, string> = {
@@ -144,6 +146,18 @@ describe('mobile error codes', () => {
       new Set(['rate_limited', 'ai_unavailable', 'internal']),
     );
     for (const code of all.errorCodeForLiterals) expect(specEnum).toContain(code);
+  });
+
+  it('ERROR_RETRYABLE has exactly the codes of the spec enum', () => {
+    expect(Object.keys(ERROR_RETRYABLE).sort()).toEqual([...specEnum].sort());
+  });
+
+  it('the Retryable column of the docs error table matches ERROR_RETRYABLE', () => {
+    const doc = readFileSync(DOC_PATH, 'utf8');
+    const rows = [...doc.matchAll(/^\| `([a-z_]+)` \| \d{3} \| (yes|no) \|/gm)];
+    expect(rows.map((r) => r[1]).sort()).toEqual([...specEnum].sort());
+    for (const [, code, flag] of rows)
+      expect(flag === 'yes', code).toBe(ERROR_RETRYABLE[code as keyof typeof ERROR_RETRYABLE]);
   });
 
   it('can fail: a synthetic undocumented code is collected and rejected', () => {

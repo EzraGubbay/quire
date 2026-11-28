@@ -5,8 +5,10 @@ import { parse } from 'yaml';
 import type { z } from 'zod';
 import {
   API_VERSION,
+  ChatMessage,
   ChatStreamEvent,
   ERROR_CODES,
+  ERROR_RETRYABLE,
   ERROR_STATUS,
   ErrorEnvelope,
   Me,
@@ -191,6 +193,30 @@ describe('response examples vs zod (drift guard)', () => {
       for (const l of lines) expect(ChatStreamEvent.safeParse(JSON.parse(l)).success, l).toBe(true);
     }
   });
+
+  it('NDJSON error lines carry the retryable the server decides for their kind', () => {
+    const r = all.find(
+      (x) => x.key === 'POST /courses/{course}/threads/{threadId}/messages' && x.status === '200',
+    );
+    const nd = r?.content['application/x-ndjson'] as Resp['content'][string];
+    const expected: Record<string, boolean> = { budget: false, quota: false, auth: false, rate_limit: true };
+    let seen = 0;
+    for (const ex of examplesOf(nd))
+      for (const l of String(ex).split('\n').filter(Boolean)) {
+        const ev = JSON.parse(l);
+        if (ev.type !== 'error') continue;
+        seen++;
+        expect(ev.retryable, l).toBe(expected[ev.kind]);
+      }
+    expect(seen).toBeGreaterThanOrEqual(2);
+  });
+
+  it('ChatStreamEvent rejects an error line without retryable', () => {
+    expect(ChatStreamEvent.safeParse({ type: 'error', code: 'internal', message: 'm' }).success).toBe(false);
+    expect(
+      ChatStreamEvent.safeParse({ type: 'error', code: 'internal', message: 'm', retryable: true }).success,
+    ).toBe(true);
+  });
 });
 
 describe('zod schemas', () => {
@@ -208,10 +234,47 @@ describe('zod schemas', () => {
   });
 
   it('ErrorEnvelope rejects unknown codes, extra shape and a bare string error', () => {
-    expect(ErrorEnvelope.safeParse({ error: { code: 'unauthorized', message: 'no' } }).success).toBe(true);
-    expect(ErrorEnvelope.safeParse({ error: { code: 'teapot', message: 'no' } }).success).toBe(false);
+    expect(
+      ErrorEnvelope.safeParse({ error: { code: 'unauthorized', message: 'no', retryable: false } }).success,
+    ).toBe(true);
+    expect(
+      ErrorEnvelope.safeParse({ error: { code: 'teapot', message: 'no', retryable: false } }).success,
+    ).toBe(false);
     expect(ErrorEnvelope.safeParse({ error: 'no' }).success).toBe(false);
     expect(ErrorEnvelope.safeParse({ error: { code: 'internal' } }).success).toBe(false);
+  });
+
+  it('ErrorEnvelope rejects a missing or non-boolean retryable', () => {
+    expect(ErrorEnvelope.safeParse({ error: { code: 'internal', message: 'm' } }).success).toBe(false);
+    expect(
+      ErrorEnvelope.safeParse({ error: { code: 'internal', message: 'm', retryable: 'yes' } }).success,
+    ).toBe(false);
+  });
+
+  it('the spec ErrorBody requires code, message and retryable', () => {
+    expect(spec.components.schemas.ErrorBody.required).toEqual(['code', 'message', 'retryable']);
+  });
+
+  it('ChatMessage requires failure, and a failure requires retryable', () => {
+    const msg = {
+      id: 'm',
+      role: 'assistant',
+      content: '',
+      citations: [],
+      error: null,
+      createdAt: '2026-01-01T00:00:00Z',
+    };
+    expect(ChatMessage.safeParse({ ...msg, failure: null }).success).toBe(true);
+    expect(ChatMessage.safeParse(msg).success).toBe(false);
+    const failure = { code: 'internal', message: 'm' };
+    expect(ChatMessage.safeParse({ ...msg, error: 'm', failure }).success).toBe(false);
+    expect(
+      ChatMessage.safeParse({ ...msg, error: 'm', failure: { ...failure, retryable: true } }).success,
+    ).toBe(true);
+  });
+
+  it('the spec ChatMessage lists failure as required', () => {
+    expect(spec.components.schemas.ChatMessage.required).toContain('failure');
   });
 
   it('ChatStreamEvent rejects an unknown event type', () => {
@@ -346,8 +409,11 @@ describe('contract enums are frozen (docs/api/CONTRACT.md)', () => {
       const json = r.content['application/json'];
       if (!(status >= 400) || !json) continue;
       for (const ex of examplesOf(json)) {
-        const code = (ex as { error: { code: (typeof ERROR_CODES)[number] } }).error.code;
+        const { code, retryable } = (
+          ex as { error: { code: (typeof ERROR_CODES)[number]; retryable: boolean } }
+        ).error;
         expect(ERROR_CODES, `${r.key} ${r.status}`).toContain(code);
+        expect(retryable, `${r.key} ${r.status} retryable`).toBe(ERROR_RETRYABLE[code]);
         const label = `${r.key} ${r.status}`;
         const expected = OVERRIDES[label] === code ? status : ERROR_STATUS[code];
         expect(status, label).toBe(expected);

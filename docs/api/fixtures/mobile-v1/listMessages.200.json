@@ -5,6 +5,7 @@
     "content": "What is convolution?",
     "citations": [],
     "error": null,
+    "failure": null,
     "createdAt": "2026-11-03T10:01:00Z"
   },
   {
@@ -21,6 +22,30 @@
       }
     ],
     "error": null,
+    "failure": null,
     "createdAt": "2026-11-03T10:01:05Z"
+  },
+  {
+    "id": "e3f4a5b6-2c3d-4e4f-8a5b-6c7d8e9f0a1b",
+    "role": "user",
+    "content": "Summarise the whole course",
+    "citations": [],
+    "error": null,
+    "failure": null,
+    "createdAt": "2026-11-03T10:03:00Z"
+  },
+  {
+    "id": "f4a5b6c7-3d4e-4f5a-9b6c-7d8e9f0a1b2c",
+    "role": "assistant",
+    "content": "",
+    "citations": [],
+    "error": "System-wide monthly AI budget reached ($25.00 of $25.00). Resets 1 Dec. Raise it in Settings.",
+    "failure": {
+      "code": "rate_limited",
+      "message": "System-wide monthly AI budget reached ($25.00 of $25.00). Resets 1 Dec. Raise it in Settings.",
+      "retryable": false,
+      "kind": "budget"
+    },
+    "createdAt": "2026-11-03T10:03:01Z"
   }
 ]

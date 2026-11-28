@@ -1,6 +1,6 @@
 // Mappers from chat DB rows / web stream events to the mobile v1 wire shapes.
 import type { ChatStreamShape } from '@/lib/chat-stream';
-import type { ChatMessage, Citation, ErrorCode, Thread } from './schema';
+import type { ChatMessage, Citation, ErrorCode, MessageFailure, Thread } from './schema';
 
 export interface MessageRow {
   id: string;
@@ -8,6 +8,9 @@ export interface MessageRow {
   content: string;
   citations: unknown;
   error: string | null;
+  /** Null on success and on rows that failed before the kind was recorded. */
+  errorKind: string | null;
+  errorRetryable: boolean | null;
   createdAt: Date;
 }
 
@@ -45,7 +48,22 @@ export function toMessage(row: MessageRow): ChatMessage {
     content: row.content,
     citations: toCitations(row.citations),
     error: row.error,
+    failure: toFailure(row),
     createdAt: row.createdAt.toISOString(),
+  };
+}
+
+/**
+ * The failure of a failed assistant row. A row that failed before 1.3.0 has no kind or retryable: it reports
+ * `internal` and retryable, with no `kind`.
+ */
+function toFailure(row: MessageRow): MessageFailure | null {
+  if (row.error === null) return null;
+  return {
+    code: errorCodeFor(row.errorKind ?? 'other'),
+    message: row.error,
+    retryable: row.errorRetryable ?? true,
+    ...(row.errorKind ? { kind: row.errorKind } : {}),
   };
 }
 
@@ -78,11 +96,12 @@ export function mobileStreamShape(): ChatStreamShape<MessageRow> {
   return {
     user: (m) => ({ type: 'user', message: toMessage(m) }),
     done: (m, fallback) => ({ type: 'done', message: toMessage(m), fallback }),
-    error: ({ message, kind }) => ({
+    error: ({ message, kind, retryable }) => ({
       type: 'error',
       code: errorCodeFor(kind),
       message,
       kind,
+      retryable,
     }),
   };
 }
