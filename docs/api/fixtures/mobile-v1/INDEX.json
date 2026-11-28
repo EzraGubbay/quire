@@ -1,5 +1,5 @@
 {
-  "contractVersion": "1.4.0",
+  "contractVersion": "1.5.0",
   "files": {
     "createThread.201.json": "5f49451a7a79ab215a67985da327880d7d8875d4ee0e58e4d7d67fff53518e39",
     "createThread.request.json": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356",
@@ -36,6 +36,7 @@
     "postMessage.200.error-mid-stream.ndjson": "f4c144f16af1368013d307a28a5c48168dc72cb5a2041a8db5e41176182b6f4c",
     "postMessage.200.markdown.ndjson": "164e15710b98de63330ecd6095e1fc4acd423a66ecfee2b3c613e869f1c3f842",
     "postMessage.200.normal.ndjson": "085bba16ada0dbe704a83d8e44fca22dd6f1e3d6beba362b8ed1069fa722800d",
+    "postMessage.200.replay.ndjson": "233a91716bd5125aa5c71e073eeaedad44877595f427db7d1d44c622fc2c67b2",
     "postMessage.request.json": "f54e0a177b98752a701662cea9cc4aa6254469e013caf016449509c25e4db661",
     "push.files.added.json": "e26e45d221e8f5c2e34830903748bc63806c572fd250b8150f96db07b8d5fffb",
     "push.homework.due.json": "ca6686d7f093d36e75cbf491acc688087cb4bc1a710f7bbb5fb6b6bfba1bbe49",
@@ -45,5 +46,5 @@
     "putPushRegistration.request.json": "385aadf48f4a9653752d3e772fa12a41dd2d63a118bbc6e65c095d419ab6bf3f",
     "sendTestPush.200.json": "618ec561ac0876c92094ff26db1a55425f1912f6877eaff6d1b1c690a268fc63"
   },
-  "generatedFrom": "ccd3fe1b05e24ed5654229d902e00d24cc9d1ce5722e0c89ed4daad603531b15"
+  "generatedFrom": "227a69ad7e283594801a2b2908bdeab20b054b86b9c98f9fb07c67211c4cdeab"
 }

@@ -13,6 +13,8 @@ import {
   ErrorEnvelope,
   Me,
   PairRequest,
+  PostMessageRequest,
+  PostMessageRetryRequest,
   responseSchemas,
 } from './schema';
 
@@ -422,5 +424,37 @@ describe('contract enums are frozen (docs/api/CONTRACT.md)', () => {
       }
     }
     expect(checked).toBeGreaterThan(20);
+  });
+});
+
+describe('postMessage request bodies (1.5.0)', () => {
+  const post = spec.paths['/courses/{course}/threads/{threadId}/messages'].post;
+  const body = post.requestBody.content['application/json'];
+
+  it('documents { retry: true } beside { question } and keeps the twin in step', () => {
+    const refs = body.schema.oneOf.map((s: { $ref: string }) => s.$ref.split('/').pop());
+    expect(refs).toEqual(['PostMessageRequest', 'PostMessageRetryRequest']);
+    expect(spec.components.schemas.PostMessageRetryRequest.required).toEqual(['retry']);
+    expect(PostMessageRetryRequest.safeParse({ retry: true }).success).toBe(true);
+    expect(PostMessageRetryRequest.safeParse({ retry: false }).success).toBe(false);
+    expect(PostMessageRetryRequest.safeParse({ question: 'q' }).success).toBe(false);
+  });
+
+  it('the request example is a question and parses', () => {
+    expect(PostMessageRequest.safeParse(body.example).success).toBe(true);
+  });
+
+  it('documents the optional Idempotency-Key header and the replay response header', () => {
+    const h = post.parameters.find((p: { name: string }) => p.name === 'Idempotency-Key');
+    expect(h).toMatchObject({ in: 'header', required: false, schema: { minLength: 1, maxLength: 255 } });
+    expect(post.responses['200'].headers['Idempotent-Replayed']).toBeDefined();
+  });
+
+  it('the replay example is a user line then a done line, with no delta', () => {
+    const lines = String(post.responses['200'].content['application/x-ndjson'].examples.replay.value)
+      .split('\n')
+      .filter(Boolean)
+      .map((l) => JSON.parse(l));
+    expect(lines.map((l) => l.type)).toEqual(['user', 'done']);
   });
 });

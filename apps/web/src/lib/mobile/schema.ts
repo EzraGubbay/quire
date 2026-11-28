@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { PUSH_CATEGORIES } from './push/events';
 
 /** Semver of the v1 contract. Additive-only within v1; breaking changes ship as /v2. */
-export const API_VERSION = '1.4.0';
+export const API_VERSION = '1.5.0';
 
 // ── Error envelope ──────────────────────────────────────────────────────────────────────────────────
 
@@ -201,6 +201,10 @@ export type ChatMessage = z.infer<typeof ChatMessage>;
 
 export const PostMessageRequest = z.object({ question: z.string().min(1).max(8000) });
 export type PostMessageRequest = z.infer<typeof PostMessageRequest>;
+
+/** Asks the thread's last question again, without a new user message. Cannot be combined with Idempotency-Key. */
+export const PostMessageRetryRequest = z.object({ retry: z.literal(true) });
+export type PostMessageRetryRequest = z.infer<typeof PostMessageRetryRequest>;
 
 /** One NDJSON line of the streamed answer. Identical event vocabulary to the web chat route. */
 export const ChatStreamEvent = z.discriminatedUnion('type', [

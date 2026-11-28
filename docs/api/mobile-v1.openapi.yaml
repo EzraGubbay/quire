@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Quire Mobile API
-  version: 1.4.0
+  version: 1.5.0
   description: |
     HTTP contract between the Quire web app (`apps/web`) and the native mobile clients.
 
@@ -648,17 +648,52 @@ paths:
         | `quota` | `ai_unavailable` | false | The server's AI provider account is out of quota |
         | `auth` | `ai_unavailable` | false | The server's AI provider credential is refused |
         | `other` | `internal` | true, unless the provider answered with a 4xx status | Unexpected failure, provider outage or timeout |
+
+        **Idempotent retries (from 1.5.0).** Send `Idempotency-Key` (a UUID v4 per question is recommended) with
+        `{ "question": ... }` and re-send the identical request after a dropped connection or a failed answer
+        without asking the question twice. The key is scoped to the thread. For a key that was already used:
+
+        | The earlier turn | Answer |
+        |---|---|
+        | Completed | `200` with the stored `user` and `done` events only (no `delta`), header `Idempotent-Replayed: true`. No model call, nothing stored |
+        | Still running | `429` `rate_limited`, `retryable: true`. Send the same request again shortly |
+        | Failed, aborted or lost, and it is the thread's last question | `200` live stream that answers the same question again (the original `user` message, not a new one); the failed answer is dropped |
+        | Failed, aborted or lost, but a later question exists | `400` `invalid_request`. Ask again with a new key |
+        | Any, but this request has a different `question` | `400` `invalid_request` (a key names one question; uploads differ and keep the original) |
+
+        A blank `Idempotency-Key`, or one longer than 255 characters, is `400`. The header is optional: without it every
+        request is a new question, as before.
+
+        **Retry without a key.** `{ "retry": true }` asks the thread's last question again without storing a new
+        `user` message, dropping the failed answer that followed it. Use it when no key is known (a failed message
+        loaded from history). It answers `400` when the thread has no question and `429` while that question is
+        still being answered; it cannot be combined with `Idempotency-Key` (`400`).
       operationId: postMessage
       tags: [chat]
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: false
+          description: >-
+            Makes the question idempotent per thread (see the description). Recommend a UUID v4 per question; any
+            string of 1 to 255 characters is accepted. Only valid with `{ question }`.
+          schema: { type: string, minLength: 1, maxLength: 255 }
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/PostMessageRequest' }
+            schema:
+              oneOf:
+                - $ref: '#/components/schemas/PostMessageRequest'
+                - $ref: '#/components/schemas/PostMessageRetryRequest'
             example: { question: What is convolution? }
       responses:
         '200':
           description: NDJSON event stream (`ChatStreamEvent` per line).
+          headers:
+            Idempotent-Replayed:
+              description: '`true` on a replay of a completed turn (a stored answer, no model call); absent otherwise.'
+              schema: { type: string }
           content:
             application/x-ndjson:
               schema: { type: string }
@@ -669,6 +704,11 @@ paths:
                         {"type":"user","message":{"id":"c1d2e3f4-0a1b-4c2d-8e3f-4a5b6c7d8e9f","role":"user","content":"What is convolution?","citations":[],"error":null,"failure":null,"createdAt":"2026-11-03T10:01:00Z"}}
                         {"type":"delta","text":"Convolution slides "}
                         {"type":"delta","text":"one signal over another [1]."}
+                        {"type":"done","message":{"id":"7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d","role":"assistant","content":"Convolution slides one signal over another [1].","citations":[{"n":1,"kind":"document","id":"6f1c2a52-8b0e-4c6a-9d63-2a3a7c1d9e10","title":"Lecture 3 - Convolution","pageNo":7}],"error":null,"failure":null,"createdAt":"2026-11-03T10:01:05Z"}}
+                replay:
+                  summary: Replay of a completed turn (same Idempotency-Key); stored user and answer, no deltas
+                  value: |
+                        {"type":"user","message":{"id":"c1d2e3f4-0a1b-4c2d-8e3f-4a5b6c7d8e9f","role":"user","content":"What is convolution?","citations":[],"error":null,"failure":null,"createdAt":"2026-11-03T10:01:00Z"}}
                         {"type":"done","message":{"id":"7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d","role":"assistant","content":"Convolution slides one signal over another [1].","citations":[{"n":1,"kind":"document","id":"6f1c2a52-8b0e-4c6a-9d63-2a3a7c1d9e10","title":"Lecture 3 - Convolution","pageNo":7}],"error":null,"failure":null,"createdAt":"2026-11-03T10:01:05Z"}}
                 error-mid-stream:
                   summary: Provider fails after the stream started (HTTP status stays 200)
@@ -1130,6 +1170,12 @@ components:
       required: [question]
       properties:
         question: { type: string, minLength: 1, maxLength: 8000 }
+    PostMessageRetryRequest:
+      type: object
+      description: Ask the thread's last question again without storing a new user message (from the failed answer on).
+      required: [retry]
+      properties:
+        retry: { type: boolean, const: true }
     UploadJob:
       type: object
       required: [uploadId, status]
