@@ -770,6 +770,10 @@ const codeLines = new WeakMap<Line, boolean>();
 function isCodeLine(line: Line): boolean {
   const known = codeLines.get(line);
   if (known !== undefined) return known;
+  if (!line.items.some((it) => it.mono)) {
+    codeLines.set(line, false);
+    return false;
+  }
   let mono = 0;
   let monoLetters = 0;
   let all = 0;
@@ -856,12 +860,16 @@ const SYMBOL_PIECES: Record<string, string> = {
   '\uF8EA': '\u2122',
 };
 const SYMBOL_PIECE = /[\uF8E5-\uF8FE]/;
+const NEEDS_REPAIR = /(?![\t\n])[\p{Cc}\uF8E5-\uF8FE]/u;
 const BOTTOM_PIECE = /[\uF8ED\uF8F8\uF8F0\uF8FB\uF8F3\uF8FE]/;
 const SYMBOL_PIECES_G = /[\uF8E5-\uF8FE]/g;
 
 function repairGlyphs(items: PdfTextItem[]): { items: PdfTextItem[]; unmapped: number } {
   let unmapped = 0;
+  let touched = false;
   const out = items.map((it) => {
+    if (!NEEDS_REPAIR.test(it.str)) return it;
+    touched = true;
     const hasControl = HAS_CONTROL.test(it.str);
     const hasPiece = SYMBOL_PIECE.test(it.str);
     if (!hasControl && !hasPiece) return it;
@@ -877,7 +885,7 @@ function repairGlyphs(items: PdfTextItem[]): { items: PdfTextItem[]; unmapped: n
     if (hasPiece) str = str.replace(SYMBOL_PIECES_G, (c) => SYMBOL_PIECES[c] ?? '');
     return { ...it, str };
   });
-  return { items: centrePieces(out, items), unmapped };
+  return touched ? { items: centrePieces(out, items), unmapped } : { items, unmapped };
 }
 
 /**
@@ -944,7 +952,9 @@ function rejoinSplits(lines: Line[]): Line[] {
     const keyOf = (l: Line) => Math.round(l.y / (0.5 * l.fs));
     const register = (l: Line, at: number) => {
       const k = keyOf(l);
-      buckets.set(k, [...(buckets.get(k) ?? []), at]);
+      const list = buckets.get(k);
+      if (list) list.push(at);
+      else buckets.set(k, [at]);
     };
     let merged = false;
     for (const b of current) {
@@ -1057,6 +1067,10 @@ function layoutBoxes(boxes: Item[][], ctx: PageContext, stats: Stats, rules: Rul
 // ---- v2: full-size stacked fractions -------------------------------------------------------------------------
 
 /** What may stand next to a fraction: arithmetic and relation signs. */
+const WHITESPACE = /\s/u;
+/** An operator at either end of an item's string (pdf.js may pad it with a space). */
+const FRACTION_EDGE =
+  /^\s*[=+\u2212\-\u00B7\u22C5\u00D7\u2217<>\u2264\u2265\u2248\u223C\u2260\u2208]|[=+\u2212\-\u00B7\u22C5\u00D7\u2217<>\u2264\u2265\u2248\u223C\u2260\u2208]\s*$/u;
 const FRACTION_OPERATOR = /^[=+\u2212\-\u00B7\u22C5\u00D7\u2217<>\u2264\u2265\u2248\u223C\u2260\u2208]$/u;
 
 /**
@@ -1067,68 +1081,92 @@ const FRACTION_OPERATOR = /^[=+\u2212\-\u00B7\u22C5\u00D7\u2217<>\u2264\u2265\u2
  * above another) nothing is rewritten. Items are bucketed by height, so the search stays close to linear.
  */
 function stackFractions(items: PdfTextItem[]): { items: PdfTextItem[]; stacked: number } {
+  // Nothing to do without an operator item (checked on the raw strings, cheaply).
+  if (!items.some((it) => FRACTION_EDGE.test(it.str))) return { items, stacked: 0 };
   const text = items.map((it) => it.str.trim());
-  const candidate = (i: number): boolean => {
-    const it = items[i] as PdfTextItem;
+  const candidates = items.map((it, i) => {
     const t = text[i] as string;
-    if (it.rtl || t.length < 1 || t.length > 8 || /\s/u.test(t)) return false;
+    if (it.rtl || t.length < 1 || t.length > 8 || WHITESPACE.test(t)) return false;
     // Equal-width code-like runs are not fractions.
     return !(it.mono && it.width / (Math.max(codePoints(it.str).length, 1) * it.fontSize) >= 0.52);
+  });
+  const candidate = (i: number): boolean => candidates[i] as boolean;
+  // pdf.js appends the space it saw after an item to its string and width: measure the visible text only.
+  const widthOf = (i: number): number => {
+    const it = items[i] as PdfTextItem;
+    return it.str.length === 0 ? 0 : (it.width * (text[i] as string).length) / it.str.length;
   };
   const bucket = (y: number) => Math.floor(y / 2);
   const byHeight = new Map<number, number[]>();
   items.forEach((it, i) => {
     const k = bucket(it.y);
-    byHeight.set(k, [...(byHeight.get(k) ?? []), i]);
+    const list = byHeight.get(k);
+    if (list) list.push(i);
+    else byHeight.set(k, [i]);
   });
-  const near = (lo: number, hi: number): number[] => {
-    const found: number[] = [];
-    for (let k = bucket(lo); k <= bucket(hi); k++) found.push(...(byHeight.get(k) ?? []));
-    return found;
-  };
   const out = items.slice();
   const used = new Set<number>();
   let stacked = 0;
-  for (let a = 0; a < items.length; a++) {
-    if (used.has(a) || !candidate(a)) continue;
-    const top = items[a] as PdfTextItem;
-    for (const b of near(top.y - 1.8 * top.fontSize, top.y - 0.6 * top.fontSize)) {
-      if (b === a || used.has(b) || !candidate(b)) continue;
-      const bottom = items[b] as PdfTextItem;
-      const dy = top.y - bottom.y;
-      if (dy < 0.6 * top.fontSize || dy > 1.8 * top.fontSize) continue;
-      if (Math.abs(top.fontSize - bottom.fontSize) > 0.15 * Math.max(top.fontSize, bottom.fontSize)) continue;
-      const overlap = Math.min(top.x + top.width, bottom.x + bottom.width) - Math.max(top.x, bottom.x);
-      if (overlap <= 0 || overlap < 0.5 * Math.min(top.width, bottom.width)) continue;
-      const mid = (top.y + bottom.y) / 2;
-      const x0 = Math.min(top.x, bottom.x);
-      const x1 = Math.max(top.x + top.width, bottom.x + bottom.width);
-      const anchor = near(mid - 0.35 * top.fontSize, mid + 0.35 * top.fontSize).find((m) => {
-        if (m === a || m === b) return false;
-        const it = items[m] as PdfTextItem;
-        if (Math.abs(it.y - mid) > 0.35 * top.fontSize || top.fontSize < 0.8 * it.fontSize) return false;
-        const t = codePoints(text[m] as string);
-        const left = it.x + it.width <= x0 + 0.1 * top.fontSize && x0 - (it.x + it.width) <= top.fontSize;
-        const right = it.x >= x1 - 0.1 * top.fontSize && it.x - x1 <= top.fontSize;
-        return (
-          (left && FRACTION_OPERATOR.test(t[t.length - 1] ?? '')) ||
-          (right && FRACTION_OPERATOR.test(t[0] ?? ''))
-        );
-      });
-      if (anchor === undefined) continue;
-      const m = items[anchor] as PdfTextItem;
-      out[a] = {
-        ...top,
-        str: `${fractionPart(text[a] as string)}/${fractionPart(text[b] as string)}`,
-        x: x0,
-        y: m.y,
-        width: x1 - x0,
-        fontSize: m.fontSize,
-      };
-      out[b] = { ...bottom, str: '' };
-      used.add(a).add(b);
-      stacked++;
-      break;
+  // Start from the operators (there are few): the pair must sit beside one, centred on its height.
+  for (let m = 0; m < items.length; m++) {
+    const anchor = items[m] as PdfTextItem;
+    const sign = codePoints(text[m] as string);
+    const first = FRACTION_OPERATOR.test(sign[0] ?? '');
+    const last = FRACTION_OPERATOR.test(sign[sign.length - 1] ?? '');
+    if (!first && !last) continue;
+    const fs = anchor.fontSize;
+    const mLeft = anchor.x;
+    const mRight = anchor.x + widthOf(m);
+    // Candidates above and below the operator.
+    const beside = (lo: number, hi: number): number[] => {
+      const found: number[] = [];
+      for (let k = bucket(lo); k <= bucket(hi); k++) {
+        for (const i of byHeight.get(k) ?? []) {
+          if (i === m || used.has(i) || !candidate(i)) continue;
+          const it = items[i] as PdfTextItem;
+          if (it.x <= mRight + fs + 1 && it.x + widthOf(i) >= mLeft - fs - 1) found.push(i);
+        }
+      }
+      return found;
+    };
+    const tops = beside(anchor.y + 0.25 * fs, anchor.y + 1.3 * fs);
+    const bottoms = beside(anchor.y - 1.3 * fs, anchor.y - 0.25 * fs);
+    search: for (const a of tops) {
+      const top = items[a] as PdfTextItem;
+      if (top.fontSize < 0.8 * fs) continue;
+      const topW = widthOf(a);
+      // Cheap horizontal gate: within a em of the operator on either side.
+      if (top.x > mRight + fs + 1 || top.x + topW < mLeft - fs - 1) continue;
+      for (const b of bottoms) {
+        if (used.has(b)) continue;
+        const bottom = items[b] as PdfTextItem;
+        const bottomW = widthOf(b);
+        const dy = top.y - bottom.y;
+        if (dy < 0.6 * top.fontSize || dy > 1.8 * top.fontSize) continue;
+        if (Math.abs(top.fontSize - bottom.fontSize) > 0.15 * Math.max(top.fontSize, bottom.fontSize))
+          continue;
+        const overlap = Math.min(top.x + topW, bottom.x + bottomW) - Math.max(top.x, bottom.x);
+        if (overlap <= 0 || overlap < 0.5 * Math.min(topW, bottomW)) continue;
+        const mid = (top.y + bottom.y) / 2;
+        if (Math.abs(anchor.y - mid) > 0.35 * top.fontSize || top.fontSize < 0.8 * fs) continue;
+        const x0 = Math.min(top.x, bottom.x);
+        const x1 = Math.max(top.x + topW, bottom.x + bottomW);
+        const onLeft = mRight <= x0 + 0.1 * top.fontSize && x0 - mRight <= top.fontSize;
+        const onRight = mLeft >= x1 - 0.1 * top.fontSize && mLeft - x1 <= top.fontSize;
+        if (!((onLeft && last) || (onRight && first))) continue;
+        out[a] = {
+          ...top,
+          str: `${fractionPart(text[a] as string)}/${fractionPart(text[b] as string)}`,
+          x: x0,
+          y: anchor.y,
+          width: x1 - x0,
+          fontSize: fs,
+        };
+        out[b] = { ...bottom, str: '' };
+        used.add(a).add(b);
+        stacked++;
+        continue search;
+      }
     }
   }
   return { items: out, stacked };

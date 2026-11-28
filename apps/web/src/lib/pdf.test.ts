@@ -9,6 +9,7 @@ import {
   layoutItems,
   openPdfAnalyzer,
 } from './pdf';
+import { GLITCH_TEXT_V1, GLITCH_TEXT_V2, glitchPdf } from './testing/glitch-pdf';
 import { SAMPLE_TEXT, samplePdf } from './testing/sample-pdf';
 
 describe('cleanPdfText', () => {
@@ -194,6 +195,63 @@ describe('extraction through pdf.js (synthetic PDF: Hebrew TeX page, Hebrew Word
 });
 
 describe('layoutItems', () => {
+  it('reads every glitch page as before by default and repaired under layout v2', async () => {
+    const doc = await openPdf(glitchPdf());
+    try {
+      for (let i = 1; i <= doc.numPages; i++) {
+        const content = await (await doc.getPage(i)).getTextContent();
+        expect(layoutItems(content.items).text).toBe(GLITCH_TEXT_V1[i - 1]);
+        expect(layoutItems(content.items, { version: 2, styles: content.styles }).text).toBe(
+          GLITCH_TEXT_V2[i - 1],
+        );
+      }
+    } finally {
+      await doc.destroy();
+    }
+  });
+
+  // BENCH=1 pnpm --filter web exec vitest run src/lib/pdf.test.ts: v2 must stay within 1.5x of v1.
+  it.skipIf(!process.env.BENCH)('lays out a dense 2,400-item page within budget', () => {
+    const items = Array.from({ length: 2400 }, (_, i) => {
+      const line = Math.floor(i / 40);
+      const col = i % 40;
+      const script = col % 7 === 3;
+      const rtl = line % 3 === 0 && col % 2 === 0;
+      return {
+        str: rtl ? '\u05DE\u05D9\u05D5\u05DF' : script ? '2' : col % 11 === 0 ? '=' : 'word',
+        dir: rtl ? 'rtl' : 'ltr',
+        transform: [
+          script ? 7 : 10,
+          0,
+          0,
+          script ? 7 : 10,
+          72 + col * 12,
+          800 - line * 12 + (script ? 4 : 0),
+        ],
+        width: rtl ? 20 : script ? 3.5 : 20,
+        fontName: rtl ? 'h' : 'l',
+        hasEOL: col === 39,
+      };
+    });
+    const time = (opts?: Parameters<typeof layoutItems>[1]) => {
+      const runs: number[] = [];
+      for (let r = 0; r < 25; r++) {
+        const t0 = performance.now();
+        layoutItems(items, opts);
+        runs.push(performance.now() - t0);
+      }
+      runs.sort((a, b) => a - b);
+      return runs[Math.floor(runs.length / 2)] as number;
+    };
+    time();
+    time({ version: 2 });
+    const [v1, v2] = [time(), time({ version: 2 })];
+    console.log(
+      `BENCH layout 2400 items: v1 ${v1.toFixed(2)} ms, v2 ${v2.toFixed(2)} ms, ratio ${(v2 / v1).toFixed(2)}`,
+    );
+    expect(v2).toBeLessThanOrEqual(Number(process.env.BENCH_BUDGET ?? 1.5) * v1);
+  });
+
   it('lays the sample pages out the same way under layout v2', async () => {
     const doc = await openPdf(samplePdf());
     try {
