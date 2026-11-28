@@ -46,7 +46,6 @@ test('the extraction preview compares the current text with the new text per pag
     buffer: Buffer.from(deck),
   });
   await page.waitForURL(new RegExp(`/c/${slug}/lectures/[^/]+$`), { timeout: 30_000 });
-  await page.locator('a[href*="?doc="]').first().click();
   await page.getByLabel('PDF file').setInputFiles({
     name: 'render.pdf',
     mimeType: 'application/pdf',

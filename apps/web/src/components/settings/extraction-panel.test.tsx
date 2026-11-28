@@ -4,6 +4,14 @@ import type { ExtractionState } from '@/core/extraction/compare';
 import type { ExtractionOverview } from '@/lib/extraction-preview';
 import { ExtractionPanel } from './extraction-panel';
 
+vi.mock('@ezragubbay/folio', () => ({
+  // folio pulls in better-react-mathjax (CJS named exports break under vitest on Linux); a plain button suffices.
+  Button: ({
+    variant: _v,
+    size: _s,
+    ...props
+  }: { variant?: string; size?: string } & Record<string, unknown>) => <button type="button" {...props} />,
+}));
 vi.mock('@/app/actions/extraction', () => ({
   reextractCourseAction: vi.fn(),
   cancelQueuedExtractionsAction: vi.fn(),
