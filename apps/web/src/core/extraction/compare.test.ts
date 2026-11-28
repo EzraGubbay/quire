@@ -25,7 +25,7 @@ describe('normalizeForCompare', () => {
   it('treats NFC and NFD Hebrew as equal', () => {
     const nfc = 'שׁלום';
     expect(normalizeForCompare(nfc)).toBe(normalizeForCompare(nfc.normalize('NFD')));
-    expect(normalizeForCompare('é')).toBe(normalizeForCompare('é'));
+    expect(normalizeForCompare('é')).toBe(normalizeForCompare('e\u0301'));
   });
   it('ignores whitespace-only differences', () => {
     expect(normalizeForCompare('  a \n\t b  ')).toBe('a b');
