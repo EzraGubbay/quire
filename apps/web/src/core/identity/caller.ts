@@ -33,12 +33,20 @@ export function bearerMatches(header: string | null, key: string | undefined): b
   return header === `Bearer ${key}`;
 }
 
+/** The MCP Streamable-HTTP methods the research route exports; the research key opens no other method. */
+const RESEARCH_MCP_METHODS: ReadonlySet<string> = new Set(['GET', 'POST', 'DELETE']);
+
 /**
  * The research exact-path rule: the research key may open exactly RESEARCH_MCP_PATH (never a prefix, never a
- * trailing slash) and never a Server Action (next-action header). Method-agnostic, as the proxy has always been.
+ * trailing slash), only with GET, POST or DELETE (the methods the route exports), and never a Server Action
+ * (next-action header).
  */
-export function isResearchMcpRequest(req: Pick<CallerRequest, 'pathname' | 'headers'>): boolean {
-  return req.pathname === RESEARCH_MCP_PATH && !req.headers.has('next-action');
+export function isResearchMcpRequest(req: Pick<CallerRequest, 'method' | 'pathname' | 'headers'>): boolean {
+  return (
+    req.pathname === RESEARCH_MCP_PATH &&
+    RESEARCH_MCP_METHODS.has(req.method) &&
+    !req.headers.has('next-action')
+  );
 }
 
 // Public means "reachable without a session". It is deliberately narrow: Server Actions are directly

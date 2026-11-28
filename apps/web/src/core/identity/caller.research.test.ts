@@ -2,7 +2,8 @@
 import { describe, expect, it } from 'vitest';
 import { bearerMatches, isResearchMcpRequest, RESEARCH_MCP_PATH } from './caller';
 
-const req = (pathname: string, headers: Record<string, string> = {}) => ({
+const req = (pathname: string, headers: Record<string, string> = {}, method = 'POST') => ({
+  method,
   pathname,
   headers: new Headers(headers),
 });
@@ -14,10 +15,16 @@ describe('RESEARCH_MCP_PATH', () => {
 });
 
 describe('isResearchMcpRequest', () => {
-  it.each(['GET', 'POST', 'DELETE', 'PUT', 'HEAD'])('accepts /research/mcp for any method (%s)', (method) => {
-    // The function takes no method: a request-like carrying one is accepted all the same.
-    expect(isResearchMcpRequest({ ...req('/research/mcp'), method } as never)).toBe(true);
+  it.each(['GET', 'POST', 'DELETE'])('accepts /research/mcp for the MCP method %s', (method) => {
+    expect(isResearchMcpRequest(req('/research/mcp', {}, method))).toBe(true);
   });
+
+  it.each(['PUT', 'PATCH', 'HEAD', 'OPTIONS', 'get', 'TRACE'])(
+    'rejects /research/mcp for method %s',
+    (method) => {
+      expect(isResearchMcpRequest(req('/research/mcp', {}, method))).toBe(false);
+    },
+  );
 
   it.each([
     '/research/mcp/',

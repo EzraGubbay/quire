@@ -30,6 +30,8 @@ const ROWS: Row[] = [
   { label: 'POST /api/mobile/pairing-codes', method: 'POST', path: '/api/mobile/pairing-codes' },
   { label: 'POST /mcp', method: 'POST', path: '/mcp' },
   { label: 'POST /research/mcp', method: 'POST', path: '/research/mcp' },
+  { label: 'PUT /research/mcp', method: 'PUT', path: '/research/mcp' },
+  { label: 'HEAD /research/mcp', method: 'HEAD', path: '/research/mcp' },
   { label: 'POST /research/mcp/x', method: 'POST', path: '/research/mcp/x' },
   { label: 'POST /research/mcpx', method: 'POST', path: '/research/mcpx' },
   { label: 'PUT /api/upload-links/<43>', method: 'PUT', path: `/api/upload-links/${TOKEN43}` },
@@ -99,6 +101,18 @@ const EDGES: Edge[] = [
   {
     label: 'DELETE /research/mcp research key',
     method: 'DELETE',
+    path: '/research/mcp',
+    headers: bearer(RESEARCH),
+  },
+  {
+    label: 'PUT /research/mcp research key',
+    method: 'PUT',
+    path: '/research/mcp',
+    headers: bearer(RESEARCH),
+  },
+  {
+    label: 'OPTIONS /research/mcp research key',
+    method: 'OPTIONS',
     path: '/research/mcp',
     headers: bearer(RESEARCH),
   },

@@ -180,13 +180,20 @@ const CASES: Case[] = [
     headers: B(RK),
     kind: 'research-key',
   },
-  // No method filter today: the route itself answers 405.
+  // The research key opens only the MCP methods (GET, POST, DELETE).
   {
     label: 'PUT /research/mcp RK',
     method: 'PUT',
     path: '/research/mcp',
     headers: B(RK),
-    kind: 'research-key',
+    kind: 'needs-session',
+  },
+  {
+    label: 'HEAD /research/mcp RK',
+    method: 'HEAD',
+    path: '/research/mcp',
+    headers: B(RK),
+    kind: 'needs-session',
   },
   {
     label: 'POST /research/mcp RK [next-action]',
