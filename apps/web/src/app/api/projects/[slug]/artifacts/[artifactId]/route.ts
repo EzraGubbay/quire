@@ -9,7 +9,7 @@ import { filePath } from '@/lib/files';
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: Request, ctx: { params: Promise<{ slug: string; artifactId: string }> }) {
-  const denied = await assertRouteCaller(req, 'owner');
+  const denied = await assertRouteCaller(req, 'user');
   if (denied) return denied;
   const { slug, artifactId } = await ctx.params;
   const project = await projectFromSlug(slug);

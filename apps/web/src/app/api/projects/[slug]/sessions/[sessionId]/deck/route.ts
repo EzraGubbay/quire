@@ -12,7 +12,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 export async function POST(req: Request, ctx: { params: Promise<{ slug: string; sessionId: string }> }) {
-  const denied = await assertRouteCaller(req, 'owner');
+  const denied = await assertRouteCaller(req, 'user');
   if (denied) return denied;
   const { slug, sessionId } = await ctx.params;
   const project = await getProjectBySlug(slug);

@@ -33,7 +33,7 @@ type Row = {
 
 const allowed = { user: { login: 'Owner' } };
 const rows: Row[] = [
-  { name: 'local owner', env: NONE, r: req(RUNS), cap: 'owner', ok: true, via: 'local', sessionCalls: 0 },
+  { name: 'local', env: NONE, r: req(RUNS), cap: 'user', ok: true, via: 'local', sessionCalls: 0 },
   {
     name: 'local research',
     env: NONE,
@@ -44,12 +44,12 @@ const rows: Row[] = [
     sessionCalls: 0,
   },
   {
-    name: 'master owner',
+    name: 'master key',
     env: GITHUB,
     r: req(RUNS, 'Bearer master'),
-    cap: 'owner',
+    cap: 'user',
     ok: true,
-    via: 'master-key',
+    via: 'api-key',
     sessionCalls: 0,
   },
   {
@@ -61,10 +61,10 @@ const rows: Row[] = [
     sessionCalls: 0,
   },
   {
-    name: 'research key on research path, owner',
+    name: 'research key on research path, user cap',
     env: GITHUB,
     r: req(RESEARCH, 'Bearer qk_r'),
-    cap: 'owner',
+    cap: 'user',
     ok: false,
     sessionCalls: 0,
   },
@@ -81,7 +81,7 @@ const rows: Row[] = [
     name: 'research key elsewhere, no session',
     env: GITHUB,
     r: req(RUNS, 'Bearer qk_r'),
-    cap: 'owner',
+    cap: 'user',
     ok: false,
     sessionCalls: 1,
   },
@@ -90,7 +90,7 @@ const rows: Row[] = [
     env: GITHUB,
     r: req(RUNS),
     session: allowed,
-    cap: 'owner',
+    cap: 'user',
     ok: true,
     via: 'session',
     sessionCalls: 1,
@@ -100,7 +100,7 @@ const rows: Row[] = [
     env: GITHUB,
     r: req(RUNS),
     session: { user: { login: 'OWNER' } },
-    cap: 'owner',
+    cap: 'user',
     ok: true,
     via: 'session',
     sessionCalls: 1,
@@ -110,7 +110,7 @@ const rows: Row[] = [
     env: GITHUB,
     r: req(RUNS),
     session: { user: { login: 'eve' } },
-    cap: 'owner',
+    cap: 'user',
     ok: false,
     sessionCalls: 1,
   },
@@ -119,7 +119,7 @@ const rows: Row[] = [
     env: GITHUB,
     r: req(RUNS),
     session: null,
-    cap: 'owner',
+    cap: 'user',
     ok: false,
     sessionCalls: 1,
   },
@@ -137,7 +137,7 @@ const rows: Row[] = [
     env: UNCONFIGURED,
     r: req(RUNS),
     session: allowed,
-    cap: 'owner',
+    cap: 'user',
     ok: false,
     sessionCalls: 0,
   },
@@ -146,7 +146,7 @@ const rows: Row[] = [
     env: GITHUB,
     r: req('/api/health', undefined, 'GET'),
     session: allowed,
-    cap: 'owner',
+    cap: 'user',
     ok: false,
     sessionCalls: 0,
   },
@@ -169,21 +169,22 @@ describe('assertCaller', () => {
     const session = vi.fn(async () => row.session ?? null);
     const verdict = await assertCaller(row.r, row.cap, { env: row.env, allowedLogin: 'owner', session });
     expect(verdict.ok).toBe(row.ok);
-    if (verdict.ok) expect(verdict.via).toBe(row.via);
+    if (verdict.ok) expect(verdict.principal.via).toBe(row.via);
+    if (verdict.ok && row.via !== 'session') expect(verdict.principal.login).toBeNull();
     expect(session).toHaveBeenCalledTimes(row.sessionCalls);
   });
 
   it('returns the session login in the session casing', async () => {
-    const verdict = await assertCaller(req(RUNS), 'owner', {
+    const verdict = await assertCaller(req(RUNS), 'user', {
       env: GITHUB,
       allowedLogin: 'owner',
       session: async () => allowed,
     });
-    expect(verdict).toEqual({ ok: true, via: 'session', login: 'Owner' });
+    expect(verdict).toEqual({ ok: true, principal: { via: 'session', login: 'Owner' } });
   });
 
   it('an empty allow-list allows nobody', async () => {
-    const verdict = await assertCaller(req(RUNS), 'owner', {
+    const verdict = await assertCaller(req(RUNS), 'user', {
       env: GITHUB,
       allowedLogin: '',
       session: async () => allowed,

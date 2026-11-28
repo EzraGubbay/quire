@@ -9,7 +9,7 @@ import { saveLemidaState } from '@/lib/lemida/state';
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: Request) {
-  const denied = await assertRouteCaller(req, 'owner');
+  const denied = await assertRouteCaller(req, 'user');
   if (denied) return denied;
   await saveLemidaState({ agentSeenAt: new Date().toISOString() });
   await reapStaleCommands();
@@ -40,7 +40,7 @@ const enqueueSchema = z.object({
 
 /** The engine's auto-sync: queue a sync unless one is already waiting/running (or nothing is mapped). */
 export async function POST(req: Request) {
-  const denied = await assertRouteCaller(req, 'owner');
+  const denied = await assertRouteCaller(req, 'user');
   if (denied) return denied;
   const body = await readJson(req, enqueueSchema);
   if (!body.ok) return body.res;

@@ -11,7 +11,7 @@ export const dynamic = 'force-dynamic';
 
 /** Serves the stored PDF (or the Markdown body) for the viewer; `?download=1` sends it as a file in its original format. Supports Range, ETag/If-None-Match and HEAD. */
 export async function GET(req: Request, ctx: { params: Promise<{ slug: string; docId: string }> }) {
-  const denied = await assertRouteCaller(req, 'owner');
+  const denied = await assertRouteCaller(req, 'user');
   if (denied) return denied;
   const { slug, docId } = await ctx.params;
   const project = await getProjectBySlug(slug);

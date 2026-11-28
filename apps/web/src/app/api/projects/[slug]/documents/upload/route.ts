@@ -14,7 +14,7 @@ export const dynamic = 'force-dynamic';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export async function POST(req: Request, ctx: { params: Promise<{ slug: string }> }) {
-  const denied = await assertRouteCaller(req, 'owner');
+  const denied = await assertRouteCaller(req, 'user');
   if (denied) return denied;
   const { slug } = await ctx.params;
   const project = await getProjectBySlug(slug);

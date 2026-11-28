@@ -3,10 +3,11 @@ import { allowedSessionLogin } from './login';
 
 /**
  * What a route handler requires of its caller.
- * - 'owner': what the proxy admits on a non-public path: auth off, the master key, or the allowed session.
+ * - 'user': any authenticated principal: what the proxy admits on a non-public path (auth off, the master key,
+ *   or the allowed session). Ownership checks come later; this names the role, not who owns what.
  * - 'research-mcp': auth off or the research key (never the master key, never a session).
  */
-export type RouteCap = 'owner' | 'research-mcp';
+export type RouteCap = 'user' | 'research-mcp';
 
 export type AssertDeps = Readonly<{
   env: CallerEnv;
@@ -16,9 +17,13 @@ export type AssertDeps = Readonly<{
   session: () => Promise<unknown>;
 }>;
 
-export type CallerVerdict =
-  | Readonly<{ ok: true; via: 'local' | 'master-key' | 'research-key' | 'session'; login?: string }>
-  | Readonly<{ ok: false }>;
+/** The resolved caller. `via` uses the WebLogin vocabulary ('api-key' is the master key); login is null unless a session named one. */
+export type Principal = Readonly<{
+  via: 'local' | 'api-key' | 'research-key' | 'session';
+  login: string | null;
+}>;
+
+export type CallerVerdict = Readonly<{ ok: true; principal: Principal }> | Readonly<{ ok: false }>;
 
 const DENY: CallerVerdict = { ok: false };
 
@@ -34,15 +39,15 @@ export async function assertCaller(
   const { kind } = classify(req, deps.env);
   switch (kind) {
     case 'local':
-      return { ok: true, via: 'local' };
+      return { ok: true, principal: { via: 'local', login: null } };
     case 'master-key':
-      return cap === 'owner' ? { ok: true, via: 'master-key' } : DENY;
+      return cap === 'user' ? { ok: true, principal: { via: 'api-key', login: null } } : DENY;
     case 'research-key':
-      return cap === 'research-mcp' ? { ok: true, via: 'research-key' } : DENY;
+      return cap === 'research-mcp' ? { ok: true, principal: { via: 'research-key', login: null } } : DENY;
     case 'needs-session': {
-      if (cap !== 'owner') return DENY;
+      if (cap !== 'user') return DENY;
       const login = allowedSessionLogin(await deps.session(), deps.allowedLogin);
-      return login === null ? DENY : { ok: true, via: 'session', login };
+      return login === null ? DENY : { ok: true, principal: { via: 'session', login } };
     }
     case 'public':
     case 'unconfigured':

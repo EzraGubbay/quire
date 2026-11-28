@@ -6,7 +6,7 @@ import { enabledMappings } from '@/lib/lemida/courses';
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: Request) {
-  const denied = await assertRouteCaller(req, 'owner');
+  const denied = await assertRouteCaller(req, 'user');
   if (denied) return denied;
   const mappings = await enabledMappings();
   return json({

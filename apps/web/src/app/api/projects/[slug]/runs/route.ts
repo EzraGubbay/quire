@@ -17,7 +17,7 @@ const schema = z.object({
 
 /** POST /api/projects/:slug/runs — start a run (creates the experiment on first use). */
 export async function POST(req: Request, ctx: { params: Promise<{ slug: string }> }) {
-  const denied = await assertRouteCaller(req, 'owner');
+  const denied = await assertRouteCaller(req, 'user');
   if (denied) return denied;
   const { slug } = await ctx.params;
   const project = await projectFromSlug(slug);

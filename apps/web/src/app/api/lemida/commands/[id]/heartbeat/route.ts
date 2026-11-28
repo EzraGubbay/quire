@@ -8,7 +8,7 @@ import { saveLemidaState } from '@/lib/lemida/state';
 export const dynamic = 'force-dynamic';
 
 export async function POST(req: Request, ctx: { params: Promise<{ id: string }> }) {
-  const denied = await assertRouteCaller(req, 'owner');
+  const denied = await assertRouteCaller(req, 'user');
   if (denied) return denied;
   const { id } = await ctx.params;
   if (!z.string().uuid().safeParse(id).success) return apiError('Invalid command id', 400);

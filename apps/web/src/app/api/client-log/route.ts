@@ -24,7 +24,7 @@ const schema = z.object({
 
 /** Receives client debug batches (sendBeacon or fetch). */
 export async function POST(req: Request) {
-  const denied = await assertRouteCaller(req, 'owner');
+  const denied = await assertRouteCaller(req, 'user');
   if (denied) return denied;
   let body: unknown;
   try {
@@ -43,7 +43,7 @@ export async function POST(req: Request) {
 
 /** GET ?session=&level=&limit= for reading logs with a bearer key or session. */
 export async function GET(req: Request) {
-  const denied = await assertRouteCaller(req, 'owner');
+  const denied = await assertRouteCaller(req, 'user');
   if (denied) return denied;
   const u = new URL(req.url);
   const rows = await listClientLogs({

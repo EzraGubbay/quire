@@ -8,7 +8,7 @@ export const dynamic = 'force-dynamic';
 
 /** Current session + heartbeat, read by the global status dot in the courses chrome (it polls this). */
 export async function GET(req: Request) {
-  const denied = await assertRouteCaller(req, 'owner');
+  const denied = await assertRouteCaller(req, 'user');
   if (denied) return denied;
   const state = await getLemidaState();
   return json({
@@ -27,7 +27,7 @@ const schema = z.object({
 });
 
 export async function POST(req: Request) {
-  const denied = await assertRouteCaller(req, 'owner');
+  const denied = await assertRouteCaller(req, 'user');
   if (denied) return denied;
   const body = await readJson(req, schema);
   if (!body.ok) return body.res;

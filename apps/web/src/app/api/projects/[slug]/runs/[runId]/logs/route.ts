@@ -19,7 +19,7 @@ const schema = z.object({
 });
 
 export async function POST(req: Request, ctx: { params: Promise<{ slug: string; runId: string }> }) {
-  const denied = await assertRouteCaller(req, 'owner');
+  const denied = await assertRouteCaller(req, 'user');
   if (denied) return denied;
   const { slug, runId } = await ctx.params;
   const project = await projectFromSlug(slug);

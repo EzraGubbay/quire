@@ -12,7 +12,7 @@ const str = (v: FormDataEntryValue | null): string | undefined =>
   typeof v === 'string' && v.length > 0 ? v : undefined;
 
 export async function POST(req: Request, ctx: { params: Promise<{ slug: string }> }) {
-  const denied = await assertRouteCaller(req, 'owner');
+  const denied = await assertRouteCaller(req, 'user');
   if (denied) return denied;
   const { slug } = await ctx.params;
   const project = await projectFromSlug(slug);

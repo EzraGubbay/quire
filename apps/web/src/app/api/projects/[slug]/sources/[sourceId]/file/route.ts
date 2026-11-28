@@ -8,7 +8,7 @@ export const dynamic = 'force-dynamic';
 
 /** A source has no file of its own; the download is a Markdown record: title, type, link, tags, description, snapshot. Supports Range, ETag/If-None-Match and HEAD. */
 export async function GET(req: Request, ctx: { params: Promise<{ slug: string; sourceId: string }> }) {
-  const denied = await assertRouteCaller(req, 'owner');
+  const denied = await assertRouteCaller(req, 'user');
   if (denied) return denied;
   const { slug, sourceId } = await ctx.params;
   const project = await getProjectBySlug(slug);

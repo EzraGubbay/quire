@@ -18,7 +18,7 @@ const schema = z.union([
 ]);
 
 export async function POST(req: Request, ctx: { params: Promise<{ slug: string; runId: string }> }) {
-  const denied = await assertRouteCaller(req, 'owner');
+  const denied = await assertRouteCaller(req, 'user');
   if (denied) return denied;
   const { slug, runId } = await ctx.params;
   const project = await projectFromSlug(slug);
@@ -45,7 +45,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ slug: string; 
 }
 
 export async function GET(req: Request, ctx: { params: Promise<{ slug: string; runId: string }> }) {
-  const denied = await assertRouteCaller(req, 'owner');
+  const denied = await assertRouteCaller(req, 'user');
   if (denied) return denied;
   const { slug, runId } = await ctx.params;
   const project = await projectFromSlug(slug);

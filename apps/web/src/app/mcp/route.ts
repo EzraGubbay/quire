@@ -1,7 +1,7 @@
 // The Quire MCP endpoint (Streamable HTTP, stateless). Reachable at https://quire.ezragubbay.com/mcp,
 // behind proxy.ts and re-checked in the handler. A machine client authenticates with
-// `Authorization: Bearer $QUIRE_API_KEY` (AUTH_MODE=github) or nothing (AUTH_MODE=none). Tools/resources live in registerQuireMcp so auth can be
-// swapped later without touching them.
+// `Authorization: Bearer $QUIRE_API_KEY` (AUTH_MODE=github) or nothing (AUTH_MODE=none). Tools/resources
+// live in registerQuireMcp so auth can be swapped later without touching them.
 import { createMcpHandler } from 'mcp-handler';
 import { assertRouteCaller } from '@/lib/assert-caller';
 import { registerQuireMcp } from '@/lib/mcp/server';
@@ -21,7 +21,7 @@ const handler = createMcpHandler(
 
 // Defense in depth behind proxy.ts: the same caller rule (auth off, the master key, or the allowed session).
 async function guarded(req: Request): Promise<Response> {
-  const denied = await assertRouteCaller(req, 'owner');
+  const denied = await assertRouteCaller(req, 'user');
   if (denied) return denied;
   return handler(req);
 }

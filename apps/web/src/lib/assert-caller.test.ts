@@ -19,7 +19,7 @@ const ENV = [
   'QUIRE_RESEARCH_API_KEY',
   'ALLOWED_GITHUB_LOGIN',
 ];
-const call = (path: string, cap: 'owner' | 'research-mcp', authorization?: string) =>
+const call = (path: string, cap: 'user' | 'research-mcp', authorization?: string) =>
   assertRouteCaller(
     new Request(`http://x${path}`, {
       method: 'POST',
@@ -45,38 +45,38 @@ afterEach(() => {
 describe('assertRouteCaller', () => {
   it('AUTH_MODE=none is open and never loads the session', async () => {
     process.env.AUTH_MODE = 'none';
-    expect(await call('/api/projects/x/runs', 'owner')).toBeNull();
+    expect(await call('/api/projects/x/runs', 'user')).toBeNull();
     expect(h.authCalls).toBe(0);
   });
   it('AUTH_MODE unset defaults to none', async () => {
     delete process.env.AUTH_MODE;
-    expect(await call('/api/projects/x/runs', 'owner')).toBeNull();
+    expect(await call('/api/projects/x/runs', 'user')).toBeNull();
   });
   it('master key passes on a route', async () => {
-    expect(await call('/api/projects/x/runs', 'owner', 'Bearer master')).toBeNull();
+    expect(await call('/api/projects/x/runs', 'user', 'Bearer master')).toBeNull();
     expect(h.authCalls).toBe(0);
   });
   it('allowed session passes', async () => {
     h.session = { user: { login: 'Owner' } };
-    expect(await call('/api/lemida/state', 'owner')).toBeNull();
+    expect(await call('/api/lemida/state', 'user')).toBeNull();
   });
   it('another login gets a text/plain 401', async () => {
     h.session = { user: { login: 'eve' } };
-    const res = await call('/api/lemida/state', 'owner');
+    const res = await call('/api/lemida/state', 'user');
     expect(res?.status).toBe(401);
     expect(await res?.text()).toBe('Unauthorized');
     expect(res?.headers.get('content-type')).toContain('text/plain');
   });
   it('no credentials gets 401', async () => {
-    expect((await call('/api/projects/x/runs', 'owner'))?.status).toBe(401);
+    expect((await call('/api/projects/x/runs', 'user'))?.status).toBe(401);
   });
-  it('the research key does not open an owner route', async () => {
-    expect((await call('/api/lemida/state', 'owner', 'Bearer qk_r'))?.status).toBe(401);
+  it('the research key does not open a user route', async () => {
+    expect((await call('/api/lemida/state', 'user', 'Bearer qk_r'))?.status).toBe(401);
   });
   it('unconfigured login gets 401', async () => {
     delete process.env.AUTH_GITHUB_ID;
     h.session = { user: { login: 'owner' } };
-    expect((await call('/api/projects/x/runs', 'owner'))?.status).toBe(401);
+    expect((await call('/api/projects/x/runs', 'user'))?.status).toBe(401);
     expect(h.authCalls).toBe(0);
   });
   it('research-mcp: the research key passes, the master key and a session do not', async () => {
@@ -88,6 +88,6 @@ describe('assertRouteCaller', () => {
   });
   it('AUTH_MODE=GitHub is enforced (only exactly none is open)', async () => {
     process.env.AUTH_MODE = 'GitHub';
-    expect((await call('/api/projects/x/runs', 'owner'))?.status).toBe(401);
+    expect((await call('/api/projects/x/runs', 'user'))?.status).toBe(401);
   });
 });
