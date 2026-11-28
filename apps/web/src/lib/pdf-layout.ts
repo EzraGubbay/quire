@@ -775,6 +775,18 @@ function layoutLines(lines: Line[], rules: Rules, stacked = 0, withLines = false
   return out;
 }
 
+/** A box reads right to left when most of its lettered items do; a box without letters follows the page. */
+function boxIsRtl(box: Item[], pageRtl: boolean): boolean {
+  let rtl = 0;
+  let other = 0;
+  for (const it of box) {
+    if (!/\p{L}/u.test(it.str)) continue;
+    if (it.rtl) rtl++;
+    else other++;
+  }
+  return rtl === other ? pageRtl : rtl > other;
+}
+
 function lineGeometry(line: Line, text: string, ctx: PageContext): LayoutLine {
   const out: LayoutLine = { text, y: line.y, x0: line.minX, x1: line.maxX, fs: line.fs };
   if (text.length === 0 || text.length > SEGMENT_MAX_CHARS || line.items.length > SEGMENT_MAX_ITEMS)
@@ -785,8 +797,9 @@ function lineGeometry(line: Line, text: string, ctx: PageContext): LayoutLine {
     return out;
   }
   const segments = boxes.map((box) => {
-    // Same order the box reads in: right to left on a right-to-left page.
-    const sorted = box.slice().sort((a, b) => (ctx.rtlDominant ? b.x - a.x : a.x - b.x));
+    // Same order the box reads in: right to left when most of its words are right to left, whatever the page is.
+    const rtl = boxIsRtl(box, ctx.rtlDominant);
+    const sorted = box.slice().sort((a, b) => (rtl ? b.x - a.x : a.x - b.x));
     let s = '';
     sorted.forEach((it, i) => {
       const prev = sorted[i - 1];
@@ -947,10 +960,38 @@ function spaceGlyphKeys(items: PdfTextItem[]): Set<string> {
   return new Set([...counts].filter(([, n]) => n >= 3).map(([key]) => key));
 }
 
+const INNER_CONTROL = /(?<=[\p{L}\p{Nd}])(?![\t\n])\p{Cc}(?=[\p{L}\p{Nd}])/gu;
+const REAL_SPACE = /[\p{L}\p{Nd}] [\p{L}\p{Nd}]/u;
+
+/**
+ * Some producers write a word space as a control glyph in the middle of an item ("This\u0003is"). Such a
+ * character is a space only when it recurs (three or more times on the page, between letters or digits) and its
+ * font never writes a real space between words: a font that does is mapping something else to the control (an
+ * unmapped fi or fl ligature, say), and that must stay visible as U+FFFD.
+ */
+function inItemSpaceKeys(items: PdfTextItem[]): Set<string> {
+  const counts = new Map<string, number>();
+  const realSpaces = new Set<string>();
+  for (const it of items) {
+    if (REAL_SPACE.test(it.str)) realSpaces.add(it.fontName);
+    if (!HAS_CONTROL.test(it.str)) continue;
+    for (const m of it.str.matchAll(INNER_CONTROL)) {
+      const key = `${it.fontName}|${m[0]}`;
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+  }
+  return new Set(
+    [...counts]
+      .filter(([key, n]) => n >= 3 && !realSpaces.has(key.slice(0, key.lastIndexOf('|'))))
+      .map(([k]) => k),
+  );
+}
+
 function repairGlyphs(items: PdfTextItem[]): { items: PdfTextItem[]; unmapped: number } {
   let unmapped = 0;
   let touched = false;
   const spaces = items.some(isNarrowControl) ? spaceGlyphKeys(items) : new Set<string>();
+  const inner = items.some((it) => HAS_CONTROL.test(it.str)) ? inItemSpaceKeys(items) : new Set<string>();
   const out = items.map((it) => {
     if (!NEEDS_REPAIR.test(it.str)) return it;
     touched = true;
@@ -962,7 +1003,11 @@ function repairGlyphs(items: PdfTextItem[]): { items: PdfTextItem[]; unmapped: n
     if (hasControl && it.str.replace(CONTROL, '') === '') {
       if (it.width === 0 || spaces.has(`${it.fontName}|${it.str}`)) return { ...it, str: '' };
     }
-    let str = it.str.replace(CONTROL, () => {
+    let str =
+      hasControl && inner.size > 0
+        ? it.str.replace(INNER_CONTROL, (c) => (inner.has(`${it.fontName}|${c}`) ? ' ' : c))
+        : it.str;
+    str = str.replace(CONTROL, () => {
       unmapped++;
       return UNMAPPED;
     });
@@ -1157,10 +1202,10 @@ function layoutBoxes(boxes: Item[][], ctx: PageContext, stats: Stats, rules: Rul
 
 const WHITESPACE = /\s/u;
 const OPENING_DELIMITER = /[([{|\u27E8\u2308\u230A]$/u;
-/** What may stand next to a fraction: an item that is just an arithmetic or relation sign (not a hyphen). */
 /** An operator at either end of an item's string (pdf.js may pad it with a space). */
 const FRACTION_EDGE =
   /^\s*[=+\u2212\u00B7\u22C5\u00D7\u2217<>\u2264\u2265\u2248\u223C\u2260\u2208]|[=+\u2212\u00B7\u22C5\u00D7\u2217<>\u2264\u2265\u2248\u223C\u2260\u2208]\s*$/u;
+/** What may stand next to a fraction: an item that is just an arithmetic or relation sign (not a hyphen). */
 const FRACTION_OPERATOR = /^[=+\u2212\u00B7\u22C5\u00D7\u2217<>\u2264\u2265\u2248\u223C\u2260\u2208]$/u;
 
 /**

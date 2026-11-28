@@ -34,6 +34,26 @@ describe('layout v2: glyph repair', () => {
     expect(v2(items)).toEqual({ text: 'a\uFFFDb', mathScore: 0, unmapped: 1 });
   });
 
+  it('reads a control glyph inside an item as a space when it recurs and the font writes no real spaces', () => {
+    const page = v2([make('This\u0003is\u0003a\u0003test', 72, 700, { eol: true })]);
+    expect(page).toMatchObject({ text: 'This is a test', unmapped: 0 });
+  });
+
+  it('keeps U+FFFD for an in-item control when the font also writes real spaces', () => {
+    const str = 'de\u0001ne the pro\u0001le of the ref\u0001ne';
+    expect(v2([make(str, 72, 700, { eol: true })])).toMatchObject({
+      text: 'de\uFFFDne the pro\uFFFDle of the ref\uFFFDne',
+      unmapped: 3,
+    });
+  });
+
+  it('keeps U+FFFD when an in-item control recurs fewer than three times', () => {
+    expect(v2([make('This\u0003is\u0003a test', 72, 700, { eol: true })])).toMatchObject({
+      text: 'This\uFFFDis\uFFFDa test',
+      unmapped: 2,
+    });
+  });
+
   it('blanks a zero-width control glyph (a space stand-in) without counting it', () => {
     const items = [
       make('ab', 72, 700),
@@ -529,6 +549,32 @@ describe('layout v2: lines with geometry (opt-in)', () => {
       '\u05E9\u05DC\u05D5\u05DD \u05E2\u05D5\u05DC\u05DD',
       '\u05D2',
     ]);
+  });
+
+  it('reads a Latin multi-word box on a Hebrew page left to right', () => {
+    const page = withLines([
+      make('\u05E9\u05DC\u05D5\u05DD \u05E2\u05D5\u05DC\u05DD \u05D1\u05D3\u05D9\u05E7\u05D4', 72, 720, {
+        rtl: true,
+        eol: true,
+      }),
+      make('Big', 100, 700),
+      make('O', 119, 700),
+      make('\u05D2', 300, 700, { rtl: true, eol: true }),
+    ]);
+    const segs = page.lines?.[1]?.segments?.map((sg) => sg.text) ?? [];
+    expect(segs).toContain('Big O');
+    expect(segs).not.toContain('O Big');
+  });
+
+  it('reads a Hebrew multi-word box on a Latin page right to left', () => {
+    const page = withLines([
+      make('A whole line of plain Latin text on this page', 72, 720, { eol: true }),
+      make('\u05E2\u05D5\u05DC\u05DD', 200, 700, { rtl: true }),
+      make('\u05E9\u05DC\u05D5\u05DD', 225, 700, { rtl: true }),
+      make('X', 72, 700, { eol: true }),
+    ]);
+    const segs = page.lines?.[1]?.segments?.map((sg) => sg.text) ?? [];
+    expect(segs).toContain('\u05E9\u05DC\u05D5\u05DD \u05E2\u05D5\u05DC\u05DD');
   });
 
   it('keeps the join invariant on a mix of hand-built pages', () => {
