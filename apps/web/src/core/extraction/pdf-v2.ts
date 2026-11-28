@@ -82,6 +82,128 @@ export const LABEL_LINE_GAP = 4;
 /** The same share as lib/pdf.ts (v1): a page whose pictures cover this much of it is a figure page. */
 const FIGURE_MIN_COVERAGE = 0.02;
 
+/** The font size most characters of the document are set in. Bucketed to 0.1 pt, so it is cheap on big documents. */
+function medianFontSize(pages: readonly PdfV2PageInput[]): number {
+  const chars = new Map<number, number>();
+  let total = 0;
+  for (const page of pages) {
+    for (const l of page.lines ?? []) {
+      const n = l.text.length;
+      if (n === 0) continue;
+      const bucket = Math.round(l.fs * 10) / 10;
+      chars.set(bucket, (chars.get(bucket) ?? 0) + n);
+      total += n;
+    }
+  }
+  let seen = 0;
+  for (const [fs, n] of [...chars].sort((a, b) => a[0] - b[0])) {
+    seen += n;
+    if (seen * 2 >= total) return fs;
+  }
+  return 0;
+}
+
+const recurrence = (pageCount: number): number =>
+  Math.max(RECUR_MIN_PAGES, Math.ceil(RECUR_SHARE * pageCount));
+
+/**
+ * A line's identity across pages: digits become `#` and so do roman numerals, so `Page 3` and `Page 4` are the
+ * same line. Case is kept, because a heading `Example` is not a footer `EXAMPLE`.
+ */
+function normalizeLine(text: string): string {
+  return text
+    .normalize('NFKC')
+    .replace(/\s+/gu, ' ')
+    .trim()
+    .replace(/\p{Nd}+/gu, '#')
+    .split(' ')
+    .map((token) => (/^[ivxlc]{1,6}$|^[IVXLC]{1,6}$/u.test(token) ? '#' : token))
+    .join(' ');
+}
+
+const PAGE_NUMBER_LINE = /^(?:(?:page|p\.|slide|עמוד)\s*)?[-–—]?\s*#\s*[-–—]?(?:\s*(?:\/|of|מתוך)\s*#)?$/iu;
+
+interface Occurrence {
+  page: number;
+  line: number;
+  zone: 'head' | 'foot';
+  /** Distance from the page edge. */
+  offset: number;
+  fs: number;
+  pageNumber: boolean;
+}
+
+/**
+ * Running headers and footers: lines in the top or bottom margin whose text (digits normalised) recurs on at
+ * least half of the text pages and never fewer than three. The result maps page index to the line indexes to
+ * strip. Page-number lines go on every page; any other running line is kept where it first occurs, so the deck
+ * or course name stays once.
+ */
+export function runningLines(
+  pages: readonly PdfV2PageInput[],
+  bodyFs: number,
+  textPages: number,
+): Map<number, Set<number>> {
+  const groups = new Map<string, Occurrence[]>();
+  pages.forEach((page, p) => {
+    page.lines?.forEach((l, i) => {
+      if (l.text.trim() === '') return;
+      const zone =
+        l.y >= (1 - MARGIN_ZONE) * page.height ? 'head' : l.y <= MARGIN_ZONE * page.height ? 'foot' : null;
+      if (!zone) return;
+      const norm = normalizeLine(l.text);
+      const pageNumber = PAGE_NUMBER_LINE.test(norm);
+      if (!pageNumber && l.fs > RUNNING_MAX_FS * bodyFs) return;
+      const key = `${zone}|${norm}`;
+      const list = groups.get(key) ?? [];
+      list.push({
+        page: p,
+        line: i,
+        zone,
+        offset: zone === 'head' ? page.height - l.y : l.y,
+        fs: l.fs,
+        pageNumber,
+      });
+      groups.set(key, list);
+    });
+  });
+  const need = recurrence(textPages);
+  const strip = new Map<string, Occurrence[]>();
+  for (const list of groups.values()) {
+    list.sort((a, b) => a.offset - b.offset);
+    let cluster: Occurrence[] = [];
+    const flush = () => {
+      if (new Set(cluster.map((o) => o.page)).size >= need) {
+        const first = Math.min(...cluster.map((o) => o.page));
+        for (const o of cluster) {
+          if (!o.pageNumber && o.page === first) continue;
+          const k = `${o.page}|${o.zone}`;
+          const at = strip.get(k) ?? [];
+          at.push(o);
+          strip.set(k, at);
+        }
+      }
+      cluster = [];
+    };
+    for (const o of list) {
+      const prev = cluster[cluster.length - 1];
+      if (prev && o.offset - prev.offset > Math.max(RUNNING_Y_TOL_PT, RUNNING_Y_TOL_EM * o.fs)) flush();
+      cluster.push(o);
+    }
+    flush();
+  }
+  const result = new Map<number, Set<number>>();
+  for (const list of strip.values()) {
+    list.sort((a, b) => a.offset - b.offset);
+    for (const o of list.slice(0, RUNNING_MAX_PER_ZONE)) {
+      const set = result.get(o.page) ?? new Set<number>();
+      set.add(o.line);
+      result.set(o.page, set);
+    }
+  }
+  return result;
+}
+
 /** Pages with no lines of their own keep their layout text; this builds the text of the others. */
 const joinLines = (lines: readonly PdfLine[]): string =>
   lines
@@ -102,8 +224,17 @@ function hasFigure(page: PdfV2PageInput, repeated: ReadonlySet<string>): boolean
 export function pdfV2Pages(pages: readonly PdfV2PageInput[]): { pages: ExtractedPage[]; stats: PdfV2Stats } {
   const stats: PdfV2Stats = { running: 0, diagrams: 0, footnotes: 0, repeatedFigures: 0 };
   const repeated = new Set<string>();
-  const out = pages.map((page): ExtractedPage => {
-    const text = page.lines ? joinLines(page.lines) : page.text.trim();
+  const bodyFs = medianFontSize(pages);
+  const textPages = pages.filter((p) => p.lines?.some((l) => l.text.trim() !== '')).length;
+  const stripped = runningLines(pages, bodyFs, textPages);
+  const out = pages.map((page, p): ExtractedPage => {
+    const drop = stripped.get(p);
+    let lines = page.lines;
+    if (lines && drop) {
+      lines = lines.filter((_, i) => !drop.has(i));
+      stats.running += drop.size;
+    }
+    const text = lines ? joinLines(lines) : page.text.trim();
     return {
       pageNo: page.pageNo,
       text,
