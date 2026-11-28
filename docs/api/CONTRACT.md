@@ -19,6 +19,8 @@ the spec).
 - `info.version` equals `API_VERSION` equals the `apiVersion` returned by `GET /me`.
 - Minor version: an additive wire change. Patch version: a documentation-only correction of behaviour that
   already shipped.
+- Example values in the spec and the fixtures, including `apiVersion` in `getMe.200.json`, are illustrative. The
+  live `GET /me` reports `API_VERSION`.
 - Breaking changes go to `/api/mobile/v2`, served side by side. v1 keeps running until no supported Android
   release calls it.
 
@@ -85,7 +87,7 @@ Open string sets, for which clients must tolerate unknown values: the stream `er
 
 ## 7. Byte endpoints
 
-- The `ETag` is strong and opaque, and differs per `format`.
+- The `ETag` is strong and opaque, and may differ per `format`.
 - `If-None-Match` is evaluated first (weak comparison) and wins over `Range`.
 - `If-Range` is honoured only for an exact strong-ETag match; anything else gets the full 200.
 - `HEAD` answers the same status and headers as `GET` and never a body.
@@ -103,6 +105,8 @@ Open string sets, for which clients must tolerate unknown values: the stream `er
 - `.gitattributes` keeps `docs/api/` on LF, so the hashes are the same on every checkout.
 
 ## 9. How Android consumes it
+
+Planned (Android drift-check story); none of the following is live yet:
 
 - A byte-identical vendored copy of the whole fixture directory, including `INDEX.json`.
 - A `CONTRACT_SHA` file holding the sha256 of the vendored `INDEX.json`.

@@ -251,7 +251,7 @@ paths:
         makes the server ignore `Range` and send the full 200. The server sends no `Last-Modified`, so resume a
         download with the ETag.
 
-        `If-None-Match` is evaluated first and wins over `Range`. The ETag is opaque and differs per `format`.
+        `If-None-Match` is evaluated first and wins over `Range`. The ETag is opaque and may differ per `format`.
       operationId: getFileContent
       tags: [courses]
       parameters:
@@ -278,7 +278,7 @@ paths:
         '200':
           description: Full file body.
           headers:
-            ETag: { schema: { type: string }, description: Strong, opaque validator (differs per `format`). }
+            ETag: { schema: { type: string }, description: Strong, opaque validator (may differ per `format`). }
             Accept-Ranges: { schema: { type: string, enum: [bytes] } }
             Content-Length: { schema: { type: integer } }
             Cache-Control: { schema: { type: string }, example: 'private, no-cache' }
@@ -313,7 +313,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '416':
-          description: Range not satisfiable (or a suffix range on an empty file); empty body.
+          description: Range not satisfiable (including any range on an empty file); empty body.
           headers:
             Content-Range: { schema: { type: string }, example: 'bytes */1048576' }
         '500': { $ref: '#/components/responses/Internal' }
@@ -349,12 +349,14 @@ paths:
             ETag: { schema: { type: string } }
             Accept-Ranges: { schema: { type: string, enum: [bytes] } }
             Content-Length: { schema: { type: integer } }
-            Content-Disposition: { schema: { type: string } }
+            Cache-Control: { schema: { type: string }, example: 'private, no-cache' }
+            Content-Disposition: { schema: { type: string }, description: Same as GET. }
         '206':
           description: Headers of the partial response; no body.
           headers:
             Content-Range: { schema: { type: string } }
             ETag: { schema: { type: string } }
+            Accept-Ranges: { schema: { type: string, enum: [bytes] } }
             Content-Length: { schema: { type: integer } }
         '304':
           description: If-None-Match matched; no body.

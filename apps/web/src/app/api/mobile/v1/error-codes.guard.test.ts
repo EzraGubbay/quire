@@ -8,7 +8,11 @@ import { describe, expect, it } from 'vitest';
 import { parse as parseYaml } from 'yaml';
 
 /** Roots to walk. Code that moves (for example into `core/`) must be added here. */
-const ROOTS = [__dirname, path.resolve(__dirname, '../../../../lib/mobile')];
+const ROOTS = [
+  __dirname,
+  path.resolve(__dirname, '../../../../lib/mobile'),
+  path.resolve(__dirname, '../pairing-codes/route.ts'), // mobile-adjacent route outside v1, still uses fail()
+];
 const SPEC_PATH = path.resolve(__dirname, '../../../../../../../docs/api/mobile-v1.openapi.yaml');
 const RESPOND = path.join('lib', 'mobile', 'respond.ts');
 /** fail() calls that pass a status override (third argument). Each entry says why. */
@@ -30,12 +34,35 @@ interface Collected {
 const isStringLit = (n: ts.Node | undefined): n is ts.StringLiteral | ts.NoSubstitutionTemplateLiteral =>
   !!n && (ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n));
 
+const keyName = (n: ts.PropertyName | undefined): string | undefined =>
+  n && (ts.isIdentifier(n) || ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n))
+    ? n.text
+    : undefined;
+
 function collect(file: string, src: string, rel: string, into: Collected): void {
   const sf = ts.createSourceFile(file, src, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
   const at = (n: ts.Node) => `${rel}:${sf.getLineAndCharacterOfPosition(n.getStart()).line + 1}`;
   const isRespond = file.endsWith(RESPOND);
+  // Local names bound to fail(): the bare name, `import { fail as f2 }` aliases, and `import * as X` namespaces
+  // (called as `X.fail(...)`; a plain `x.fail(...)` is the rate limiter and is not an error response).
+  const failNames = new Set(['fail']);
+  const namespaces = new Set<string>();
+  for (const st of sf.statements) {
+    const b = ts.isImportDeclaration(st) ? st.importClause?.namedBindings : undefined;
+    if (!b) continue;
+    if (ts.isNamespaceImport(b)) namespaces.add(b.name.text);
+    else
+      for (const el of b.elements)
+        if ((el.propertyName ?? el.name).text === 'fail') failNames.add(el.name.text);
+  }
+  const isFailCall = (n: ts.CallExpression) =>
+    (ts.isIdentifier(n.expression) && failNames.has(n.expression.text)) ||
+    (ts.isPropertyAccessExpression(n.expression) &&
+      n.expression.name.text === 'fail' &&
+      ts.isIdentifier(n.expression.expression) &&
+      namespaces.has(n.expression.expression.text));
   const visit = (n: ts.Node, inErrorCodeFor: boolean): void => {
-    if (ts.isCallExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === 'fail') {
+    if (ts.isCallExpression(n) && isFailCall(n)) {
       const code = n.arguments[0];
       if (isStringLit(code)) into.failCodes.push(code.text);
       else into.problems.push(`${at(n)} non-literal fail() code`);
@@ -48,9 +75,9 @@ function collect(file: string, src: string, rel: string, into: Collected): void 
       n.properties.some(
         (p) =>
           ts.isPropertyAssignment(p) &&
-          p.name.getText(sf) === 'error' &&
+          keyName(p.name) === 'error' &&
           ts.isObjectLiteralExpression(p.initializer) &&
-          p.initializer.properties.some((q) => q.name?.getText(sf) === 'code'),
+          p.initializer.properties.some((q) => keyName(q.name) === 'code'),
       )
     )
       into.problems.push(`${at(n)} hand-built error envelope`);
@@ -69,6 +96,7 @@ function collect(file: string, src: string, rel: string, into: Collected): void 
 }
 
 function walk(dir: string, out: string[] = []): string[] {
+  if (statSync(dir).isFile()) return [dir];
   for (const e of readdirSync(dir)) {
     const p = path.join(dir, e);
     if (statSync(p).isDirectory()) walk(p, out);
@@ -126,5 +154,14 @@ describe('mobile error codes', () => {
     const bad = empty();
     collect('x.ts', "const e = { error: { code: 'internal', message: 'm' } };", 'x.ts', bad);
     expect(bad.problems.length).toBe(1);
+    const quoted = empty();
+    collect('x.ts', "const e = { 'error': { 'code': 'internal', message: 'm' } };", 'x.ts', quoted);
+    expect(quoted.problems.length).toBe(1);
+    const aliased = empty();
+    collect('x.ts', "import { fail as f2 } from './respond'; f2('teapot', 'x');", 'x.ts', aliased);
+    expect(aliased.failCodes).toEqual(['teapot']);
+    const ns = empty();
+    collect('x.ts', "import * as R from './respond'; R.fail('teapot', 'x'); limiter.fail('y');", 'x.ts', ns);
+    expect(ns.failCodes).toEqual(['teapot']);
   });
 });

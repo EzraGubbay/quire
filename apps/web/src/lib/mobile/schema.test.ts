@@ -259,6 +259,9 @@ const FROZEN_ENUMS: Record<string, string[]> = {
   '/paths//courses/{course}/files/{fileId}/content/head/responses/200/headers/Accept-Ranges/schema': [
     'bytes',
   ],
+  '/paths//courses/{course}/files/{fileId}/content/head/responses/206/headers/Accept-Ranges/schema': [
+    'bytes',
+  ],
   '/paths//courses/{course}/uploads/post/parameters[kind]/schema': ['document', 'note'],
   '/components/schemas/ErrorCode': [
     'unauthorized',
@@ -298,6 +301,8 @@ const ENUM_LABELS: Record<string, string> = {
     'Accept-Ranges',
   '/paths//courses/{course}/files/{fileId}/content/head/parameters[format]/schema': 'content format',
   '/paths//courses/{course}/files/{fileId}/content/head/responses/200/headers/Accept-Ranges/schema':
+    'Accept-Ranges',
+  '/paths//courses/{course}/files/{fileId}/content/head/responses/206/headers/Accept-Ranges/schema':
     'Accept-Ranges',
   '/paths//courses/{course}/uploads/post/parameters[kind]/schema': 'uploads kind',
   '/components/schemas/ErrorCode': 'ErrorCode',
