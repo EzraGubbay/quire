@@ -202,4 +202,61 @@ describe('layout v2: review fixes', () => {
     ];
     expect(v2(items).text).toBe(v1(items).text);
   });
+
+describe('layout v2: rejoining a split word', () => {
+  it('puts the 0 of 10 back after the 1 although another line was painted in between', () => {
+    const items = [
+      make('Node 1', 72, 700, { eol: true }),
+      make('other line', 72, 686, { eol: true }),
+      make('0', 102, 700, { eol: true }),
+    ];
+    expect(v1(items).text).toBe('Node 1\nother line\n0');
+    expect(v2(items).text).toBe('Node 10\nother line');
+  });
+
+  it('puts a label back together', () => {
+    const items = [
+      make('Lab', 72, 700, { eol: true }),
+      make('next box', 72, 686, { eol: true }),
+      make('el', 87, 700, { eol: true }),
+    ];
+    expect(v1(items).text).toBe('Lab\nnext box\nel');
+    expect(v2(items).text).toBe('Label\nnext box');
+  });
+
+  it('does not join two columns on one baseline', () => {
+    const items = [
+      make('left column', 72, 700, { eol: true }),
+      make('between', 72, 686, { eol: true }),
+      make('right column', 237, 700, { eol: true }),
+    ];
+    expect(v2(items).text).toBe(v1(items).text);
+  });
+
+  it('does not join table cells with a gap of half an em', () => {
+    const items = [
+      make('12', 72, 700, { eol: true }),
+      make('between', 72, 686, { eol: true }),
+      make('34', 87, 700, { eol: true }),
+    ];
+    expect(v2(items).text).toBe(v1(items).text);
+  });
+
+  it('does not join a letter and a punctuation mark', () => {
+    const items = [
+      make('word', 72, 700, { eol: true }),
+      make('between', 72, 686, { eol: true }),
+      make(',', 92, 700, { eol: true }),
+    ];
+    expect(v2(items).text).toBe(v1(items).text);
+  });
+
+  it('puts a Hebrew word painted in two boxes back in reading order', () => {
+    const items = [
+      make('\u05DE\u05D9', 115, 700, { rtl: true, eol: true }),
+      make('between', 72, 686, { eol: true }),
+      make('\u05D5\u05DF', 105, 700, { rtl: true, eol: true }),
+    ];
+    expect(v2(items).text).toBe('\u05DE\u05D9\u05D5\u05DF\nbetween');
+  });
 });

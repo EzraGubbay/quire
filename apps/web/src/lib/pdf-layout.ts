@@ -740,7 +740,10 @@ function layoutLines(lines: Line[], rules: Rules): PageLayout {
 /** Layout v2: the v1 pipeline plus the repairs below (each one is opt-in through `version: 2`). */
 function layoutPageV2(items: PdfTextItem[]): PageLayout {
   const repaired = repairGlyphs(items);
-  return { ...layoutLines(buildLines(repaired.items), V2_RULES), unmapped: repaired.unmapped };
+  return {
+    ...layoutLines(rejoinSplits(buildLines(repaired.items)), V2_RULES),
+    unmapped: repaired.unmapped,
+  };
 }
 
 /**
@@ -891,4 +894,75 @@ function centrePieces(repaired: PdfTextItem[], original: PdfTextItem[]): PdfText
   }
   flush();
   return out;
+}
+
+// ---- v2: rejoin a word split across the content order --------------------------------------------------------
+
+/** The character at the `side` edge of an item as it is drawn (a right-to-left string is logical: its first character is at the right). */
+function edgeChar(it: Item, side: 'left' | 'right'): string {
+  const chars = codePoints(it.str.trim());
+  return (side === 'right') === it.rtl ? (chars[0] ?? '') : (chars[chars.length - 1] ?? '');
+}
+
+const sameKind = (a: string, b: string): boolean =>
+  (LETTER.test(a) && LETTER.test(b)) || (DIGIT.test(a) && DIGIT.test(b));
+
+/**
+ * One visual line can reach the content stream in pieces with other lines painted in between ("1" of 10, then
+ * the next line, then "0"; "Lab" ... "el"). buildLines only merges consecutive fragments. Put such pieces back
+ * together when a later line sits on the baseline of an earlier one and touches one end of it, letter to
+ * letter or digit to digit. Two columns never qualify: their gap is far above a third of an em.
+ */
+function rejoinSplits(lines: Line[]): Line[] {
+  let current = lines;
+  for (let pass = 0; pass < 4; pass++) {
+    const out: Line[] = [];
+    // Earlier lines by baseline (in half-em steps), so the search stays close to linear.
+    const buckets = new Map<number, number[]>();
+    const keyOf = (l: Line) => Math.round(l.y / (0.5 * l.fs));
+    const register = (l: Line, at: number) => {
+      const k = keyOf(l);
+      buckets.set(k, [...(buckets.get(k) ?? []), at]);
+    };
+    let merged = false;
+    for (const b of current) {
+      let joined = false;
+      for (let d = -1; d <= 1 && !joined; d++) {
+        for (const at of buckets.get(keyOf(b) + d) ?? []) {
+          const a = out[at] as Line;
+          const together = joinTouching(a, b);
+          if (!together) continue;
+          out[at] = together;
+          register(together, at);
+          joined = merged = true;
+          break;
+        }
+      }
+      if (!joined) {
+        out.push(b);
+        register(b, out.length - 1);
+      }
+    }
+    current = out;
+    if (!merged) break;
+  }
+  return current;
+}
+
+function joinTouching(a: Line, b: Line): Line | undefined {
+  const em = Math.max(a.fs, b.fs);
+  if (Math.abs(a.y - b.y) >= SAME_LINE * em || Math.abs(a.fs - b.fs) > 0.1 * em) return undefined;
+  const near = (gap: number) => gap >= -0.1 * em && gap < 0.3 * em;
+  const edge = (l: Line, side: 'left' | 'right'): Item =>
+    l.items.reduce((p, q) => (side === 'left' ? (q.x < p.x ? q : p) : q.right > p.right ? q : p));
+  const bOnRight = near(b.minX - a.maxX);
+  const bOnLeft = !bOnRight && near(a.minX - b.maxX);
+  if (!bOnRight && !bOnLeft) return undefined;
+  const [left, right] = bOnRight ? [a, b] : [b, a];
+  const l = edgeChar(edge(left, 'right'), 'right');
+  const r = edgeChar(edge(right, 'left'), 'left');
+  if (!sameKind(l, r)) return undefined;
+  // Right-to-left letters are read from the right: the leftmost piece comes last.
+  const logical = RTL_LETTER.test(l) && RTL_LETTER.test(r);
+  return lineOf(logical ? [...right.items, ...left.items] : [...left.items, ...right.items]);
 }
