@@ -19,12 +19,21 @@ export interface PdfTextItem {
   fontName: string;
   /** pdf.js `hasEOL`: a line break follows this item. */
   eol: boolean;
+  /** pdf.js style says the font is monospace (v2 only). */
+  mono?: boolean;
 }
 
 export interface PageLayout {
   text: string;
   /** How much formula layout the page has (scripts, fractions, limits, big operators, math symbols). */
   mathScore: number;
+  /** v2 only: glyphs pdf.js could not map to text (shown as U+FFFD). */
+  unmapped?: number;
+}
+
+export interface LayoutOptions {
+  /** 1 (default) is the original layout, unchanged; 2 is the opt-in layout with the repairs listed below. */
+  version?: 1 | 2;
 }
 
 /** A page whose mathScore reaches this is flagged as math-heavy (its formulas are flattened in text). */
@@ -293,7 +302,7 @@ function gapIsSpace(a: Item, b: Item): boolean {
  * an overlaid combining mark (TeX's `\not` is a zero-width U+0338 *before* the `=`) after the character it
  * covers, so the pair composes to one character (≠).
  */
-function tidyItems(items: Item[]): Item[] {
+function tidyItems(items: Item[], rules: Rules = V1_RULES): Item[] {
   const out: Item[] = [];
   let pending = '';
   for (const it of items) {
@@ -302,15 +311,13 @@ function tidyItems(items: Item[]): Item[] {
       pending += it.str.trim();
       continue;
     }
-    if (prev && prev.str === it.str && Math.abs(prev.x - it.x) < 0.5 && Math.abs(prev.y - it.y) > 0.5) {
-      continue;
-    }
+    if (prev && rules.duplicate(prev, it)) continue;
     if (pending) {
       const [first = '', ...rest] = codePoints(it.str);
       out.push({ ...it, str: `${first}${pending}${rest.join('')}`.normalize('NFC') });
       pending = '';
     } else if (LEADING_MARK.test(it.str)) {
-      // The same overlay when pdf.js merged the mark and its base into one item ("̸=").
+      // The same overlay when pdf.js merged the mark and its base into one item ("\u0338=").
       out.push({ ...it, str: it.str.replace(LEADING_MARKS, '$1$3$2').normalize('NFC') });
     } else {
       out.push(it);
@@ -331,6 +338,21 @@ function roleOf(it: Item, line: Line): Role | undefined {
   if (shift >= SUP_SHIFT) return 'sup';
   return undefined;
 }
+
+/** The places where layout v2 differs from v1; v1 uses these exact v1 rules, so its output cannot change. */
+interface Rules {
+  v2: boolean;
+  roleOf: (it: Item, line: Line) => Role | undefined;
+  /** The second piece of a stacked delimiter. */
+  duplicate: (prev: Item, it: Item) => boolean;
+}
+
+const V1_RULES: Rules = {
+  v2: false,
+  roleOf,
+  duplicate: (prev, it) =>
+    prev.str === it.str && Math.abs(prev.x - it.x) < 0.5 && Math.abs(prev.y - it.y) > 0.5,
+};
 
 interface Group {
   role?: Role;
@@ -357,10 +379,10 @@ function stacked(a: Group, b: Group): boolean {
 const fractionPart = (s: string): string => (/^[\p{L}\p{N}]+$/u.test(s) ? s : `(${s})`);
 
 /** Items (in the order given) as tokens: plain items, `_x` / `^{…}` scripts and `a/b` stacked fractions. */
-function tokenize(ordered: Item[], line: Line, stats: Stats): Token[] {
+function tokenize(ordered: Item[], line: Line, stats: Stats, rules: Rules = V1_RULES): Token[] {
   const groups: Group[] = [];
   ordered.forEach((it, i) => {
-    const role = roleOf(it, line);
+    const role = rules.roleOf(it, line);
     const last = groups[groups.length - 1];
     if (role && last && last.role === role) last.items.push(it);
     else groups.push({ role, items: [it], space: i > 0 && gapIsSpace(ordered[i - 1] as Item, it) });
@@ -524,12 +546,13 @@ function baseDirection(seq: Seq[], line: Line, ctx: PageContext): Dir {
 }
 
 /** A right-to-left line whose items the PDF wrote left to right (TeX): sort by x, then visual → logical. */
-function layoutVisualLine(items: Item[], line: Line, ctx: PageContext, stats: Stats): Piece[] {
+function layoutVisualLine(items: Item[], line: Line, ctx: PageContext, stats: Stats, rules: Rules): Piece[] {
   const visual = items.map((it, i) => ({ it, i })).sort((a, b) => a.it.x - b.it.x || a.i - b.i);
   const tokens = tokenize(
     visual.map((v) => v.it),
     line,
     stats,
+    rules,
   );
   const seq: Seq[] = [];
   for (const t of tokens) {
@@ -544,8 +567,8 @@ function layoutVisualLine(items: Item[], line: Line, ctx: PageContext, stats: St
  * the word gaps have to be read off the page. The gap that logically follows a token is on its trailing
  * side, or — when leaving a deeper run — on the leading side of the token that follows.
  */
-function layoutLogicalLine(items: Item[], line: Line, ctx: PageContext, stats: Stats): Piece[] {
-  const tokens = tokenize(items, line, stats);
+function layoutLogicalLine(items: Item[], line: Line, ctx: PageContext, stats: Stats, rules: Rules): Piece[] {
+  const tokens = tokenize(items, line, stats, rules);
   const gapLeft = tokens.map(() => false);
   const gapRight = tokens.map(() => false);
   const byX = tokens.map((t, i) => ({ t, i })).sort((a, b) => a.t.left.x - b.t.left.x || a.i - b.i);
@@ -580,16 +603,16 @@ function layoutLogicalLine(items: Item[], line: Line, ctx: PageContext, stats: S
   return pieces;
 }
 
-function layoutLine(line: Line, ctx: PageContext, stats: Stats): Piece[] {
-  const items = tidyItems(line.items);
+function layoutLine(line: Line, ctx: PageContext, stats: Stats, rules: Rules = V1_RULES): Piece[] {
+  const items = tidyItems(line.items, rules);
   if (!items.some((it) => it.rtl)) {
     // No right-to-left text: content order is reading order.
-    const tokens = tokenize(items, line, stats);
+    const tokens = tokenize(items, line, stats, rules);
     return [{ text: tokens.map((t) => (t.space ? ' ' : '') + t.text).join(''), r: false }];
   }
   return ctx.visualOrder
-    ? layoutVisualLine(items, line, ctx, stats)
-    : layoutLogicalLine(items, line, ctx, stats);
+    ? layoutVisualLine(items, line, ctx, stats, rules)
+    : layoutLogicalLine(items, line, ctx, stats, rules);
 }
 
 function balanced(pieces: Piece[], mirror: boolean): boolean {
@@ -641,11 +664,15 @@ function pageContext(lines: Line[]): PageContext {
 }
 
 /** Page text in reading order from pdf.js text items (content order, with positions). */
-export function layoutPage(items: PdfTextItem[]): PageLayout {
-  const lines = buildLines(items);
+export function layoutPage(items: PdfTextItem[], opts: LayoutOptions = {}): PageLayout {
+  if (opts.version === 2) return layoutPageV2(items);
+  return layoutLines(buildLines(items), V1_RULES);
+}
+
+function layoutLines(lines: Line[], rules: Rules): PageLayout {
   const ctx = pageContext(lines);
   const stats: Stats = { scripts: 0, stacked: 0 };
-  const laid = lines.map((line) => layoutLine(line, ctx, stats));
+  const laid = lines.map((line) => layoutLine(line, ctx, stats, rules));
   // TeX stores bracket *shapes* (a "(" glyph closes a right-to-left parenthesis); Word stores the logical
   // character. Whichever reading balances more lines wins for the whole page.
   let asIs = 0;
@@ -661,4 +688,9 @@ export function layoutPage(items: PdfTextItem[]): PageLayout {
   const symbols = (text.match(MATH_SYMBOL) ?? []).filter((c) => IS_MATH_SYMBOL.test(c)).length;
   const bigOperators = (text.match(BIG_OPERATOR) ?? []).length;
   return { text, mathScore: stats.scripts + symbols + 3 * (stats.stacked + bigOperators) };
+}
+
+/** Layout v2: the v1 pipeline plus the repairs below (each one is opt-in through `version: 2`). */
+function layoutPageV2(items: PdfTextItem[]): PageLayout {
+  return { ...layoutLines(buildLines(items), V1_RULES), unmapped: 0 };
 }

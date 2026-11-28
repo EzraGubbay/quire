@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { openPdf } from '@/core/pdf/open';
 import {
   cleanPdfText,
   extractPdf,
@@ -193,6 +194,21 @@ describe('extraction through pdf.js (synthetic PDF: Hebrew TeX page, Hebrew Word
 });
 
 describe('layoutItems', () => {
+  it('lays the sample pages out the same way under layout v2', async () => {
+    const doc = await openPdf(samplePdf());
+    try {
+      for (let i = 1; i <= doc.numPages; i++) {
+        const content = await (await doc.getPage(i)).getTextContent();
+        const v2 = layoutItems(content.items, { version: 2, styles: content.styles });
+        expect(v2.text).toBe(SAMPLE_TEXT[i - 1]);
+        expect(v2.unmapped).toBe(0);
+        expect(layoutItems(content.items).unmapped).toBeUndefined();
+      }
+    } finally {
+      await doc.destroy();
+    }
+  });
+
   it('falls back to the plain join for a page of rotated text', () => {
     const rotated = (str: string, y: number, hasEOL: boolean) => ({
       str,
