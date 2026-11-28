@@ -4,6 +4,7 @@ import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { Readable } from 'node:stream';
 import archiver from 'archiver';
+import { assertRouteCaller } from '@/lib/assert-caller';
 import { listDocuments, listFolders } from '@/lib/documents';
 import { filePath } from '@/lib/files';
 import { getProjectBySlug } from '@/lib/projects';
@@ -25,7 +26,9 @@ interface Entry {
   body?: string;
 }
 
-export async function GET(_req: Request, ctx: { params: Promise<{ slug: string }> }) {
+export async function GET(req: Request, ctx: { params: Promise<{ slug: string }> }) {
+  const denied = await assertRouteCaller(req, 'user');
+  if (denied) return denied;
   const { slug } = await ctx.params;
   const project = await getProjectBySlug(slug);
   if (!project) return new Response('Not found', { status: 404 });

@@ -2,6 +2,7 @@ import { stat } from 'node:fs/promises';
 import { respondWithFile } from '@/core/http/file-response';
 import { documentMarkdown } from '@/core/markdown/document';
 import { safeFileName } from '@/core/text/names';
+import { assertRouteCaller } from '@/lib/assert-caller';
 import { getDocument } from '@/lib/documents';
 import { filePath } from '@/lib/files';
 import { getProjectBySlug } from '@/lib/projects';
@@ -10,6 +11,8 @@ export const dynamic = 'force-dynamic';
 
 /** Serves the stored PDF (or the Markdown body) for the viewer; `?download=1` sends it as a file in its original format. Supports Range, ETag/If-None-Match and HEAD. */
 export async function GET(req: Request, ctx: { params: Promise<{ slug: string; docId: string }> }) {
+  const denied = await assertRouteCaller(req, 'user');
+  if (denied) return denied;
   const { slug, docId } = await ctx.params;
   const project = await getProjectBySlug(slug);
   if (!project) return new Response('Not found', { status: 404 });
