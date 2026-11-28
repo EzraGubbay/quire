@@ -202,6 +202,7 @@ describe('layout v2: review fixes', () => {
     ];
     expect(v2(items).text).toBe(v1(items).text);
   });
+});
 
 describe('layout v2: rejoining a split word', () => {
   it('puts the 0 of 10 back after the 1 although another line was painted in between', () => {
