@@ -60,6 +60,10 @@ jobs:
         run: pnpm --filter web exec vitest run db.integration
         env:
           QUIRE_DB_TESTS: '1'
+      - name: Serial settings DB tests (commit to the shared settings row)
+        run: pnpm --filter web exec vitest run serial-db --no-file-parallelism
+        env:
+          QUIRE_DB_TESTS: '1'
       - run: pnpm build
       - run: pnpm --filter web exec playwright install --with-deps chromium
       - run: pnpm --filter web test:e2e

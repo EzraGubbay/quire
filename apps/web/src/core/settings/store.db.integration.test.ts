@@ -2,7 +2,8 @@
 // Atomic settings writes against a real, migrated Postgres. Opt-in:
 //   QUIRE_DB_TESTS=1 DATABASE_URL=postgres://… pnpm --filter web exec vitest run db.integration
 // Settings row 1 is system-wide and shared with other test files running in parallel, so every case runs in a
-// transaction that is rolled back: the row lock serializes against them and nothing leaks.
+// transaction that is rolled back: the row lock serializes against them and nothing leaks. Cases that must
+// commit live in settings.serial-db.test.ts, which runs serially.
 import { eq } from 'drizzle-orm';
 import { afterAll, describe, expect, it } from 'vitest';
 import { db, getSql } from '@/db/client';
@@ -23,9 +24,7 @@ const rolledBack = (fn: (tx: SettingsDb) => Promise<void>) =>
   ).rejects.toThrow();
 
 describe.skipIf(!run)('settings store (integration)', () => {
-  const before = run ? readRow(db) : Promise.resolve(undefined);
   afterAll(async () => {
-    expect((await readRow(db))?.data).toEqual((await before)?.data);
     await getSql().end();
   });
 

@@ -24,6 +24,7 @@ function assertKey(key: string): void {
 /** Replaces `data[key]` with `value`; every other key is untouched. Creates the row when it is missing. */
 export async function setSettingsKey(db: SettingsDb, key: string, value: unknown): Promise<void> {
   assertKey(key);
+  if (value === undefined) throw new RangeError('value must not be undefined');
   const v = JSON.stringify(value);
   await db.execute(sql`
     insert into settings (id, data) values (1, jsonb_build_object(${key}::text, ${v}::jsonb))

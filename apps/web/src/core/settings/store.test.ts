@@ -21,3 +21,13 @@ describe('settings key guard', () => {
     },
   );
 });
+
+describe('settings value guard', () => {
+  it('rejects undefined', async () => {
+    const db = fakeDb();
+    await expect(setSettingsKey(db as never, 'debug', undefined)).rejects.toThrow(
+      'value must not be undefined',
+    );
+    expect(db.execute).not.toHaveBeenCalled();
+  });
+});
