@@ -1,6 +1,6 @@
 // Server-side PDF text extraction with pdf.js (legacy build runs in Node without a DOM).
 import { openPdf } from '@/core/pdf/open';
-import { type LayoutLine, layoutPage, MATH_HEAVY_SCORE, type PdfTextItem } from './pdf-layout';
+import { isSymbolFont, type LayoutLine, layoutPage, MATH_HEAVY_SCORE, type PdfTextItem } from './pdf-layout';
 
 export interface ExtractedPdf {
   pageCount: number;
@@ -28,6 +28,8 @@ export interface LayoutItemsOptions {
   styles?: Record<string, { fontFamily?: string } | undefined>;
   /** v2 only: also return the lines with their geometry (not available on the plain-join fallbacks). */
   lines?: boolean;
+  /** v2 only: font name → BaseFont (from `commonObjs`, so only known after the operator list was read). */
+  fontNames?: Record<string, string | undefined>;
 }
 
 interface RawTextItem {
@@ -96,7 +98,12 @@ export function layoutItems(
       fontSize: Math.hypot(a, b) || 1,
       fontName: it.fontName ?? '',
       eol: it.hasEOL === true,
-      ...(opts.version === 2 ? { mono: opts.styles?.[it.fontName ?? '']?.fontFamily === 'monospace' } : {}),
+      ...(opts.version === 2
+        ? {
+            mono: opts.styles?.[it.fontName ?? '']?.fontFamily === 'monospace',
+            ...(isSymbolFont(opts.fontNames?.[it.fontName ?? ''] ?? '') ? { symbol: true } : {}),
+          }
+        : {}),
     });
   }
   // Positions only mean "left to right along a baseline" for upright text; rotated pages keep the plain join.

@@ -21,6 +21,8 @@ export interface PdfTextItem {
   eol: boolean;
   /** pdf.js style says the font is monospace (v2 only). */
   mono?: boolean;
+  /** The font is Adobe's Symbol, whose characters Word maps into U+F020-F0FF (v2 only). */
+  symbol?: boolean;
 }
 
 export interface PageLayout {
@@ -819,7 +821,7 @@ function lineGeometry(line: Line, text: string, ctx: PageContext): LayoutLine {
 
 /** Layout v2: the v1 pipeline plus the repairs below (each one is opt-in through `version: 2`). */
 function layoutPageV2(items: PdfTextItem[], withLines = false): PageLayout {
-  const repaired = repairGlyphs(items);
+  const repaired = repairGlyphs(mapSymbolPua(items));
   const fractions = stackFractions(repaired.items);
   return {
     ...layoutLines(rejoinSplits(buildLines(fractions.items)), V2_RULES, fractions.stacked, withLines),
@@ -984,6 +986,52 @@ function inItemSpaceKeys(items: PdfTextItem[]): Set<string> {
     [...counts]
       .filter(([key, n]) => n >= 3 && !realSpaces.has(key.slice(0, key.lastIndexOf('|'))))
       .map(([k]) => k),
+  );
+}
+
+/**
+ * Word writes text set in the Symbol font as private-use characters U+F020-F0FF (the Symbol code plus 0xF000).
+ * One row per sixteen codes from 0x20; 0000 is unassigned. The big-delimiter pieces map into U+F8E5-F8FE, which
+ * the piece repair below handles.
+ */
+const SYMBOL_ROWS = [
+  '0020 0021 2200 0023 2203 0025 0026 220B 0028 0029 2217 002B 002C 2212 002E 002F',
+  '0030 0031 0032 0033 0034 0035 0036 0037 0038 0039 003A 003B 003C 003D 003E 003F',
+  '2245 0391 0392 03A7 0394 0395 03A6 0393 0397 0399 03D1 039A 039B 039C 039D 039F',
+  '03A0 0398 03A1 03A3 03A4 03A5 03C2 03A9 039E 03A8 0396 005B 2234 005D 22A5 005F',
+  'F8E5 03B1 03B2 03C7 03B4 03B5 03C6 03B3 03B7 03B9 03D5 03BA 03BB 03BC 03BD 03BF',
+  '03C0 03B8 03C1 03C3 03C4 03C5 03D6 03C9 03BE 03C8 03B6 007B 007C 007D 223C 0000',
+  '0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000',
+  '0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000',
+  '20AC 03D2 2032 2264 2044 221E 0192 2663 2666 2665 2660 2194 2190 2191 2192 2193',
+  '00B0 00B1 2033 2265 00D7 221D 2202 2022 00F7 2260 2261 2248 2026 F8E6 F8E7 21B5',
+  '2135 2111 211C 2118 2297 2295 2205 2229 222A 2283 2287 2284 2282 2286 2208 2209',
+  '2220 2207 00AE 00A9 2122 220F 221A 22C5 00AC 2227 2228 21D4 21D0 21D1 21D2 21D3',
+  '25CA 27E8 00AE 00A9 2122 2211 F8EB F8EC F8ED F8EE F8EF F8F0 F8F1 F8F2 F8F3 F8F4',
+  '0000 27E9 222B 2320 F8F5 2321 F8F6 F8F7 F8F8 F8F9 F8FA F8FB F8FC F8FD F8FE 0000',
+];
+const SYMBOL_UNICODE: number[] = SYMBOL_ROWS.join(' ')
+  .split(' ')
+  .map((h) => Number.parseInt(h, 16));
+const SYMBOL_PUA = /[\uF020-\uF0FF]/;
+const SYMBOL_PUA_G = /[\uF020-\uF0FF]/g;
+
+/** Adobe Symbol by its BaseFont name (an optional subset prefix is ignored). Wingdings and the like never match. */
+export const isSymbolFont = (name: string): boolean =>
+  /^Symbol(?:MT)?(?:[,-].*)?$/i.test(name.replace(/^[A-Z]{6}\+/, ''));
+
+function mapSymbolPua(items: PdfTextItem[]): PdfTextItem[] {
+  if (!items.some((it) => it.symbol && SYMBOL_PUA.test(it.str))) return items;
+  return items.map((it) =>
+    it.symbol && SYMBOL_PUA.test(it.str)
+      ? {
+          ...it,
+          str: it.str.replace(SYMBOL_PUA_G, (c) => {
+            const mapped = SYMBOL_UNICODE[c.charCodeAt(0) - 0xf020];
+            return mapped ? String.fromCharCode(mapped) : c;
+          }),
+        }
+      : it,
   );
 }
 

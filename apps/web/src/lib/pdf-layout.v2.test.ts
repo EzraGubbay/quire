@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { layoutPage, type PdfTextItem } from './pdf-layout';
+import { isSymbolFont, layoutPage, type PdfTextItem } from './pdf-layout';
 
 // Hand-built pdf.js text items for the opt-in layout v2. Every glyph is half an em wide unless `width` is given.
 type Spec = {
@@ -7,6 +7,7 @@ type Spec = {
   rtl?: boolean;
   font?: string;
   mono?: boolean;
+  symbol?: boolean;
   width?: number;
   eol?: boolean;
 };
@@ -22,6 +23,7 @@ const make = (str: string, x: number, y: number, o: Spec = {}): PdfTextItem => {
     fontName: o.font ?? (o.rtl ? 'hebrew' : 'latin'),
     eol: o.eol ?? false,
     ...(o.mono ? { mono: true } : {}),
+    ...(o.symbol ? { symbol: true } : {}),
   };
 };
 const v1 = (items: PdfTextItem[]) => layoutPage(items);
@@ -75,6 +77,37 @@ describe('layout v2: glyph repair', () => {
 
   it('maps the Symbol trademark pieces to their signs', () => {
     expect(v2([make('a\uF8E8\uF8E9\uF8EA', 72, 700, { eol: true })]).text).toBe('a®©™');
+  });
+});
+
+describe('layout v2: Word Symbol private-use characters', () => {
+  it('maps the Symbol codes of a Symbol-font item', () => {
+    const items = [make('\uF061 \uF0A3 \uF062', 72, 700, { symbol: true, eol: true })];
+    expect(v2(items).text).toBe('\u03B1 \u2264 \u03B2');
+  });
+
+  it('leaves the same characters alone in any other font, and in v1', () => {
+    const items = [make('\uF061 \uF0A3', 72, 700, { eol: true })];
+    expect(v2(items).text).toBe('\uF061 \uF0A3');
+    expect(v1([make('\uF061', 72, 700, { symbol: true, eol: true })]).text).toBe('\uF061');
+  });
+
+  it('keeps a Symbol private-use code that has no mapping', () => {
+    expect(v2([make('\uF081', 72, 700, { symbol: true, eol: true })]).text).toBe('\uF081');
+  });
+
+  it('recognises Adobe Symbol by name, with or without a subset prefix', () => {
+    for (const name of ['ABCDEF+Symbol', 'SymbolMT', 'Symbol', 'ABCDEF+Symbol,Bold', 'Symbol-Regular']) {
+      expect(isSymbolFont(name), name).toBe(true);
+    }
+    for (const name of ['Wingdings', 'Symbola', 'MT-Extra', 'ABCDEF+Wingdings-Regular', '']) {
+      expect(isSymbolFont(name), name).toBe(false);
+    }
+  });
+
+  it('feeds the delimiter pieces of a Symbol item to the piece repair', () => {
+    expect(v2([make('\uF0E8x', 72, 700, { symbol: true, eol: true })]).text).toBe('(x');
+    expect(v2([make('\uF0D6x', 72, 700, { symbol: true, eol: true })]).text).toBe('\u221Ax');
   });
 });
 
