@@ -18,8 +18,8 @@ import { type SeededCourse, seedCourse } from './fixtures/seed';
  *     (`local` under `AUTH_MODE=none`), never a hard-coded account.
  *   - Every v1 handler except `auth/pair` requires the bearer and returns 401 in the error envelope
  *     otherwise — in every AUTH_MODE, including `none`.
- *   - Errors are `{ error: { code, message } }` with code ∈
- *     { unauthorized, not_found, invalid_request, rate_limited, ai_unavailable, internal }.
+ *   - Errors are `{ error: { code, message, retryable } }` with code ∈
+ *     { unauthorized, not_found, invalid_request, rate_limited, ai_unavailable, internal, push_unavailable }.
  *   - File content streams with Range + strong ETag; chat answers stream NDJSON (`user`/`delta`/`done`/
  *     `error`) identical to the web route. Notes are read-only (no write verbs).
  *
@@ -39,6 +39,17 @@ const ERROR_CODES = [
   'internal',
   'push_unavailable',
 ] as const;
+
+/** The default `retryable` of each code (`ERROR_RETRYABLE`): the e2e stays independent of the app source. */
+const RETRYABLE: Record<(typeof ERROR_CODES)[number], boolean> = {
+  unauthorized: false,
+  not_found: false,
+  invalid_request: false,
+  rate_limited: true,
+  ai_unavailable: false,
+  internal: true,
+  push_unavailable: false,
+};
 
 test.describe
   .serial('mobile API v1 journey', () => {
@@ -65,9 +76,12 @@ test.describe
     /** Assert a response is the error envelope with the given status and code. */
     async function expectEnvelope(res: APIResponse, status: number, code: (typeof ERROR_CODES)[number]) {
       expect(res.status()).toBe(status);
-      const body = (await res.json()) as { error?: { code?: string; message?: unknown } };
+      const body = (await res.json()) as {
+        error?: { code?: string; message?: unknown; retryable?: unknown };
+      };
       expect(body.error?.code).toBe(code);
       expect(typeof body.error?.message).toBe('string');
+      expect(body.error?.retryable).toBe(RETRYABLE[code]);
     }
 
     /** GET a mobile endpoint with the device bearer. */
@@ -380,6 +394,40 @@ test.describe
       for (const c of assistant?.citations ?? []) {
         expect(c).not.toHaveProperty('href');
       }
+    });
+
+    test('S7.3 · a failed answer streams a retryable error and persists its failure', async ({ request }) => {
+      expect(threadId).toBeTruthy();
+      const res = await request.post(`${BASE}/courses/${seeded.slug}/threads/${threadId}/messages`, {
+        headers: bearer(),
+        data: { question: `MOCK_FAIL_ALWAYS S7.3 ${Date.now()}` },
+      });
+      expect(res.status()).toBe(200);
+      const events = (await res.text())
+        .split('\n')
+        .filter(Boolean)
+        .map((line) => JSON.parse(line) as Record<string, unknown>);
+      // The mock throws a provider 500: kind other, code internal, and worth retrying.
+      expect(events.at(-1)).toMatchObject({
+        type: 'error',
+        code: 'internal',
+        kind: 'other',
+        retryable: true,
+      });
+
+      const history = await authedGet(request, `${BASE}/courses/${seeded.slug}/threads/${threadId}/messages`);
+      expect(history.status()).toBe(200);
+      const messages = (await history.json()) as Array<{
+        role: string;
+        error: string | null;
+        failure: { code: string; message: string; retryable: boolean; kind?: string } | null;
+      }>;
+      const last = messages.at(-1);
+      expect(last?.role).toBe('assistant');
+      expect(last?.failure).toMatchObject({ code: 'internal', retryable: true, kind: 'other' });
+      expect(last?.failure?.message).toBe(last?.error);
+      // Every other message has no failure, and `failure` is present on all of them.
+      for (const m of messages.slice(0, -1)) expect(m.failure).toBeNull();
     });
 
     // ── Upload: async + idempotent (QMOB-E1-S8 / #39) ─────────────────────────────────────────────────
