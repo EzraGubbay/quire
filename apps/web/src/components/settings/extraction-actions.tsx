@@ -13,7 +13,7 @@ import s from './settings.module.css';
  * The only controls of the extraction preview: queue a re-extraction, or cancel what is queued. For one course, or
  * (without a slug) for every course.
  */
-export function ExtractionActions({ slug }: { slug?: string }) {
+export function ExtractionActions({ slug, allowForce = true }: { slug?: string; allowForce?: boolean }) {
   const [pending, start] = useTransition();
   const [result, setResult] = useState<string | null>(null);
   const reextract = (force: boolean) =>
@@ -38,15 +38,17 @@ export function ExtractionActions({ slug }: { slug?: string }) {
       >
         {pending ? 'Working…' : 'Re-extract changed'}
       </Button>
-      <Button
-        variant="ghost"
-        size="sm"
-        disabled={pending}
-        data-testid="extraction-reextract-all"
-        onClick={() => reextract(true)}
-      >
-        Re-extract everything
-      </Button>
+      {allowForce && (
+        <Button
+          variant="ghost"
+          size="sm"
+          disabled={pending}
+          data-testid="extraction-reextract-all"
+          onClick={() => reextract(true)}
+        >
+          Re-extract everything
+        </Button>
+      )}
       <Button
         variant="ghost"
         size="sm"

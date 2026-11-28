@@ -18,7 +18,7 @@ export function ExtractionSummary({ counts }: { counts: Record<ExtractionState, 
           {shown.map((state) => `${counts[state]} ${STATE_LABEL[state].toLowerCase()}`).join(' · ')}
         </p>
       )}
-      <ExtractionActions />
+      <ExtractionActions allowForce={false} />
     </section>
   );
 }

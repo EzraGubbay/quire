@@ -81,6 +81,16 @@ describe('ExtractionDiffView', () => {
     );
   });
 
+  it('does not count differing pages when there is no new extraction', () => {
+    const none: ExtractionDiff = {
+      ...diff,
+      v2Version: undefined,
+      pages: comparePages({ pageCount: 1, v1: new Map([[1, { text: 'old' }]]), v2: [] }),
+    };
+    render(<ExtractionDiffView diff={none} base={base} onlyDiff={false} />);
+    expect(screen.getByTestId('extraction-differing').textContent).toBe('no new extraction for this file');
+  });
+
   it('lists only the differing pages with the filter on', () => {
     render(<ExtractionDiffView diff={diff} base={base} onlyDiff />);
     const pages = screen.getAllByTestId('extraction-page');

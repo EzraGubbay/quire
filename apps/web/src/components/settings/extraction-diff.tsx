@@ -120,7 +120,7 @@ export function ExtractionDiffView({
     diff.v1Source === 'baseline'
       ? 'v1 (served to Claude today)'
       : diff.v1Source === 'stored'
-        ? 'v1 (stored page text)'
+        ? 'v1 (stored page text \u2014 may differ from what Claude gets)'
         : 'v1 (none)';
   return (
     <>
@@ -131,7 +131,9 @@ export function ExtractionDiffView({
         </p>
         <div className={c.toolbar}>
           <span data-testid="extraction-differing">
-            {plural(differing, 'page differs', 'pages differ')} of {diff.pages.length}
+            {diff.v2Version === undefined
+              ? 'no new extraction for this file'
+              : `${plural(differing, 'page differs', 'pages differ')} of ${diff.pages.length}`}
           </span>
           {onlyDiff ? (
             <NextLink href={href} data-testid="extraction-show-all">

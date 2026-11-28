@@ -9,7 +9,8 @@
 }
 .badge[data-state="failed"],
 .badge[data-state="skipped"] {
-  color: var(--eg-danger, var(--eg-text));
+  color: var(--eg-text);
+  font-weight: 600;
   border-color: currentColor;
 }
 .badge[data-state="stale"],

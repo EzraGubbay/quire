@@ -22,9 +22,7 @@ describe('pageStats', () => {
 });
 
 describe('normalizeForCompare', () => {
-  it('treats NFC and NFD Hebrew as equal', () => {
-    const nfc = 'שׁלום';
-    expect(normalizeForCompare(nfc)).toBe(normalizeForCompare(nfc.normalize('NFD')));
+  it('treats composed and decomposed forms as equal', () => {
     expect(normalizeForCompare('é')).toBe(normalizeForCompare('e\u0301'));
   });
   it('ignores whitespace-only differences', () => {

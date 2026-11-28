@@ -37,6 +37,7 @@ describe('ExtractionSummary', () => {
     expect(screen.getByTestId('extraction-summary-counts').textContent).toBe('1 skipped · 4 done');
     expect(screen.getByTestId('extraction-reextract')).toBeTruthy();
     expect(screen.getByTestId('extraction-cancel')).toBeTruthy();
+    expect(screen.queryByTestId('extraction-reextract-all')).toBeNull();
   });
   it('omits the counts line when there are no decks', () => {
     render(<ExtractionSummary counts={counts({})} />);
