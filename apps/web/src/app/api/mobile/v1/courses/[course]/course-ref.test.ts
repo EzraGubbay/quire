@@ -3,7 +3,7 @@
 // A research project (by slug or by UUID) answers exactly like an unknown reference.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const course = { id: '22222222-2222-4222-8222-222222222222', slug: 'algo', name: 'Algo', kind: 'course' };
+const course = { id: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee', slug: 'algo', name: 'Algo', kind: 'course' };
 const research = {
   id: '11111111-1111-4111-8111-111111111111',
   slug: 'kairos',
@@ -24,7 +24,9 @@ const thread = {
 const note = { id: NOTE_ID, slug: 'n', title: 'N', body: 'b', updatedAt: NOW };
 
 const getProjectBySlug = vi.fn(async (s: string) => [research, course].find((p) => p.slug === s));
-const getProjectById = vi.fn(async (id: string) => [research, course].find((p) => p.id === id));
+const getProjectById = vi.fn(async (id: string) =>
+  [research, course].find((p) => p.id.toLowerCase() === id.toLowerCase()),
+);
 vi.mock('@/lib/projects', () => ({
   getProjectBySlug,
   getProjectById,

@@ -1,7 +1,7 @@
 // A "scope" says which side of Quire an MCP server serves: courses (/mcp) or research projects (/research/mcp).
 // Kind isolation lives in core/projects/resolve.ts; resolveProjectIn binds it to a scope, so the other side's
-// slugs answer exactly like a missing slug. Shared MCP internals take a scope as a
-// trailing, defaulted parameter (default COURSE_SCOPE), which keeps the course server byte-identical.
+// slugs answer exactly like a missing slug. Shared MCP internals take a scope as a trailing, defaulted
+// parameter (default COURSE_SCOPE), which keeps the course server byte-identical.
 import type { ProjectKind } from '@quire/shared';
 import { type ProjectLookup, resolveProject } from '@/core/projects/resolve';
 import type { Project } from '@/db/schema';

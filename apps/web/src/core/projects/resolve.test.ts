@@ -2,12 +2,13 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Project } from '@/db/schema';
 import { type ProjectLookup, resolveProject } from './resolve';
 
-const course = { id: '22222222-2222-4222-8222-222222222222', slug: 'algo', kind: 'course' } as Project;
+const course = { id: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee', slug: 'algo', kind: 'course' } as Project;
 const research = { id: '11111111-1111-4111-8111-111111111111', slug: 'kairos', kind: 'research' } as Project;
 const all = [course, research];
 
 function fakeLookup() {
-  const byId = vi.fn(async (id: string) => all.find((p) => p.id === id));
+  // Case-insensitive, like a Postgres uuid column.
+  const byId = vi.fn(async (id: string) => all.find((p) => p.id.toLowerCase() === id.toLowerCase()));
   const bySlug = vi.fn(async (slug: string) => all.find((p) => p.slug === slug));
   const lookup: ProjectLookup = { byId, bySlug };
   return { lookup, byId, bySlug };
