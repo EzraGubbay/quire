@@ -1,4 +1,5 @@
 import { and, desc, eq, gte, lt, sql } from 'drizzle-orm';
+import { setSettingsKey } from '@/core/settings/store';
 import { db } from '@/db/client';
 import { type ClientLog, clientLogs, settings } from '@/db/schema';
 
@@ -8,10 +9,7 @@ export async function getDebugSetting(): Promise<boolean> {
 }
 
 export async function saveDebugSetting(on: boolean): Promise<void> {
-  const [row] = await db.select().from(settings).where(eq(settings.id, 1)).limit(1);
-  const data = { ...((row?.data as Record<string, unknown>) ?? {}), debug: on };
-  if (row) await db.update(settings).set({ data, updatedAt: new Date() }).where(eq(settings.id, 1));
-  else await db.insert(settings).values({ id: 1, data });
+  await setSettingsKey(db, 'debug', on);
 }
 
 export interface IncomingEntry {

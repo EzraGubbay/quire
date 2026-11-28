@@ -3,6 +3,7 @@
 import type { LemidaSessionStatus } from '@quire/shared';
 import { eq } from 'drizzle-orm';
 import { z } from 'zod';
+import { setSettingsKey } from '@/core/settings/store';
 import { db } from '@/db/client';
 import { settings } from '@/db/schema';
 
@@ -33,10 +34,8 @@ export async function getLemidaState(): Promise<LemidaState> {
 export async function saveLemidaState(patch: Partial<LemidaState>): Promise<LemidaState> {
   const current = await getLemidaState();
   const next = lemidaStateSchema.parse({ ...current, ...patch });
-  const [row] = await db.select().from(settings).where(eq(settings.id, 1)).limit(1);
-  const data = { ...((row?.data as Record<string, unknown>) ?? {}), lemida: next };
-  if (row) await db.update(settings).set({ data, updatedAt: new Date() }).where(eq(settings.id, 1));
-  else await db.insert(settings).values({ id: 1, data });
+  // Read-patch-write within the `lemida` key only; the write itself touches no other settings key.
+  await setSettingsKey(db, 'lemida', next);
   return next;
 }
 

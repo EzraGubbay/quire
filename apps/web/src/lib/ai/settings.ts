@@ -1,5 +1,6 @@
 import { eq } from 'drizzle-orm';
 import { z } from 'zod';
+import { setSettingsKey } from '@/core/settings/store';
 import { db } from '@/db/client';
 import { settings } from '@/db/schema';
 
@@ -89,10 +90,8 @@ export async function saveAiSettings(patch: Partial<AiSettings>): Promise<AiSett
     models: { ...current.models, ...(patch.models ?? {}) },
     prices: { ...current.prices, ...(patch.prices ?? {}) },
   });
-  const [row] = await db.select().from(settings).where(eq(settings.id, 1)).limit(1);
-  const data = { ...((row?.data as Record<string, unknown>) ?? {}), ai: next };
-  if (row) await db.update(settings).set({ data, updatedAt: new Date() }).where(eq(settings.id, 1));
-  else await db.insert(settings).values({ id: 1, data });
+  // Read-patch-write within the `ai` key only (system-wide settings); the write touches no other settings key.
+  await setSettingsKey(db, 'ai', next);
   return next;
 }
 

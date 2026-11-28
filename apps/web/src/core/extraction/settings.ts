@@ -1,8 +1,9 @@
 // Operator setting `extraction.mcp`: which text MCP get_file serves. Stored at `settings.data.extraction.mcp`.
 // Only an exact 'v2' selects v2; anything else (missing, malformed, a value a newer image wrote) reads as
-// 'legacy', so an image rollback can never serve v2 by accident. Read-modify-write on settings row 1.
+// 'legacy', so an image rollback can never serve v2 by accident. System-wide, not per-user. Written atomically per key (core/settings/store).
 import { eq } from 'drizzle-orm';
 import { settings } from '@/db/schema';
+import { mergeSettingsKey } from '../settings/store';
 import type { ExtractionDb } from './store';
 
 export const EXTRACTION_MCP_MODES = ['legacy', 'v2'] as const;
@@ -31,9 +32,5 @@ export async function getExtractionMcpMode(db: ExtractionDb): Promise<Extraction
 export async function setExtractionMcpMode(db: ExtractionDb, mode: ExtractionMcpMode): Promise<void> {
   if (!EXTRACTION_MCP_MODES.includes(mode))
     throw new RangeError(`unknown extraction.mcp mode: ${String(mode)}`);
-  const { exists, data: current } = await readData(db);
-  const prev = current.extraction && typeof current.extraction === 'object' ? current.extraction : {};
-  const data = { ...current, extraction: { ...prev, mcp: mode } };
-  if (exists) await db.update(settings).set({ data, updatedAt: new Date() }).where(eq(settings.id, 1));
-  else await db.insert(settings).values({ id: 1, data });
+  await mergeSettingsKey(db, 'extraction', { mcp: mode });
 }
