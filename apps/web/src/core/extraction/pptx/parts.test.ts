@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { chartXml } from '@/lib/testing/tiny-pptx';
+import { chartexXml, chartXml } from '@/lib/testing/tiny-pptx';
 import { chartText, clip, MAX_CHART_LABEL_CHARS, MAX_CHART_SERIES } from './parts';
 import { parseXml } from './xml';
 
@@ -37,6 +37,13 @@ describe('chartText', () => {
     const long = chart({ title: 'x'.repeat(1000) });
     expect(Array.from(long).length).toBe('[chart] '.length + MAX_CHART_LABEL_CHARS + 1);
     expect(long.endsWith('…')).toBe(true);
+  });
+
+  it('C4b reads an Office 2016 chart title and series', () => {
+    const cx = (opts?: Parameters<typeof chartexXml>[0]) => chartText(parseXml(chartexXml(opts), 'chartex'));
+    expect(cx({ title: 'Waterfall', series: ['Net'] })).toBe('[chart] Waterfall; series: Net');
+    expect(cx({ series: ['Net'] })).toBe('[chart] series: Net');
+    expect(cx({})).toBe('');
   });
 
   it('C5 reads nothing from another root element', () => {

@@ -177,8 +177,24 @@ export const graphicFrame = (uriSuffix: 'chart' | 'diagram', box: TinyBox): stri
 
 const NS_C = 'http://schemas.openxmlformats.org/drawingml/2006/chart';
 
-/** A chart graphicFrame that points at the slide relationship `rid`. */
-export const chartFrame = (rid: string, box: TinyBox): string =>
+const NS_CX = 'http://schemas.microsoft.com/office/drawing/2014/chartex';
+
+/**
+ * A chart graphicFrame that points at the slide relationship `rid`. `chartex` writes an Office 2016 chart the
+ * way PowerPoint does: an mc:Choice that requires cx1, and a Fallback shape saying the chart isn't available.
+ */
+export const chartFrame = (rid: string, box: TinyBox, kind: 'chart' | 'chartex' = 'chart'): string => {
+  if (kind === 'chartex') {
+    const frame =
+      `<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="7" name="Chart"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr>` +
+      `${xfrm(box, 'p:xfrm')}<a:graphic><a:graphicData uri="${NS_CX}"><cx:chart xmlns:cx="${NS_CX}" r:id="${rid}"/></a:graphicData></a:graphic></p:graphicFrame>`;
+    const fallback = sp([para("This chart isn't available in your version of PowerPoint.")], { box });
+    return `<mc:AlternateContent><mc:Choice Requires="cx1">${frame}</mc:Choice><mc:Fallback>${fallback}</mc:Fallback></mc:AlternateContent>`;
+  }
+  return chartFrameXml(rid, box);
+};
+
+const chartFrameXml = (rid: string, box: TinyBox): string =>
   `<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="7" name="Chart"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr>` +
   `${xfrm(box, 'p:xfrm')}<a:graphic><a:graphicData uri="${NS_C}"><c:chart xmlns:c="${NS_C}" r:id="${rid}"/></a:graphicData></a:graphic></p:graphicFrame>`;
 
@@ -199,6 +215,20 @@ export const chartXml = (opts: { title?: string; titleRef?: string; series?: str
     )
     .join('');
   return `${DECL}<c:chartSpace xmlns:c="${NS_C}" xmlns:a="${NS_A}" xmlns:r="${NS_R}"><c:chart>${title}<c:plotArea><c:barChart>${ser}</c:barChart></c:plotArea></c:chart></c:chartSpace>`;
+};
+
+/** An Office 2016 chart part with a rich-free text title and series names. */
+export const chartexXml = (opts: { title?: string; series?: string[] } = {}): string => {
+  const title = opts.title
+    ? `<cx:title><cx:tx><cx:txData><cx:f>Sheet1!$A$1</cx:f><cx:v>${escapeXml(opts.title)}</cx:v></cx:txData></cx:tx></cx:title>`
+    : '';
+  const ser = (opts.series ?? [])
+    .map(
+      (name) =>
+        `<cx:series layoutId="waterfall"><cx:tx><cx:txData><cx:f>Sheet1!$B$1</cx:f><cx:v>${escapeXml(name)}</cx:v></cx:txData></cx:tx></cx:series>`,
+    )
+    .join('');
+  return `${DECL}<cx:chartSpace xmlns:cx="${NS_CX}" xmlns:a="${NS_A}"><cx:chart>${title}<cx:plotArea><cx:plotAreaRegion>${ser}</cx:plotAreaRegion></cx:plotArea></cx:chart></cx:chartSpace>`;
 };
 
 /** A whole slide part around the given shapes. */

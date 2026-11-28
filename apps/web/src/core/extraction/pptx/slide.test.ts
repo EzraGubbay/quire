@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   br,
+  chartexXml,
   chartFrame,
   chartXml,
   fld,
@@ -517,6 +518,35 @@ describe('tables, frames and alternate content', () => {
       ),
     );
     expect(readSlide(pkg, pkg.slides[0] as SlideRef).text).toBe('[chart] Inner');
+  });
+
+  it('S27a reads an Office 2016 chart and never its Fallback text', () => {
+    const rels = [
+      {
+        id: 'rId9',
+        type: 'http://schemas.microsoft.com/office/2014/relationships/chartEx',
+        target: '../charts/chartEx1.xml',
+      },
+    ];
+    const pkg = openPptx(
+      tinyPptx([{ shapes: [chartFrame('rId9', bx(0, 0, 4 * IN, 3 * IN), 'chartex')], rels }], {
+        extra: { 'ppt/charts/chartEx1.xml': chartexXml({ title: 'Waterfall title' }) },
+      }),
+    );
+    const r = readSlide(pkg, pkg.slides[0] as SlideRef);
+    expect(r.text).toBe('[chart] Waterfall title');
+    expect(r.text).not.toMatch(/isn't available/);
+    expect(r.flags.chart).toBe(true);
+  });
+
+  it('S27b takes the Fallback when a chartex Choice also needs an unknown namespace', () => {
+    const alt = chartFrame('rId9', bx(0, 0, 4 * IN, 3 * IN), 'chartex').replace(
+      'Requires="cx1"',
+      'Requires="cx1 zz9"',
+    );
+    const r = read([alt]);
+    expect(r.text).toContain("isn't available");
+    expect(r.flags.chart).toBe(false);
   });
 
   it('S27 uses the known Choice and never also the Fallback', () => {

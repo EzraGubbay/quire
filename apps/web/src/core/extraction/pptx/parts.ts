@@ -47,6 +47,25 @@ function chartSeries(root: XNode): string[] {
     .map((ser) => cText(child(ser, 'c:tx')));
 }
 
+/** Text of a cx:tx element: a rich title, or the literal cx:txData/cx:v. */
+function cxText(tx: XNode | undefined): string {
+  if (!tx) return '';
+  const rich = child(tx, 'cx:rich');
+  if (rich) return richText(rich);
+  const v = path(tx, 'cx:txData', 'cx:v');
+  return v ? textOf(v) : '';
+}
+
+/** Office 2016 chart (chartex): title and series names. */
+function cxChart(root: XNode): { title: string; series: string[] } {
+  const chart = child(root, 'cx:chart');
+  const region = chart && path(chart, 'cx:plotArea', 'cx:plotAreaRegion');
+  return {
+    title: cxText(chart && path(chart, 'cx:title', 'cx:tx')),
+    series: region ? children(region, 'cx:series').map((ser) => cxText(child(ser, 'cx:tx'))) : [],
+  };
+}
+
 /** `[chart] Title; series: A, B`, `[chart] series: A, B`, `[chart] Title`, or '' when nothing is readable. */
 function chartLine(title: string, series: string[]): string {
   const t = clip(collapse(title), MAX_CHART_LABEL_CHARS);
@@ -57,7 +76,15 @@ function chartLine(title: string, series: string[]): string {
   return parts.length > 0 ? `[chart] ${parts.join('; ')}` : '';
 }
 
-/** Title and series names of a chart part as one `[chart] ...` line; '' for any other root or no readable text. */
+/**
+ * Title and series names of a chart part (c:chartSpace) or an Office 2016 chart part (cx:chartSpace) as one
+ * `[chart] ...` line; '' for any other root or when nothing is readable.
+ */
 export function chartText(root: XNode): string {
-  return root.name === 'c:chartSpace' ? chartLine(chartTitle(root), chartSeries(root)) : '';
+  if (root.name === 'c:chartSpace') return chartLine(chartTitle(root), chartSeries(root));
+  if (root.name === 'cx:chartSpace') {
+    const { title, series } = cxChart(root);
+    return chartLine(title, series);
+  }
+  return '';
 }

@@ -1,5 +1,5 @@
 import { PptxError } from './errors';
-import { explicitRtl, letterRtl, mcBranch, paragraphParts, tableText } from './paragraph';
+import { explicitRtl, KNOWN_MC, letterRtl, mcBranch, paragraphParts, tableText } from './paragraph';
 import { chartText } from './parts';
 import type { PptxPackage, Rel, SlideRef } from './presentation';
 import { child, children, path, type XNode } from './xml';
@@ -175,6 +175,20 @@ function bodyText(body: XNode, ctx: Ctx): { text: string; rtl: boolean } {
   return { text: lines.map((x) => x.text).join('\n'), rtl };
 }
 
+/**
+ * Children of the first mc:Choice that needs an Office 2016 chart namespace (`cx`, `cx1`...), alone or with
+ * known ones. Its mc:Fallback only says the chart isn't available, so it is never read.
+ */
+function chartexChoice(alt: XNode): XNode[] | undefined {
+  for (const c of alt.children) {
+    if (c.name !== 'mc:Choice') continue;
+    const needs = (c.attrs.Requires ?? '').split(/\s+/).filter(Boolean);
+    const isCx = (p: string) => /^cx\d*$/.test(p);
+    if (needs.some(isCx) && needs.every((p) => isCx(p) || KNOWN_MC.has(p))) return c.children;
+  }
+  return undefined;
+}
+
 function walk(nodes: XNode[], t: Tx, top: boolean, ctx: Ctx): Block[] {
   const out: Block[] = [];
   const add = (text: string, box: Box | undefined, rtl = false, title = false) => {
@@ -182,7 +196,7 @@ function walk(nodes: XNode[], t: Tx, top: boolean, ctx: Ctx): Block[] {
   };
   for (const n of nodes) {
     if (n.name === 'mc:AlternateContent') {
-      out.push(...walk(mcBranch(n), t, top, ctx));
+      out.push(...walk(chartexChoice(n) ?? mcBranch(n), t, top, ctx));
     } else if (n.name === 'p:pic') {
       if (isHidden(n)) continue;
       const ph = path(n, 'p:nvPicPr', 'p:nvPr', 'p:ph');
@@ -205,10 +219,10 @@ function walk(nodes: XNode[], t: Tx, top: boolean, ctx: Ctx): Block[] {
         ctx.flags.table = true;
         const tbl = data && child(data, 'a:tbl');
         add(tbl ? tableText(tbl, ctx.onMath) : '', mapBox(rawBox(child(n, 'p:xfrm')), t));
-      } else if (uri.endsWith('/chart')) {
+      } else if (uri.endsWith('/chart') || uri.endsWith('/chartex')) {
         ctx.flags.chart = true;
-        const rid = data && child(data, 'c:chart')?.attrs['r:id'];
-        add(ctx.aux(rid, /\/chart$/i, chartText) ?? '', mapBox(rawBox(child(n, 'p:xfrm')), t));
+        const rid = (data && (child(data, 'c:chart') ?? child(data, 'cx:chart')))?.attrs['r:id'];
+        add(ctx.aux(rid, /\/chart(Ex)?$/i, chartText) ?? '', mapBox(rawBox(child(n, 'p:xfrm')), t));
       } else if (uri.endsWith('/diagram')) ctx.flags.smartArt = true;
     } else if (n.name === 'p:grpSp' && !isHidden(n)) {
       const x = path(n, 'p:grpSpPr', 'a:xfrm');
