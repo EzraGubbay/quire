@@ -48,7 +48,7 @@ function track(pkg: PptxPackage) {
 
 describe('readPptx', () => {
   it('exports the extractor identity', () => {
-    expect([PPTX_EXTRACTOR, PPTX_READER_VERSION]).toEqual(['pptx-v1', 4]);
+    expect([PPTX_EXTRACTOR, PPTX_READER_VERSION]).toEqual(['pptx-v1', 5]);
   });
 
   it('I1 lists hidden slides with empty text and keeps page numbers', () => {
