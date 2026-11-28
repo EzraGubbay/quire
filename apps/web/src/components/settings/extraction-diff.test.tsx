@@ -81,6 +81,14 @@ describe('ExtractionDiffView', () => {
     );
   });
 
+  it('labels the right-hand column with the extractor being compared', () => {
+    const { unmount } = render(<ExtractionDiffView diff={diff} base={base} onlyDiff={false} />);
+    expect(screen.getAllByText('v2 (pptx-v1 v1)', { selector: 'h4' })).toHaveLength(3);
+    unmount();
+    render(<ExtractionDiffView diff={{ ...diff, v2Extractor: 'pdf-v2' }} base={base} onlyDiff={false} />);
+    expect(screen.getAllByText('v2 (pdf-v2 v1)', { selector: 'h4' })).toHaveLength(3);
+  });
+
   it('does not count differing pages when there is no new extraction', () => {
     const none: ExtractionDiff = {
       ...diff,

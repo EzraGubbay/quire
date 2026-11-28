@@ -74,6 +74,24 @@ describe('pdfV2Pages: running headers and footers', () => {
     for (let i = 2; i < 10; i++) expect(t[i]).toBe(`Body ${i + 1}`);
   });
 
+  it('keeps a body-sized "Part I ... Part X" heading at the top of every page', () => {
+    const roman = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
+    const t = texts(withLine(10, (n) => line(`Part ${roman[n - 1]}`, 815)));
+    for (let i = 0; i < 10; i++) expect(t[i]).toContain(`Part ${roman[i]}`);
+  });
+
+  it('strips a small roman running number that follows the page number', () => {
+    const roman = ['i', 'ii', 'iii', 'iv', 'v', 'vi', 'vii', 'viii', 'ix', 'x'];
+    const t = texts(
+      deck(10, (n) => [
+        line('A long body line of ordinary text on this page, set at body size.', 500),
+        line(`Preface ${roman[n - 1]}`, 20, { fs: 8 }),
+      ]),
+    );
+    expect(t[0]).toContain('Preface i');
+    for (let i = 1; i < 10; i++) expect(t[i]).not.toContain('Preface');
+  });
+
   it('P6: roman page numbers are stripped', () => {
     const roman = ['i', 'ii', 'iii', 'iv', 'v', 'vi', 'vii', 'viii', 'ix', 'x'];
     const t = texts(withLine(10, (n) => line(roman[n - 1] as string, 20)));
@@ -444,6 +462,16 @@ describe('pdfV2Pages: after-word footnote markers', () => {
     ]).pages[0]?.text;
     expect(out).toContain('12 meters^2 of floor.');
     expect(out).toContain('value^2 + 1');
+  });
+
+  it('leaves a bare unit word with an exponent alone even when its number has a footnote', () => {
+    const out = textOf([
+      line('The flux is measured per meters^2 of surface.', 600),
+      line('Rates in seconds^2 are rare.', 580),
+      small('2 Proof in the appendix.'),
+    ]).pages[0]?.text;
+    expect(out).toContain('per meters^2 of surface.');
+    expect(out).toContain('seconds^2 are rare.');
   });
 
   it('does not link on a math-flagged page', () => {

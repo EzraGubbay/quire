@@ -21,6 +21,8 @@ export interface PdfTextItem {
   eol: boolean;
   /** pdf.js style says the font is monospace (v2 only). */
   mono?: boolean;
+  /** The font is Adobe's Symbol, whose characters Word maps into U+F020-F0FF (v2 only). */
+  symbol?: boolean;
 }
 
 export interface PageLayout {
@@ -775,6 +777,18 @@ function layoutLines(lines: Line[], rules: Rules, stacked = 0, withLines = false
   return out;
 }
 
+/** A box reads right to left when most of its lettered items do; a box without letters follows the page. */
+function boxIsRtl(box: Item[], pageRtl: boolean): boolean {
+  let rtl = 0;
+  let other = 0;
+  for (const it of box) {
+    if (!/\p{L}/u.test(it.str)) continue;
+    if (it.rtl) rtl++;
+    else other++;
+  }
+  return rtl === other ? pageRtl : rtl > other;
+}
+
 function lineGeometry(line: Line, text: string, ctx: PageContext): LayoutLine {
   const out: LayoutLine = { text, y: line.y, x0: line.minX, x1: line.maxX, fs: line.fs };
   if (text.length === 0 || text.length > SEGMENT_MAX_CHARS || line.items.length > SEGMENT_MAX_ITEMS)
@@ -785,8 +799,9 @@ function lineGeometry(line: Line, text: string, ctx: PageContext): LayoutLine {
     return out;
   }
   const segments = boxes.map((box) => {
-    // Same order the box reads in: right to left on a right-to-left page.
-    const sorted = box.slice().sort((a, b) => (ctx.rtlDominant ? b.x - a.x : a.x - b.x));
+    // Same order the box reads in: right to left when most of its words are right to left, whatever the page is.
+    const rtl = boxIsRtl(box, ctx.rtlDominant);
+    const sorted = box.slice().sort((a, b) => (rtl ? b.x - a.x : a.x - b.x));
     let s = '';
     sorted.forEach((it, i) => {
       const prev = sorted[i - 1];
@@ -806,7 +821,7 @@ function lineGeometry(line: Line, text: string, ctx: PageContext): LayoutLine {
 
 /** Layout v2: the v1 pipeline plus the repairs below (each one is opt-in through `version: 2`). */
 function layoutPageV2(items: PdfTextItem[], withLines = false): PageLayout {
-  const repaired = repairGlyphs(items);
+  const repaired = repairGlyphs(mapSymbolPua(items));
   const fractions = stackFractions(repaired.items);
   return {
     ...layoutLines(rejoinSplits(buildLines(fractions.items)), V2_RULES, fractions.stacked, withLines),
@@ -947,10 +962,92 @@ function spaceGlyphKeys(items: PdfTextItem[]): Set<string> {
   return new Set([...counts].filter(([, n]) => n >= 3).map(([key]) => key));
 }
 
+const INNER_CONTROL = /(?<=[\p{L}\p{Nd}])(?![\t\n])\p{Cc}(?=[\p{L}\p{Nd}])/gu;
+
+/**
+ * Some producers write a word space as a control glyph in the middle of an item ("This\u0003is"). Such a
+ * character is a space only when it recurs (three or more times on the page, between letters or digits), at least
+ * one item holds it twice (a real space glyph spans several words in one item; a ligature word rarely holds two),
+ * and its font writes no real space anywhere on the page. pdf.js splits items at every font change, so an italic
+ * word arrives alone and its font's spaces come as separate " " items: any U+0020 in an item of the font counts.
+ * A font that writes real spaces is mapping something else to the control (an unmapped fi or fl ligature, say),
+ * and that must stay visible as U+FFFD.
+ */
+function inItemSpaceKeys(items: PdfTextItem[]): Set<string> {
+  const counts = new Map<string, number>();
+  const repeated = new Set<string>();
+  const realSpaces = new Set<string>();
+  for (const it of items) {
+    if (it.str.includes(' ')) realSpaces.add(it.fontName);
+    if (!HAS_CONTROL.test(it.str)) continue;
+    const inItem = new Map<string, number>();
+    for (const m of it.str.matchAll(INNER_CONTROL)) {
+      const key = `${it.fontName}|${m[0]}`;
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+      inItem.set(key, (inItem.get(key) ?? 0) + 1);
+    }
+    for (const [key, n] of inItem) if (n >= 2) repeated.add(key);
+  }
+  return new Set(
+    [...counts]
+      .filter(
+        ([key, n]) => n >= 3 && repeated.has(key) && !realSpaces.has(key.slice(0, key.lastIndexOf('|'))),
+      )
+      .map(([k]) => k),
+  );
+}
+
+/**
+ * Word writes text set in the Symbol font as private-use characters U+F020-F0FF (the Symbol code plus 0xF000).
+ * One row per sixteen codes from 0x20; 0000 is unassigned. The big-delimiter pieces map into U+F8E5-F8FE, which
+ * the piece repair below handles.
+ */
+const SYMBOL_ROWS = [
+  '0020 0021 2200 0023 2203 0025 0026 220B 0028 0029 2217 002B 002C 2212 002E 002F',
+  '0030 0031 0032 0033 0034 0035 0036 0037 0038 0039 003A 003B 003C 003D 003E 003F',
+  '2245 0391 0392 03A7 0394 0395 03A6 0393 0397 0399 03D1 039A 039B 039C 039D 039F',
+  '03A0 0398 03A1 03A3 03A4 03A5 03C2 03A9 039E 03A8 0396 005B 2234 005D 22A5 005F',
+  'F8E5 03B1 03B2 03C7 03B4 03B5 03C6 03B3 03B7 03B9 03D5 03BA 03BB 03BC 03BD 03BF',
+  '03C0 03B8 03C1 03C3 03C4 03C5 03D6 03C9 03BE 03C8 03B6 007B 007C 007D 223C 0000',
+  '0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000',
+  '0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000',
+  '20AC 03D2 2032 2264 2044 221E 0192 2663 2666 2665 2660 2194 2190 2191 2192 2193',
+  '00B0 00B1 2033 2265 00D7 221D 2202 2022 00F7 2260 2261 2248 2026 F8E6 F8E7 21B5',
+  '2135 2111 211C 2118 2297 2295 2205 2229 222A 2283 2287 2284 2282 2286 2208 2209',
+  '2220 2207 00AE 00A9 2122 220F 221A 22C5 00AC 2227 2228 21D4 21D0 21D1 21D2 21D3',
+  '25CA 27E8 00AE 00A9 2122 2211 F8EB F8EC F8ED F8EE F8EF F8F0 F8F1 F8F2 F8F3 F8F4',
+  '0000 27E9 222B 2320 F8F5 2321 F8F6 F8F7 F8F8 F8F9 F8FA F8FB F8FC F8FD F8FE 0000',
+];
+const SYMBOL_UNICODE: number[] = SYMBOL_ROWS.join(' ')
+  .split(' ')
+  .map((h) => Number.parseInt(h, 16));
+const SYMBOL_PUA = /[\uF020-\uF0FF]/;
+const SYMBOL_PUA_G = /[\uF020-\uF0FF]/g;
+
+/** Adobe Symbol by its BaseFont name (an optional subset prefix is ignored). Wingdings and the like never match. */
+export const isSymbolFont = (name: string): boolean =>
+  /^Symbol(?:MT)?(?:[,-].*)?$/i.test(name.replace(/^[A-Z]{6}\+/, ''));
+
+function mapSymbolPua(items: PdfTextItem[]): PdfTextItem[] {
+  if (!items.some((it) => it.symbol && SYMBOL_PUA.test(it.str))) return items;
+  return items.map((it) =>
+    it.symbol && SYMBOL_PUA.test(it.str)
+      ? {
+          ...it,
+          str: it.str.replace(SYMBOL_PUA_G, (c) => {
+            const mapped = SYMBOL_UNICODE[c.charCodeAt(0) - 0xf020];
+            return mapped ? String.fromCharCode(mapped) : c;
+          }),
+        }
+      : it,
+  );
+}
+
 function repairGlyphs(items: PdfTextItem[]): { items: PdfTextItem[]; unmapped: number } {
   let unmapped = 0;
   let touched = false;
   const spaces = items.some(isNarrowControl) ? spaceGlyphKeys(items) : new Set<string>();
+  const inner = items.some((it) => HAS_CONTROL.test(it.str)) ? inItemSpaceKeys(items) : new Set<string>();
   const out = items.map((it) => {
     if (!NEEDS_REPAIR.test(it.str)) return it;
     touched = true;
@@ -962,7 +1059,11 @@ function repairGlyphs(items: PdfTextItem[]): { items: PdfTextItem[]; unmapped: n
     if (hasControl && it.str.replace(CONTROL, '') === '') {
       if (it.width === 0 || spaces.has(`${it.fontName}|${it.str}`)) return { ...it, str: '' };
     }
-    let str = it.str.replace(CONTROL, () => {
+    let str =
+      hasControl && inner.size > 0
+        ? it.str.replace(INNER_CONTROL, (c) => (inner.has(`${it.fontName}|${c}`) ? ' ' : c))
+        : it.str;
+    str = str.replace(CONTROL, () => {
       unmapped++;
       return UNMAPPED;
     });
@@ -1157,10 +1258,10 @@ function layoutBoxes(boxes: Item[][], ctx: PageContext, stats: Stats, rules: Rul
 
 const WHITESPACE = /\s/u;
 const OPENING_DELIMITER = /[([{|\u27E8\u2308\u230A]$/u;
-/** What may stand next to a fraction: an item that is just an arithmetic or relation sign (not a hyphen). */
 /** An operator at either end of an item's string (pdf.js may pad it with a space). */
 const FRACTION_EDGE =
   /^\s*[=+\u2212\u00B7\u22C5\u00D7\u2217<>\u2264\u2265\u2248\u223C\u2260\u2208]|[=+\u2212\u00B7\u22C5\u00D7\u2217<>\u2264\u2265\u2248\u223C\u2260\u2208]\s*$/u;
+/** What may stand next to a fraction: an item that is just an arithmetic or relation sign (not a hyphen). */
 const FRACTION_OPERATOR = /^[=+\u2212\u00B7\u22C5\u00D7\u2217<>\u2264\u2265\u2248\u223C\u2260\u2208]$/u;
 
 /**

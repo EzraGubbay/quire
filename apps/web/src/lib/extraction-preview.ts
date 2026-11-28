@@ -9,9 +9,10 @@ import {
   extractionStatus,
 } from '@/core/extraction/compare';
 import { latestExtractJobs } from '@/core/extraction/enqueue';
-import { PDF_V1_VERSION, planExtraction } from '@/core/extraction/plan';
+import { PDF_V2_EXTRACTOR } from '@/core/extraction/pdf-v2';
+import { comparableContentHash, PDF_V1_VERSION, planExtraction } from '@/core/extraction/plan';
 import { PPTX_EXTRACTOR } from '@/core/extraction/pptx';
-import { readExtraction } from '@/core/extraction/store';
+import { type Extractor, readExtraction } from '@/core/extraction/store';
 import { db } from '@/db/client';
 import { documentPages, documents, pageExtractions, sessions } from '@/db/schema';
 import { listProjects } from '@/lib/projects';
@@ -24,6 +25,8 @@ export interface ExtractionOverviewDoc {
   sessionLabel?: string;
   pageCount: number;
   status: ExtractionStatus;
+  /** The extractor the document is planned for (pptx-v1 or pdf-v2); absent when it is not eligible. */
+  extractor?: Extractor;
 }
 
 export interface ExtractionOverview {
@@ -80,22 +83,33 @@ export async function loadExtractionOverview(
       : await db
           .select({
             documentId: pageExtractions.documentId,
+            extractor: pageExtractions.extractor,
             version: pageExtractions.version,
             hash: sql<string | null>`max(${pageExtractions.sourceHash})`,
           })
           .from(pageExtractions)
-          .where(and(inArray(pageExtractions.documentId, ids), eq(pageExtractions.extractor, PPTX_EXTRACTOR)))
-          .groupBy(pageExtractions.documentId, pageExtractions.version);
+          .where(
+            and(
+              inArray(pageExtractions.documentId, ids),
+              inArray(pageExtractions.extractor, [PPTX_EXTRACTOR, PDF_V2_EXTRACTOR]),
+            ),
+          )
+          .groupBy(pageExtractions.documentId, pageExtractions.extractor, pageExtractions.version);
+  // The newest version of each extractor a document has rows for; the plan picks which one counts.
   const top = new Map<string, { version: number; sourceHash: string | null }>();
   for (const r of stored) {
-    const cur = top.get(r.documentId);
-    if (!cur || r.version > cur.version) top.set(r.documentId, { version: r.version, sourceHash: r.hash });
+    const key = `${r.documentId}:${r.extractor}`;
+    const cur = top.get(key);
+    if (!cur || r.version > cur.version) top.set(key, { version: r.version, sourceHash: r.hash });
   }
   const counts = emptyCounts();
   const docs = rows.map((r): ExtractionOverviewDoc => {
     const job = jobs.get(r.id);
+    const plan = planExtraction(r);
+    const planned = 'extractor' in plan ? plan.extractor : undefined;
+    const extraction = planned ? top.get(`${r.id}:${planned}`) : undefined;
     const status = extractionStatus({
-      plan: planExtraction(r),
+      plan,
       ...(job
         ? {
             job: {
@@ -106,11 +120,12 @@ export async function loadExtractionOverview(
             },
           }
         : {}),
-      ...(top.has(r.id) ? { extraction: top.get(r.id) } : {}),
-      contentHash: r.contentHash,
+      ...(extraction ? { extraction } : {}),
+      contentHash: planned ? comparableContentHash(r, planned) : r.contentHash,
     });
     counts[status.state]++;
     const doc: ExtractionOverviewDoc = { id: r.id, title: r.title, pageCount: r.pageCount ?? 0, status };
+    if (planned) doc.extractor = planned;
     if (r.sessionKind && r.sessionNumber !== null) {
       doc.sessionLabel = sessionTitle({
         kind: r.sessionKind,
@@ -137,7 +152,8 @@ export interface ExtractionDiff {
   doc: ExtractionOverviewDoc;
   /** Where the v1 text came from: the `pdf-v1` baseline (what MCP serves today) or the stored page text. */
   v1Source: 'baseline' | 'stored' | 'none';
-  /** The `pptx-v1` version being compared, when there are rows. */
+  /** The extractor being compared (pptx-v1 or pdf-v2) and its version, when there are rows. */
+  v2Extractor?: Extractor;
   v2Version?: number;
   pages: ComparedPage[];
 }
@@ -164,12 +180,16 @@ export async function loadExtractionDiff(
     if (stored.length > 0) v1Source = 'stored';
     for (const p of stored) v1.set(p.pageNo, { text: p.text });
   }
-  const v2 = await readExtraction(db, docId, PPTX_EXTRACTOR);
+  const v2Extractor = doc.extractor ?? PPTX_EXTRACTOR;
+  const v2 = await readExtraction(db, docId, v2Extractor);
   const diff: ExtractionDiff = {
     doc,
     v1Source,
     pages: comparePages({ pageCount: doc.pageCount, v1, v2: v2?.pages ?? [] }),
   };
-  if (v2) diff.v2Version = v2.version;
+  if (v2) {
+    diff.v2Extractor = v2Extractor;
+    diff.v2Version = v2.version;
+  }
   return diff;
 }

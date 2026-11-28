@@ -2,7 +2,7 @@ import type { BuiltinFolder, FolderScope } from '@quire/shared';
 import { and, asc, desc, eq, sql } from 'drizzle-orm';
 import { enqueueExtraction } from '@/core/extraction/enqueue';
 import { db } from '@/db/client';
-import { type Document, documentPages, documents, type Folder, folders, notes } from '@/db/schema';
+import { type Document, documentPages, documents, type Folder, folders, notes, projects } from '@/db/schema';
 import { ConvertUnavailable, officeToPdf } from './convert';
 import { removeStoredFile, storeFile } from './files';
 import { extractPdf, guessTitle } from './pdf';
@@ -135,7 +135,20 @@ export async function createPdfDocument(projectId: string, upload: PdfUpload): P
       .insert(documentPages)
       .values(extracted.pages.map((text, i) => ({ documentId: row.id, pageNo: i + 1, text })));
   }
-  return { ...row, filePath: rel };
+  const stored = { ...row, filePath: rel };
+  // Shadow extraction for a course PDF (a PDF-only deck, homework, an upload): every course PDF path ends here.
+  // Research PDFs (papers) are never extracted. Never lets a failure break the upload.
+  try {
+    const [project] = await db
+      .select({ kind: projects.kind })
+      .from(projects)
+      .where(eq(projects.id, projectId))
+      .limit(1);
+    if (project?.kind === 'course') await enqueueExtraction(db, stored);
+  } catch (err) {
+    console.warn('[extract] enqueue failed', (err as Error)?.name ?? 'Error');
+  }
+  return stored;
 }
 
 export interface DeckUpload {
@@ -248,11 +261,14 @@ export async function attachPdf(projectId: string, id: string, data: Uint8Array)
       updatedAt: new Date(),
     })
     .where(eq(documents.id, id));
-  // Shadow text extraction for a deck that has its original: never lets a failure break the upload.
-  try {
-    await enqueueExtraction(db, { ...doc, filePath: rel, pageCount: extracted.pageCount });
-  } catch (err) {
-    console.warn('[extract] enqueue failed', (err as Error)?.name ?? 'Error');
+  // Shadow text extraction for a deck that has its original (a paper stub has none and is never extracted): never
+  // lets a failure break the upload.
+  if (doc.originalPath) {
+    try {
+      await enqueueExtraction(db, { ...doc, filePath: rel, pageCount: extracted.pageCount });
+    } catch (err) {
+      console.warn('[extract] enqueue failed', (err as Error)?.name ?? 'Error');
+    }
   }
 }
 

@@ -35,6 +35,7 @@ const REASON_LABEL: Record<string, string> = {
   original_missing: 'the original file is missing',
   pptx_unreadable: 'the PowerPoint file could not be read',
   slide_count_mismatch: 'slide count differs from the PDF page count',
+  pdf_too_large: 'the PDF is too large for background extraction',
   time_budget: 'ran out of time',
 };
 

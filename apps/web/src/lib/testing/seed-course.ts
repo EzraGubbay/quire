@@ -2,9 +2,9 @@
 // here is made up (public repo): tiny generated PDFs, invented titles, example.org URLs. Import this module
 // only after FILES_DIR is set (it loads lib/files through lib/documents), and run it only against a throwaway
 // database, never one that holds real data.
-import { eq, inArray } from 'drizzle-orm';
+import { eq, inArray, sql } from 'drizzle-orm';
 import { db } from '@/db/client';
-import { documents, notes, type Project, projects, sources } from '@/db/schema';
+import { documents, jobs, notes, type Project, projects, sources } from '@/db/schema';
 import {
   builtinFolder,
   createDeckDocument,
@@ -233,6 +233,19 @@ export async function seedGolden(run: string): Promise<GoldenSeed> {
     research,
     ids,
     cleanup: async () => {
+      // Course uploads queue extract jobs; remove this seed's own (by its document ids) with the rows.
+      const docs = await db
+        .select({ id: documents.id })
+        .from(documents)
+        .where(inArray(documents.projectId, [cid, rid]));
+      if (docs.length > 0) {
+        await db.delete(jobs).where(
+          sql`${jobs.type} = 'extract' and ${jobs.payload}->>'documentId' in (${sql.join(
+            docs.map((d) => sql`${d.id}`),
+            sql`, `,
+          )})`,
+        );
+      }
       await db.delete(projects).where(inArray(projects.id, [cid, rid]));
     },
   };
