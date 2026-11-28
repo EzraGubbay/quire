@@ -1,3 +1,5 @@
+import { createHash, timingSafeEqual } from 'node:crypto';
+
 /** The only path the research key authenticates. Exact match: never a prefix. */
 export const RESEARCH_MCP_PATH = '/research/mcp';
 
@@ -27,10 +29,14 @@ export type CallerEnv = Readonly<{
   githubConfigured: boolean;
 }>;
 
-/** True when the header is exactly `Bearer <key>`. An unset or empty key never matches. */
+// Both sides are hashed first so timingSafeEqual always gets equal-length buffers: the comparison then leaks
+// neither the key's length nor how long a matching prefix is.
+const digest = (s: string) => createHash('sha256').update(s, 'utf8').digest();
+
+/** True when the header is exactly `Bearer <key>`, compared in constant time. An unset or empty key never matches. */
 export function bearerMatches(header: string | null, key: string | undefined): boolean {
-  if (!key) return false;
-  return header === `Bearer ${key}`;
+  if (!key || header === null) return false;
+  return timingSafeEqual(digest(header), digest(`Bearer ${key}`));
 }
 
 /** The MCP Streamable-HTTP methods the research route exports; the research key opens no other method. */
