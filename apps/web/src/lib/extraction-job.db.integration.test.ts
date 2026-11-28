@@ -198,6 +198,39 @@ describe.skipIf(!run)('extract job (integration)', () => {
     expect(await db.select().from(documentPages).where(eq(documentPages.documentId, d.id))).toEqual(before);
   });
 
+  it('a course PDF uploaded through createDeckDocument queues exactly one pdf-v2 job at upload', async () => {
+    const { createDeckDocument } = await import('./documents');
+    const { PDF_V2_VERSION } = await import('@/core/extraction/pdf-v2');
+    const [p] = await db
+      .insert(projects)
+      .values({ slug: `extract-it-${RUN}-${projectIds.length}`, name: 'it', kind: 'course' })
+      .returning();
+    if (!p) throw new Error('no project');
+    projectIds.push(p.id);
+    const doc = await createDeckDocument(p.id, { fileName: 'lecture.pdf', data: pdfOf(2) });
+    const queued = await db
+      .select()
+      .from(jobs)
+      .where(
+        sql`${jobs.type} in ('extract', ${`extract-it-${RUN}`}) and ${jobs.payload}->>'documentId' = ${doc.id}`,
+      );
+    expect(queued).toHaveLength(1);
+    expect(queued[0]?.dedupeKey).toBe(`extract:${doc.id}:pdf-v2:${PDF_V2_VERSION}`);
+    expect(queued[0]?.payload).toEqual({ documentId: doc.id, requestedBy: 'system' });
+  });
+
+  it('a research PDF uploaded through createPdfDocument queues nothing', async () => {
+    const { createPdfDocument } = await import('./documents');
+    const [p] = await db
+      .insert(projects)
+      .values({ slug: `extract-it-${RUN}-${projectIds.length}`, name: 'it', kind: 'research' })
+      .returning();
+    if (!p) throw new Error('no project');
+    projectIds.push(p.id);
+    const doc = await createPdfDocument(p.id, { fileName: 'paper.pdf', data: pdfOf(2) });
+    expect(await jobFor(doc.id)).toBeUndefined();
+  });
+
   it('a PDF without an original (a paper) queues nothing', async () => {
     const { attachPdf } = await import('./documents');
     const [p] = await db

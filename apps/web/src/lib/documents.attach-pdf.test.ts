@@ -51,6 +51,17 @@ describe('attachPdf extraction enqueue', () => {
     });
   });
 
+  it('does not enqueue a document without an original (a paper stub)', async () => {
+    const original = doc.originalPath;
+    Object.assign(doc, { originalPath: null });
+    try {
+      await attachPdf('p1', 'd1', new Uint8Array([1]));
+      expect(enqueueExtraction).not.toHaveBeenCalled();
+    } finally {
+      Object.assign(doc, { originalPath: original });
+    }
+  });
+
   it('still resolves when enqueueing throws', async () => {
     enqueueExtraction.mockRejectedValue(new TypeError('secret detail'));
     await expect(attachPdf('p1', 'd1', new Uint8Array([1]))).resolves.toBeUndefined();
