@@ -1,6 +1,6 @@
 import { PptxError } from './errors';
 import { explicitRtl, letterRtl, mcBranch, paragraphParts, tableText } from './paragraph';
-import type { PptxPackage, SlideRef } from './presentation';
+import type { PptxPackage, Rel, SlideRef } from './presentation';
 import { child, children, path, type XNode } from './xml';
 
 /** Tops within this fraction of the slide height count as one row. */
@@ -27,6 +27,9 @@ export const noFlags = (): SlideFlags => ({
   smartArt: false,
   table: false,
 });
+
+/** An auxiliary part (chart, diagram data) larger than this is not parsed; its frame is still flagged. */
+export const MAX_AUX_PART_BYTES = 1024 * 1024;
 
 /** Slide coordinates in EMU. */
 interface Box {
@@ -73,7 +76,10 @@ interface Block {
   doc: number;
 }
 interface Ctx {
+  cx: number;
   cy: number;
+  /** Reads a part related to the slide by `rid`; undefined when it cannot or should not be read. */
+  aux: <T>(rid: string | undefined, typeRe: RegExp, fn: (root: XNode) => T) => T | undefined;
   flags: SlideFlags;
   onMath: () => void;
   inherit: (ph: XNode) => Box | undefined;
@@ -119,6 +125,32 @@ function groupLocal(x: XNode): Tx | undefined {
   const sx = ccx > 0 ? g.cx / ccx : 1;
   const sy = ccy > 0 ? g.cy / ccy : 1;
   return { a: sx, b: g.x - x0 * sx, c: sy, d: g.y - y0 * sy };
+}
+
+/**
+ * Reads one related part (chart, diagram data) through `fn`. Gives undefined, and never throws, when the
+ * relationship is missing, of another type or points at the slide itself, when the part is larger than
+ * `MAX_AUX_PART_BYTES`, or when it is missing or malformed (a PptxError). The parsed part is always released.
+ * The part's own relationships are never read. Anything that is not a PptxError is rethrown.
+ */
+function readAux<T>(
+  pkg: PptxPackage,
+  owner: string,
+  rel: Rel | undefined,
+  typeRe: RegExp,
+  fn: (root: XNode) => T,
+): T | undefined {
+  if (!rel || !typeRe.test(rel.type) || rel.target === owner) return undefined;
+  const size = pkg.size(rel.target);
+  if (size !== undefined && size > MAX_AUX_PART_BYTES) return undefined;
+  try {
+    return fn(pkg.part(rel.target));
+  } catch (e) {
+    if (e instanceof PptxError) return undefined;
+    throw e;
+  } finally {
+    pkg.release(rel.target);
+  }
 }
 
 function bodyText(body: XNode, ctx: Ctx): { text: string; rtl: boolean } {
@@ -279,7 +311,10 @@ export function readSlide(pkg: PptxPackage, ref: SlideRef, layouts: LayoutCache 
       : undefined;
   };
   const ctx: Ctx = {
+    cx: pkg.slideSize.cx,
     cy: pkg.slideSize.cy,
+    aux: (rid, typeRe, fn) =>
+      rid === undefined ? undefined : readAux(pkg, ref.part, pkg.rels(ref.part).get(rid), typeRe, fn),
     flags,
     onMath: () => {
       flags.math = true;

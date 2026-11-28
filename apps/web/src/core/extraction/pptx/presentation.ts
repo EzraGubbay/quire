@@ -33,6 +33,8 @@ export interface PptxPackage {
   hiddenCount: number;
   /** A parsed part, cached. A part that is not in the zip throws PptxError('missing_part'). */
   part(name: string): XNode;
+  /** Uncompressed size of a part in bytes, or undefined when it is not in the package (or was not kept). */
+  size(name: string): number | undefined;
   /** Drops a parsed part from the cache, e.g. a slide once it has been read. */
   release(name: string): void;
   /** Relationships of a part, by id. A part without a rels part has none. */
@@ -148,6 +150,8 @@ export function openPptx(bytes: Uint8Array, limits: ZipLimits = DEFAULT_ZIP_LIMI
     return node;
   };
 
+  const size = (name: string): number | undefined => zip.get(name)?.length;
+
   const rels = (ofPart: string): Map<string, Rel> => {
     const cached = relsCache.get(ofPart);
     if (cached) return cached;
@@ -236,6 +240,7 @@ export function openPptx(bytes: Uint8Array, limits: ZipLimits = DEFAULT_ZIP_LIMI
     visibleCount: slides.length - hiddenCount,
     hiddenCount,
     part,
+    size,
     release,
     rels,
     relOfType,
