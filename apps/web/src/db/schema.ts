@@ -33,6 +33,7 @@ import {
   jsonb,
   pgEnum,
   pgTable,
+  primaryKey,
   real,
   text,
   timestamp,
@@ -175,6 +176,45 @@ export const documentPages = pgTable(
   },
   (t) => [uniqueIndex('document_pages_pk').on(t.documentId, t.pageNo)],
 );
+
+/** Extractors that write `page_extractions` (TS union, no pgEnum: adding one is not a contract migration). */
+export type PageExtractor = 'pdf-v1' | 'pdf-v2' | 'pptx-v1';
+/** `page_extractions.flags`: what the page holds beyond its text, plus the slide title when the extractor knows it. */
+export interface PageExtractionFlags {
+  math: boolean;
+  picture: boolean;
+  chart: boolean;
+  smartArt: boolean;
+  table: boolean;
+  title?: string;
+}
+
+/**
+ * Versioned per-page text from the extraction v2 pipeline, kept apart from `document_pages` so search,
+ * embeddings and chat are untouched until an explicit flip. One row per (document, extractor, extractor
+ * version, PDF page); a write replaces its whole (document, extractor, version) set. `source_hash` is the
+ * sha256 of the bytes the extractor read, to spot a stale extraction.
+ */
+export const pageExtractions = pgTable(
+  'page_extractions',
+  {
+    documentId: uuid('document_id')
+      .notNull()
+      .references(() => documents.id, { onDelete: 'cascade' }),
+    extractor: text('extractor').$type<PageExtractor>().notNull(),
+    version: integer('version').notNull(),
+    pageNo: integer('page_no').notNull(),
+    text: text('text').notNull(),
+    flags: jsonb('flags').$type<PageExtractionFlags>().notNull().default(sql`'{}'::jsonb`),
+    sourceHash: text('source_hash'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ name: 'page_extractions_pk', columns: [t.documentId, t.extractor, t.version, t.pageNo] }),
+  ],
+);
+export type PageExtractionRow = typeof pageExtractions.$inferSelect;
+export type NewPageExtractionRow = typeof pageExtractions.$inferInsert;
 
 export const annotations = pgTable(
   'annotations',
