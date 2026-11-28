@@ -10,8 +10,9 @@ export function ExtractionSummary({ counts }: { counts: Record<ExtractionState, 
     <section className={s.section} data-testid="extraction-summary">
       <h2 className={s.h2}>Extraction (preview)</h2>
       <p className={s.help}>
-        Background text extraction across all courses. It is not used by Claude yet; open a course's settings
-        to compare it. The buttons here act on every course (cancelling also covers research decks).
+        Background text extraction across all courses. Claude reads it only when Text for Claude (above) is
+        set to New extraction; open a course's settings to compare it. The buttons here act on every course
+        (cancelling also covers research decks).
       </p>
       {shown.length > 0 && (
         <p className={s.help} data-testid="extraction-summary-counts">

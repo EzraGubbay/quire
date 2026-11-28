@@ -70,8 +70,8 @@ describe('ExtractionDiffView', () => {
   it('shows both texts and the stats of every page', () => {
     render(<ExtractionDiffView diff={diff} base={base} onlyDiff={false} />);
     expect(screen.getAllByTestId('extraction-page')).toHaveLength(3);
-    expect(screen.getAllByText('v1 (served to Claude today)', { selector: 'h4' })).toHaveLength(3);
-    expect(screen.getAllByText('v1 (served to Claude today)', { selector: 'h4' })[0]).toBeTruthy();
+    expect(screen.getAllByText('v1 (legacy text)', { selector: 'h4' })).toHaveLength(3);
+    expect(screen.getAllByText('v1 (legacy text)', { selector: 'h4' })[0]).toBeTruthy();
     expect(screen.getByText('new one [math]')).toBeTruthy();
     expect(screen.getByText(/1 page differs of 3/)).toBeTruthy();
     expect(screen.getAllByText('1 [math]', { exact: false }).length).toBeGreaterThan(0);
@@ -87,6 +87,29 @@ describe('ExtractionDiffView', () => {
     unmount();
     render(<ExtractionDiffView diff={{ ...diff, v2Extractor: 'pdf-v2' }} base={base} onlyDiff={false} />);
     expect(screen.getAllByText('v2 (pdf-v2 v1)', { selector: 'h4' })).toHaveLength(3);
+  });
+
+  it('says what Claude would read in each mode', () => {
+    const { unmount } = render(<ExtractionDiffView diff={diff} base={base} onlyDiff={false} />);
+    expect(screen.getByTestId('extraction-claude-source').textContent).toBe(
+      'Claude reads: with Legacy, the legacy text; with New extraction, the pptx-v1 v1 extraction.',
+    );
+    unmount();
+    const pdf: ExtractionDiff = { ...diff, v2Extractor: 'pdf-v2' };
+    const r = render(<ExtractionDiffView diff={pdf} base={base} onlyDiff={false} />);
+    expect(screen.getByTestId('extraction-claude-source').textContent).toMatch(/the pdf-v2 v1 extraction/);
+    r.unmount();
+    const stale: ExtractionDiff = { ...diff, doc: doc('a', { state: 'stale', version: 1 }) };
+    const r2 = render(<ExtractionDiffView diff={stale} base={base} onlyDiff={false} />);
+    expect(screen.getByTestId('extraction-claude-source').textContent).toBe(
+      'Claude reads: with Legacy, the legacy text; with New extraction, the legacy text (no current v2 extraction).',
+    );
+    r2.unmount();
+    const none: ExtractionDiff = { ...diff, v2Version: undefined };
+    render(<ExtractionDiffView diff={none} base={base} onlyDiff={false} />);
+    expect(screen.getByTestId('extraction-claude-source').textContent).toMatch(
+      /the legacy text \(no current/,
+    );
   });
 
   it('does not count differing pages when there is no new extraction', () => {
