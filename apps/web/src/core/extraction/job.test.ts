@@ -272,4 +272,58 @@ describe('extract job handler', () => {
     expect(r.writes.map((w) => w.extractor)).toEqual(['pptx-v1']);
     expect(r.log).toHaveBeenCalledWith('[extract] pdf-v1 baseline failed (TypeError)');
   });
+
+  it('falls through when the PDF is unreadable in the stale check, and reads the PDF again in phase 2', async () => {
+    const original = tinyPptx([slide('a'), slide('b')]);
+    const page = (n: number): ExtractedPage => ({
+      pageNo: n,
+      text: '',
+      flags: { math: false, picture: false, chart: false, smartArt: false, table: false },
+    });
+    const ext = (extractor: 'pptx-v1' | 'pdf-v1', version: number, sourceHash: string): Extraction => ({
+      documentId: ID,
+      extractor,
+      version,
+      sourceHash,
+      createdAt: new Date(),
+      pages: [page(1), page(2)],
+    });
+    const existing = {
+      [`pptx-v1@${PPTX_READER_VERSION}`]: ext('pptx-v1', PPTX_READER_VERSION, sha(original)),
+      [`pdf-v1@${PDF_V1_VERSION}`]: ext('pdf-v1', PDF_V1_VERSION, sha(PDF)),
+    };
+    const reads: string[] = [];
+    let pdfReads = 0;
+    const r = rig({
+      original,
+      existing,
+      deps: {
+        readFile: async (rel) => {
+          reads.push(rel);
+          if (rel.includes('original')) return original;
+          pdfReads += 1;
+          if (pdfReads === 1) throw Object.assign(new Error('denied'), { code: 'EACCES' });
+          return PDF;
+        },
+      },
+    });
+    await expect(run(r)).resolves.toBeUndefined();
+    expect(reads).toEqual(['p/d.original.pptx', 'p/d.pdf', 'p/d.pdf']);
+    expect(r.writes.map((w) => w.extractor)).toEqual(['pptx-v1', 'pdf-v1']);
+
+    // Unreadable in both places: pptx-v1 is still written and the baseline failure is logged.
+    const gone = rig({
+      original,
+      existing,
+      deps: {
+        readFile: async (rel) => {
+          if (rel.includes('original')) return original;
+          throw Object.assign(new Error('denied'), { code: 'EACCES' });
+        },
+      },
+    });
+    await expect(run(gone)).resolves.toBeUndefined();
+    expect(gone.writes.map((w) => w.extractor)).toEqual(['pptx-v1']);
+    expect(gone.log).toHaveBeenCalledWith('[extract] pdf-v1 baseline failed (Error)');
+  });
 });
