@@ -95,6 +95,8 @@ export const MAX_DIAGRAM_NODES = 100;
 export const MAX_DIAGRAM_DEPTH = 6;
 /** A `[diagram]` block is cut to this many characters. */
 export const MAX_DIAGRAM_CHARS = 1500;
+/** Speaker notes are cut to this many characters. */
+export const MAX_NOTES_CHARS = 2000;
 
 interface DiagramItem {
   text: string;
@@ -193,4 +195,22 @@ export function diagramText(root: XNode, onMath: () => void): string {
       ? `\n${outline(items, 0).join('\n')}`
       : items.map((i) => i.text).join('; ');
   return clip(body.startsWith('\n') ? `[diagram]${body}` : `[diagram] ${body}`, MAX_DIAGRAM_CHARS);
+}
+
+/**
+ * Speaker notes of a notes slide (p:notes): the paragraphs of its top-level body placeholders, one per line.
+ * The slide image, slide number and other placeholders are not notes. '' for any other root or when empty.
+ */
+export function notesText(root: XNode): string {
+  if (root.name !== 'p:notes') return '';
+  const tree = path(root, 'p:cSld', 'p:spTree');
+  if (!tree) return '';
+  const lines = children(tree, 'p:sp')
+    .filter((sp) => path(sp, 'p:nvSpPr', 'p:nvPr', 'p:ph')?.attrs.type === 'body')
+    .flatMap((sp) => {
+      const body = child(sp, 'p:txBody');
+      return body ? children(body, 'a:p').map((p) => paragraphText(p, noMath)) : [];
+    })
+    .filter((l) => l !== '');
+  return clip(lines.join('\n'), MAX_NOTES_CHARS);
 }

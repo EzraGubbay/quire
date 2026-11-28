@@ -1,6 +1,6 @@
 import { PptxError } from './errors';
 import { explicitRtl, KNOWN_MC, letterRtl, mcBranch, paragraphParts, tableText } from './paragraph';
-import { chartText, diagramText } from './parts';
+import { chartText, diagramText, notesText } from './parts';
 import type { PptxPackage, Rel, SlideRef } from './presentation';
 import { child, children, path, type XNode } from './xml';
 
@@ -368,5 +368,9 @@ export function readSlide(pkg: PptxPackage, ref: SlideRef, layouts: LayoutCache 
     .find((b) => b.title)
     ?.text.replace(/\s*\n\s*/g, ' ')
     .trim();
-  return { ...(title ? { title } : {}), text: ordered.map((b) => b.text).join('\n\n'), flags };
+  // Speaker notes close the slide text; they are never the title and never set a flag (math included).
+  const notes = readAux(pkg, ref.part, pkg.relOfType(ref.part, '/notesSlide'), /\/notesSlide$/, notesText);
+  const blocks = ordered.map((b) => b.text);
+  if (notes) blocks.push(`Notes: ${notes}`);
+  return { ...(title ? { title } : {}), text: blocks.join('\n\n'), flags };
 }
