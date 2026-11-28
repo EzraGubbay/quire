@@ -657,6 +657,8 @@ function layoutLine(line: Line, ctx: PageContext, stats: Stats, rules: Rules = V
     const tokens = tokenize(items, line, stats, rules);
     return [{ text: tokens.map((t) => (t.space ? ' ' : '') + t.text).join(''), r: false }];
   }
+  const boxes = rules.v2 ? splitBoxes(items) : [items];
+  if (boxes.length > 1) return layoutBoxes(boxes, ctx, stats, rules);
   return ctx.visualOrder
     ? layoutVisualLine(items, line, ctx, stats, rules)
     : layoutLogicalLine(items, line, ctx, stats, rules);
@@ -965,4 +967,69 @@ function joinTouching(a: Line, b: Line): Line | undefined {
   // Right-to-left letters are read from the right: the leftmost piece comes last.
   const logical = RTL_LETTER.test(l) && RTL_LETTER.test(r);
   return lineOf(logical ? [...right.items, ...left.items] : [...left.items, ...right.items]);
+}
+
+// ---- v2: boxes on one baseline of a right-to-left line -------------------------------------------------------
+
+/**
+ * Cells and boxes that merely share a baseline (a table row, a caption box next to a Hebrew box) are not one
+ * run of text, but resolving them as one paragraph glues them in the wrong order. Cut a line at gaps of 1.5 em,
+ * or 0.8 em where the font size jumps by a quarter. Limits stay with the item above or below which they sit.
+ */
+function splitBoxes(items: Item[]): Item[][] {
+  const flow = items.filter((it) => !it.limit).sort((a, b) => a.x - b.x);
+  if (flow.length < 2) return [items];
+  const edges: { x0: number; x1: number }[] = [];
+  let reach = Number.NEGATIVE_INFINITY;
+  let prev: Item | undefined;
+  for (const it of flow) {
+    if (prev) {
+      const gap = it.x - reach;
+      const em = Math.max(prev.fontSize, it.fontSize);
+      const jump = Math.max(prev.fontSize, it.fontSize) / Math.min(prev.fontSize, it.fontSize);
+      if (gap >= 1.5 * em || (gap >= 0.8 * em && jump >= 1.25)) edges.push({ x0: it.x, x1: it.right });
+      else
+        (edges[edges.length - 1] as { x1: number }).x1 = Math.max(it.right, edges[edges.length - 1]?.x1 ?? 0);
+    } else {
+      edges.push({ x0: it.x, x1: it.right });
+    }
+    reach = Math.max(reach, it.right);
+    prev = it;
+  }
+  if (edges.length < 2) return [items];
+  const boxOf = (it: Item): number => {
+    const mid = (it.x + it.right) / 2;
+    let best = 0;
+    let bestDist = Number.POSITIVE_INFINITY;
+    edges.forEach((e, i) => {
+      const dist = mid < e.x0 ? e.x0 - mid : mid > e.x1 ? mid - e.x1 : 0;
+      if (dist < bestDist) {
+        best = i;
+        bestDist = dist;
+      }
+    });
+    return best;
+  };
+  const boxes: Item[][] = edges.map(() => []);
+  for (const it of items) (boxes[boxOf(it)] as Item[]).push(it);
+  return boxes.filter((b) => b.length > 0);
+}
+
+/** Each box is laid out on its own (so it gets its own base direction), then the boxes follow in reading order. */
+function layoutBoxes(boxes: Item[][], ctx: PageContext, stats: Stats, rules: Rules): Piece[] {
+  const ordered = ctx.rtlDominant ? boxes.slice().reverse() : boxes;
+  const pieces: Piece[] = [];
+  for (const items of ordered) {
+    const line = lineOf(items);
+    if (pieces.length > 0) pieces.push({ text: ' ', r: false });
+    if (!items.some((it) => it.rtl)) {
+      const tokens = tokenize(items, line, stats, rules);
+      pieces.push({ text: tokens.map((t) => (t.space ? ' ' : '') + t.text).join(''), r: false });
+    } else if (ctx.visualOrder) {
+      pieces.push(...layoutVisualLine(items, line, ctx, stats, rules));
+    } else {
+      pieces.push(...layoutLogicalLine(items, line, ctx, stats, rules));
+    }
+  }
+  return pieces;
 }

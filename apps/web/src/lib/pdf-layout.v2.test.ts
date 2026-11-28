@@ -260,3 +260,34 @@ describe('layout v2: rejoining a split word', () => {
     expect(v2(items).text).toBe('\u05DE\u05D9\u05D5\u05DF\nbetween');
   });
 });
+
+describe('layout v2: boxes on one baseline of a right-to-left line', () => {
+  const heb = (str: string, x: number, y = 700, extra: Spec = {}) => make(str, x, y, { rtl: true, ...extra });
+  // A second Hebrew line makes the page right-to-left dominant.
+  const paragraph = [heb('תרגיל מיון שלב', 400, 740, { eol: true })];
+
+  it('keeps the three cells of a table row apart and in order (TeX, painted left to right)', () => {
+    const row = [
+      make('12.5', 72, 700),
+      make('O(n log n)', 130, 700),
+      heb('מיון מיזוג', 220, 700, { eol: true }),
+    ];
+    expect(v1([...paragraph, ...row]).text.split('\n')[1]).toBe('מיון מיזוג 12.5 O(n log n)');
+    expect(v2([...paragraph, ...row]).text.split('\n')[1]).toBe('מיון מיזוג O(n log n) 12.5');
+  });
+
+  it('keeps the cells apart when the row was written in logical order (Word)', () => {
+    const row = [heb('מיון מיזוג', 220), make('O(n log n)', 130, 700), make('12.5', 72, 700, { eol: true })];
+    expect(v2([...paragraph, ...row]).text.split('\n')[1]).toBe('מיון מיזוג O(n log n) 12.5');
+  });
+
+  it('puts a Hebrew box after the English box painted before it on the same baseline', () => {
+    const row = [make('Step 3: sort (n = 10)', 72, 700), heb('שלב 3: מיון', 230, 700, { eol: true })];
+    expect(v2([...paragraph, ...row]).text.split('\n')[1]).toBe('שלב 3: מיון Step 3: sort (n = 10)');
+  });
+
+  it('never cuts a line without right-to-left text', () => {
+    const items = [make('a = b', 72, 700), make('c = d', 172, 700, { eol: true })];
+    expect(v2(items).text).toBe(v1(items).text);
+  });
+});
