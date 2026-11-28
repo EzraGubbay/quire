@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { eq, inArray, sql } from 'drizzle-orm';
 import { afterAll, describe, expect, it } from 'vitest';
 import { enqueueExtraction } from '@/core/extraction/enqueue';
+import { PDF_V2_VERSION } from '@/core/extraction/pdf-v2';
 import { EXTRACT_JOB, PDF_V1_VERSION } from '@/core/extraction/plan';
 import { PPTX_READER_VERSION } from '@/core/extraction/pptx';
 import { writeExtraction } from '@/core/extraction/store';
@@ -99,6 +100,34 @@ describe.runIf(run)('extraction preview loaders (db)', () => {
     expect((await loadExtractionOverview(projectId)).docs[0]?.status.sourceChanged).toBe(true);
     await writeExtraction(db, doc.id, 'pptx-v1', PPTX_READER_VERSION + 1, pages, { sourceHash: 'h1' });
     expect((await loadExtractionOverview(projectId)).docs[0]?.status.version).toBe(PPTX_READER_VERSION + 1);
+  });
+
+  it('marks a PDF-only deck done from its pdf-v2 rows, with no source-changed marker, and diffs against them', async () => {
+    const projectId = await newProject();
+    const plain = await newDoc(projectId, { originalPath: null, contentHash: 'pdf-hash' });
+    const odp = await newDoc(projectId, {
+      title: 'Deck odp',
+      originalPath: 'x/d.original.odp',
+      contentHash: 'original-hash',
+    });
+    const pages = [1, 2].map((pageNo) => ({ pageNo, text: `v2 page ${pageNo}`, flags }));
+    await writeExtraction(db, plain.id, 'pdf-v2', PDF_V2_VERSION, pages, { sourceHash: 'pdf-hash' });
+    await writeExtraction(db, odp.id, 'pdf-v2', PDF_V2_VERSION, pages, { sourceHash: 'pdf-rendering-hash' });
+    // A pptx-v1 row on the same document is not what its plan reads.
+    await writeExtraction(db, plain.id, 'pptx-v1', PPTX_READER_VERSION, pages, { sourceHash: 'other' });
+    const { docs, counts } = await loadExtractionOverview(projectId);
+    expect(docs.map((d) => [d.extractor, d.status.state, d.status.sourceChanged])).toEqual([
+      ['pdf-v2', 'done', false],
+      ['pdf-v2', 'done', false],
+    ]);
+    expect(counts).toMatchObject({ done: 2, stale: 0 });
+    const diff = await loadExtractionDiff(projectId, odp.id);
+    expect(diff).toMatchObject({ v2Extractor: 'pdf-v2', v2Version: PDF_V2_VERSION });
+    expect(diff?.pages.map((p) => p.v2?.text)).toEqual(['v2 page 1', 'v2 page 2']);
+    await writeExtraction(db, plain.id, 'pdf-v2', PDF_V2_VERSION, pages, { sourceHash: 'older-pdf' });
+    expect((await loadExtractionOverview(projectId, { docId: plain.id })).docs[0]?.status.sourceChanged).toBe(
+      true,
+    );
   });
 
   it('compares the baseline (or stored page text) with the v2 rows, per page', async () => {

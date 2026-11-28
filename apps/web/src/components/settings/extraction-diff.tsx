@@ -159,7 +159,11 @@ export function ExtractionDiffView({
           <h3 className={c.pageNo}>Page {p.pageNo}</h3>
           <div className={c.cols}>
             <Column label={v1Label} side={p.v1} testid="extraction-v1" />
-            <Column label={`v2 (pptx-v1 v${diff.v2Version ?? '?'})`} side={p.v2} testid="extraction-v2" />
+            <Column
+              label={`v2 (${diff.v2Extractor ?? 'pptx-v1'} v${diff.v2Version ?? '?'})`}
+              side={p.v2}
+              testid="extraction-v2"
+            />
           </div>
         </section>
       ))}
