@@ -3,7 +3,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { buildFixtures, FIXTURES_DIR, SPEC_PATH } from './fixtures';
 import { PUSH_TYPES, PushPayload, pushFixtureName, pushFixtures } from './push/events';
-import { ChatStreamEvent, ErrorEnvelope } from './schema';
+import { ChatStreamEvent, ERROR_CODES, ErrorEnvelope } from './schema';
 
 const specText = readFileSync(SPEC_PATH, 'utf8');
 const built = buildFixtures(specText);
@@ -17,6 +17,8 @@ describe('mobile contract fixtures', () => {
     expect(names).toContain('error.unauthorized.json');
     expect(names).toContain('postMessage.200.normal.ndjson');
     expect(names).toContain('postMessage.200.error-mid-stream.ndjson');
+    expect(names).toContain('postMessage.200.error-budget.ndjson');
+    expect(names).toContain('postMessage.200.markdown.ndjson');
     for (const n of [
       'putPushRegistration.request.json',
       'putPushRegistration.200.json',
@@ -47,7 +49,7 @@ describe('mobile contract fixtures', () => {
 
   it('error fixtures parse as the error envelope', () => {
     const errs = [...built].filter(([n]) => n.startsWith('error.'));
-    expect(errs.length).toBe(7);
+    expect(errs.map(([n]) => n).sort()).toEqual(ERROR_CODES.map((c) => `error.${c}.json`).sort());
     for (const [, c] of errs) expect(ErrorEnvelope.safeParse(JSON.parse(c)).success).toBe(true);
   });
 
@@ -63,5 +65,15 @@ describe('mobile contract fixtures', () => {
     const failed = parse('postMessage.200.error-mid-stream.ndjson');
     expect(failed.some((e) => e.type === 'delta')).toBe(true);
     expect(failed.at(-1)?.type).toBe('error');
+
+    const budget = parse('postMessage.200.error-budget.ndjson');
+    expect(budget.some((e) => e.type === 'delta')).toBe(false);
+    expect(budget.at(-1)).toMatchObject({ type: 'error', code: 'rate_limited', kind: 'budget' });
+
+    const md = parse('postMessage.200.markdown.ndjson');
+    const deltas = md.flatMap((e) => (e.type === 'delta' ? [e.text] : []));
+    const done = md.at(-1);
+    expect(deltas.length).toBe(2);
+    expect(done?.type === 'done' ? done.message.content : null).toBe(deltas.join(''));
   });
 });

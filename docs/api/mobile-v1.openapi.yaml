@@ -594,6 +594,18 @@ paths:
                         {"type":"user","message":{"id":"c1d2e3f4-0a1b-4c2d-8e3f-4a5b6c7d8e9f","role":"user","content":"What is convolution?","citations":[],"error":null,"createdAt":"2026-11-03T10:01:00Z"}}
                         {"type":"delta","text":"Convolution slides "}
                         {"type":"error","code":"ai_unavailable","message":"The AI service is currently unavailable","kind":"quota"}
+                error-budget:
+                  summary: AI budget exhausted after the user message was saved (terminal, not retryable)
+                  value: |
+                        {"type":"user","message":{"id":"c1d2e3f4-0a1b-4c2d-8e3f-4a5b6c7d8e9f","role":"user","content":"Summarise the whole course","citations":[],"error":null,"createdAt":"2026-11-03T10:01:00Z"}}
+                        {"type":"error","code":"rate_limited","message":"You have reached this month's AI budget","kind":"budget"}
+                markdown:
+                  summary: Answer with Markdown and a LaTeX block, streamed in two deltas
+                  value: |
+                        {"type":"user","message":{"id":"d2e3f4a5-1b2c-4d3e-9f4a-5b6c7d8e9f0a","role":"user","content":"Explain convolution with the formula","citations":[],"error":null,"createdAt":"2026-11-03T10:02:00Z"}}
+                        {"type":"delta","text":"## Convolution\n\nConvolution is defined as "}
+                        {"type":"delta","text":"$$ (f * g)(t) = \\int_{-\\infty}^{\\infty} f(\\tau)\\, g(t - \\tau)\\, d\\tau $$\n\n- It is commutative\n- See `conv()` [1]."}
+                        {"type":"done","message":{"id":"8b9c0d1e-2f3a-4b4c-9d5e-6f7a8b9c0d1e","role":"assistant","content":"## Convolution\n\nConvolution is defined as $$ (f * g)(t) = \\int_{-\\infty}^{\\infty} f(\\tau)\\, g(t - \\tau)\\, d\\tau $$\n\n- It is commutative\n- See `conv()` [1].","citations":[{"n":1,"kind":"document","id":"6f1c2a52-8b0e-4c6a-9d63-2a3a7c1d9e10","title":"Lecture 3 - Convolution","pageNo":7}],"error":null,"createdAt":"2026-11-03T10:02:05Z"}}
         '400': { $ref: '#/components/responses/InvalidRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
