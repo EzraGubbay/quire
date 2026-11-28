@@ -49,7 +49,7 @@ describe('respondWithFile', () => {
     expect(res.status).toBe(200);
     expect(Object.fromEntries(res.headers)).toEqual({
       'content-type': 'text/plain',
-      'content-disposition': "inline; filename*=UTF-8''a.txt",
+      'content-disposition': `inline; filename="a.txt"; filename*=UTF-8''a.txt`,
       'accept-ranges': 'bytes',
       etag: contentEtag(TEXT),
       'cache-control': 'private, no-cache',
@@ -139,7 +139,9 @@ describe('respondWithFile', () => {
     );
     expect(res.headers.get('etag')).toBe('"custom"');
     expect(res.headers.get('cache-control')).toBe('no-store');
-    expect(res.headers.get('content-disposition')).toBe("attachment; filename*=UTF-8''a.txt");
+    expect(res.headers.get('content-disposition')).toBe(
+      `attachment; filename="a.txt"; filename*=UTF-8''a.txt`,
+    );
   });
 });
 
@@ -152,13 +154,73 @@ describe('contentEtag', () => {
 });
 
 describe('contentDisposition', () => {
-  it('percent-encodes non-ASCII names', () => {
-    expect(contentDisposition('inline', 'שלום.pdf')).toBe(
-      "inline; filename*=UTF-8''%D7%A9%D7%9C%D7%95%D7%9D.pdf",
+  it('sends an ASCII fallback first, then the percent-encoded filename*', () => {
+    expect(contentDisposition('inline', '\u05E9\u05DC\u05D5\u05DD.pdf')).toBe(
+      `inline; filename="____.pdf"; filename*=UTF-8''%D7%A9%D7%9C%D7%95%D7%9D.pdf`,
     );
   });
 
-  it('KNOWN BUG (#108): lone surrogate throws', () => {
-    expect(() => contentDisposition('inline', `${'A'.repeat(79)}\uD83D`)).toThrow(URIError);
+  it("percent-escapes '()* in filename* and leaves ! and ~ alone", () => {
+    expect(contentDisposition('attachment', "a'b(c)d*e!f~g.txt")).toBe(
+      `attachment; filename="a'b(c)d_e!f~g.txt"; filename*=UTF-8''a%27b%28c%29d%2Ae!f~g.txt`,
+    );
+  });
+
+  it('replaces quote, backslash, percent and path characters in the fallback only', () => {
+    expect(contentDisposition('inline', 'a"b\\c%d/e.txt')).toBe(
+      `inline; filename="a_b_c_d_e.txt"; filename*=UTF-8''a%22b%5Cc%25d%2Fe.txt`,
+    );
+  });
+
+  it('fixed (#108): a lone surrogate no longer throws; it becomes U+FFFD', () => {
+    expect(contentDisposition('inline', `${'A'.repeat(79)}\uD83D`)).toBe(
+      `inline; filename="${'A'.repeat(79)}_"; filename*=UTF-8''${'A'.repeat(79)}%EF%BF%BD`,
+    );
+  });
+});
+
+describe('HEAD and weak If-Range', () => {
+  const head = (body: FileBody, h: Record<string, string> = {}) =>
+    respondWithFile({
+      req: new Request('http://x/f', { method: 'HEAD', headers: h }),
+      body,
+      contentType: 'text/plain',
+      fileName: 'a.txt',
+      disposition: 'inline',
+    });
+
+  for (const [name, mk] of kinds) {
+    it(`${name} body: same headers as GET, content-length kept, null body`, async () => {
+      const get = run(mk());
+      const res = head(mk());
+      expect(res.status).toBe(200);
+      expect(Object.fromEntries(res.headers)).toEqual(Object.fromEntries(get.headers));
+      expect(res.headers.get('content-length')).toBe('20');
+      expect(res.body).toBeNull();
+    });
+
+    it(`${name} body: HEAD + Range is 206 with null body; HEAD + If-None-Match is 304`, () => {
+      const r = head(mk(), { range: 'bytes=2-5' });
+      expect(r.status).toBe(206);
+      expect(r.headers.get('content-range')).toBe('bytes 2-5/20');
+      expect(r.headers.get('content-length')).toBe('4');
+      expect(r.body).toBeNull();
+      const etag = r.headers.get('etag') as string;
+      expect(head(mk(), { 'if-none-match': etag }).status).toBe(304);
+    });
+
+    it(`${name} body: a weak If-Range validator never keeps the range`, async () => {
+      const etag = run(mk()).headers.get('etag') as string;
+      const res = run(mk(), { range: 'bytes=0-1', 'if-range': `W/${etag}` });
+      expect(res.status).toBe(200);
+      expect(await text(res)).toBe(TEXT.toString());
+    });
+  }
+
+  it('HEAD on a file body never opens the file', () => {
+    const res = head({ absPath: join(dir, 'does-not-exist.bin'), size: 20, mtimeMs: 1 });
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-length')).toBe('20');
+    expect(res.body).toBeNull();
   });
 });

@@ -110,6 +110,7 @@ titled('tQ', '???');
 titled('tLong', 'A'.repeat(100));
 titled('tHe', 'הרצאה 3');
 titled('tEmoji', `${'A'.repeat(79)}😀`);
+titled('tParen', "Lecture (1) 'intro'");
 
 beforeEach(() => {
   getDocument.mockReset();
@@ -149,7 +150,7 @@ const WEB_PDF_HEADERS = {
 };
 const MOBILE_BASE = {
   'content-type': 'application/pdf',
-  'content-disposition': `inline; filename*=${PDF_NAME}.pdf`,
+  'content-disposition': `inline; filename="Week 3  Graphs   BFS.pdf"; filename*=${PDF_NAME}.pdf`,
   'accept-ranges': 'bytes',
   etag: PDF_ETAG,
   'cache-control': 'private, no-cache',
@@ -396,7 +397,7 @@ describe('mobile courses/[course]/files/[fileId]/content', () => {
     expect(headersOf(res)).toEqual({
       ...MOBILE_BASE,
       'content-type': PPTX,
-      'content-disposition': `inline; filename*=${PDF_NAME}.pptx`,
+      'content-disposition': `inline; filename="Week 3  Graphs   BFS.pptx"; filename*=${PDF_NAME}.pptx`,
       etag: ORIG_ETAG,
       'content-length': '600',
     });
@@ -406,7 +407,7 @@ describe('mobile courses/[course]/files/[fileId]/content', () => {
   it('format=original prefers originalName', async () => {
     const res = await callMobile('dNamed', '?format=original');
     expect(res.headers.get('content-disposition')).toBe(
-      "inline; filename*=UTF-8''%D7%94%D7%A8%D7%A6%D7%90%D7%94%201.pptx",
+      `inline; filename="_____ 1.pptx"; filename*=UTF-8''%D7%94%D7%A8%D7%A6%D7%90%D7%94%201.pptx`,
     );
   });
 
@@ -415,7 +416,7 @@ describe('mobile courses/[course]/files/[fileId]/content', () => {
     expect(res.status).toBe(200);
     expect(headersOf(res)).toEqual({
       'content-type': 'text/markdown; charset=utf-8',
-      'content-disposition': "inline; filename*=UTF-8''Notes%20%20Dijkstra.md",
+      'content-disposition': `inline; filename="Notes  Dijkstra.md"; filename*=UTF-8''Notes%20%20Dijkstra.md`,
       'accept-ranges': 'bytes',
       etag: MD_ETAG,
       'cache-control': 'private, no-cache',
@@ -476,11 +477,32 @@ describe('mobile courses/[course]/files/[fileId]/content', () => {
     expect(ranged.headers.get('content-range')).toBe('bytes */0');
   });
 
+  it('escapes apostrophes and parentheses in filename* (RFC 5987) and keeps them in the fallback', async () => {
+    const res = await callMobile('tParen');
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-disposition')).toBe(
+      `inline; filename="Lecture (1) 'intro'.pdf"; filename*=UTF-8''Lecture%20%281%29%20%27intro%27.pdf`,
+    );
+  });
+
+  it('HEAD answers the GET status and headers with no body', async () => {
+    const res = await mobileContent.GET(
+      new Request('http://x/api/mobile/v1/courses/algo/files/dPdf/content', {
+        method: 'HEAD',
+        headers: AUTH,
+      }),
+      ctx({ course: 'algo', fileId: 'dPdf' }),
+    );
+    expect(res.status).toBe(200);
+    expect(headersOf(res)).toEqual({ ...MOBILE_BASE, 'content-length': '1000' });
+    expect(res.body).toBeNull();
+  });
+
   it('fixed (#108): an emoji straddling the 80-unit cut is kept whole (200)', async () => {
     const res = await callMobile('tEmoji');
     expect(res.status).toBe(200);
     expect(res.headers.get('content-disposition')).toBe(
-      `inline; filename*=UTF-8''${'A'.repeat(79)}%F0%9F%98%80.pdf`,
+      `inline; filename="${'A'.repeat(79)}_.pdf"; filename*=UTF-8''${'A'.repeat(79)}%F0%9F%98%80.pdf`,
     );
   });
 });
@@ -524,12 +546,13 @@ describe('web vs mobile divergences (inputs to S1.2)', () => {
     );
   });
 
-  it('agreement: inline pdf and markdown content-disposition are equal', async () => {
-    expect((await callWebFile('dPdf')).headers.get('content-disposition')).toBe(
-      (await callMobile('dPdf')).headers.get('content-disposition'),
-    );
-    expect((await callWebFile('dMd')).headers.get('content-disposition')).toBe(
-      (await callMobile('dMd', '?format=markdown')).headers.get('content-disposition'),
+  // Until the web file route adopts the responder (next commit) only the `filename*` part is shared.
+  const encodedName = (res: Response) =>
+    /filename\*=(.*)$/.exec(res.headers.get('content-disposition') ?? '')?.[1];
+  it('agreement: inline pdf and markdown filename* are equal', async () => {
+    expect(encodedName(await callWebFile('dPdf'))).toBe(encodedName(await callMobile('dPdf')));
+    expect(encodedName(await callWebFile('dMd'))).toBe(
+      encodedName(await callMobile('dMd', '?format=markdown')),
     );
   });
 

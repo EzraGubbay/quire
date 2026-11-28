@@ -1,8 +1,10 @@
 // HTTP file responses shared by every byte route: Range (206/416), a strong ETag, If-None-Match (304),
-// If-Range (strong-only) and an RFC 5987 `filename*` Content-Disposition (RFC 9110 §13, §14).
+// If-Range (strong-only), HEAD without a body, and an RFC 6266 Content-Disposition with an ASCII `filename=`
+// fallback plus an RFC 5987 `filename*` (RFC 9110 §13, §14).
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { Readable } from 'node:stream';
+import { asciiFileName, wellFormed } from '@/core/text/names';
 
 export type RangeResult =
   | { kind: 'none' } // no/ignored Range header → serve the full body with 200
@@ -49,9 +51,18 @@ export function ifRangeAllows(header: string | null, etag: string): boolean {
 export const contentEtag = (bytes: Uint8Array): string =>
   `"${createHash('sha256').update(bytes).digest('hex').slice(0, 32)}"`;
 
-/** `inline|attachment; filename*=UTF-8''<pct-encoded>`. Throws URIError on a lone surrogate (known bug, #108). */
-export const contentDisposition = (disposition: 'inline' | 'attachment', fileName: string): string =>
-  `${disposition}; filename*=UTF-8''${encodeURIComponent(fileName)}`;
+/** `encodeURIComponent` plus the `'()*` it leaves alone, which RFC 5987 attr-char excludes. */
+const encodeRfc5987 = (s: string): string =>
+  encodeURIComponent(s).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+
+/**
+ * `inline|attachment; filename="<ascii fallback>"; filename*=UTF-8''<pct-encoded>` (RFC 6266 Appendix D).
+ * A lone surrogate in the name becomes U+FFFD, so this never throws.
+ */
+export const contentDisposition = (disposition: 'inline' | 'attachment', fileName: string): string => {
+  const name = wellFormed(fileName);
+  return `${disposition}; filename="${asciiFileName(name)}"; filename*=UTF-8''${encodeRfc5987(name)}`;
+};
 
 /** A file the caller has already stat'ed, or an in-memory body. */
 export type FileBody = { absPath: string; size: number; mtimeMs: number } | { bytes: Uint8Array };
@@ -69,7 +80,7 @@ export type RespondWithFileOptions = {
   etag?: string;
 };
 
-/** Full (200), partial (206), unsatisfiable (416) or not-modified (304) response for one file. */
+/** Full (200), partial (206), unsatisfiable (416) or not-modified (304) response for one file. HEAD gets the same status and headers with no body, and never opens the file. */
 export function respondWithFile(o: RespondWithFileOptions): Response {
   const { req, body } = o;
   const size = 'bytes' in body ? body.bytes.length : body.size;
@@ -101,7 +112,7 @@ export function respondWithFile(o: RespondWithFileOptions): Response {
     'content-length': String(length),
     ...(status === 206 ? { 'content-range': `bytes ${start}-${end}/${size}` } : {}),
   };
-  if (length === 0) return new Response(null, { status, headers });
+  if (length === 0 || req.method === 'HEAD') return new Response(null, { status, headers });
   if ('bytes' in body)
     return new Response(new Uint8Array(body.bytes.subarray(start, end + 1)), { status, headers });
   const stream = Readable.toWeb(createReadStream(body.absPath, { start, end })) as ReadableStream;
