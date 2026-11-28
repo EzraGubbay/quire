@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { apiError, json } from '@/lib/api';
+import { assertRouteCaller } from '@/lib/assert-caller';
 import { listClientLogs, storeClientLogs } from '@/lib/debug';
 
 export const dynamic = 'force-dynamic';
@@ -23,6 +24,8 @@ const schema = z.object({
 
 /** Receives client debug batches (sendBeacon or fetch). */
 export async function POST(req: Request) {
+  const denied = await assertRouteCaller(req, 'owner');
+  if (denied) return denied;
   let body: unknown;
   try {
     body = await req.json();
@@ -40,6 +43,8 @@ export async function POST(req: Request) {
 
 /** GET ?session=&level=&limit= for reading logs with a bearer key or session. */
 export async function GET(req: Request) {
+  const denied = await assertRouteCaller(req, 'owner');
+  if (denied) return denied;
   const u = new URL(req.url);
   const rows = await listClientLogs({
     session: u.searchParams.get('session') ?? undefined,
