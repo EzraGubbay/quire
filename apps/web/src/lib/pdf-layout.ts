@@ -696,7 +696,26 @@ function layoutPageV2(items: PdfTextItem[]): PageLayout {
   return { ...layoutLines(buildLines(repaired.items), V2_RULES), unmapped: repaired.unmapped };
 }
 
-const V2_RULES: Rules = { ...V1_RULES, v2: true };
+/** A single bracket or bar: the only glyph TeX and Word build tall delimiters from by stacking copies. */
+const STACKABLE =
+  /^[|\u2016\u2223\u2225()[\]{}\u27E8\u27E9\u2308\u2309\u230A\u230B\u23AA\u239C\u239F\u23A2\u23A5\u23A8\u23AC]$/u;
+
+/**
+ * v1 drops any repeated string at the same x on another baseline, which also drops real content (the two `n`
+ * of an inline fraction, the two `1` of x_1^1). v2 drops only stacked delimiters one line height apart at most.
+ */
+const duplicateDelimiter = (prev: Item, it: Item): boolean => {
+  const dy = Math.abs(prev.y - it.y);
+  return (
+    prev.str === it.str &&
+    STACKABLE.test(it.str) &&
+    Math.abs(prev.x - it.x) < 0.5 &&
+    dy > 0.5 &&
+    dy <= 1.5 * Math.max(prev.fontSize, it.fontSize)
+  );
+};
+
+const V2_RULES: Rules = { ...V1_RULES, v2: true, duplicate: duplicateDelimiter };
 
 // ---- v2: glyph repair -------------------------------------------------------------------------------------
 

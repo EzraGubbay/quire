@@ -57,3 +57,45 @@ describe('layout v2: glyph repair', () => {
     expect(v2([make('a', 72, 700, { eol: true })]).text).toBe('a®©™');
   });
 });
+
+describe('layout v2: stacked delimiter dedupe', () => {
+  it('keeps the two n of an inline fraction', () => {
+    const items = [
+      make('T', 72, 700),
+      make('=', 80, 700),
+      make('n', 90, 704, { size: 7 }),
+      make('n', 90, 698, { size: 7 }),
+      make('+', 97, 700),
+      make('x', 105, 700, { eol: true }),
+    ];
+    expect(v1(items).text).toBe('T =^n + x');
+    expect(v2(items).text).toBe('T = n/n + x');
+  });
+
+  it('keeps the two 1 of x_1^1', () => {
+    const items = [
+      make('x', 72, 700),
+      make('1', 77, 698.5, { size: 7 }),
+      make('1', 77, 704, { size: 7 }),
+      make('+', 85, 700, { eol: true }),
+    ];
+    expect(v1(items).text).toBe('x_1 +');
+    expect(v2(items).text).toBe('x_1^1 +');
+  });
+
+  it('still drops the second piece of a stacked bar', () => {
+    const items = [
+      make('a', 72, 700),
+      make('\u2223', 82, 700, { size: 10.9 }),
+      make('\u2223', 82, 693.4, { size: 10.9 }),
+      make('b', 90, 700, { eol: true }),
+    ];
+    expect(v1(items).text).toBe(v2(items).text);
+    expect(v2(items).text).toBe('a \u2223 b');
+  });
+
+  it('does not drop a repeated delimiter that is far away vertically', () => {
+    const items = [make('(', 72, 700), make('(', 72, 660), make('a', 80, 700, { eol: true })];
+    expect(v2(items).text).not.toBe(v1(items).text);
+  });
+});
