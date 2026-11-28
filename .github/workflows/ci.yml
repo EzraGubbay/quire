@@ -60,7 +60,7 @@ jobs:
         run: pnpm --filter web exec vitest run db.integration
         env:
           QUIRE_DB_TESTS: '1'
-      - name: Serial DB tests (share global state: settings row, global course listing)
+      - name: Serial DB tests (settings row and global course listing)
         run: pnpm --filter web exec vitest run serial-db --no-file-parallelism
         env:
           QUIRE_DB_TESTS: '1'
