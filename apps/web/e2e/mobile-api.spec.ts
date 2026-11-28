@@ -430,6 +430,53 @@ test.describe
       for (const m of messages.slice(0, -1)) expect(m.failure).toBeNull();
     });
 
+    test('S7.1 · POST /courses/{course}/files/{fileId}/thread: 201 new, 200 existing, unknown file 404', async ({
+      request,
+    }) => {
+      expect(lectureFileId).toBeTruthy();
+      const url = `${BASE}/courses/${seeded.slug}/files/${lectureFileId}/thread`;
+      const created = await request.post(url, { headers: bearer() });
+      expect(created.status()).toBe(201);
+      const thread = (await created.json()) as { id: string; documentId: string | null; courseSlug: string };
+      expect(thread.documentId).toBe(lectureFileId);
+      expect(thread.courseSlug).toBe(seeded.slug);
+      const fileThreadId = thread.id;
+
+      // Still empty: the same row is reused.
+      const reused = await request.post(url, { headers: bearer() });
+      expect(reused.status()).toBe(200);
+      expect(((await reused.json()) as { id: string }).id).toBe(fileThreadId);
+
+      // After a question the thread is the file's existing thread and is listed for the file.
+      const asked = await request.post(`${BASE}/courses/${seeded.slug}/threads/${fileThreadId}/messages`, {
+        headers: bearer(),
+        data: { question: 'What is this file about?' },
+      });
+      expect(asked.status()).toBe(200);
+      await asked.text();
+      const existing = await request.post(url, { headers: bearer() });
+      expect(existing.status()).toBe(200);
+      expect(((await existing.json()) as { id: string }).id).toBe(fileThreadId);
+      const listed = await authedGet(
+        request,
+        `${BASE}/courses/${seeded.slug}/threads?documentId=${lectureFileId}`,
+      );
+      expect(
+        ((await listed.json()) as Array<{ id: string }>).some((t) => t.id === fileThreadId),
+      ).toBeTruthy();
+
+      // An unknown or malformed file id is a 404 envelope, never a 500.
+      for (const bad of ['0b6f1c1e-9a2b-4c3d-8e4f-5a6b7c8d9e0f', 'not-a-uuid']) {
+        const res = await request.post(`${BASE}/courses/${seeded.slug}/files/${bad}/thread`, {
+          headers: bearer(),
+        });
+        await expectEnvelope(res, 404, 'not_found');
+      }
+
+      const anon = await request.post(url);
+      expect(anon.status()).toBe(401);
+    });
+
     // ── Upload: async + idempotent (QMOB-E1-S8 / #39) ─────────────────────────────────────────────────
 
     test('QMOB-E1-S8 · upload a PDF, get a job, and poll it to completion', async ({ request }) => {
