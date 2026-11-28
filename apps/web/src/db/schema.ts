@@ -41,6 +41,7 @@ import {
   uuid,
   vector,
 } from 'drizzle-orm/pg-core';
+import type { RepairChoice, RepairOp } from '@/core/sessions/repair-ops';
 
 const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => 'bytea' });
 
@@ -981,3 +982,28 @@ export const jobs = pgTable(
   ],
 );
 export type Job = typeof jobs.$inferSelect;
+
+/**
+ * Session repairs applied from the Session check panel (S4.4). `ops` are the forward operations as applied
+ * (real ids), `inverse` the operations that undo them, in execution order. Undo is newest-first per project.
+ * `actor_login` is who applied it (null for the system); it is per-user accounting, not a global setting.
+ */
+export const sessionRepairs = pgTable(
+  'session_repairs',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    anomalyId: text('anomaly_id').notNull(),
+    choice: jsonb('choice').$type<RepairChoice>().notNull(),
+    ops: jsonb('ops').$type<RepairOp[]>().notNull(),
+    inverse: jsonb('inverse').$type<RepairOp[]>().notNull(),
+    actorLogin: text('actor_login'),
+    appliedAt: timestamp('applied_at', { withTimezone: true }).notNull().defaultNow(),
+    undoneAt: timestamp('undone_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('session_repairs_project_idx').on(t.projectId, t.appliedAt)],
+);
+export type SessionRepair = typeof sessionRepairs.$inferSelect;
