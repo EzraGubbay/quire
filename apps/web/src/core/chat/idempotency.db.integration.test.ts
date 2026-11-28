@@ -51,7 +51,6 @@ describe.skipIf(!run)('keyed chat questions (integration)', () => {
     expect(res.map((r) => r.kind).sort()).toEqual(['busy', 'new']);
     const fresh = res.find((r) => r.kind === 'new');
     if (fresh?.kind !== 'new') throw new Error('no new');
-    expect(fresh.first).toBe(true);
     expect(isTurnClaimed(fresh.token)).toBe(true);
     const all = await rows(t.id);
     expect(all).toHaveLength(1);
@@ -106,7 +105,6 @@ describe.skipIf(!run)('keyed chat questions (integration)', () => {
     // a later question makes an unanswered older one not re-runnable, but a completed one still replays
     const second = await decideKeyedTurn(db, { threadId: t.id, question: 'q2', key: 'B' });
     if (second.kind !== 'new') throw new Error('not new');
-    expect(second.first).toBe(false);
     releaseTurn(second.token);
     await db.insert(chatMessages).values({
       threadId: t.id,

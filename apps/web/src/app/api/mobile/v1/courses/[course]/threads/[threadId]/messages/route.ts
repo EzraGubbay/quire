@@ -48,13 +48,16 @@ export async function POST(req: Request, ctx: Ctx) {
   }
   const parsed = bodySchema.safeParse(raw);
   if (!parsed.success) return fail('invalid_request', 'Body must be { question } or { retry: true }');
-  const stream = await startChatTurn({
+  const turn = await startChatTurn({
     project: found.project,
     thread: found.thread,
     input: parsed.data,
     signal: req.signal,
     shape: mobileStreamShape(),
   });
-  if (!stream) return fail('invalid_request', 'Nothing to retry');
-  return new Response(stream, { headers: NDJSON_HEADERS });
+  if (turn.kind === 'nothing-to-retry') return fail('invalid_request', 'Nothing to retry');
+  if (turn.kind === 'busy')
+    return fail('rate_limited', 'An answer to this question is still being written; retry shortly');
+  if (turn.kind !== 'stream') return fail('invalid_request', 'Request cannot be applied to this thread');
+  return new Response(turn.stream, { headers: NDJSON_HEADERS });
 }

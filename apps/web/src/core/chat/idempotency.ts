@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, isNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, sql } from 'drizzle-orm';
 import type { Db } from '@/db/client';
 import { type ChatMessage, chatMessages } from '@/db/schema';
 import type { ChatExecutor } from './document-thread';
@@ -69,7 +69,7 @@ export function classifyKeyedTurn(a: {
 }
 
 export type KeyedTurn =
-  | { kind: 'new'; user: ChatMessage; first: boolean; token: string }
+  | { kind: 'new'; user: ChatMessage; token: string }
   | { kind: 'rerun'; user: ChatMessage; token: string }
   | { kind: 'replay'; user: ChatMessage; answer: ChatMessage }
   | { kind: 'busy' | 'key-reused' | 'not-last' };
@@ -131,10 +131,6 @@ export async function decideKeyedTurn(
       await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${lockKey}, 0))`);
       const existing = await findKeyedQuestion(tx, a.threadId, a.key);
       if (!existing) {
-        const [{ n } = { n: 0 }] = await tx
-          .select({ n: sql<number>`count(*)::int` })
-          .from(chatMessages)
-          .where(and(eq(chatMessages.threadId, a.threadId), isNull(chatMessages.error)));
         const [user] = await tx
           .insert(chatMessages)
           .values({ threadId: a.threadId, role: 'user', content: a.question, clientKey: a.key })
@@ -143,7 +139,7 @@ export async function decideKeyedTurn(
         const token = turnToken(user.id);
         claimTurn(token);
         claimed = token;
-        return { kind: 'new', user, first: n === 0, token };
+        return { kind: 'new', user, token };
       }
       const token = turnToken(existing.id);
       const answer = await latestKeyedAnswer(tx, a.threadId, a.key);
