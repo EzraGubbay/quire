@@ -5,7 +5,7 @@ import type { ZipLimits } from './zip';
 /** `page_extractions.extractor` value for text read from a PPTX package. */
 export const PPTX_EXTRACTOR = 'pptx-v1';
 /** Bump on any change to the reader's output. */
-export const PPTX_READER_VERSION = 3;
+export const PPTX_READER_VERSION = 4;
 
 export interface PptxSlide extends SlideRef, SlideText {}
 export interface PptxText {
