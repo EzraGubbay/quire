@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { PDF_V2_EXTRACTOR, PDF_V2_VERSION, pdfV2Pages } from './pdf-v2';
+import { layoutPage, type PdfTextItem } from '@/lib/pdf-layout';
+import { PDF_V2_EXTRACTOR, PDF_V2_VERSION, type PdfLine, pdfV2Pages } from './pdf-v2';
 import { body, deck, line, page } from './pdf-v2.fixtures';
 
 describe('pdfV2Pages basics', () => {
@@ -206,5 +207,123 @@ describe('pdfV2Pages: the figure flag ignores repeated pictures', () => {
     const small = page(1, [body('x')], { placements: [{ key: 'k', area: 100 }] });
     const flat = page(2, [body('y')], { width: 0, height: 0, placements: [{ key: 'k2', area: 100 }] });
     expect(pdfV2Pages([small, flat]).pages.map((p) => p.flags.picture)).toEqual([false, false]);
+  });
+});
+
+// Diagram labels. The lines come from the real layout v2 on hand-built items, so the segments are the real ones.
+describe('pdfV2Pages: scattered diagram labels', () => {
+  const item = (str: string, x: number, y: number, rtl = false): PdfTextItem => ({
+    str,
+    rtl,
+    x,
+    y,
+    width: Array.from(str).length * 5,
+    fontSize: 10,
+    fontName: rtl ? 'hebrew' : 'latin',
+    eol: false,
+  });
+  const linesOf = (items: PdfTextItem[]): PdfLine[] => {
+    // pdf.js ends a text item at a line break (hasEOL): mark the last item of every row.
+    const rows = items.map((it, i) => ({ ...it, eol: items[i + 1]?.y !== it.y }));
+    const laid = layoutPage(rows, { version: 2, lines: true }).lines;
+    if (!laid) throw new Error('no lines');
+    return laid;
+  };
+  const run = (items: PdfTextItem[]) => pdfV2Pages([page(1, linesOf(items))]);
+
+  it('D1: a binary tree becomes one line, and the page counts as a figure', () => {
+    const result = run([
+      item('8', 200, 700),
+      item('3', 150, 680),
+      item('10', 250, 680),
+      item('1', 120, 660),
+      item('6', 180, 660),
+      item('14', 260, 660),
+    ]);
+    expect(result.pages[0]?.text).toBe('[diagram labels: 8, 3, 10, 1, 6, 14]');
+    expect(result.pages[0]?.flags.picture).toBe(true);
+    expect(result.stats.diagrams).toBe(1);
+  });
+
+  it('D2: unaligned graph nodes are collapsed', () => {
+    const text = run([
+      item('A', 100, 700),
+      item('B', 250, 700),
+      item('C', 175, 680),
+      item('D', 100, 660),
+      item('E', 250, 660),
+    ]).pages[0]?.text;
+    expect(text).toBe('[diagram labels: A, B, C, D, E]');
+  });
+
+  it('D3: a 3x3 numeric table with aligned columns is unchanged', () => {
+    const items = [700, 680, 660].flatMap((y, r) =>
+      [100, 200, 300].map((x, c) => item(String(r * 3 + c + 1), x, y)),
+    );
+    const lines = linesOf(items);
+    expect(lines.every((l) => (l.segments?.length ?? 0) === 3)).toBe(true);
+    expect(pdfV2Pages([page(1, lines)]).pages[0]?.text).toBe(lines.map((l) => l.text).join('\n'));
+    expect(pdfV2Pages([page(1, lines)]).stats.diagrams).toBe(0);
+  });
+
+  it('D4: a vertical list of short words is unchanged', () => {
+    const lines = linesOf([
+      item('C', 72, 700),
+      item('C++', 72, 680),
+      item('Java', 72, 660),
+      item('Go', 72, 640),
+    ]);
+    expect(pdfV2Pages([page(1, lines)]).pages[0]?.text).toBe('C\nC++\nJava\nGo');
+  });
+
+  it('D5: prose lines are unchanged', () => {
+    const lines = [
+      line('Quicksort picks a pivot and partitions.', 700),
+      line('Then it recurses on both halves.', 680),
+      line('The expected cost is n log n.', 660),
+    ];
+    expect(pdfV2Pages([page(1, lines)]).pages[0]?.text).toBe(lines.map((l) => l.text).join('\n'));
+  });
+
+  it('D6: only two label lines are unchanged', () => {
+    const lines = linesOf([item('8', 200, 700), item('3', 150, 680), item('10', 250, 680)]);
+    expect(pdfV2Pages([page(1, lines)]).pages[0]?.text).toBe('8\n3 10');
+  });
+
+  it('D7: labels far apart vertically are unchanged', () => {
+    const lines = linesOf([
+      item('8', 200, 700),
+      item('3', 150, 600),
+      item('10', 250, 600),
+      item('1', 120, 500),
+      item('6', 180, 500),
+    ]);
+    expect(pdfV2Pages([page(1, lines)]).stats.diagrams).toBe(0);
+  });
+
+  it('D8: Hebrew-page labels are collapsed in segment order (right to left)', () => {
+    const lines = linesOf([
+      item('\u05D0', 200, 700, true),
+      item('\u05D1', 250, 680, true),
+      item('\u05D2', 150, 680, true),
+      item('\u05D3', 280, 660, true),
+      item('\u05D4', 200, 660, true),
+      item('\u05D5', 120, 660, true),
+    ]);
+    const labels = lines.flatMap((l) => l.segments?.map((s) => s.text) ?? []);
+    const text = pdfV2Pages([page(1, lines)]).pages[0]?.text;
+    expect(text).toBe(`[diagram labels: ${labels.join(', ')}]`);
+    expect(labels.slice(1, 3)).toEqual(['\u05D1', '\u05D2']);
+  });
+
+  it('keeps the lines around a run', () => {
+    const lines = [
+      line('The tree below is balanced.', 740),
+      ...linesOf([item('8', 200, 700), item('3', 150, 680), item('10', 250, 680), item('1', 120, 660)]),
+      line('Insertion keeps it so after rotations.', 600),
+    ];
+    expect(pdfV2Pages([page(1, lines)]).pages[0]?.text).toBe(
+      'The tree below is balanced.\n[diagram labels: 8, 3, 10, 1]\nInsertion keeps it so after rotations.',
+    );
   });
 });

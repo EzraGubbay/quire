@@ -223,6 +223,89 @@ export function repeatedPlacements(pages: readonly PdfV2PageInput[]): Set<string
   return repeated;
 }
 
+const NUMBER = /^\p{Nd}+(?:[.,]\p{Nd}+)?$/u;
+const MAX_LABEL_SEGMENTS = 8;
+
+const isLabel = (text: string): boolean =>
+  text !== '' &&
+  Array.from(text).length <= LABEL_MAX_CHARS &&
+  text.split(/\s+/u).length <= 3 &&
+  (NUMBER.test(text) || !/[.!?;:]$/u.test(text));
+
+const isLabelLine = (l: PdfLine): boolean =>
+  !!l.segments &&
+  l.segments.length >= 1 &&
+  l.segments.length <= MAX_LABEL_SEGMENTS &&
+  l.segments.every((s) => isLabel(s.text));
+
+/** Three or more lines with the same number of cells (two or more) whose columns line up are a table. */
+function isTable(run: readonly PdfLine[]): boolean {
+  const bySize = new Map<number, PdfLine[]>();
+  for (const l of run) {
+    const n = l.segments?.length ?? 0;
+    if (n >= 2) bySize.set(n, [...(bySize.get(n) ?? []), l]);
+  }
+  for (const [n, rows] of bySize) {
+    if (rows.length < 3) continue;
+    const fs = rows[0]?.fs ?? 10;
+    let aligned = true;
+    for (let c = 0; c < n && aligned; c++) {
+      const x0 = rows.map((r) => r.segments?.[c]?.x0 ?? 0);
+      const x1 = rows.map((r) => r.segments?.[c]?.x1 ?? 0);
+      const within = (xs: number[]) => Math.max(...xs) - Math.min(...xs) <= fs;
+      aligned = within(x0) || within(x1);
+    }
+    if (aligned) return true;
+  }
+  return false;
+}
+
+function isDiagramRun(run: readonly PdfLine[]): boolean {
+  if (run.length < LABEL_MIN_LINES) return false;
+  const labels = run.flatMap((l) => l.segments?.map((s) => s.text) ?? []);
+  if (labels.length < LABEL_MIN_COUNT) return false;
+  if (!run.some((l) => (l.segments?.length ?? 0) >= 2)) return false;
+  const short = labels.filter((t) => NUMBER.test(t) || Array.from(t).length <= 3).length;
+  if (short < LABEL_SHORT_SHARE * labels.length) return false;
+  return !isTable(run);
+}
+
+/**
+ * Scattered node and axis labels (a tree, a graph, a chart's tick marks) read as short lines of unrelated words
+ * and numbers. A run of them becomes one line: `[diagram labels: 8, 3, 10]`. The labels are kept, only joined.
+ */
+export function collapseDiagramLabels(lines: readonly PdfLine[]): { lines: PdfLine[]; collapsed: number } {
+  const out: PdfLine[] = [];
+  let collapsed = 0;
+  let run: PdfLine[] = [];
+  const flush = () => {
+    if (isDiagramRun(run)) {
+      const labels = run.flatMap((l) => l.segments?.map((s) => s.text) ?? []);
+      const first = run[0] as PdfLine;
+      out.push({
+        text: `[diagram labels: ${labels.join(', ')}]`,
+        y: first.y,
+        x0: Math.min(...run.map((l) => l.x0)),
+        x1: Math.max(...run.map((l) => l.x1)),
+        fs: first.fs,
+      });
+      collapsed++;
+    } else {
+      out.push(...run);
+    }
+    run = [];
+  };
+  for (const l of lines) {
+    const label = isLabelLine(l);
+    const prev = run[run.length - 1];
+    if (!label || (prev && Math.abs(prev.y - l.y) > LABEL_LINE_GAP * l.fs)) flush();
+    if (label) run.push(l);
+    else out.push(l);
+  }
+  flush();
+  return { lines: out, collapsed };
+}
+
 /** Pages with no lines of their own keep their layout text; this builds the text of the others. */
 const joinLines = (lines: readonly PdfLine[]): string =>
   lines
@@ -254,13 +337,20 @@ export function pdfV2Pages(pages: readonly PdfV2PageInput[]): { pages: Extracted
       lines = lines.filter((_, i) => !drop.has(i));
       stats.running += drop.size;
     }
+    let diagrams = 0;
+    if (lines) {
+      const collapsed = collapseDiagramLabels(lines);
+      lines = collapsed.lines;
+      diagrams = collapsed.collapsed;
+      stats.diagrams += diagrams;
+    }
     const text = lines ? joinLines(lines) : page.text.trim();
     return {
       pageNo: page.pageNo,
       text,
       flags: {
         math: page.math,
-        picture: hasFigure(page, repeated),
+        picture: hasFigure(page, repeated) || diagrams > 0,
         chart: false,
         smartArt: false,
         table: false,
