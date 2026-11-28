@@ -77,7 +77,7 @@ function enclosed(s: string): boolean {
 
 const isAtom = (s: string): boolean => NUMBER.test(s) || SYMBOL.test(s) || enclosed(s);
 const isBaseAtom = (s: string): boolean => isAtom(s) || WORD.test(s);
-const group = (s: string): string => (isAtom(s) ? s : `(${s})`);
+export const group = (s: string): string => (isAtom(s) ? s : `(${s})`);
 const baseGroup = (s: string): string => (s === '' || isBaseAtom(s) ? s : `(${s})`);
 
 const isProp = (name: string): boolean => /Pr$/.test(name.slice(name.indexOf(':') + 1));

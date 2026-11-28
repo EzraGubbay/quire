@@ -82,6 +82,18 @@ describe('parseXml', () => {
     const p = parse('<a:r><a:t><![CDATA[a<b]]></a:t></a:r>');
     expect(path(p, 'a:r', 'a:t')?.children[0]?.text).toBe('a<b');
   });
+
+  it('X11 does not decode CDATA a second time', () => {
+    const p = parse('<a:r><a:t>x &amp;amp; <![CDATA[a&amp;b<c]]> y</a:t></a:r>');
+    const t = path(p, 'a:r', 'a:t');
+    expect(t?.children.map((c) => c.text ?? '').join('')).toBe('x &amp; a&amp;b<c y');
+    const empty = parse('<a:r><a:t>p<![CDATA[]]>q</a:t></a:r>');
+    expect(
+      path(empty, 'a:r', 'a:t')
+        ?.children.map((c) => c.text ?? '')
+        .join(''),
+    ).toBe('pq');
+  });
 });
 
 describe('decodePart', () => {

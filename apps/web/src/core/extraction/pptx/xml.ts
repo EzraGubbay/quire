@@ -22,6 +22,8 @@ const parser = new XMLParser({
   processEntities: false,
   ignoreDeclaration: true,
   ignorePiTags: true,
+  // CDATA is literal text, so it is kept apart from #text and never entity-decoded.
+  cdataPropName: '#cdata',
 });
 
 const NAMED: Record<string, string> = { lt: '<', gt: '>', amp: '&', quot: '"', apos: "'" };
@@ -68,6 +70,12 @@ export function decodePart(bytes: Uint8Array, part: string): string {
 type RawNode = Record<string, unknown>;
 
 function normalize(raw: RawNode): XNode | undefined {
+  if (Array.isArray(raw['#cdata'])) {
+    const text = (raw['#cdata'] as RawNode[])
+      .map((c) => (typeof c['#text'] === 'string' ? c['#text'] : ''))
+      .join('');
+    return { name: '#text', attrs: {}, children: [], text };
+  }
   if (typeof raw['#text'] === 'string') {
     return { name: '#text', attrs: {}, children: [], text: decodeEntities(raw['#text']) };
   }
