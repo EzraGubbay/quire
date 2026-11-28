@@ -28,3 +28,82 @@
   font: 500 13px / 1.4 var(--eg-font-ui);
   color: var(--eg-text);
 }
+.repair {
+  margin-top: 6px;
+  display: grid;
+  gap: 6px;
+}
+.preview {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--eg-rule);
+  border-radius: 6px;
+  background: var(--eg-surface-2);
+}
+.options {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+}
+.option {
+  font: 400 13px / 1.45 var(--eg-font-ui);
+}
+.summary {
+  margin: 0;
+  font: 600 13px / 1.4 var(--eg-font-ui);
+  color: var(--eg-text);
+}
+.steps {
+  margin: 0;
+  padding-left: 20px;
+  display: grid;
+  gap: 2px;
+  font: 400 13px / 1.45 var(--eg-font-ui);
+}
+.muted {
+  margin: 0;
+  font: 400 12px / 1.4 var(--eg-font-ui);
+  color: var(--eg-muted);
+}
+.warning {
+  margin: 0;
+  font: 500 13px / 1.4 var(--eg-font-ui);
+  color: var(--eg-text);
+}
+.error {
+  margin: 0;
+  font: 600 13px / 1.4 var(--eg-font-ui);
+  color: var(--eg-text);
+}
+.actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.repairs {
+  margin-top: 16px;
+  display: grid;
+  gap: 8px;
+}
+.repairItem {
+  display: grid;
+  gap: 4px;
+  font: 400 13px / 1.45 var(--eg-font-ui);
+  padding: 8px 0;
+  border-top: 1px solid var(--eg-rule);
+}
+.repairItem[data-undone="true"] {
+  color: var(--eg-muted);
+}
+.badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 8px;
+  border: 1px solid var(--eg-rule);
+  border-radius: 999px;
+  font: 500 12px / 1.5 var(--eg-font-ui);
+}
