@@ -22,11 +22,34 @@ export const NEW_SESSION = 'new:1';
 
 export type RepairOp =
   | { op: 'moveDoc'; docId: string; docName: string; from: SessionPtr | null; to: SessionPtr | null }
-  | { op: 'moveNote'; noteId: string; noteTitle: string; from: SessionPtr | null; to: SessionPtr | null }
+  | {
+      op: 'moveNote';
+      noteId: string;
+      noteTitle: string;
+      from: SessionPtr | null;
+      to: SessionPtr | null;
+      /** The plan relied on this note having no text (it is unlinked or moved as an empty note); apply checks it. */
+      requireEmpty?: true;
+    }
   | { op: 'retitleDoc'; docId: string; docName: string; from: string; to: string }
   | { op: 'createSession'; session: SessionPtr; number: number; title: string }
-  | { op: 'renumberSession'; session: SessionPtr; from: number; to: number; restore?: true }
-  | { op: 'retitleSession'; session: SessionPtr; from: string; to: string }
+  | {
+      op: 'renumberSession';
+      session: SessionPtr;
+      from: number;
+      to: number;
+      restore?: true;
+      /** Inverse-only: the session's `updated_at` before the repair, put back on undo so repairs chain. */
+      restoreUpdatedAt?: string;
+    }
+  | {
+      op: 'retitleSession';
+      session: SessionPtr;
+      from: string;
+      to: string;
+      /** Inverse-only: see `renumberSession`. */
+      restoreUpdatedAt?: string;
+    }
   | { op: 'deleteSession'; session: SessionPtr; number: number; title: string }
   /** Inverse-only: puts a deleted session back exactly as it was. */
   | {
@@ -60,9 +83,12 @@ const uuid = z.string().uuid();
 const sessionId = z.union([uuid, z.literal(NEW_SESSION)]);
 const label = z.string().max(500);
 const name = z.string().max(1000);
-/** Retitle values are compared against the database, so they are not clipped at plan time; generous cap only. */
+/** Titles as stored (documents and sessions) are compared against the database, so they are never clipped; generous cap only. */
 const title = z.string().max(100_000);
-const num = z.number().int().min(0).max(999);
+/** Session numbers as stored: any Postgres integer, so a stored op of an odd row still parses on undo. */
+const num = z.number().int().min(0).max(2_147_483_647);
+/** Numbers the owner may ask for in a repair choice. */
+const choiceNum = z.number().int().min(0).max(999);
 const ptr = z.object({ id: sessionId, kind, label });
 const realPtr = z.object({ id: uuid, kind, label });
 
@@ -81,25 +107,33 @@ export const repairOpSchema: z.ZodType<RepairOp> = z.discriminatedUnion('op', [
     noteTitle: name,
     from: ptr.nullable(),
     to: ptr.nullable(),
+    requireEmpty: z.literal(true).optional(),
   }),
   z.object({ op: z.literal('retitleDoc'), docId: uuid, docName: name, from: title, to: title }),
-  z.object({ op: z.literal('createSession'), session: ptr, number: num, title: name }),
+  z.object({ op: z.literal('createSession'), session: ptr, number: num, title }),
   z.object({
     op: z.literal('renumberSession'),
     session: realPtr,
     from: num,
     to: num,
     restore: z.literal(true).optional(),
+    restoreUpdatedAt: z.string().optional(),
   }),
-  z.object({ op: z.literal('retitleSession'), session: ptr, from: name, to: name }),
-  z.object({ op: z.literal('deleteSession'), session: realPtr, number: num, title: name }),
+  z.object({
+    op: z.literal('retitleSession'),
+    session: ptr,
+    from: title,
+    to: title,
+    restoreUpdatedAt: z.string().optional(),
+  }),
+  z.object({ op: z.literal('deleteSession'), session: realPtr, number: num, title }),
   z.object({
     op: z.literal('restoreSession'),
     snapshot: z.object({
       id: uuid,
       kind,
       number: num,
-      title: name,
+      title,
       date: z.string().nullable(),
       createdAt: z.string(),
       updatedAt: z.string(),
@@ -110,7 +144,7 @@ export const repairOpSchema: z.ZodType<RepairOp> = z.discriminatedUnion('op', [
 /** Zod twin of `RepairChoice`. */
 export const repairChoiceSchema: z.ZodType<RepairChoice> = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('merge'), keepId: uuid.optional() }),
-  z.object({ kind: z.literal('renumber'), sessionId: uuid.optional(), number: num.optional() }),
+  z.object({ kind: z.literal('renumber'), sessionId: uuid.optional(), number: choiceNum.optional() }),
   z.object({ kind: z.literal('move_to_named') }),
   z.object({ kind: z.literal('renumber_session') }),
   z.object({ kind: z.literal('detach') }),

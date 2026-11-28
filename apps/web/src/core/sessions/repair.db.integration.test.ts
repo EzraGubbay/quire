@@ -337,3 +337,96 @@ describe.skipIf(!run)('applyRepair and undoRepair (integration)', () => {
     expect((await rowsOf(p1.id)).docs[0]?.s).toBe(s1.id);
   });
 });
+
+describe.skipIf(!run)('review fixes (integration)', () => {
+  it('merges sessions with a 1500-character title and undoes it', async () => {
+    const p = await newCourse('longtitle');
+    const a = await newSession(p.id, 'lecture', 1, '');
+    const long = 'x'.repeat(1500);
+    const b = await newSession(p.id, 'lecture', 1, long);
+    await newDoc(p.id, 'da', { sessionId: a.id });
+    await newDoc(p.id, 'db', { sessionId: b.id });
+    const { repairId } = await applyRepair(db, p.id, await makePlan(p.id, 'duplicate_number:lecture:1'));
+    expect((await rowsOf(p.id)).sessions.map((x) => [x.id, x.title])).toEqual([[a.id, long]]);
+    await undoRepair(db, p.id, repairId);
+    const back = (await rowsOf(p.id)).sessions;
+    expect(back.map((x) => x.id).sort()).toEqual([a.id, b.id].sort());
+    expect(back.find((x) => x.id === b.id)?.title).toBe(long);
+    expect(back.find((x) => x.id === a.id)?.title).toBe('');
+  });
+
+  it('deletes an empty session numbered 1000 and undoes it', async () => {
+    const p = await newCourse('n1000');
+    const s = await newSession(p.id, 'lecture', 1000, '');
+    const { repairId } = await applyRepair(db, p.id, await makePlan(p.id, `empty_session:${s.id}`));
+    expect((await rowsOf(p.id)).sessions).toEqual([]);
+    await undoRepair(db, p.id, repairId);
+    expect((await rowsOf(p.id)).sessions.map((x) => x.number)).toEqual([1000]);
+  });
+
+  it('refuses cleanly when the stored ops would not parse', async () => {
+    const p = await newCourse('badparse');
+    const s = await newSession(p.id, 'lecture', 5, '');
+    const plan = await makePlan(p.id, `empty_session:${s.id}`);
+    const bad = plan.ops.map((o) => (o.op === 'deleteSession' ? { ...o, title: 'x'.repeat(100_001) } : o));
+    await conflict(applyRepair(db, p.id, { ...plan, ops: bad as RepairOp[] }));
+    expect((await rowsOf(p.id)).sessions).toHaveLength(1);
+    expect(await history(p.id)).toEqual([]);
+  });
+
+  it('chained repairs undo in order: the inverse restores updated_at', async () => {
+    const p = await newCourse('chain');
+    const a = await newSession(p.id, 'lecture', 1, 'A');
+    const b = await newSession(p.id, 'lecture', 1, '');
+    const c = await newSession(p.id, 'lecture', 2, 'Cc');
+    await newDoc(p.id, 'da', { sessionId: a.id });
+    await newDoc(p.id, 'db', { sessionId: b.id });
+    await newDoc(p.id, 'dc', { sessionId: c.id });
+    const one = await applyRepair(
+      db,
+      p.id,
+      await makePlan(p.id, 'duplicate_number:lecture:1', { kind: 'renumber' }),
+    );
+    expect((await rowsOf(p.id)).sessions.find((x) => x.id === b.id)?.number).toBe(3);
+    await db.update(sessions).set({ number: 3 }).where(eq(sessions.id, c.id));
+    const two = await applyRepair(db, p.id, await makePlan(p.id, 'duplicate_number:lecture:3'));
+    expect((await rowsOf(p.id)).sessions.find((x) => x.id === b.id)?.title).toBe('Cc');
+    await undoRepair(db, p.id, two.repairId);
+    await undoRepair(db, p.id, one.repairId);
+    expect((await rowsOf(p.id)).sessions.find((x) => x.id === b.id)?.number).toBe(1);
+  });
+
+  it('refuses when a note gains text between the plan and the apply', async () => {
+    const p = await newCourse('noteempty');
+    const s = await newSession(p.id, 'lecture', 6, '');
+    const n = await newNote(p.id, 'late', '', s.id);
+    const plan = await makePlan(p.id, `empty_session:${s.id}`);
+    await db.update(notes).set({ body: 'now has text' }).where(eq(notes.id, n.id));
+    await conflict(applyRepair(db, p.id, plan));
+    expect((await rowsOf(p.id)).notes[0]?.s).toBe(s.id);
+    expect((await rowsOf(p.id)).sessions).toHaveLength(1);
+  });
+
+  it('stamps the repair after the lock, in lock order', async () => {
+    const { p, stray, anomalyId } = await moveWithCreateScenario('lockorder');
+    const plan = await makePlan(p.id, anomalyId);
+    let waiting: Promise<{ repairId: string; ops: RepairOp[] }> | undefined;
+    let released = '';
+    await db.transaction(async (tx) => {
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`session_repairs:${p.id}`}, 0))`);
+      waiting = applyRepair(db, p.id, plan);
+      await new Promise((r) => setTimeout(r, 400));
+      const [t] = await tx.execute<{ t: string }>(sql`SELECT clock_timestamp()::text AS t`);
+      released = t?.t ?? '';
+    });
+    const { repairId, ops } = await (waiting as NonNullable<typeof waiting>);
+    const [row] = await db.execute<{ ok: boolean; same: boolean }>(sql`
+      SELECT r.applied_at >= ${released}::timestamptz AS ok,
+             s.updated_at = r.applied_at AS same
+      FROM session_repairs r, sessions s
+      WHERE r.id = ${repairId}::uuid
+        AND s.id = ${(ops.find((o) => o.op === 'createSession') as Extract<RepairOp, { op: 'createSession' }>).session.id}::uuid`);
+    expect(row).toEqual({ ok: true, same: true });
+    expect(stray.id).toBeTruthy();
+  });
+});

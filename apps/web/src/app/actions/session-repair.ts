@@ -63,7 +63,9 @@ function parseChoice(choice: unknown): { choice?: RepairChoice } | { error: stri
 function planError(err: unknown): { error: string; code?: string } {
   if (err instanceof RepairPlanError || err instanceof RepairConflictError)
     return { error: err.message, code: err.code };
-  throw err;
+  // Never let an unexpected failure reach the client as a 500: the panel needs a message it can show.
+  console.error('session repair failed', err);
+  return { error: 'Something went wrong. Nothing was changed.', code: 'internal' };
 }
 
 /** Re-plans from fresh data; the client never sends operations. */

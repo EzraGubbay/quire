@@ -110,6 +110,7 @@ const moveNote = (n: RepairNote, from: SessionPtr | null, to: SessionPtr | null)
   noteTitle: clip(n.title, 1000),
   from,
   to,
+  ...(n.hasText ? {} : { requireEmpty: true as const }),
 });
 const createSessionOp = (kind: SessionKind, number: number, title: string): RepairOp => ({
   op: 'createSession',

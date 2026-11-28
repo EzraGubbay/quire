@@ -40,19 +40,53 @@ export interface ApplyPlan {
 
 interface Ctx {
   projectId: string;
+  /** `clock_timestamp()` read right after the project lock was taken, as text so microseconds survive. */
+  at: string;
   /** Set while undoing: sessions the repair touched must not have been edited since it was applied. */
   undoOf?: string;
 }
 
 const uuidOrNull = (id: string | null | undefined) => sql`${id ?? null}::uuid`;
-const lockProject = (tx: Tx, projectId: string) =>
-  tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`session_repairs:${projectId}`}, 0))`);
+/**
+ * Takes the per-project lock and then reads the clock, so timestamps follow lock order: a repair that waited for
+ * the lock is stamped after the one it waited for. (`now()` is the transaction start, taken before the wait.)
+ */
+async function lockProject(tx: Tx, projectId: string): Promise<string> {
+  await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`session_repairs:${projectId}`}, 0))`);
+  const rows = await tx.execute<{ at: string }>(sql`SELECT clock_timestamp()::text AS at`);
+  const at = rows[0]?.at;
+  if (!at) throw new Error('clock_timestamp returned no row');
+  return at;
+}
+const stamp = (ctx: Ctx) => sql`${ctx.at}::timestamptz`;
 
 /** The session `updated_at` guard used while undoing; the second branch allows a session this undo already wrote. */
 const untouched = (ctx: Ctx) =>
   ctx.undoOf
-    ? sql` AND (updated_at = (SELECT applied_at FROM session_repairs WHERE id = ${ctx.undoOf}::uuid) OR updated_at = now())`
+    ? sql` AND (updated_at = (SELECT applied_at FROM session_repairs WHERE id = ${ctx.undoOf}::uuid) OR updated_at = ${stamp(ctx)})`
     : sql``;
+
+/** The `updated_at` a session has right now (as text), so the inverse can put it back. Null when the row is gone. */
+async function priorUpdatedAt(tx: Tx, projectId: string, sessionId: string): Promise<string | undefined> {
+  const rows = await tx.execute<{ u: string }>(sql`
+    SELECT updated_at::text AS u FROM sessions
+    WHERE id = ${sessionId}::uuid AND project_id = ${projectId}::uuid FOR UPDATE`);
+  return rows[0]?.u;
+}
+
+/** The Postgres error behind a driver error (drizzle wraps it as `cause`). */
+function pgError(err: unknown): { code?: string; constraint_name?: string } | undefined {
+  for (let e: unknown = err, i = 0; e && typeof e === 'object' && i < 4; i++) {
+    if ('code' in e && typeof (e as { code: unknown }).code === 'string') return e as { code: string };
+    e = (e as { cause?: unknown }).cause;
+  }
+  return undefined;
+}
+const pgCode = (err: unknown) => pgError(err)?.code;
+const isPkViolation = (err: unknown): boolean => {
+  const e = pgError(err);
+  return e?.code === '23505' && e.constraint_name === 'sessions_pkey';
+};
 
 const ptrText = (p: SessionPtr | null): string => (p ? p.label : 'no session');
 
@@ -65,7 +99,7 @@ async function exec(tx: Tx, ctx: Ctx, op: RepairOp, index: number): Promise<Repa
   switch (op.op) {
     case 'moveDoc': {
       const rows = await tx.execute(sql`
-        UPDATE documents SET session_id = ${uuidOrNull(op.to?.id)}, updated_at = now()
+        UPDATE documents SET session_id = ${uuidOrNull(op.to?.id)}, updated_at = ${stamp(ctx)}
         WHERE id = ${op.docId}::uuid AND project_id = ${p}::uuid
           AND session_id IS NOT DISTINCT FROM ${uuidOrNull(op.from?.id)}
           AND (${uuidOrNull(op.to?.id)} IS NULL
@@ -76,18 +110,19 @@ async function exec(tx: Tx, ctx: Ctx, op: RepairOp, index: number): Promise<Repa
     }
     case 'moveNote': {
       const rows = await tx.execute(sql`
-        UPDATE notes SET session_id = ${uuidOrNull(op.to?.id)}, updated_at = now()
+        UPDATE notes SET session_id = ${uuidOrNull(op.to?.id)}, updated_at = ${stamp(ctx)}
         WHERE id = ${op.noteId}::uuid AND project_id = ${p}::uuid
-          AND session_id IS NOT DISTINCT FROM ${uuidOrNull(op.from?.id)}
+          AND session_id IS NOT DISTINCT FROM ${uuidOrNull(op.from?.id)}${op.requireEmpty ? sql` AND body !~ '[^[:space:]]'` : sql``}
           AND (${uuidOrNull(op.to?.id)} IS NULL
                OR EXISTS (SELECT 1 FROM sessions WHERE id = ${uuidOrNull(op.to?.id)} AND project_id = ${p}::uuid))
         RETURNING id`);
       if (rows.length === 0) miss(`The note '${op.noteTitle}' is no longer in ${ptrText(op.from)}.`);
-      return { ...op, from: op.to, to: op.from };
+      const { requireEmpty: _r, ...rest } = op;
+      return { ...rest, from: op.to, to: op.from };
     }
     case 'retitleDoc': {
       const rows = await tx.execute(sql`
-        UPDATE documents SET title = ${op.to}, updated_at = now()
+        UPDATE documents SET title = ${op.to}, updated_at = ${stamp(ctx)}
         WHERE id = ${op.docId}::uuid AND project_id = ${p}::uuid AND title = ${op.from}
         RETURNING id`);
       if (rows.length === 0)
@@ -96,8 +131,8 @@ async function exec(tx: Tx, ctx: Ctx, op: RepairOp, index: number): Promise<Repa
     }
     case 'createSession': {
       const rows = await tx.execute<{ id: string }>(sql`
-        INSERT INTO sessions (project_id, kind, number, title, date)
-        SELECT ${p}::uuid, ${op.session.kind}::session_kind, ${op.number}, ${op.title}, NULL
+        INSERT INTO sessions (project_id, kind, number, title, date, created_at, updated_at)
+        SELECT ${p}::uuid, ${op.session.kind}::session_kind, ${op.number}, ${op.title}, NULL, ${stamp(ctx)}, ${stamp(ctx)}
         WHERE NOT EXISTS (
           SELECT 1 FROM sessions WHERE project_id = ${p}::uuid AND kind = ${op.session.kind}::session_kind AND number = ${op.number})
         RETURNING id`);
@@ -115,22 +150,24 @@ async function exec(tx: Tx, ctx: Ctx, op: RepairOp, index: number): Promise<Repa
         ? sql``
         : sql` AND NOT EXISTS (SELECT 1 FROM sessions s2 WHERE s2.project_id = ${p}::uuid
                  AND s2.kind = ${op.session.kind}::session_kind AND s2.number = ${op.to} AND s2.id <> ${op.session.id}::uuid)`;
+      const before = await priorUpdatedAt(tx, p, op.session.id);
       const rows = await tx.execute(sql`
-        UPDATE sessions SET number = ${op.to}, updated_at = now()
+        UPDATE sessions SET number = ${op.to}, updated_at = ${op.restoreUpdatedAt ? sql`${op.restoreUpdatedAt}::timestamptz` : stamp(ctx)}
         WHERE id = ${op.session.id}::uuid AND project_id = ${p}::uuid
           AND kind = ${op.session.kind}::session_kind AND number = ${op.from}${noDup}${untouched(ctx)}
         RETURNING id`);
       if (rows.length === 0)
         miss(`${op.session.label} changed after the repair, or number ${op.to} is taken.`);
-      return { ...op, from: op.to, to: op.from, restore: true };
+      return { ...op, from: op.to, to: op.from, restore: true, restoreUpdatedAt: before };
     }
     case 'retitleSession': {
+      const before = await priorUpdatedAt(tx, p, op.session.id);
       const rows = await tx.execute(sql`
-        UPDATE sessions SET title = ${op.to}, updated_at = now()
+        UPDATE sessions SET title = ${op.to}, updated_at = ${op.restoreUpdatedAt ? sql`${op.restoreUpdatedAt}::timestamptz` : stamp(ctx)}
         WHERE id = ${op.session.id}::uuid AND project_id = ${p}::uuid AND title = ${op.from}${untouched(ctx)}
         RETURNING id`);
       if (rows.length === 0) miss(`${op.session.label} was edited after the repair.`);
-      return { ...op, from: op.to, to: op.from };
+      return { ...op, from: op.to, to: op.from, restoreUpdatedAt: before };
     }
     case 'deleteSession': {
       const rows = await tx.execute<{
@@ -175,8 +212,9 @@ async function exec(tx: Tx, ctx: Ctx, op: RepairOp, index: number): Promise<Repa
                     ${s.date}::date, ${s.createdAt}::timestamptz, ${s.updatedAt}::timestamptz)`);
         });
       } catch (err) {
-        if (err instanceof RepairConflictError) throw err;
-        return miss(`Cannot restore ${label}: a session with that id already exists.`);
+        if (isPkViolation(err))
+          return miss(`Cannot restore ${label}: a session with that id already exists.`);
+        return miss(`Cannot restore ${label}: database error ${pgCode(err) ?? 'unknown'}.`);
       }
       return {
         op: 'deleteSession',
@@ -208,8 +246,8 @@ export async function applyRepair(
   plan: ApplyPlan,
 ): Promise<{ repairId: string; ops: RepairOp[] }> {
   return db.transaction(async (tx) => {
-    await lockProject(tx, projectId);
-    const ctx: Ctx = { projectId };
+    const at = await lockProject(tx, projectId);
+    const ctx: Ctx = { projectId, at };
     const applied: RepairOp[] = [];
     const inverse: RepairOp[] = [];
     let created: string | null = null;
@@ -222,6 +260,11 @@ export async function applyRepair(
       } else applied.push(op);
       inverse.unshift(inv);
     }
+    // The inverse is run later, from the stored row. A row that would not parse then must never be written now.
+    const stored = repairOpSchema.array().safeParse(applied);
+    const storedInverse = repairOpSchema.array().safeParse(inverse);
+    if (!stored.success || !storedInverse.success)
+      throw new RepairConflictError('conflict', 'This repair cannot be recorded, so it was not applied.');
     const [row] = await tx
       .insert(sessionRepairs)
       .values({
@@ -231,6 +274,7 @@ export async function applyRepair(
         ops: applied,
         inverse,
         actorLogin: plan.actor ?? null,
+        appliedAt: sql`${at}::timestamptz`,
       })
       .returning({ id: sessionRepairs.id });
     if (!row) throw new Error('session_repairs insert returned no row');
@@ -250,7 +294,7 @@ export async function undoRepair(
   repairId: string,
 ): Promise<{ inverse: RepairOp[] }> {
   return db.transaction(async (tx) => {
-    await lockProject(tx, projectId);
+    const at = await lockProject(tx, projectId);
     const rows = await tx.execute<{ inverse: unknown; undone_at: string | null; newer: boolean }>(sql`
       SELECT r.inverse, r.undone_at,
         EXISTS (SELECT 1 FROM session_repairs n WHERE n.project_id = r.project_id AND n.undone_at IS NULL
@@ -264,9 +308,9 @@ export async function undoRepair(
     if (row.newer) throw new RepairConflictError('newer_repair', 'Undo the newer repair first.');
     // A corrupt row must fail here, before anything is written.
     const inverse = repairOpSchema.array().parse(row.inverse);
-    const ctx: Ctx = { projectId, undoOf: repairId };
+    const ctx: Ctx = { projectId, at, undoOf: repairId };
     for (const [i, op] of inverse.entries()) await exec(tx, ctx, op, i);
-    await tx.execute(sql`UPDATE session_repairs SET undone_at = now() WHERE id = ${repairId}::uuid`);
+    await tx.execute(sql`UPDATE session_repairs SET undone_at = ${stamp(ctx)} WHERE id = ${repairId}::uuid`);
     return { inverse };
   });
 }

@@ -160,4 +160,17 @@ describe('session repair actions', () => {
       code: 'newer_repair',
     });
   });
+
+  it('maps an unexpected error to plain JSON instead of throwing', async () => {
+    const preview = await previewSessionRepairAction('algo', ANOMALY);
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    h.applyRepair.mockRejectedValue(new Error('boom'));
+    expect(await applySessionRepairAction('algo', ANOMALY, undefined, preview.plan?.digest ?? '')).toEqual({
+      error: 'Something went wrong. Nothing was changed.',
+      code: 'internal',
+    });
+    h.undoRepair.mockRejectedValue(new TypeError('zod'));
+    expect(await undoSessionRepairAction('algo', SESSION_ID)).toMatchObject({ code: 'internal' });
+    log.mockRestore();
+  });
 });
