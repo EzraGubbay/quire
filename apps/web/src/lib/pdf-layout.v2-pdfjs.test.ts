@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { openPdf } from '@/core/pdf/open';
 import { layoutItems } from './pdf';
+import { glitchPdf } from './testing/glitch-pdf';
 import { samplePdf } from './testing/sample-pdf';
 import { type TinyFontOptions, type TinyRun, tinyPdf } from './testing/tiny-pdf';
 
@@ -32,6 +33,36 @@ describe('tinyPdf options', () => {
     expect(createHash('sha256').update(samplePdf()).digest('hex')).toBe(
       '6761e065e59088a9273ed1e2b0f0016475c8eb545683b842041f630e64d88ed4',
     );
+  });
+});
+
+describe('tinyPdf images and fontName', () => {
+  it('draws every image of a page and names the font as asked', async () => {
+    const bytes = tinyPdf(
+      [
+        {
+          runs: [run('sym', 72, 'ab')],
+          image: { x: 0, y: 0, width: 100, height: 100 },
+          images: [
+            { x: 10, y: 10, width: 20, height: 20 },
+            { x: 200, y: 200, width: 40, height: 30 },
+          ],
+        },
+      ],
+      { fonts: { sym: { fontName: 'ABCDEF+Symbol' } } },
+    );
+    const doc = await openPdf(bytes);
+    try {
+      const page = await doc.getPage(1);
+      const { OPS } = await import('pdfjs-dist/legacy/build/pdf.mjs');
+      const ops = await page.getOperatorList();
+      expect(ops.fnArray.filter((f: number) => f === OPS.paintImageXObject)).toHaveLength(3);
+      const content = await page.getTextContent();
+      const name = (content.items[0] as { fontName: string }).fontName;
+      expect(page.commonObjs.get(name).name).toBe('ABCDEF+Symbol');
+    } finally {
+      await doc.destroy();
+    }
   });
 });
 
@@ -91,5 +122,24 @@ describe('layout v2: glyphs pdf.js cannot map', () => {
     expect(v1.text).toBe('(3(4 + 2) - 1)');
     expect(v2.text).toBe('(3\uFFFD(4 + 2) - 1)');
     expect(v2.unmapped).toBe(1);
+  });
+});
+
+describe('layout v2 lines on real pdf.js output', () => {
+  it('joins back to the page text on every page of the sample and glitch PDFs', async () => {
+    for (const bytes of [samplePdf(), glitchPdf()]) {
+      const doc = await openPdf(bytes);
+      try {
+        for (let n = 1; n <= doc.numPages; n++) {
+          const content = await (await doc.getPage(n)).getTextContent();
+          const plain = layoutItems(content.items, { version: 2, styles: content.styles });
+          const withLines = layoutItems(content.items, { version: 2, styles: content.styles, lines: true });
+          expect(withLines.text).toBe(plain.text);
+          expect(withLines.lines?.map((l) => l.text).join('\n')).toBe(plain.text);
+        }
+      } finally {
+        await doc.destroy();
+      }
+    }
   });
 });
