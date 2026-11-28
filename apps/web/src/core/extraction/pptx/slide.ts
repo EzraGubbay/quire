@@ -139,9 +139,9 @@ function groupLocal(x: XNode): Tx | undefined {
  * Reads one related part (chart, diagram data, notes) through `fn`. Gives undefined, and never throws, when the
  * relationship is missing, of another type or points at the slide itself, when the part is larger than
  * `MAX_AUX_PART_BYTES`, or when it is missing or malformed (a PptxError). The parsed part is always released.
- * The part's own relationships are never read. Any error from `fn` (a PptxError or not) degrades to undefined: an auxiliary part never fails the slide.
+ * The part's own relationships are never read. A PptxError and a RangeError (a resource backstop) degrade to undefined: an auxiliary part never fails the slide. Anything else is a bug and is rethrown.
  */
-function readAux<T>(
+export function readAux<T>(
   pkg: PptxPackage,
   owner: string,
   rel: Rel | undefined,
@@ -153,8 +153,9 @@ function readAux<T>(
   if (size !== undefined && size > MAX_AUX_PART_BYTES) return undefined;
   try {
     return fn(pkg.part(rel.target));
-  } catch {
-    return undefined;
+  } catch (e) {
+    if (e instanceof PptxError || e instanceof RangeError) return undefined;
+    throw e;
   } finally {
     pkg.release(rel.target);
   }

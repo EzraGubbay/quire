@@ -25,7 +25,7 @@ import {
 import { PptxError } from './errors';
 import { MAX_NOTES_CHARS } from './parts';
 import { openPptx, type PptxPackage, type SlideRef } from './presentation';
-import { MAX_AUX_PART_BYTES, noFlags, readSlide } from './slide';
+import { MAX_AUX_PART_BYTES, noFlags, readAux, readSlide } from './slide';
 
 const bx = (x: number, y: number, cx = IN, cy = IN / 2): TinyBox => ({ x, y, cx, cy });
 const read = (shapes: string[], opts?: TinyPptxOptions) => {
@@ -572,6 +572,22 @@ describe('tables, frames and alternate content', () => {
     );
     expect(readSlide(pkg, pkg.slides[0] as SlideRef).text).toBe('first');
     expect(readSlide(pkg, pkg.slides[1] as SlideRef).text).toBe('second');
+  });
+
+  it('S26i degrades a PptxError or RangeError from an aux reader, and rethrows anything else', () => {
+    const pkg = openPptx(
+      tinyPptx([{ shapes: [], rels: [{ id: 'rId9', type: 'chart', target: '../charts/chart1.xml' }] }], {
+        extra: { 'ppt/charts/chart1.xml': chartXml({ title: 'T' }) },
+      }),
+    );
+    const rel = pkg.rels('ppt/slides/slide1.xml').get('rId9');
+    const run = (e: Error) =>
+      readAux(pkg, 'ppt/slides/slide1.xml', rel, /\/chart$/, () => {
+        throw e;
+      });
+    expect(run(new PptxError('unsupported', 'x', 'p'))).toBeUndefined();
+    expect(run(new RangeError('Maximum call stack size exceeded'))).toBeUndefined();
+    expect(() => run(new TypeError('bug'))).toThrow(TypeError);
   });
 
   it('S26g reads a Hebrew diagram and Hebrew text in one row right to left', () => {
