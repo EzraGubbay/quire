@@ -96,13 +96,13 @@ export function isRtl(p: XNode, text: string): boolean {
 
 const on = (v: string | undefined): boolean => v === '1' || v === 'true';
 
-/** a:tbl -> 'a | b | c' rows. Merge continuation cells are skipped, empty rows dropped, cells in logical order. */
+/** a:tbl -> 'a | b | c' rows. Horizontal merge continuations are skipped; a vertical one stays as an empty cell so columns line up. Empty rows dropped, cells in logical order. */
 export function tableText(tbl: XNode, onMath: () => void): string {
   const rows: string[] = [];
   for (const tr of children(tbl, 'a:tr')) {
     const cells: string[] = [];
     for (const tc of children(tr, 'a:tc')) {
-      if (on(tc.attrs.hMerge) || on(tc.attrs.vMerge)) continue;
+      if (on(tc.attrs.hMerge)) continue;
       const body = child(tc, 'a:txBody');
       const parts = body ? children(body, 'a:p').map((p) => paragraphText(p, onMath)) : [];
       cells.push(

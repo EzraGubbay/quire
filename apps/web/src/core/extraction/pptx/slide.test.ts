@@ -271,7 +271,7 @@ describe('tables, frames and alternate content', () => {
     expect(r.flags.table).toBe(true);
   });
 
-  it('S24 skips merge continuations and keeps empty cells and multi-paragraph cells', () => {
+  it('S24 skips horizontal merge continuations and keeps empty, vertically merged and multi-paragraph cells', () => {
     const rows = [
       tr([tc(['x'], ' gridSpan="2"'), tc([''], ' hMerge="1"'), tc(['z'])]),
       tr([tc(['p']), tc([''], ' vMerge="1"'), tc(['q'])]),
@@ -279,7 +279,15 @@ describe('tables, frames and alternate content', () => {
       tr([tc(['one', 'two']), tc(['end'])]),
       tr([tc(['']), tc([''])]),
     ];
-    expect(read([tableFrame(rows, bx(0, 0))]).text).toBe('x | z\np | q\nx |  | z\none two | end');
+    expect(read([tableFrame(rows, bx(0, 0))]).text).toBe('x | z\np |  | q\nx |  | z\none two | end');
+  });
+
+  it('S24a keeps columns aligned across a merged block', () => {
+    const rows = [
+      tr([tc(['a'], ' gridSpan="2" rowSpan="2"'), tc([''], ' hMerge="1"'), tc(['b'])]),
+      tr([tc([''], ' rowSpan="2" vMerge="1"'), tc([''], ' hMerge="1" vMerge="1"'), tc(['c'])]),
+    ];
+    expect(read([tableFrame(rows, bx(0, 0))]).text).toBe('a | b\n | c');
   });
 
   it('S25 orders a table by its p:xfrm', () => {
