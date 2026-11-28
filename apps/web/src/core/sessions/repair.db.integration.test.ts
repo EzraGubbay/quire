@@ -49,15 +49,13 @@ describe.skipIf(!run)('session_repairs table (integration)', () => {
       .returning();
     if (!p) throw new Error('no project');
     projectIds.push(p.id);
-    await db
-      .insert(sessionRepairs)
-      .values({
-        projectId: p.id,
-        anomalyId: 'empty_session:x',
-        choice: { kind: 'delete' },
-        ops: [],
-        inverse: [],
-      });
+    await db.insert(sessionRepairs).values({
+      projectId: p.id,
+      anomalyId: 'empty_session:x',
+      choice: { kind: 'delete' },
+      ops: [],
+      inverse: [],
+    });
     const [row] = await db.select().from(sessionRepairs).where(eq(sessionRepairs.projectId, p.id));
     expect(row?.actorLogin).toBeNull();
     await db.delete(projects).where(eq(projects.id, p.id));
