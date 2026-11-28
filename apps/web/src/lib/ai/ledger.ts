@@ -79,7 +79,7 @@ export class BudgetError extends Error {
     super(
       summary.state === 'blocked'
         ? `OpenAI is refusing requests: ${summary.blockedMessage ?? 'budget exceeded on the provider side'}`
-        : `Monthly AI budget reached ($${summary.monthToDate.toFixed(2)} of $${summary.cap.toFixed(2)}). Resets ${summary.resetsOn}. Raise it in Settings.`,
+        : `System-wide monthly AI budget reached ($${summary.monthToDate.toFixed(2)} of $${summary.cap.toFixed(2)}). Resets ${summary.resetsOn}. Raise it in Settings.`,
     );
     this.name = 'BudgetError';
   }
