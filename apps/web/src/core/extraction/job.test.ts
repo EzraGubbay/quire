@@ -194,6 +194,31 @@ describe('extract job handler', () => {
     expect(changed.writes).toHaveLength(2);
   });
 
+  it('re-runs the baseline when the PDF changed but the page count did not', async () => {
+    const original = tinyPptx([slide('a'), slide('b')]);
+    const page = (n: number): ExtractedPage => ({
+      pageNo: n,
+      text: '',
+      flags: { math: false, picture: false, chart: false, smartArt: false, table: false },
+    });
+    const ext = (extractor: 'pptx-v1' | 'pdf-v1', version: number, sourceHash: string): Extraction => ({
+      documentId: ID,
+      extractor,
+      version,
+      sourceHash,
+      createdAt: new Date(),
+      pages: [page(1), page(2)],
+    });
+    const existing = {
+      [`pptx-v1@${PPTX_READER_VERSION}`]: ext('pptx-v1', PPTX_READER_VERSION, sha(original)),
+      [`pdf-v1@${PDF_V1_VERSION}`]: ext('pdf-v1', PDF_V1_VERSION, 'hash-of-an-older-pdf'),
+    };
+    const r = rig({ original, existing });
+    await run(r);
+    expect(r.writes.map((w) => w.extractor)).toContain('pdf-v1');
+    expect(r.writes.find((w) => w.extractor === 'pdf-v1')?.sourceHash).toBe(sha(PDF));
+  });
+
   it('stops without writing when aborted mid-run, but completes when aborted during the cooldown', async () => {
     const ac = new AbortController();
     const r = rig({ deps: { yieldNow: async () => ac.abort() } });
