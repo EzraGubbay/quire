@@ -1,5 +1,5 @@
 import { fail, ok } from './respond';
-import { ERROR_CODES, ErrorEnvelope } from './schema';
+import { ERROR_CODES, ERROR_RETRYABLE, ErrorEnvelope } from './schema';
 
 describe('ok', () => {
   it('returns the data as JSON with status 200 by default', async () => {
@@ -21,17 +21,39 @@ describe('ok', () => {
 });
 
 describe('fail', () => {
-  it('builds the exact { error: { code, message } } envelope', async () => {
+  it('builds the exact { error: { code, message, retryable } } envelope', async () => {
     const res = fail('not_found', 'No such course', 404);
     expect(res.status).toBe(404);
     expect(res.headers.get('content-type')).toContain('application/json');
-    expect(await res.json()).toEqual({ error: { code: 'not_found', message: 'No such course' } });
+    expect(await res.json()).toEqual({
+      error: { code: 'not_found', message: 'No such course', retryable: false },
+    });
   });
 
   it.each(ERROR_CODES)('emits a valid envelope for code %s', async (code) => {
     const body = await fail(code, 'm', 400).json();
     expect(ErrorEnvelope.safeParse(body).success).toBe(true);
     expect(body.error.code).toBe(code);
+  });
+
+  it.each(ERROR_CODES)('sets retryable to the default of code %s', async (code) => {
+    const body = await fail(code, 'm', 400).json();
+    expect(body.error.retryable).toBe(ERROR_RETRYABLE[code]);
+  });
+
+  it('marks unauthorized and ai_unavailable not retryable, rate_limited and internal retryable', async () => {
+    const retryable = async (code: (typeof ERROR_CODES)[number]) =>
+      (await fail(code, 'm').json()).error.retryable;
+    expect(await retryable('unauthorized')).toBe(false);
+    expect(await retryable('ai_unavailable')).toBe(false);
+    expect(await retryable('rate_limited')).toBe(true);
+    expect(await retryable('internal')).toBe(true);
+  });
+
+  it('keeps retryable false on the 413 status override', async () => {
+    const res = fail('invalid_request', 'too big', 413);
+    expect(res.status).toBe(413);
+    expect((await res.json()).error.retryable).toBe(false);
   });
 
   it('defaults the HTTP status from the code when omitted', () => {

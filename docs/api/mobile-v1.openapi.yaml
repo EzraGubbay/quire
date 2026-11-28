@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Quire Mobile API
-  version: 1.2.1
+  version: 1.3.0
   description: |
     HTTP contract between the Quire web app (`apps/web`) and the native mobile clients.
 
@@ -16,8 +16,11 @@ info:
     - The full change policy is in `docs/api/CONTRACT.md`.
 
     ## Errors
-    Every non-2xx response (and every `error` stream event) uses the envelope
-    `{ "error": { "code": string, "message": string } }`. `code` is one of `unauthorized`, `not_found`,
+    Every non-2xx response uses the envelope
+    `{ "error": { "code": string, "message": string, "retryable": boolean } }`; an `error` stream event carries
+    the same three fields at the top level. `retryable` is the server's judgement of whether the same request,
+    unchanged, may succeed later. Clients decide whether to offer Retry from `retryable` alone, never from `code`
+    or `kind`. `code` is one of `unauthorized`, `not_found`,
     `invalid_request`, `rate_limited`, `ai_unavailable`, `internal`, `push_unavailable` (only `POST /push/test`
     returns it).
 
@@ -553,6 +556,7 @@ paths:
                   content: What is convolution?
                   citations: []
                   error: null
+                  failure: null
                   createdAt: '2026-11-03T10:01:00Z'
                 - id: 7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d
                   role: assistant
@@ -560,7 +564,26 @@ paths:
                   citations:
                     - { n: 1, kind: document, id: 6f1c2a52-8b0e-4c6a-9d63-2a3a7c1d9e10, title: Lecture 3 - Convolution, pageNo: 7 }
                   error: null
+                  failure: null
                   createdAt: '2026-11-03T10:01:05Z'
+                - id: e3f4a5b6-2c3d-4e4f-8a5b-6c7d8e9f0a1b
+                  role: user
+                  content: Summarise the whole course
+                  citations: []
+                  error: null
+                  failure: null
+                  createdAt: '2026-11-03T10:03:00Z'
+                - id: f4a5b6c7-3d4e-4f5a-9b6c-7d8e9f0a1b2c
+                  role: assistant
+                  content: ''
+                  citations: []
+                  error: System-wide monthly AI budget reached ($25.00 of $25.00). Resets 1 Dec. Raise it in Settings.
+                  failure:
+                    code: rate_limited
+                    message: System-wide monthly AI budget reached ($25.00 of $25.00). Resets 1 Dec. Raise it in Settings.
+                    retryable: false
+                    kind: budget
+                  createdAt: '2026-11-03T10:03:01Z'
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '500': { $ref: '#/components/responses/Internal' }
@@ -569,6 +592,18 @@ paths:
       description: |
         Streams one JSON event per line: `user` first, zero or more `delta`, then `done` or `error`.
         Failures before the stream starts use the normal error envelope (e.g. 503 `ai_unavailable`).
+
+        The `error` line carries `code`, `message`, `kind` and `retryable`. The server decides `retryable` per
+        failure and stores it with the failed answer; clients offer Retry from it alone, never from `code` or
+        `kind`:
+
+        | `kind` | `code` | `retryable` | Cause |
+        |---|---|---|---|
+        | `budget` | `rate_limited` | false | The system-wide monthly AI budget (shared by all users, not a per-user quota) is used up, or the provider blocks requests for budget reasons |
+        | `rate_limit` | `rate_limited` | true | The server's AI provider is throttling requests |
+        | `quota` | `ai_unavailable` | false | The server's AI provider account is out of quota |
+        | `auth` | `ai_unavailable` | false | The server's AI provider credential is refused |
+        | `other` | `internal` | true, unless the provider answered with a 4xx status | Unexpected failure, provider outage or timeout |
       operationId: postMessage
       tags: [chat]
       requestBody:
@@ -587,28 +622,28 @@ paths:
                 normal:
                   summary: Answer streams to completion
                   value: |
-                        {"type":"user","message":{"id":"c1d2e3f4-0a1b-4c2d-8e3f-4a5b6c7d8e9f","role":"user","content":"What is convolution?","citations":[],"error":null,"createdAt":"2026-11-03T10:01:00Z"}}
+                        {"type":"user","message":{"id":"c1d2e3f4-0a1b-4c2d-8e3f-4a5b6c7d8e9f","role":"user","content":"What is convolution?","citations":[],"error":null,"failure":null,"createdAt":"2026-11-03T10:01:00Z"}}
                         {"type":"delta","text":"Convolution slides "}
                         {"type":"delta","text":"one signal over another [1]."}
-                        {"type":"done","message":{"id":"7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d","role":"assistant","content":"Convolution slides one signal over another [1].","citations":[{"n":1,"kind":"document","id":"6f1c2a52-8b0e-4c6a-9d63-2a3a7c1d9e10","title":"Lecture 3 - Convolution","pageNo":7}],"error":null,"createdAt":"2026-11-03T10:01:05Z"}}
+                        {"type":"done","message":{"id":"7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d","role":"assistant","content":"Convolution slides one signal over another [1].","citations":[{"n":1,"kind":"document","id":"6f1c2a52-8b0e-4c6a-9d63-2a3a7c1d9e10","title":"Lecture 3 - Convolution","pageNo":7}],"error":null,"failure":null,"createdAt":"2026-11-03T10:01:05Z"}}
                 error-mid-stream:
                   summary: Provider fails after the stream started (HTTP status stays 200)
                   value: |
-                        {"type":"user","message":{"id":"c1d2e3f4-0a1b-4c2d-8e3f-4a5b6c7d8e9f","role":"user","content":"What is convolution?","citations":[],"error":null,"createdAt":"2026-11-03T10:01:00Z"}}
+                        {"type":"user","message":{"id":"c1d2e3f4-0a1b-4c2d-8e3f-4a5b6c7d8e9f","role":"user","content":"What is convolution?","citations":[],"error":null,"failure":null,"createdAt":"2026-11-03T10:01:00Z"}}
                         {"type":"delta","text":"Convolution slides "}
-                        {"type":"error","code":"ai_unavailable","message":"The AI service is currently unavailable","kind":"quota"}
+                        {"type":"error","code":"ai_unavailable","message":"The AI service is currently unavailable","kind":"quota","retryable":false}
                 error-budget:
                   summary: AI budget exhausted after the user message was saved (terminal, not retryable)
                   value: |
-                        {"type":"user","message":{"id":"c1d2e3f4-0a1b-4c2d-8e3f-4a5b6c7d8e9f","role":"user","content":"Summarise the whole course","citations":[],"error":null,"createdAt":"2026-11-03T10:01:00Z"}}
-                        {"type":"error","code":"rate_limited","message":"You have reached this month's AI budget","kind":"budget"}
+                        {"type":"user","message":{"id":"c1d2e3f4-0a1b-4c2d-8e3f-4a5b6c7d8e9f","role":"user","content":"Summarise the whole course","citations":[],"error":null,"failure":null,"createdAt":"2026-11-03T10:01:00Z"}}
+                        {"type":"error","code":"rate_limited","message":"System-wide monthly AI budget reached ($25.00 of $25.00). Resets 1 Dec. Raise it in Settings.","kind":"budget","retryable":false}
                 markdown:
                   summary: Answer with Markdown and a LaTeX block, streamed in two deltas
                   value: |
-                        {"type":"user","message":{"id":"d2e3f4a5-1b2c-4d3e-9f4a-5b6c7d8e9f0a","role":"user","content":"Explain convolution with the formula","citations":[],"error":null,"createdAt":"2026-11-03T10:02:00Z"}}
+                        {"type":"user","message":{"id":"d2e3f4a5-1b2c-4d3e-9f4a-5b6c7d8e9f0a","role":"user","content":"Explain convolution with the formula","citations":[],"error":null,"failure":null,"createdAt":"2026-11-03T10:02:00Z"}}
                         {"type":"delta","text":"## Convolution\n\nConvolution is defined as "}
                         {"type":"delta","text":"$$ (f * g)(t) = \\int_{-\\infty}^{\\infty} f(\\tau)\\, g(t - \\tau)\\, d\\tau $$\n\n- It is commutative\n- See `conv()` [1]."}
-                        {"type":"done","message":{"id":"8b9c0d1e-2f3a-4b4c-9d5e-6f7a8b9c0d1e","role":"assistant","content":"## Convolution\n\nConvolution is defined as $$ (f * g)(t) = \\int_{-\\infty}^{\\infty} f(\\tau)\\, g(t - \\tau)\\, d\\tau $$\n\n- It is commutative\n- See `conv()` [1].","citations":[{"n":1,"kind":"document","id":"6f1c2a52-8b0e-4c6a-9d63-2a3a7c1d9e10","title":"Lecture 3 - Convolution","pageNo":7}],"error":null,"createdAt":"2026-11-03T10:02:05Z"}}
+                        {"type":"done","message":{"id":"8b9c0d1e-2f3a-4b4c-9d5e-6f7a8b9c0d1e","role":"assistant","content":"## Convolution\n\nConvolution is defined as $$ (f * g)(t) = \\int_{-\\infty}^{\\infty} f(\\tau)\\, g(t - \\tau)\\, d\\tau $$\n\n- It is commutative\n- See `conv()` [1].","citations":[{"n":1,"kind":"document","id":"6f1c2a52-8b0e-4c6a-9d63-2a3a7c1d9e10","title":"Lecture 3 - Convolution","pageNo":7}],"error":null,"failure":null,"createdAt":"2026-11-03T10:02:05Z"}}
         '400': { $ref: '#/components/responses/InvalidRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -670,7 +705,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorEnvelope' }
-              example: { error: { code: invalid_request, message: Idempotency-Key header is required } }
+              example: { error: { code: invalid_request, message: Idempotency-Key header is required, retryable: false } }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '413':
@@ -678,7 +713,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorEnvelope' }
-              example: { error: { code: invalid_request, message: Upload is larger than 100 MB } }
+              example: { error: { code: invalid_request, message: Upload is larger than 100 MB, retryable: false } }
         '500': { $ref: '#/components/responses/Internal' }
 
   /uploads/{uploadId}:
@@ -838,58 +873,62 @@ components:
       content:
         application/json:
           schema: { $ref: '#/components/schemas/ErrorEnvelope' }
-          example: { error: { code: unauthorized, message: Missing or invalid bearer token } }
+          example: { error: { code: unauthorized, message: Missing or invalid bearer token, retryable: false } }
     NotFound:
       description: The resource does not exist.
       content:
         application/json:
           schema: { $ref: '#/components/schemas/ErrorEnvelope' }
-          example: { error: { code: not_found, message: No course found for "no-such-course" } }
+          example: { error: { code: not_found, message: No course found for "no-such-course", retryable: false } }
     InvalidRequest:
       description: Malformed body, parameter or pairing code.
       content:
         application/json:
           schema: { $ref: '#/components/schemas/ErrorEnvelope' }
-          example: { error: { code: invalid_request, message: 'code: Invalid pairing code' } }
+          example: { error: { code: invalid_request, message: 'code: Invalid pairing code', retryable: false } }
     RateLimited:
       description: Too many requests.
       content:
         application/json:
           schema: { $ref: '#/components/schemas/ErrorEnvelope' }
-          example: { error: { code: rate_limited, message: Too many requests; retry later } }
+          example: { error: { code: rate_limited, message: Too many requests; retry later, retryable: true } }
     AiUnavailable:
-      description: The AI provider is unavailable.
+      description: AI is not configured, or the server's AI provider account refuses requests (quota, auth). Not retryable as is.
       content:
         application/json:
           schema: { $ref: '#/components/schemas/ErrorEnvelope' }
-          example: { error: { code: ai_unavailable, message: The AI service is currently unavailable } }
+          example: { error: { code: ai_unavailable, message: The AI service is currently unavailable, retryable: false } }
     Internal:
       description: Unexpected server error.
       content:
         application/json:
           schema: { $ref: '#/components/schemas/ErrorEnvelope' }
-          example: { error: { code: internal, message: Internal server error } }
+          example: { error: { code: internal, message: Internal server error, retryable: true } }
     PushUnavailable:
       description: Push is not set up on this server (no or invalid FCM credential). Only `POST /push/test` returns it.
       content:
         application/json:
           schema: { $ref: '#/components/schemas/ErrorEnvelope' }
-          example: { error: { code: push_unavailable, message: Push notifications are not set up on this server } }
+          example: { error: { code: push_unavailable, message: Push notifications are not set up on this server, retryable: false } }
 
   schemas:
     ErrorCode:
       type: string
       enum: [unauthorized, not_found, invalid_request, rate_limited, ai_unavailable, internal, push_unavailable]
+    ErrorBody:
+      type: object
+      required: [code, message, retryable]
+      properties:
+        code: { $ref: '#/components/schemas/ErrorCode' }
+        message: { type: string }
+        retryable:
+          type: boolean
+          description: Whether the same request, unchanged, may succeed later. Decide on Retry from this, never from `code`.
     ErrorEnvelope:
       type: object
       required: [error]
       properties:
-        error:
-          type: object
-          required: [code, message]
-          properties:
-            code: { $ref: '#/components/schemas/ErrorCode' }
-            message: { type: string }
+        error: { $ref: '#/components/schemas/ErrorBody' }
     Device:
       type: object
       required: [id, name]
@@ -1017,15 +1056,30 @@ components:
         id: { type: string }
         title: { type: string }
         pageNo: { type: integer }
+    MessageFailure:
+      description: |
+        Why an assistant message failed: the `error` event that ended the turn, minus `type`. `kind` is an open set
+        and is absent on messages that failed before the server recorded it (those report `internal` and
+        `retryable: true`). `budget` means the system-wide monthly AI budget, shared by all users.
+      allOf:
+        - $ref: '#/components/schemas/ErrorBody'
+        - type: object
+          properties:
+            kind: { type: string }
     ChatMessage:
       type: object
-      required: [id, role, content, citations, error, createdAt]
+      required: [id, role, content, citations, error, failure, createdAt]
       properties:
         id: { type: string }
         role: { type: string, enum: [user, assistant] }
         content: { type: string }
         citations: { type: array, items: { $ref: '#/components/schemas/Citation' } }
         error: { type: [string, 'null'] }
+        failure:
+          description: Non-null exactly when `error` is.
+          oneOf:
+            - $ref: '#/components/schemas/MessageFailure'
+            - type: 'null'
         createdAt: { type: string, format: date-time }
     PostMessageRequest:
       type: object

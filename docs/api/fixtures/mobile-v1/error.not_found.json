@@ -1,6 +1,7 @@
 {
   "error": {
     "code": "not_found",
-    "message": "No course found for \"no-such-course\""
+    "message": "No course found for \"no-such-course\"",
+    "retryable": false
   }
 }

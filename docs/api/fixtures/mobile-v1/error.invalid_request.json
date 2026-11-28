@@ -1,6 +1,7 @@
 {
   "error": {
     "code": "invalid_request",
-    "message": "code: Invalid pairing code"
+    "message": "code: Invalid pairing code",
+    "retryable": false
   }
 }
