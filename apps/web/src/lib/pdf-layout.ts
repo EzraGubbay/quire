@@ -400,8 +400,20 @@ function hasBase(
 
 /** A superscript marker (a footnote number or sign) with nothing before it on the line. */
 const FOOTNOTE_MARK = /^[\p{Nd}*\u2020\u2021\u00A7]{1,3}$/u;
+/** Most letters of the line are right-to-left (a Latin word inside a Hebrew line does not make it left-to-right). */
+function rtlLineOf(line: Line): boolean {
+  let rtl = 0;
+  let other = 0;
+  for (const it of line.items) {
+    for (const c of it.str) {
+      if (RTL_LETTER.test(c)) rtl++;
+      else if (LETTER.test(c)) other++;
+    }
+  }
+  return rtl > other;
+}
 const atLineStart = (span: [number, number], line: Line): boolean =>
-  line.items.some((it) => it.rtl) ? span[1] >= line.maxX - 0.01 : span[0] <= line.minX + 0.01;
+  rtlLineOf(line) ? span[1] >= line.maxX - 0.01 : span[0] <= line.minX + 0.01;
 
 /** Items (in the order given) as tokens: plain items, `_x` / `^{…}` scripts and `a/b` stacked fractions. */
 function tokenize(ordered: Item[], line: Line, stats: Stats, rules: Rules = V1_RULES): Token[] {
@@ -453,7 +465,7 @@ function tokenize(ordered: Item[], line: Line, stats: Stats, rules: Rules = V1_R
         // No base to hang on: a footnote marker at the start of the line, otherwise plain text.
         const body = groupText(g);
         const marker = g.role === 'sup' && FOOTNOTE_MARK.test(body) && atLineStart(span, line);
-        const rtlLine = line.items.some((it) => it.rtl);
+        const rtlLine = rtlLineOf(line);
         push(marker ? `[${body}]` : body, g.space || (marker && rtlLine), [g]);
         if (marker) (tokens[tokens.length - 1] as Token).marker = true;
         forceSpace = marker && !rtlLine;
@@ -718,9 +730,9 @@ export function layoutPage(items: PdfTextItem[], opts: LayoutOptions = {}): Page
   return layoutLines(buildLines(items), V1_RULES);
 }
 
-function layoutLines(lines: Line[], rules: Rules): PageLayout {
+function layoutLines(lines: Line[], rules: Rules, stacked = 0): PageLayout {
   const ctx = pageContext(lines);
-  const stats: Stats = { scripts: 0, stacked: 0 };
+  const stats: Stats = { scripts: 0, stacked };
   const laid = lines.map((line) => layoutLine(line, ctx, stats, rules));
   // TeX stores bracket *shapes* (a "(" glyph closes a right-to-left parenthesis); Word stores the logical
   // character. Whichever reading balances more lines wins for the whole page.
@@ -742,8 +754,9 @@ function layoutLines(lines: Line[], rules: Rules): PageLayout {
 /** Layout v2: the v1 pipeline plus the repairs below (each one is opt-in through `version: 2`). */
 function layoutPageV2(items: PdfTextItem[]): PageLayout {
   const repaired = repairGlyphs(items);
+  const fractions = stackFractions(repaired.items);
   return {
-    ...layoutLines(rejoinSplits(buildLines(repaired.items)), V2_RULES),
+    ...layoutLines(rejoinSplits(buildLines(fractions.items)), V2_RULES, fractions.stacked),
     unmapped: repaired.unmapped,
   };
 }
@@ -801,6 +814,10 @@ const STACKABLE =
  */
 const duplicateDelimiter = (prev: Item, it: Item): boolean => {
   const dy = Math.abs(prev.y - it.y);
+  // Fake bold: the same text painted again a hair away.
+  if (prev.str === it.str && Math.abs(prev.x - it.x) < 0.25 * it.fontSize && dy < 0.25 * it.fontSize) {
+    return prev.str.trim() !== '';
+  }
   return (
     prev.str === it.str &&
     STACKABLE.test(it.str) &&
@@ -849,7 +866,10 @@ function repairGlyphs(items: PdfTextItem[]): { items: PdfTextItem[]; unmapped: n
     const hasPiece = SYMBOL_PIECE.test(it.str);
     if (!hasControl && !hasPiece) return it;
     // A zero-width control glyph is pdf.js's stand-in for a space-like glyph, not missing content.
-    if (hasControl && it.width === 0 && it.str.replace(CONTROL, '') === '') return { ...it, str: '' };
+    // A control glyph narrower than 0.4 em in a word gap is a space glyph the same way.
+    if (hasControl && it.width < 0.4 * it.fontSize && it.str.replace(CONTROL, '') === '') {
+      return { ...it, str: '' };
+    }
     let str = it.str.replace(CONTROL, () => {
       unmapped++;
       return UNMAPPED;
@@ -1032,4 +1052,84 @@ function layoutBoxes(boxes: Item[][], ctx: PageContext, stats: Stats, rules: Rul
     }
   }
   return pieces;
+}
+
+// ---- v2: full-size stacked fractions -------------------------------------------------------------------------
+
+/** What may stand next to a fraction: arithmetic and relation signs. */
+const FRACTION_OPERATOR = /^[=+\u2212\-\u00B7\u22C5\u00D7\u2217<>\u2264\u2265\u2248\u223C\u2260\u2208]$/u;
+
+/**
+ * Word, OMML and TeX displays set a fraction as two full-size items, numerator over denominator, centred on
+ * an operator's baseline. Nothing marks them as a fraction (they are not script size), and their distance equals
+ * a line gap, so they came out as separate lines. Rewrite such a pair, when an operator stands beside it at its
+ * middle height, as one item "a/b" on that baseline. Best effort: without an operator beside it (a table cell
+ * above another) nothing is rewritten. Items are bucketed by height, so the search stays close to linear.
+ */
+function stackFractions(items: PdfTextItem[]): { items: PdfTextItem[]; stacked: number } {
+  const text = items.map((it) => it.str.trim());
+  const candidate = (i: number): boolean => {
+    const it = items[i] as PdfTextItem;
+    const t = text[i] as string;
+    if (it.rtl || t.length < 1 || t.length > 8 || /\s/u.test(t)) return false;
+    // Equal-width code-like runs are not fractions.
+    return !(it.mono && it.width / (Math.max(codePoints(it.str).length, 1) * it.fontSize) >= 0.52);
+  };
+  const bucket = (y: number) => Math.floor(y / 2);
+  const byHeight = new Map<number, number[]>();
+  items.forEach((it, i) => {
+    const k = bucket(it.y);
+    byHeight.set(k, [...(byHeight.get(k) ?? []), i]);
+  });
+  const near = (lo: number, hi: number): number[] => {
+    const found: number[] = [];
+    for (let k = bucket(lo); k <= bucket(hi); k++) found.push(...(byHeight.get(k) ?? []));
+    return found;
+  };
+  const out = items.slice();
+  const used = new Set<number>();
+  let stacked = 0;
+  for (let a = 0; a < items.length; a++) {
+    if (used.has(a) || !candidate(a)) continue;
+    const top = items[a] as PdfTextItem;
+    for (const b of near(top.y - 1.8 * top.fontSize, top.y - 0.6 * top.fontSize)) {
+      if (b === a || used.has(b) || !candidate(b)) continue;
+      const bottom = items[b] as PdfTextItem;
+      const dy = top.y - bottom.y;
+      if (dy < 0.6 * top.fontSize || dy > 1.8 * top.fontSize) continue;
+      if (Math.abs(top.fontSize - bottom.fontSize) > 0.15 * Math.max(top.fontSize, bottom.fontSize)) continue;
+      const overlap = Math.min(top.x + top.width, bottom.x + bottom.width) - Math.max(top.x, bottom.x);
+      if (overlap <= 0 || overlap < 0.5 * Math.min(top.width, bottom.width)) continue;
+      const mid = (top.y + bottom.y) / 2;
+      const x0 = Math.min(top.x, bottom.x);
+      const x1 = Math.max(top.x + top.width, bottom.x + bottom.width);
+      const anchor = near(mid - 0.35 * top.fontSize, mid + 0.35 * top.fontSize).find((m) => {
+        if (m === a || m === b) return false;
+        const it = items[m] as PdfTextItem;
+        if (Math.abs(it.y - mid) > 0.35 * top.fontSize || top.fontSize < 0.8 * it.fontSize) return false;
+        const t = codePoints(text[m] as string);
+        const left = it.x + it.width <= x0 + 0.1 * top.fontSize && x0 - (it.x + it.width) <= top.fontSize;
+        const right = it.x >= x1 - 0.1 * top.fontSize && it.x - x1 <= top.fontSize;
+        return (
+          (left && FRACTION_OPERATOR.test(t[t.length - 1] ?? '')) ||
+          (right && FRACTION_OPERATOR.test(t[0] ?? ''))
+        );
+      });
+      if (anchor === undefined) continue;
+      const m = items[anchor] as PdfTextItem;
+      out[a] = {
+        ...top,
+        str: `${fractionPart(text[a] as string)}/${fractionPart(text[b] as string)}`,
+        x: x0,
+        y: m.y,
+        width: x1 - x0,
+        fontSize: m.fontSize,
+      };
+      out[b] = { ...bottom, str: '' };
+      used.add(a).add(b);
+      stacked++;
+      break;
+    }
+  }
+  return { items: out, stacked };
 }

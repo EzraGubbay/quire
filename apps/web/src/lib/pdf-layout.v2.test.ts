@@ -292,3 +292,59 @@ describe('layout v2: boxes on one baseline of a right-to-left line', () => {
     expect(v2(items).text).toBe(v1(items).text);
   });
 });
+
+describe('layout v2: full-size stacked fractions', () => {
+  const stack = (num: string, den: string, x: number): PdfTextItem[] => [
+    make(num, x, 706),
+    make(den, x, 694),
+  ];
+  it('reads n over 2, n over 4, n over 8 around plus signs as fractions', () => {
+    const items = [
+      ...stack('n', '2', 72),
+      make('+', 82, 700),
+      ...stack('n', '4', 92),
+      make('+', 102, 700),
+      ...stack('n', '8', 112),
+    ].map((it, i, all) => ({
+      ...it,
+      eol: i === all.length - 1 || it.str === '2' || it.str === '4' || it.str === '+',
+    }));
+    expect(v2(items).text).toBe('n/2 + n/4 + n/8');
+    expect(v2(items).mathScore).toBeGreaterThanOrEqual(9);
+  });
+
+  it('leaves two stacked table cells next to a centred word alone', () => {
+    const items = [...stack('3', '4', 72), make('Total', 82, 700)].map((it) => ({ ...it, eol: true }));
+    expect(v2(items).text).not.toContain('/');
+  });
+
+  it('does not stack a pair without an operator beside it', () => {
+    expect(v2(stack('n', '2', 72).map((it) => ({ ...it, eol: true }))).text).toBe('n\n2');
+  });
+
+  it('keeps script-size pairs on the script path', () => {
+    const items = [
+      make('T', 72, 700),
+      make('=', 80, 700),
+      make('n', 90, 704, { size: 7 }),
+      make('n', 90, 698, { size: 7, eol: true }),
+    ];
+    expect(v2(items).text).toBe('T = n/n');
+  });
+});
+
+describe('layout v2: small review notes', () => {
+  it('reads a narrow control glyph as a space, not a missing glyph', () => {
+    const items = [
+      make('ab', 72, 700),
+      make('\u0000', 82, 700, { width: 2 }),
+      make('cd', 86, 700, { eol: true }),
+    ];
+    expect(v2(items)).toMatchObject({ text: 'ab cd', unmapped: 0 });
+  });
+
+  it('drops text painted twice a hair apart (fake bold)', () => {
+    const items = [make('Bold', 72, 700), make('Bold', 72.4, 700.3, { eol: true })];
+    expect(v2(items).text).toBe('Bold');
+  });
+});
