@@ -59,21 +59,24 @@ export async function reextractAllCoursesAction(
   return counts;
 }
 
-/** Cancel queued and retrying extraction jobs, for one course or (without a slug) every course. A running job finishes. */
+/**
+ * Cancel queued and retrying extraction jobs, for one course or (without a slug) every project, research decks
+ * included. A running job finishes.
+ */
 export async function cancelQueuedExtractionsAction(
   slug?: string,
 ): Promise<{ cancelled: number } | { error: string }> {
-  await requireSession();
+  const login = await requireSession();
   const parsed = slugSchema.optional().safeParse(slug);
   if (!parsed.success) return { error: 'Invalid request.' };
   if (parsed.data === undefined) {
-    const cancelled = await cancelQueuedExtractions(db);
+    const cancelled = await cancelQueuedExtractions(db, { cancelledBy: login });
     revalidateSettings();
     return { cancelled };
   }
   const project = await getProjectBySlug(parsed.data);
   if (project?.kind !== 'course') return { error: 'Course not found.' };
-  const cancelled = await cancelQueuedExtractions(db, { projectId: project.id });
+  const cancelled = await cancelQueuedExtractions(db, { projectId: project.id, cancelledBy: login });
   revalidateSettings(projectBase(project));
   return { cancelled };
 }

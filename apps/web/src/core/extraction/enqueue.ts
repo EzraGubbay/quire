@@ -13,7 +13,8 @@ import {
   type SkipReason,
 } from './plan';
 
-export const CANCELLED_ERROR = 'Cancelled: by the owner';
+/** `last_error` of a job cancelled by `login` (who cancelled is recorded for multi-user accounting). */
+export const cancelledError = (login: string) => `Cancelled: by ${login}`;
 const MAX_ATTEMPTS = 3;
 
 /** `requestedBy`: the acting login, or 'system' for a job that an upload triggered. */
@@ -126,7 +127,10 @@ export async function enqueueProjectExtractions(
  * Mark queued and retrying `extract` jobs dead so they never run (a running job finishes). With `projectId`, only
  * jobs whose document belongs to that project. Returns how many were cancelled.
  */
-export async function cancelQueuedExtractions(db: Db, scope: { projectId?: string } = {}): Promise<number> {
+export async function cancelQueuedExtractions(
+  db: Db,
+  scope: { projectId?: string; cancelledBy?: string } = {},
+): Promise<number> {
   const inScope = scope.projectId
     ? sql`${jobs.payload}->>'documentId' in (select ${documents.id}::text from ${documents} where ${documents.projectId} = ${scope.projectId})`
     : sql`true`;
@@ -134,7 +138,7 @@ export async function cancelQueuedExtractions(db: Db, scope: { projectId?: strin
     .update(jobs)
     .set({
       status: 'dead',
-      lastError: CANCELLED_ERROR,
+      lastError: cancelledError(scope.cancelledBy ?? 'system'),
       finishedAt: sql`now()`,
       leaseUntil: null,
       lockedBy: null,

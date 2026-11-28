@@ -80,6 +80,7 @@ export function parseSkip(
   return m?.[1] ? { reason: m[1] as SkipReason, detail: m[2] ?? '' } : undefined;
 }
 
+const REPLACEMENT = String.fromCharCode(0xfffd);
 /** Replace lone surrogates with U+FFFD: Postgres jsonb rejects them. */
 export const wellFormed = (s: string): string =>
-  s.replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '�');
+  s.replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, REPLACEMENT);

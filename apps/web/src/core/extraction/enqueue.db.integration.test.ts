@@ -9,7 +9,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { db, getSql } from '@/db/client';
 import { documents, jobs, pageExtractions, projects } from '@/db/schema';
 import {
-  CANCELLED_ERROR,
+  cancelledError,
   cancelQueuedExtractions,
   enqueueExtraction,
   enqueueProjectExtractions,
@@ -162,9 +162,9 @@ describe.runIf(run)('extract job enqueue (db)', () => {
       .set({ status: 'running' })
       .where(eq(jobs.id, (await jobFor(running.id))?.id ?? ''));
 
-    expect(await cancelQueuedExtractions(db, { projectId: pa })).toBe(2);
-    expect(await jobFor(queued.id)).toMatchObject({ status: 'dead', lastError: CANCELLED_ERROR });
-    expect(await jobFor(retrying.id)).toMatchObject({ status: 'dead', lastError: CANCELLED_ERROR });
+    expect(await cancelQueuedExtractions(db, { projectId: pa, cancelledBy: 'owner' })).toBe(2);
+    expect(await jobFor(queued.id)).toMatchObject({ status: 'dead', lastError: cancelledError('owner') });
+    expect(await jobFor(retrying.id)).toMatchObject({ status: 'dead', lastError: cancelledError('owner') });
     expect((await jobFor(running.id))?.status).toBe('running');
     expect((await jobFor(other.id))?.status).toBe('queued');
   });

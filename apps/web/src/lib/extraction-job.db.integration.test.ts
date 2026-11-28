@@ -2,8 +2,10 @@
 // The extract job end to end against a real, migrated Postgres and a temp file store: attachPdf queues one job, the
 // worker runs the real handler, and page_extractions fills while document_pages stays as it was. Opt-in:
 //   QUIRE_DB_TESTS=1 DATABASE_URL=postgres://… pnpm --filter web exec vitest run db.integration
-// The worker claims any registered-type job that is due, so run this against a database with no other queued
-// `extract` jobs (a fresh CI database, or a throwaway local one). Rows are this run's own and are deleted afterwards.
+// The worker claims the oldest due job of a registered type, and other test files in the same run enqueue `extract`
+// jobs too. So each tick here moves only this test's own job to a run-unique type and registers the handler under
+// that type: the real handler, the real worker and its dead/last_error path are exercised, and no other file's job
+// is ever claimed (nor is this one claimed by another file). Rows are this run's own and are deleted afterwards.
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
@@ -46,7 +48,9 @@ describe.skipIf(!run)('extract job (integration)', () => {
       if (ids.length > 0) {
         await db
           .delete(jobs)
-          .where(sql`${jobs.type} = 'extract' and ${jobs.payload}->>'documentId' in ${ids}`);
+          .where(
+            sql`${jobs.type} in ('extract', ${`extract-it-${RUN}`}) and ${jobs.payload}->>'documentId' in ${ids}`,
+          );
       }
       await db.delete(projects).where(inArray(projects.id, projectIds));
     }
@@ -68,16 +72,22 @@ describe.skipIf(!run)('extract job (integration)', () => {
     return { projectId: p.id, docId: d.id };
   }
 
-  async function tickOnce() {
+  async function tickOnce(docId: string) {
+    const testType = `extract-it-${RUN}`;
+    await db
+      .update(jobs)
+      .set({ type: testType })
+      .where(
+        sql`${jobs.type} in ('extract', ${`extract-it-${RUN}`}) and ${jobs.payload}->>'documentId' = ${docId}`,
+      );
     const { createExtractHandler } = await import('@/core/extraction/job');
-    const { EXTRACT_JOB } = await import('@/core/extraction/plan');
     const { jobQueue } = await import('@/core/jobs/queue');
     const { createJobWorker } = await import('@/core/jobs/worker');
     const { extractDeps } = await import('./extraction-job');
     const worker = createJobWorker({
       queue: jobQueue(db),
       paused: async () => false,
-      handlers: new Map([[EXTRACT_JOB, createExtractHandler({ ...extractDeps(), cooldownMs: 0 })]]),
+      handlers: new Map([[testType, createExtractHandler({ ...extractDeps(), cooldownMs: 0 })]]),
     });
     return worker.tick();
   }
@@ -86,7 +96,9 @@ describe.skipIf(!run)('extract job (integration)', () => {
       await db
         .select()
         .from(jobs)
-        .where(sql`${jobs.type} = 'extract' and ${jobs.payload}->>'documentId' = ${docId}`)
+        .where(
+          sql`${jobs.type} in ('extract', ${`extract-it-${RUN}`}) and ${jobs.payload}->>'documentId' = ${docId}`,
+        )
     )[0];
 
   it('attachPdf queues one job and the worker fills page_extractions without touching document_pages', async () => {
@@ -101,11 +113,13 @@ describe.skipIf(!run)('extract job (integration)', () => {
     const queued = await db
       .select()
       .from(jobs)
-      .where(sql`${jobs.type} = 'extract' and ${jobs.payload}->>'documentId' = ${docId}`);
+      .where(
+        sql`${jobs.type} in ('extract', ${`extract-it-${RUN}`}) and ${jobs.payload}->>'documentId' = ${docId}`,
+      );
     expect(queued).toHaveLength(1);
     expect(queued[0]?.payload).toEqual({ documentId: docId, requestedBy: 'system' });
 
-    expect(await tickOnce()).toBe('ran');
+    expect(await tickOnce(docId)).toBe('ran');
     expect((await jobFor(docId))?.status).toBe('done');
 
     const p = await db
@@ -132,7 +146,7 @@ describe.skipIf(!run)('extract job (integration)', () => {
     const { attachPdf } = await import('./documents');
     const { projectId, docId } = await deck(tinyPptx([slide('a'), slide('b')]));
     await attachPdf(projectId, docId, pdfOf(3));
-    expect(await tickOnce()).toBe('ran');
+    expect(await tickOnce(docId)).toBe('ran');
     const job = await jobFor(docId);
     expect(job?.status).toBe('dead');
     expect(job?.lastError).toBe('ExtractionSkipped: slide_count_mismatch: visible 2, PDF pages 3');

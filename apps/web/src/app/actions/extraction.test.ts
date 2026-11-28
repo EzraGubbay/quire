@@ -86,9 +86,15 @@ describe('extraction actions with a session', () => {
     h.cancelQueuedExtractions.mockResolvedValue(4);
     const { cancelQueuedExtractionsAction } = await import('./extraction');
     expect(await cancelQueuedExtractionsAction('algo')).toEqual({ cancelled: 4 });
-    expect(h.cancelQueuedExtractions).toHaveBeenLastCalledWith(expect.anything(), { projectId: 'p1' });
+    expect(h.cancelQueuedExtractions).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.objectContaining({ projectId: 'p1' }),
+    );
     expect(await cancelQueuedExtractionsAction()).toEqual({ cancelled: 4 });
-    expect(h.cancelQueuedExtractions).toHaveBeenLastCalledWith(expect.anything());
+    expect(h.cancelQueuedExtractions).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.not.objectContaining({ projectId: expect.anything() }),
+    );
   });
 
   it('rejects malformed input without touching the core', async () => {

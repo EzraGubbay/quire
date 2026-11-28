@@ -88,9 +88,10 @@ describe('ExtractionSkipped', () => {
 describe('wellFormed', () => {
   const hi = String.fromCharCode(0xd800);
   const lo = String.fromCharCode(0xdc00);
+  const bad = String.fromCharCode(0xfffd);
   it('replaces lone surrogates and keeps pairs and plain text', () => {
-    expect(wellFormed(`a${hi}b`)).toBe('a�b');
-    expect(wellFormed(`a${lo}b`)).toBe('a�b');
+    expect(wellFormed(`a${hi}b`)).toBe(`a${bad}b`);
+    expect(wellFormed(`a${lo}b`)).toBe(`a${bad}b`);
     expect(wellFormed(`x${hi}${lo}y`)).toBe(`x${hi}${lo}y`);
     expect(wellFormed('plain שלום')).toBe('plain שלום');
   });

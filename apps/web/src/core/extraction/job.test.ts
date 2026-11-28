@@ -223,11 +223,15 @@ describe('extract job handler', () => {
 
   it('replaces lone surrogates in slide text and title', async () => {
     const lone = String.fromCharCode(0xd800);
-    const r = rig({ original: tinyPptx([slide(`a${lone}b`), slide('ok')]) });
+    const titled = { shapes: [sp([para(`t${lone}t`)], { ph: { type: 'title' } }), sp([para(`a${lone}b`)])] };
+    const r = rig({ original: tinyPptx([titled, slide('ok')]) });
     await run(r);
-    const text = r.writes[0]?.pages[0]?.text ?? '';
-    expect(Array.from(text).map((c) => c.codePointAt(0))).toContain(0xfffd);
-    expect(text.includes(lone)).toBe(false);
+    const first = r.writes[0]?.pages[0];
+    for (const s of [first?.text ?? '', first?.title ?? '']) {
+      expect(s).not.toBe('');
+      expect(Array.from(s).map((c) => c.codePointAt(0))).toContain(0xfffd);
+      expect(s.includes(lone)).toBe(false);
+    }
   });
 
   it('skips the baseline for an oversize PDF', async () => {

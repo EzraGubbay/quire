@@ -174,7 +174,8 @@ export function createExtractHandler(deps: ExtractDeps): JobHandler<unknown> {
         }
         baseline = pages;
       } catch (err) {
-        // A shutdown must stop the job; anything else only costs the baseline.
+        // A shutdown must stop the job; anything else (including the run budget running out here) only costs the
+        // baseline: the PPTX text is already complete and is still written below.
         if (ctx.signal.aborted) throw err;
         deps.log(`[extract] pdf-v1 baseline failed (${(err as Error)?.name ?? 'Error'})`);
       } finally {
