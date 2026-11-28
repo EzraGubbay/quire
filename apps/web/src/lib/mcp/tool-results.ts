@@ -113,6 +113,7 @@ export async function textToolResult(
     wanted: content.wanted,
     figurePages: (n) => content.figures.has(n),
     mathPages: (n) => content.math.has(n),
+    pageHeading: (n) => content.headings.get(n),
   });
   return { content: [{ type: 'text', text: result.text }] };
 }
@@ -185,6 +186,7 @@ export async function pagesAsText(course: string, fileId: string, scope: McpScop
     wanted: content.wanted,
     figurePages: (n) => content.figures.has(n),
     mathPages: (n) => content.math.has(n),
+    pageHeading: (n) => content.headings.get(n),
   }).text;
 }
 

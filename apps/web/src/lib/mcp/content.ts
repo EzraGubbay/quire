@@ -12,6 +12,7 @@ import {
   loadPageContent as loadCorePageContent,
   MAX_ON_THE_FLY_BYTES,
   type PageContent,
+  type PageHeading,
   type PageTextDeps,
   parsePageSpec,
   SPARSE_CHARS,
@@ -63,6 +64,21 @@ export interface TextResult {
   math: number[];
 }
 
+/** A slide title as one safe header line: whitespace collapsed, no run of dashes that could fake a page break. */
+function cleanTitle(raw: string): string {
+  const t = raw.replace(/\s+/g, ' ').replace(/-{3,}/g, '-').trim();
+  return t.length > 120 ? `${t.slice(0, 119)}\u2026` : t;
+}
+
+/**
+ * The marker that starts a page. A legacy page (no heading) is `--- Page N ---`; a page served from the new
+ * extraction may add its slide title and a pointer to its image. With neither it equals the legacy header.
+ */
+export function pageHeader(n: number, h?: PageHeading): string {
+  const title = h?.title ? cleanTitle(h.title) : '';
+  return `--- Page ${n}${title ? ` \u00b7 ${title}` : ''}${h?.figure ? ` [figure: get_page_images pages=${n}]` : ''} ---`;
+}
+
 /**
  * Lay out page texts for the model: a header, `--- Page N ---` sections in order, and footers that say how to
  * get the rest and which pages are figures. Stops before the budget is exceeded (always shows ≥ 1 page; a
@@ -79,6 +95,8 @@ export function buildTextResult(input: {
   figurePages?: (pageNo: number) => boolean;
   /** Pages known to be math-heavy. */
   mathPages?: (pageNo: number) => boolean;
+  /** Title and figure marker for a page served from the new extraction; undefined keeps the plain header. */
+  pageHeading?: (pageNo: number) => PageHeading | undefined;
 }): TextResult {
   const budget = input.budget ?? TEXT_BUDGET;
   const shown: number[] = [];
@@ -91,7 +109,7 @@ export function buildTextResult(input: {
   for (; k < input.wanted.length; k++) {
     const n = input.wanted[k] as number;
     const body = input.pageTexts(n).trim();
-    let block = `--- Page ${n} ---\n${body || '[no extractable text on this page]'}\n`;
+    let block = `${pageHeader(n, input.pageHeading?.(n))}\n${body || '[no extractable text on this page]'}\n`;
     if (used + block.length > budget) {
       if (shown.length > 0) break;
       // Don't split a surrogate pair (math alphanumerics like 𝑥 are outside the BMP).
