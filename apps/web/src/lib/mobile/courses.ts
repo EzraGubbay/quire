@@ -1,6 +1,7 @@
 // Thin mobile mappers + loaders for /api/mobile/v1/courses. Data assembly and labelling come from the shared
 // catalog (core/catalog/course-files.ts) via lib/mcp/courses (loadCatalog / courseSummary / resolveCourse)
 // and lib/sessions; nothing is re-labelled here.
+import { sessionNoteIds } from '@/core/notes/context';
 import type { Session } from '@/db/schema';
 import {
   courseSummary,
@@ -95,15 +96,10 @@ export async function loadCourseFiles(course: string): Promise<CourseFile[] | nu
 export async function loadCourseSessions(course: string): Promise<CourseSession[] | null> {
   const p = await courseProject(course);
   if (!p) return null;
-  const [lectures, recitations, notes] = await Promise.all([
+  const [lectures, recitations, noteBySession] = await Promise.all([
     listSessionsWithDocuments(p.id, 'lecture'),
     listSessionsWithDocuments(p.id, 'recitation'),
-    listNotes(p.id),
+    sessionNoteIds(p.id),
   ]);
-  // Earliest-created note per session, matching sessions.sessionNote().
-  const noteBySession = new Map<string, string>();
-  for (const n of [...notes].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())) {
-    if (n.sessionId && !noteBySession.has(n.sessionId)) noteBySession.set(n.sessionId, n.id);
-  }
   return [...lectures, ...recitations].map((s) => toCourseSession(s, noteBySession.get(s.id)));
 }

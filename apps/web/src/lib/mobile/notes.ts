@@ -1,11 +1,9 @@
 // Mappers from the notes table to the mobile v1 Note / NoteSummary wire shapes (read-only).
+import type { NoteContext } from '@/core/notes/context';
 import type { Note as NoteRow } from '@/db/schema';
 import type { Note, NoteSummary } from './schema';
 
-export interface NoteContext {
-  folder?: string;
-  session?: NoteSummary['session'];
-}
+export type { NoteContext } from '@/core/notes/context';
 
 export function toNoteSummary(row: NoteRow, ctx: NoteContext = {}): NoteSummary {
   return {
