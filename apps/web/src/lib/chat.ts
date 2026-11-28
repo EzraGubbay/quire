@@ -1,4 +1,5 @@
 import { and, asc, desc, eq, exists, gt, isNotNull, isNull, lt, not, or, sql } from 'drizzle-orm';
+import { findEmptyThread } from '@/core/chat/document-thread';
 import { db } from '@/db/client';
 import { type ChatMessage, type ChatThread, chatMessages, chatThreads, projects } from '@/db/schema';
 
@@ -98,22 +99,11 @@ export async function createThread(
   if (opts.title === undefined) {
     const documentId = opts.documentId ?? null;
     const questionId = opts.assignmentQuestionId ?? null;
-    const [empty] = await db
-      .select({ id: chatThreads.id })
-      .from(chatThreads)
-      .where(
-        and(
-          eq(chatThreads.projectId, projectId),
-          documentId === null ? isNull(chatThreads.documentId) : eq(chatThreads.documentId, documentId),
-          questionId === null
-            ? isNull(chatThreads.assignmentQuestionId)
-            : eq(chatThreads.assignmentQuestionId, questionId),
-          eq(chatThreads.mode, opts.mode ?? 'default'),
-          not(hasMessages()),
-        ),
-      )
-      .orderBy(desc(chatThreads.updatedAt))
-      .limit(1);
+    const empty = await findEmptyThread(db, projectId, {
+      documentId,
+      questionId,
+      mode: opts.mode ?? 'default',
+    });
     if (empty) {
       const [reused] = await db
         .update(chatThreads)

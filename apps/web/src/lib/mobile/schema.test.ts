@@ -38,6 +38,7 @@ const EXPECTED_OPERATIONS = [
   'GET /threads',
   'GET /courses/{course}/threads',
   'POST /courses/{course}/threads',
+  'POST /courses/{course}/files/{fileId}/thread',
   'DELETE /courses/{course}/threads/{threadId}',
   'GET /courses/{course}/threads/{threadId}/messages',
   'POST /courses/{course}/threads/{threadId}/messages',
