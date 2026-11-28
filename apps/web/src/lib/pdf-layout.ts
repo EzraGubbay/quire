@@ -785,7 +785,8 @@ function lineGeometry(line: Line, text: string, ctx: PageContext): LayoutLine {
     return out;
   }
   const segments = boxes.map((box) => {
-    const sorted = box.slice().sort((a, b) => a.x - b.x);
+    // Same order the box reads in: right to left on a right-to-left page.
+    const sorted = box.slice().sort((a, b) => (ctx.rtlDominant ? b.x - a.x : a.x - b.x));
     let s = '';
     sorted.forEach((it, i) => {
       const prev = sorted[i - 1];

@@ -131,6 +131,28 @@ interface Occurrence {
   offset: number;
   fs: number;
   pageNumber: boolean;
+  /** The digit runs of the original text, and the page's own number, to tell a running number from a heading. */
+  digits: string[];
+  pageNo: number;
+}
+
+/**
+ * Lines that differ only by a number are the same line to the key, but not always the same content: `Example 3`
+ * and `Exercise 4` headings are body text. A pure page-number line always runs. Any other cluster runs when its
+ * numbers are constant, or when every varying number follows the page number and the line is set below body size
+ * (`Algorithms | 5`). A body-sized line with a varying number is content and stays.
+ */
+function numbersAreRunning(cluster: readonly Occurrence[], bodyFs: number): boolean {
+  const first = cluster[0] as Occurrence;
+  if (first.pageNumber) return true;
+  for (let j = 0; j < first.digits.length; j++) {
+    const values = cluster.map((o) => o.digits[j]);
+    if (values.every((v) => v === first.digits[j])) continue;
+    if (cluster.some((o) => o.fs >= bodyFs)) return false;
+    const deltas = cluster.map((o) => Number(o.digits[j]) - o.pageNo);
+    if (deltas.some((d) => Number.isNaN(d) || d !== deltas[0])) return false;
+  }
+  return true;
 }
 
 /**
@@ -163,6 +185,8 @@ export function runningLines(
         offset: zone === 'head' ? page.height - l.y : l.y,
         fs: l.fs,
         pageNumber,
+        digits: l.text.normalize('NFKC').match(/\p{Nd}+/gu) ?? [],
+        pageNo: page.pageNo,
       });
       groups.set(key, list);
     });
@@ -173,7 +197,7 @@ export function runningLines(
     list.sort((a, b) => a.offset - b.offset);
     let cluster: Occurrence[] = [];
     const flush = () => {
-      if (new Set(cluster.map((o) => o.page)).size >= need) {
+      if (new Set(cluster.map((o) => o.page)).size >= need && numbersAreRunning(cluster, bodyFs)) {
         const first = Math.min(...cluster.map((o) => o.page));
         for (const o of cluster) {
           if (!o.pageNumber && o.page === first) continue;
@@ -309,6 +333,11 @@ export function collapseDiagramLabels(lines: readonly PdfLine[]): { lines: PdfLi
 const MARK = '\\p{Nd}{1,2}|[*\u2020\u2021\u00A7]';
 const FOOTNOTE_LINE = new RegExp(`^(?:\\[(${MARK})\\]|(${MARK}))\\s+\\p{L}`, 'u');
 // A word of at least three letters followed by a raised marker (layout v2 writes a superscript as ^2 or ^{12}).
+/** A function or operator name: its raised number is an exponent, never a footnote. */
+const MATH_WORD = /^(?:sin|cos|tan|cot|sec|csc|log|ln|lg|exp|sinh|cosh|tanh|max|min|det|deg|dim|ker|arg)$/iu;
+// What follows an exponent in a formula: an operator, an opening bracket or a single variable.
+const MATH_AFTER = /^(?:[+\-\u2212\u00D7*/=<>\u2264\u2265(]|\p{L}(?:\s|$))/u;
+
 const AFTER_WORD_MARKER = new RegExp(
   `(\\p{L}{3,})\\^(?:\\{(${MARK})\\}|(${MARK}))(?=$|[\\s.,;:!?)\\]])`,
   'gu',
@@ -341,13 +370,19 @@ export function linkFootnotes(
   let linked = 0;
   for (const l of out) {
     if (l.y <= topNote) continue;
-    l.text = l.text.replace(AFTER_WORD_MARKER, (whole, base: string, braced?: string, bare?: string) => {
-      const mark = braced ?? bare ?? '';
-      if (!notes.has(mark)) return whole;
-      used.add(mark);
-      linked++;
-      return `${base}[${mark}]`;
-    });
+    l.text = l.text.replace(
+      AFTER_WORD_MARKER,
+      (whole, base: string, braced, bare, at: number, all: string) => {
+        const mark = (braced ?? bare ?? '') as string;
+        if (!notes.has(mark) || MATH_WORD.test(base)) return whole;
+        const before = all.slice(0, at);
+        if (/\p{Nd}\s*$/u.test(before)) return whole; // a quantity with a unit: 12 meters^2
+        if (MATH_AFTER.test(all.slice(at + whole.length).trimStart())) return whole;
+        used.add(mark);
+        linked++;
+        return `${base}[${mark}]`;
+      },
+    );
   }
   for (const mark of used) {
     for (const i of notes.get(mark) ?? []) {
@@ -389,7 +424,7 @@ export function pdfV2Pages(pages: readonly PdfV2PageInput[]): { pages: Extracted
       lines = lines.filter((_, i) => !drop.has(i));
       stats.running += drop.size;
     }
-    if (lines) {
+    if (lines && !page.math) {
       const linked = linkFootnotes(lines, page.height, bodyFs);
       lines = linked.lines;
       stats.footnotes += linked.linked;

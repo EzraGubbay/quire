@@ -50,6 +50,30 @@ describe('pdf-v2 passes: speed', () => {
     expect(ms).toBeLessThan(2000);
   });
 
+  it('scales roughly linearly: 4x the pages costs well under 6x the time', () => {
+    const median = (doc: PdfV2PageInput[]): number => {
+      pdfV2Pages(doc); // warm up
+      const runs: number[] = [];
+      for (let i = 0; i < 7; i++) {
+        const started = performance.now();
+        pdfV2Pages(doc);
+        runs.push(performance.now() - started);
+      }
+      runs.sort((a, b) => a - b);
+      return runs[3] as number;
+    };
+    const small = bigDocument(500, 60);
+    const large = bigDocument(2000, 60);
+    // Linear is about 4; a quadratic pass is about 16. Timing is noisy on a loaded machine, so a noisy
+    // measurement may retry: a real quadratic pass fails every attempt.
+    const ratios: number[] = [];
+    for (let attempt = 0; attempt < 3; attempt++) {
+      ratios.push(median(large) / Math.max(median(small), 0.5));
+      if (ratios[attempt] !== undefined && (ratios[attempt] as number) < 6) break;
+    }
+    expect(ratios[ratios.length - 1]).toBeLessThan(6);
+  });
+
   it.skipIf(!process.env.BENCH)('bench: 400 pages x 60 lines + 3 placements', () => {
     const doc = bigDocument(400, 60);
     pdfV2Pages(doc); // warm up

@@ -519,6 +519,18 @@ describe('layout v2: lines with geometry (opt-in)', () => {
     expect(segs[0]?.x0).toBeGreaterThan(segs[1]?.x0 ?? 0);
   });
 
+  it('reads the words of a multi-word right-to-left segment in logical order', () => {
+    const page = withLines([
+      make('\u05E2\u05D5\u05DC\u05DD', 200, 700, { rtl: true }),
+      make('\u05E9\u05DC\u05D5\u05DD', 225, 700, { rtl: true }),
+      make('\u05D2', 100, 700, { rtl: true, eol: true }),
+    ]);
+    expect(page.lines?.[0]?.segments?.map((s) => s.text)).toEqual([
+      '\u05E9\u05DC\u05D5\u05DD \u05E2\u05D5\u05DC\u05DD',
+      '\u05D2',
+    ]);
+  });
+
   it('keeps the join invariant on a mix of hand-built pages', () => {
     const pages = [
       [make('a', 72, 700), make('b', 150, 700), make('c', 72, 680, { eol: true })],

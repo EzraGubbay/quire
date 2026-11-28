@@ -138,6 +138,36 @@ describe('pdfV2Pages: running headers and footers', () => {
     expect(t[5]).toBe('Body 6');
   });
 
+  it('N8: "Example N" body headings with a varying number are kept on every page', () => {
+    const t = texts(withLine(10, (n) => line(`Example ${n}`, 800)));
+    for (let i = 0; i < 10; i++) expect(t[i]).toBe(`Body ${i + 1}\nExample ${i + 1}`);
+    expect(texts(withLine(10, (n) => line(`Theorem ${n}.1`, 800)))[4]).toBe('Body 5\nTheorem 5.1');
+  });
+
+  it('N9: one body-sized "Exercise N" per page, inside the head zone, is kept', () => {
+    const t = texts(withLine(10, (n) => line(`Exercise ${n}`, 760)));
+    for (let i = 0; i < 10; i++) expect(t[i]).toBe(`Body ${i + 1}\nExercise ${i + 1}`);
+  });
+
+  it('strips a small running head whose number follows the page number (Algorithms | N)', () => {
+    const pages = deck(10, (n) => [
+      body('Ordinary body text that makes size ten the dominant size.', 500),
+      line(`Algorithms | ${n}`, 815, { fs: 8 }),
+    ]);
+    const t = texts(pages);
+    expect(t[0]).toBe('Body 1\nOrdinary body text that makes size ten the dominant size.\nAlgorithms | 1');
+    for (let i = 1; i < 10; i++)
+      expect(t[i]).toBe(`Body ${i + 1}\nOrdinary body text that makes size ten the dominant size.`);
+  });
+
+  it('keeps a small line whose number does not follow the page number', () => {
+    const pages = deck(10, (n) => [
+      body('Ordinary body text that makes size ten the dominant size.', 500),
+      line(`Chapter ${Math.ceil(n / 3)}`, 815, { fs: 8 }),
+    ]);
+    expect(texts(pages)[4]).toContain('Chapter 2');
+  });
+
   it('strips at most three lines per zone per page, outermost first', () => {
     const pages = deck(10, () => [line('one', 10), line('two', 20), line('three', 30), line('four', 40)]);
     const t = texts(pages);
@@ -316,6 +346,19 @@ describe('pdfV2Pages: scattered diagram labels', () => {
     expect(labels.slice(1, 3)).toEqual(['\u05D1', '\u05D2']);
   });
 
+  it('reads a multi-word Hebrew label in logical order inside the collapsed line', () => {
+    const lines = linesOf([
+      item('\u05D0', 200, 700, true),
+      item('\u05E2\u05D5\u05DC\u05DD', 250, 680, true),
+      item('\u05E9\u05DC\u05D5\u05DD', 275, 680, true),
+      item('\u05D2', 150, 680, true),
+      item('\u05D3', 280, 660, true),
+      item('\u05D4', 120, 660, true),
+    ]);
+    const text = pdfV2Pages([page(1, lines)]).pages[0]?.text;
+    expect(text).toContain('\u05E9\u05DC\u05D5\u05DD \u05E2\u05D5\u05DC\u05DD');
+  });
+
   it('keeps the lines around a run', () => {
     const lines = [
       line('The tree below is balanced.', 740),
@@ -381,6 +424,38 @@ describe('pdfV2Pages: after-word footnote markers', () => {
     const out = textOf([line('A word^* here.', 600), small('* Note that this holds.')]).pages[0]?.text;
     expect(out).toContain('A word[*] here.');
     expect(out).toContain('[*] Note that this holds.');
+  });
+
+  it('leaves exponents of function names alone', () => {
+    const out = textOf([
+      line('sin^2 x + cos^2 x = 1', 600),
+      line('Then log^2 n grows.', 580),
+      small('2 Proof in the appendix.'),
+    ]).pages[0]?.text;
+    expect(out).toContain('sin^2 x + cos^2 x = 1');
+    expect(out).toContain('Then log^2 n grows.');
+  });
+
+  it('leaves a unit exponent alone, and a marker followed by math', () => {
+    const out = textOf([
+      line('The room has 12 meters^2 of floor.', 600),
+      line('Set value^2 + 1 here.', 580),
+      small('2 Proof in the appendix.'),
+    ]).pages[0]?.text;
+    expect(out).toContain('12 meters^2 of floor.');
+    expect(out).toContain('value^2 + 1');
+  });
+
+  it('does not link on a math-flagged page', () => {
+    const filler = line('A long filler line of ordinary body text.', 500);
+    const p = page(
+      1,
+      [filler, line('Break recursion^2 into parts.', 600), small('2 Proof in the appendix.')],
+      {
+        math: true,
+      },
+    );
+    expect(pdfV2Pages([p]).pages[0]?.text).toContain('recursion^2');
   });
 
   it('only links a marker that has its own footnote', () => {
