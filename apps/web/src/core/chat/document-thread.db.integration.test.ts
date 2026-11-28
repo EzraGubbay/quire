@@ -17,7 +17,7 @@ const projectIds: string[] = [];
 async function newProject(): Promise<Project> {
   const [p] = await db
     .insert(projects)
-    .values({ slug: `doc-thread-${RUN}-${projectIds.length}`, name: 'it', kind: 'course' })
+    .values({ slug: `doc-thread-${RUN}-${projectIds.length}`, name: 'it', kind: 'research' })
     .returning();
   if (!p) throw new Error('no project');
   projectIds.push(p.id);
