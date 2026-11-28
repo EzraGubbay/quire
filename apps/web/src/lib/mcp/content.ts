@@ -16,6 +16,9 @@ import {
   parsePageSpec,
   SPARSE_CHARS,
 } from '@/core/content/page-text';
+import { type ExtractionMcpMode, getExtractionMcpMode } from '@/core/extraction/settings';
+import { readExtraction } from '@/core/extraction/store';
+import { db } from '@/db/client';
 import type { Document } from '@/db/schema';
 import { getDocument, getDocumentPages } from '@/lib/documents';
 import { filePath, readStoredFile } from '@/lib/files';
@@ -153,6 +156,8 @@ export async function loadDoc(course: string, fileId: string, scope: McpScope): 
 function pageTextDeps(): PageTextDeps {
   return {
     storedPages: (id) => getDocumentPages(id),
+    readExtraction: (id, extractor, version) => readExtraction(db, id, extractor, version),
+    log: (message) => console.warn(message),
     readFile: (rel) => readStoredFile(rel),
     openPdf: (bytes) => openPdfAnalyzer(bytes, SPARSE_CHARS),
     async readCache(rel) {
@@ -177,13 +182,32 @@ function pageTextDeps(): PageTextDeps {
   };
 }
 
-/** Page text and figure/math flags for a get_file call; see core/content/page-text.ts. */
-export function loadPageContent(
+/**
+ * The system-wide `extraction.mcp` setting, read on every call so a switch takes effect on the next read. Any
+ * failure reads as legacy: serving the old text is always safe.
+ */
+async function mcpMode(): Promise<ExtractionMcpMode> {
+  try {
+    return await getExtractionMcpMode(db);
+  } catch (err) {
+    console.warn('[content] extraction mode unreadable', (err as Error)?.name ?? 'Error');
+    return 'legacy';
+  }
+}
+
+/**
+ * Page text and figure/math flags for a get_file call; see core/content/page-text.ts. Only the course scope can
+ * be served the new extraction (when the setting says so): the research server passes its own scope, or none,
+ * and always gets legacy text without reading the setting.
+ */
+export async function loadPageContent(
   doc: Document,
   pages?: string,
   budget: number = TEXT_BUDGET,
+  opts: { scope?: McpScope } = {},
 ): Promise<PageContent> {
-  return loadCorePageContent(doc, { pages, budget }, pageTextDeps());
+  const mode = opts.scope?.kind === 'course' ? await mcpMode() : 'legacy';
+  return loadCorePageContent(doc, { pages, budget, mode }, pageTextDeps());
 }
 
 /** JPEG page images as base64, in page order (cached on disk after the first render). A page that rendered blank

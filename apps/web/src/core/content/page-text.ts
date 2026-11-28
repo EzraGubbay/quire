@@ -3,6 +3,11 @@
 // `@/lib`; lib/mcp/content.ts binds the real ones.
 
 import type { PdfPages } from '@/core/extraction/job';
+import { PDF_V2_VERSION } from '@/core/extraction/pdf-v2';
+import { comparableContentHash } from '@/core/extraction/plan';
+import { PPTX_READER_VERSION } from '@/core/extraction/pptx';
+import type { ExtractionMcpMode } from '@/core/extraction/settings';
+import type { ExtractedPage, Extraction, Extractor } from '@/core/extraction/store';
 import type { Document } from '@/db/schema';
 
 /** A page with less extractable text than this is treated as a figure / scan. */
@@ -52,6 +57,14 @@ export function formatRanges(pages: number[]): string {
   return parts.join(',');
 }
 
+export type PageTextSource = 'legacy' | Extractor;
+
+/** What a v2-served page adds to its header: its slide title, and whether the slide has a picture or chart. */
+export interface PageHeading {
+  title?: string;
+  figure: boolean;
+}
+
 export interface PageContent {
   pageCount: number;
   /** The requested pages (parsePageSpec of the selection). */
@@ -60,6 +73,10 @@ export interface PageContent {
   texts: Map<number, string>;
   figures: Set<number>;
   math: Set<number>;
+  /** Pages served from the new extraction's rows; a legacy page has no entry (plain header). */
+  headings: Map<number, PageHeading>;
+  /** Where the text came from. A v2 document can still have legacy pages (see `headings`). */
+  source: PageTextSource;
 }
 
 export type CachedPage = { t: string; f?: 1; m?: 1 };
@@ -75,9 +92,15 @@ export interface PageTextDeps {
   readCache(rel: string): Promise<string | null>;
   /** Writes the cache atomically; a failed write is swallowed (it only costs a re-extract). */
   writeCache(rel: string, json: string): Promise<void>;
+  /** A stored extraction at exactly this version, or undefined. */
+  readExtraction(documentId: string, extractor: Extractor, version: number): Promise<Extraction | undefined>;
+  log(message: string): void;
 }
 
-export type PageTextDoc = Pick<Document, 'id' | 'projectId' | 'filePath' | 'fileSize' | 'pageCount'>;
+export type PageTextDoc = Pick<
+  Document,
+  'id' | 'projectId' | 'filePath' | 'fileSize' | 'pageCount' | 'contentHash' | 'originalPath'
+>;
 
 /** <project>/<doc>.mcp-text-v<N>-legacy-<size>.json: the version and the file size invalidate it. */
 export const textCachePath = (doc: Pick<Document, 'projectId' | 'id' | 'fileSize'>): string =>
@@ -101,12 +124,12 @@ async function readTextCache(deps: PageTextDeps, rel: string): Promise<TextCache
  * wanted pages as the text budget can show are analysed, and each analysed page is cached on disk. The stored
  * rows remain the fallback when the PDF is missing, too large or unreadable.
  */
-export async function loadPageContent(
+async function loadLegacyPageContent(
   doc: PageTextDoc,
-  opts: { pages?: string; budget: number },
+  pages: string | undefined,
+  budget: number,
   deps: PageTextDeps,
 ): Promise<PageContent> {
-  const { pages, budget } = opts;
   const rows = await deps.storedPages(doc.id);
   const texts = new Map(rows.map((r) => [r.pageNo, r.text]));
   const figures = new Set<number>();
@@ -117,7 +140,15 @@ export async function loadPageContent(
       throw new Error('No stored text for this large PDF. Use get_page_images to read its pages.');
     }
     const pageCount = doc.pageCount ?? texts.size;
-    return { pageCount, wanted: parsePageSpec(pages, pageCount), texts, figures, math };
+    return {
+      pageCount,
+      wanted: parsePageSpec(pages, pageCount),
+      texts,
+      figures,
+      math,
+      headings: new Map(),
+      source: 'legacy',
+    };
   }
 
   const source = doc.filePath;
@@ -156,9 +187,95 @@ export async function loadPageContent(
       // Unreadable PDF: the stored text stands in. With nothing stored there is nothing to fall back to.
       if (rows.length === 0) throw err;
     }
-    return { pageCount, wanted, texts, figures, math };
+    return { pageCount, wanted, texts, figures, math, headings: new Map(), source: 'legacy' };
   } finally {
     await Promise.resolve(analyzer?.close()).catch(() => undefined);
     if (added > 0) await deps.writeCache(cacheRel, JSON.stringify(cache));
   }
+}
+
+/**
+ * Whether a stored extraction may stand in for the document's PDF text. The page count must match (a count
+ * mismatch means the PDF changed after extraction, so pages would misalign), and the hashes must not disagree:
+ * rows are usable when their `sourceHash` is null, the document's comparable hash is null, or they are equal.
+ */
+export function servable(doc: PageTextDoc, ex: Extraction): boolean {
+  const n = doc.pageCount;
+  if (n === null || !Number.isInteger(n) || n < 1 || ex.pages.length !== n) return false;
+  const h = comparableContentHash(doc, ex.extractor);
+  return ex.sourceHash === null || h === null || ex.sourceHash === h;
+}
+
+/**
+ * The extraction to serve for a document, or undefined for the legacy path. A pptx-v1 extraction at exactly the
+ * current reader version wins (it reads the original's XML), then pdf-v2 at exactly its current version; an older
+ * version is never served. A read error counts as "none".
+ */
+export async function pickV2Source(
+  doc: PageTextDoc,
+  deps: Pick<PageTextDeps, 'readExtraction' | 'log'>,
+): Promise<Extraction | undefined> {
+  try {
+    for (const [extractor, version] of [
+      ['pptx-v1', PPTX_READER_VERSION],
+      ['pdf-v2', PDF_V2_VERSION],
+    ] as const) {
+      const ex = await deps.readExtraction(doc.id, extractor, version);
+      if (ex && servable(doc, ex)) return ex;
+    }
+  } catch (err) {
+    deps.log(`[content] extraction unreadable (${(err as Error)?.name ?? 'Error'})`);
+  }
+  return undefined;
+}
+
+/**
+ * Page text and flags for a get_file call. In `legacy` mode (the default) this is exactly the PDF-text loader and
+ * never touches the extraction store. In `v2` mode a document with a current, fresh extraction is served from its
+ * rows, and any page those rows lack or show as empty falls back to the legacy loader; a document with no usable
+ * extraction is served entirely by the legacy loader.
+ */
+export async function loadPageContent(
+  doc: PageTextDoc,
+  opts: { pages?: string; budget: number; mode?: ExtractionMcpMode },
+  deps: PageTextDeps,
+): Promise<PageContent> {
+  const { pages, budget } = opts;
+  const ex = opts.mode === 'v2' ? await pickV2Source(doc, deps) : undefined;
+  if (!ex) return loadLegacyPageContent(doc, pages, budget, deps);
+
+  const wanted = parsePageSpec(pages, doc.pageCount as number);
+  const byNo = new Map(ex.pages.map((p) => [p.pageNo, p] as const));
+  const texts = new Map<number, string>();
+  const figures = new Set<number>();
+  const math = new Set<number>();
+  const headings = new Map<number, PageHeading>();
+  const missing: number[] = [];
+  let used = 0;
+  for (const n of wanted) {
+    const row: ExtractedPage | undefined = byNo.get(n);
+    const { picture, chart, smartArt, table } = row?.flags ?? {};
+    // A blank row with no visual flag means v2 thinks the slide is empty: ask the legacy path instead.
+    if (!row || (row.text.trim() === '' && !(picture || chart || smartArt || table))) {
+      missing.push(n);
+      continue;
+    }
+    texts.set(n, row.text);
+    const figure = Boolean(picture || chart);
+    if (figure) figures.add(n);
+    if (row.flags.math) math.add(n);
+    headings.set(n, { ...(row.title ? { title: row.title } : {}), figure });
+    // buildTextResult stops at the first page that overflows the budget; nothing later is shown.
+    used += row.text.length;
+    if (used > budget) break;
+  }
+  if (missing.length > 0) {
+    const leg = await loadLegacyPageContent(doc, formatRanges(missing), budget, deps);
+    for (const n of missing) {
+      texts.set(n, leg.texts.get(n) ?? '');
+      if (leg.figures.has(n)) figures.add(n);
+      if (leg.math.has(n)) math.add(n);
+    }
+  }
+  return { pageCount: doc.pageCount as number, wanted, texts, figures, math, headings, source: ex.extractor };
 }

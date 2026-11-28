@@ -14,6 +14,10 @@ process.env.FILES_DIR = tmp;
 const getDocument = vi.fn();
 const getDocumentPages = vi.fn();
 vi.mock('@/lib/documents', () => ({ getDocument, getDocumentPages }));
+vi.mock('@/core/extraction/settings', async (orig) => ({
+  ...(await orig<typeof import('@/core/extraction/settings')>()),
+  getExtractionMcpMode: async () => 'legacy',
+}));
 const resolveCourse = vi.fn();
 const resolveFile = vi.fn();
 const readFileBytes = vi.fn();

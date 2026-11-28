@@ -104,7 +104,7 @@ export async function textToolResult(
         (doc.originalPath ? ' The original upload is available with format="original" (raw binary).' : ''),
     );
   }
-  const content = await loadPageContent(doc, pages);
+  const content = await loadPageContent(doc, pages, undefined, { scope });
   const result = buildTextResult({
     title: doc.title,
     courseName,
@@ -176,7 +176,7 @@ export async function imagesToolResult(
 /** First budget's worth of a PDF's page text, for resources/read. */
 export async function pagesAsText(course: string, fileId: string, scope: McpScope): Promise<string> {
   const { doc, courseName } = await loadDoc(course, fileId, scope);
-  const content = await loadPageContent(doc);
+  const content = await loadPageContent(doc, undefined, undefined, { scope });
   return buildTextResult({
     title: doc.title,
     courseName,
