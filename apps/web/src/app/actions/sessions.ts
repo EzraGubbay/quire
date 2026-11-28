@@ -70,6 +70,7 @@ export async function createSessionAction(_prev: ActionState, formData: FormData
   });
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? 'Invalid input' };
   const project = await projectOr404(parsed.data.slug);
+  if (project.kind !== 'course') return { error: 'Sessions belong to courses.' };
   const s = await createSession(project.id, {
     kind: parsed.data.kind,
     number: parsed.data.number,
@@ -98,6 +99,7 @@ export async function dropSessionFilesAction(_prev: ActionState, formData: FormD
     if (f.size > MAX_DECK_BYTES) return { error: `${f.name} is larger than 100 MB.` };
   }
   const project = await projectOr404(slug);
+  if (project.kind !== 'course') return { error: 'Sessions belong to courses.' };
   const base = projectBase(project);
   let created = 0;
   let firstId: string | null = null;
