@@ -1,12 +1,15 @@
 // The agent posts its session-probe result and sync summary here; also a heartbeat.
 import { z } from 'zod';
 import { json, readJson } from '@/lib/api';
+import { assertRouteCaller } from '@/lib/assert-caller';
 import { getLemidaState, type LemidaState, saveLemidaState } from '@/lib/lemida/state';
 
 export const dynamic = 'force-dynamic';
 
 /** Current session + heartbeat, read by the global status dot in the courses chrome (it polls this). */
-export async function GET() {
+export async function GET(req: Request) {
+  const denied = await assertRouteCaller(req, 'user');
+  if (denied) return denied;
   const state = await getLemidaState();
   return json({
     sessionStatus: state.sessionStatus,
@@ -24,6 +27,8 @@ const schema = z.object({
 });
 
 export async function POST(req: Request) {
+  const denied = await assertRouteCaller(req, 'user');
+  if (denied) return denied;
   const body = await readJson(req, schema);
   if (!body.ok) return body.res;
   const now = new Date().toISOString();

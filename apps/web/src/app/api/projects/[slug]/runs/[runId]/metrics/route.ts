@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { apiError, json, projectFromSlug, readJson } from '@/lib/api';
+import { assertRouteCaller } from '@/lib/assert-caller';
 import { getMetrics, getRun, logMetrics } from '@/lib/experiments';
 
 export const dynamic = 'force-dynamic';
@@ -17,6 +18,8 @@ const schema = z.union([
 ]);
 
 export async function POST(req: Request, ctx: { params: Promise<{ slug: string; runId: string }> }) {
+  const denied = await assertRouteCaller(req, 'user');
+  if (denied) return denied;
   const { slug, runId } = await ctx.params;
   const project = await projectFromSlug(slug);
   if (!project) return apiError('project not found', 404);
@@ -41,7 +44,9 @@ export async function POST(req: Request, ctx: { params: Promise<{ slug: string; 
   return json({ ok: true, logged: points.length });
 }
 
-export async function GET(_req: Request, ctx: { params: Promise<{ slug: string; runId: string }> }) {
+export async function GET(req: Request, ctx: { params: Promise<{ slug: string; runId: string }> }) {
+  const denied = await assertRouteCaller(req, 'user');
+  if (denied) return denied;
   const { slug, runId } = await ctx.params;
   const project = await projectFromSlug(slug);
   if (!project) return apiError('project not found', 404);

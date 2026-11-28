@@ -3,7 +3,7 @@
 // through on exactly this path; this route re-checks it and REJECTS the master QUIRE_API_KEY (one credential per
 // connector). AUTH_MODE=none (local/e2e) stays open. An unset key means closed (401).
 import { createMcpHandler } from 'mcp-handler';
-import { isResearchApiKeyAuthorization } from '@/lib/api-key';
+import { assertRouteCaller } from '@/lib/assert-caller';
 import { registerQuireResearchMcp } from '@/lib/mcp-research/server';
 
 export const runtime = 'nodejs';
@@ -19,14 +19,11 @@ const mcp = createMcpHandler(
   { basePath: '/research', verboseLogs: process.env.NODE_ENV !== 'production', maxDuration: 60 },
 );
 
-const guarded = (req: Request): Response | Promise<Response> => {
-  // Same default as @/auth and requireSession.
-  if ((process.env.AUTH_MODE ?? 'none') !== 'none') {
-    if (!isResearchApiKeyAuthorization(req.headers.get('authorization'))) {
-      return new Response('Unauthorized', { status: 401 });
-    }
-  }
+async function guarded(req: Request): Promise<Response> {
+  // The shared caller rule: auth off or the research key; the master key and sessions are refused.
+  const denied = await assertRouteCaller(req, 'research-mcp');
+  if (denied) return denied;
   return mcp(req);
-};
+}
 
 export { guarded as GET, guarded as POST, guarded as DELETE };
