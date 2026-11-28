@@ -2,6 +2,7 @@
 import { revalidatePath } from 'next/cache';
 import { after } from 'next/server';
 import { indexOwner } from '@/lib/ai/index';
+import { assertRouteCaller } from '@/lib/assert-caller';
 import { createDeckDocument } from '@/lib/documents';
 import { getProjectBySlug, projectBase } from '@/lib/projects';
 import { attachWarning, getSession } from '@/lib/sessions';
@@ -11,6 +12,8 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 export async function POST(req: Request, ctx: { params: Promise<{ slug: string; sessionId: string }> }) {
+  const denied = await assertRouteCaller(req, 'user');
+  if (denied) return denied;
   const { slug, sessionId } = await ctx.params;
   const project = await getProjectBySlug(slug);
   if (!project) return json({ error: 'Course not found.' }, 404);

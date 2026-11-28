@@ -46,7 +46,22 @@ export function visualOrder(logical: string): string {
 const hex = (n: number, width: number) => n.toString(16).toUpperCase().padStart(width, '0');
 const utf16 = (c: string) => Array.from({ length: c.length }, (_, i) => hex(c.charCodeAt(i), 4)).join('');
 
-export function tinyPdf(pages: TinyPage[]): Uint8Array {
+/** Per-font overrides; a font without an entry is built exactly as before. */
+export interface TinyFontOptions {
+  /**
+   * `false` leaves the ToUnicode map out entirely (and the glyph names unknown), so pdf.js reports each glyph as
+   * its raw character code. An object maps individual glyph characters to the text the map should give them
+   * (any other glyph maps to itself).
+   */
+  toUnicode?: false | Record<string, string>;
+  /** Advance of every glyph, as a fraction of the font size (default `GLYPH_EM`). */
+  advance?: number;
+}
+
+export function tinyPdf(
+  pages: TinyPage[],
+  opts: { fonts?: Record<string, TinyFontOptions> } = {},
+): Uint8Array {
   const fonts = new Map<string, string[]>();
   for (const page of pages) {
     for (const run of page.runs) {
@@ -73,15 +88,18 @@ export function tinyPdf(pages: TinyPage[]): Uint8Array {
   );
   const fontIds = fontNames.map((name) => {
     const chars = fonts.get(name) as string[];
+    const fontOpts = opts.fonts?.[name] ?? {};
+    const advance = fontOpts.advance ?? GLYPH_EM;
+    const toUnicodeOf = (c: string): string => (fontOpts.toUnicode ? (fontOpts.toUnicode[c] ?? c) : c);
     const cmap = [
       '/CIDInit /ProcSet findresource begin 12 dict begin begincmap',
       '/CMapName /Tiny def /CMapType 2 def',
       '1 begincodespacerange <00> <FF> endcodespacerange',
       `${chars.length} beginbfchar`,
-      ...chars.map((c, i) => `<${hex(i + 1, 2)}> <${utf16(c)}>`),
+      ...chars.map((c, i) => `<${hex(i + 1, 2)}> <${utf16(toUnicodeOf(c))}>`),
       'endbfchar endcmap CMapName currentdict /CMap defineresource pop end end',
     ].join('\n');
-    const toUnicode = add(stream('', cmap));
+    const toUnicode = fontOpts.toUnicode === false ? undefined : add(stream('', cmap));
     // pdf.js only starts a new text item at a font change when the fonts' names differ.
     const descriptor = add(
       `<< /Type /FontDescriptor /FontName /Tiny-${name} /Flags 4 /FontBBox [0 0 500 700] /ItalicAngle 0 ` +
@@ -93,8 +111,8 @@ export function tinyPdf(pages: TinyPage[]): Uint8Array {
         `/CharProcs << /box ${glyph} 0 R >>`,
         `/Encoding << /Type /Encoding /Differences [1 ${chars.map(() => '/box').join(' ')}] >>`,
         `/FirstChar 1 /LastChar ${chars.length}`,
-        `/Widths [${chars.map((c) => (isMark(c) ? 0 : GLYPH_EM * 1000)).join(' ')}]`,
-        `/Resources << >> /ToUnicode ${toUnicode} 0 R /FontDescriptor ${descriptor} 0 R >>`,
+        `/Widths [${chars.map((c) => (isMark(c) ? 0 : advance * 1000)).join(' ')}]`,
+        `/Resources << >> ${toUnicode === undefined ? '' : `/ToUnicode ${toUnicode} 0 R `}/FontDescriptor ${descriptor} 0 R >>`,
       ].join('\n'),
     );
   });

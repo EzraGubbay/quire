@@ -22,6 +22,12 @@ export interface PageAnalysis {
 /** Share of the page an embedded image / figure must cover for the page to count as a figure page. */
 export const FIGURE_MIN_COVERAGE = 0.02;
 
+/** `version: 2` selects the opt-in layout; `styles` is pdf.js's `textContent.styles` (font name → style). */
+export interface LayoutItemsOptions {
+  version?: 1 | 2;
+  styles?: Record<string, { fontFamily?: string } | undefined>;
+}
+
 interface RawTextItem {
   str: string;
   dir?: string;
@@ -34,7 +40,7 @@ interface RawTextItem {
 /**
  * Strip characters a Postgres `text` column can't hold. PDF text layers routinely emit a NUL (`\u0000`)
  * or other control byte for some glyphs, and — rarely — an unpaired UTF-16 surrogate; any one of them makes
- * the whole page insert fail. Keep tab and newline; keep valid surrogate pairs (astral chars like 𝔸, emoji).
+ * the whole page insert fail. Keep tab and newline; keep valid surrogate pairs (astral chars like \u{1D538}, emoji).
  */
 export function cleanPdfText(s: string): string {
   // biome-ignore lint/suspicious/noControlCharactersInRegex: matching control characters is exactly the point.
@@ -63,7 +69,10 @@ function joinItems(items: RawTextItem[]): string {
 /**
  * Page text (reading order, real word gaps) and its math score from pdf.js text items. Exported for tests.
  */
-export function layoutItems(rawItems: unknown[]): { text: string; mathScore: number } {
+export function layoutItems(
+  rawItems: unknown[],
+  opts: LayoutItemsOptions = {},
+): { text: string; mathScore: number; unmapped?: number } {
   const items = (rawItems as RawTextItem[]).filter((it) => typeof it.str === 'string');
   const placed: PdfTextItem[] = [];
   let upright = 0;
@@ -83,13 +92,18 @@ export function layoutItems(rawItems: unknown[]): { text: string; mathScore: num
       fontSize: Math.hypot(a, b) || 1,
       fontName: it.fontName ?? '',
       eol: it.hasEOL === true,
+      ...(opts.version === 2 ? { mono: opts.styles?.[it.fontName ?? '']?.fontFamily === 'monospace' } : {}),
     });
   }
   // Positions only mean "left to right along a baseline" for upright text; rotated pages keep the plain join.
   if (sideways <= upright) {
     try {
-      const page = layoutPage(placed);
-      return { text: tidy(page.text), mathScore: page.mathScore };
+      const page = layoutPage(placed, { version: opts.version });
+      return {
+        text: tidy(page.text),
+        mathScore: page.mathScore,
+        ...(page.unmapped === undefined ? {} : { unmapped: page.unmapped }),
+      };
     } catch {
       // fall through to the plain join
     }
