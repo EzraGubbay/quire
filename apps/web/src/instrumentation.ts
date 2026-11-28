@@ -11,6 +11,12 @@ export async function register() {
     console.warn('[push] loop failed to start', (err as Error)?.name ?? 'Error');
   }
   try {
+    const { registerExtractionJob } = await import('./lib/extraction-job');
+    registerExtractionJob();
+  } catch (err) {
+    console.warn('[extract] handler failed to register', (err as Error)?.name ?? 'Error');
+  }
+  try {
     const { startJobWorker } = await import('./core/jobs/worker');
     startJobWorker({ installSignalHandlers: true });
   } catch (err) {

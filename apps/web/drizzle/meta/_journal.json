@@ -120,6 +120,13 @@
       "when": 1795867193782,
       "tag": "0016_material_lady_mastermind",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1795881164764,
+      "tag": "0017_third_blindfold",
+      "breakpoints": true
     }
   ]
 }
