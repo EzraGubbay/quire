@@ -7,9 +7,11 @@ import {
   type SessionIntegrityReport,
   type SessionRef,
 } from '@/core/sessions/integrity';
+import type { SessionRepairEntry } from '@/lib/session-repair';
 import { SESSION_LABEL } from '@/lib/sessions';
 import c from './session-check.module.css';
 import { SessionRepairControl } from './session-repair-control';
+import { SessionRepairsList } from './session-repairs-list';
 import s from './settings.module.css';
 
 const GROUP_LABEL: Record<AnomalyKind, string> = {
@@ -27,10 +29,12 @@ export function SessionCheckPanel({
   report,
   base,
   slug,
+  repairs = [],
 }: {
   report: SessionIntegrityReport;
   base: string;
   slug: string;
+  repairs?: SessionRepairEntry[];
 }) {
   const sessionHref = (r: SessionRef) =>
     `${base}/${r.kind === 'lecture' ? 'lectures' : 'recitations'}/${r.id}`;
@@ -159,6 +163,7 @@ export function SessionCheckPanel({
           })}
         </>
       )}
+      <SessionRepairsList slug={slug} repairs={repairs} />
     </section>
   );
 }

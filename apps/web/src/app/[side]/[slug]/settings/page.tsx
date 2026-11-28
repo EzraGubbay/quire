@@ -11,6 +11,7 @@ import { listMacros } from '@/lib/macros';
 import { currentFeature } from '@/lib/platform-server';
 import { getProjectBySlug, projectBase, projectMeta } from '@/lib/projects';
 import { loadSessionIntegrity } from '@/lib/session-integrity';
+import { listSessionRepairs } from '@/lib/session-repair';
 
 export const dynamic = 'force-dynamic';
 
@@ -26,6 +27,7 @@ export default async function ProjectSettingsPage({ params }: { params: Promise<
   ]);
   const lite = full.level === 'lite';
   const integrity = project.kind === 'course' && !lite ? await loadSessionIntegrity(project.id) : null;
+  const repairs = integrity ? await listSessionRepairs(project.id) : [];
   const extraction = project.kind === 'course' && !lite ? await loadExtractionOverview(project.id) : null;
   return (
     <div className={s.wrap}>
@@ -39,7 +41,7 @@ export default async function ProjectSettingsPage({ params }: { params: Promise<
           meta={projectMeta(project)}
         />
       )}
-      {integrity && <SessionCheckPanel report={integrity} base={base} slug={slug} />}
+      {integrity && <SessionCheckPanel report={integrity} base={base} slug={slug} repairs={repairs} />}
       {extraction && <ExtractionPanel slug={slug} base={base} overview={extraction} />}
       {!lite && (
         <MacrosPanel
