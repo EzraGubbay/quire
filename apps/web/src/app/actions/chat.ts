@@ -3,6 +3,7 @@
 import { THREAD_MODES, type ThreadMode } from '@quire/shared';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
+import { inDocumentScope } from '@/core/chat/document-thread';
 import type { ChatMessage, ChatThread } from '@/db/schema';
 import { reindexProject } from '@/lib/ai/index';
 import { clearProviderBlock, spendSummary } from '@/lib/ai/ledger';
@@ -82,7 +83,7 @@ export async function askContextAction(
     scope.questionId
       ? t.assignmentQuestionId === scope.questionId
       : documentId
-        ? t.documentId === documentId && !t.assignmentQuestionId
+        ? inDocumentScope(t, documentId)
         : !t.documentId && !t.assignmentQuestionId,
   );
   const newest = threads[0];
