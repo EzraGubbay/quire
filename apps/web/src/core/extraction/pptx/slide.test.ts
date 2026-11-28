@@ -5,11 +5,14 @@ import {
   chartexXml,
   chartFrame,
   chartXml,
+  diagramData,
+  diagramFrame,
   fld,
   graphicFrame,
   group,
   EMU_PER_INCH as IN,
   math,
+  notesXml,
   para,
   pic,
   run,
@@ -20,8 +23,9 @@ import {
   tinyPptx,
 } from '@/lib/testing/tiny-pptx';
 import { PptxError } from './errors';
+import { MAX_NOTES_CHARS } from './parts';
 import { openPptx, type PptxPackage, type SlideRef } from './presentation';
-import { MAX_AUX_PART_BYTES, noFlags, readSlide } from './slide';
+import { MAX_AUX_PART_BYTES, noFlags, readAux, readSlide } from './slide';
 
 const bx = (x: number, y: number, cx = IN, cy = IN / 2): TinyBox => ({ x, y, cx, cy });
 const read = (shapes: string[], opts?: TinyPptxOptions) => {
@@ -174,6 +178,74 @@ describe('paragraph text', () => {
   it('S14 gives empty text for a hidden slide without parsing it', () => {
     const xml = `<p:sld ${NS} show="0"><<<not xml`;
     const pkg = openPptx(tinyPptx([{ xml }]));
+    const ref = pkg.slides[0] as SlideRef;
+    expect(ref.hidden).toBe(true);
+    expect(readSlide(pkg, ref)).toEqual({ text: '', flags: noFlags() });
+  });
+
+  it('S33 appends speaker notes last, skipping the slide image and number placeholders', () => {
+    const pkg = openPptx(
+      tinyPptx([
+        {
+          shapes: [
+            sp([para('Title')], { ph: { type: 'title' }, box: bx(0, 0) }),
+            sp([para('Body')], { box: bx(0, IN) }),
+          ],
+          notes: ['Say hello', '\u05E9\u05DC\u05D5\u05DD \u05E2\u05D5\u05DC\u05DD'],
+        },
+      ]),
+    );
+    const r = readSlide(pkg, pkg.slides[0] as SlideRef);
+    expect(r.text).toBe(
+      'Title\n\nBody\n\nNotes: Say hello\n\u05E9\u05DC\u05D5\u05DD \u05E2\u05D5\u05DC\u05DD',
+    );
+    expect(r.title).toBe('Title');
+    expect(r.text).not.toContain('Slide image text');
+    expect(r.text).not.toContain('7');
+  });
+
+  it('S33a leaves the math flag alone for notes, and emits no block for empty notes', () => {
+    const withMath = tinyPptx([{ shapes: [], notes: ['x'] }], {
+      extra: {
+        'ppt/notesSlides/notesSlide1.xml': notesXml(['x']).replace(
+          '<a:r><a:rPr lang="en-US"/><a:t>x</a:t></a:r>',
+          math(),
+        ),
+      },
+    });
+    const pkg = openPptx(withMath);
+    const r = readSlide(pkg, pkg.slides[0] as SlideRef);
+    expect(r.flags.math).toBe(false);
+    const empty = openPptx(tinyPptx([{ shapes: [sp([para('A')], { box: bx(0, 0) })], notes: ['', ' '] }]));
+    expect(readSlide(empty, empty.slides[0] as SlideRef).text).toBe('A');
+  });
+
+  it('S33b caps long notes and gives a notes-only slide just the notes block', () => {
+    const pkg = openPptx(tinyPptx([{ shapes: [], notes: ['n'.repeat(5000)] }]));
+    const { text } = readSlide(pkg, pkg.slides[0] as SlideRef);
+    expect(text.startsWith('Notes: nnn')).toBe(true);
+    expect(Array.from(text)).toHaveLength('Notes: '.length + MAX_NOTES_CHARS + 1);
+    expect(text.endsWith('\u2026')).toBe(true);
+  });
+
+  it('S33c ignores a notes relationship of another type, and a corrupt notes part never fails the slide', () => {
+    const rels = [{ id: 'rIdN', type: 'image', target: '../notesSlides/notesSlide1.xml' }];
+    const a = openPptx(
+      tinyPptx([{ shapes: [sp([para('A')], { box: bx(0, 0) })], rels }], {
+        extra: { 'ppt/notesSlides/notesSlide1.xml': notesXml(['hidden by type']) },
+      }),
+    );
+    expect(readSlide(a, a.slides[0] as SlideRef).text).toBe('A');
+    const b = openPptx(
+      tinyPptx([{ shapes: [sp([para('A')], { box: bx(0, 0) })], notes: ['x'] }], {
+        extra: { 'ppt/notesSlides/notesSlide1.xml': '<p:notes><oops></p:notes>' },
+      }),
+    );
+    expect(readSlide(b, b.slides[0] as SlideRef).text).toBe('A');
+  });
+
+  it('S33d does not read the notes of a hidden slide', () => {
+    const pkg = openPptx(tinyPptx([{ shapes: [], show: false, notes: ['secret'] }]));
     const ref = pkg.slides[0] as SlideRef;
     expect(ref.hidden).toBe(true);
     expect(readSlide(pkg, ref)).toEqual({ text: '', flags: noFlags() });
@@ -439,6 +511,104 @@ describe('tables, frames and alternate content', () => {
     expect(r.text).toBe('');
     expect(r.flags.chart).toBe(true);
     expect(r.flags.smartArt).toBe(true);
+  });
+
+  it('S26e reads SmartArt through its data relationship, in Hebrew too', () => {
+    const rels = [{ id: 'rId9', type: 'diagramData', target: '../diagrams/data1.xml' }];
+    const nodes = [
+      { id: 'a', text: '\u05D0' },
+      { id: 'b', text: '\u05D1' },
+    ];
+    const pkg = openPptx(
+      tinyPptx([{ shapes: [diagramFrame('rId9', bx(0, 0, 4 * IN, 3 * IN))], rels }], {
+        extra: { 'ppt/diagrams/data1.xml': diagramData(nodes, { cat: 'process' }) },
+      }),
+    );
+    const r = readSlide(pkg, pkg.slides[0] as SlideRef);
+    expect(r.text).toBe('[diagram] \u05D0 \u2192 \u05D1');
+    expect(r.flags.smartArt).toBe(true);
+  });
+
+  it('S26f keeps the SmartArt flag and never throws when the data part is unusable', () => {
+    const rels = [{ id: 'rId9', type: 'diagramData', target: '../diagrams/data1.xml' }];
+    const cases: Record<string, TinyPptxOptions['extra']> = {
+      'a missing part': {},
+      'a malformed part': { 'ppt/diagrams/data1.xml': '<dgm:dataModel><oops></dgm:dataModel>' },
+      'a wrong root': { 'ppt/diagrams/data1.xml': '<p:sld xmlns:p="u"/>' },
+    };
+    for (const [label, extra] of Object.entries(cases)) {
+      const pkg = openPptx(
+        tinyPptx(
+          [{ shapes: [diagramFrame('rId9', bx(0, 0)), sp([para('after')], { box: bx(0, IN) })], rels }],
+          {
+            extra,
+          },
+        ),
+      );
+      const r = readSlide(pkg, pkg.slides[0] as SlideRef);
+      expect([label, r.text, r.flags.smartArt]).toEqual([label, 'after', true]);
+    }
+  });
+
+  it('S26h still reads the other slides when one has a very long chain of empty SmartArt nodes', () => {
+    const rels = [{ id: 'rId9', type: 'diagramData', target: '../diagrams/data1.xml' }];
+    // Lean points (about 100 bytes each) keep the part under the 1 MiB aux cap.
+    const N = 8000;
+    const pts = Array.from({ length: N }, (_, i) => `<dgm:pt modelId="e${i}"/>`).join('');
+    const cxns = Array.from(
+      { length: N },
+      (_, i) => `<dgm:cxn srcId="${i ? `e${i - 1}` : 'doc'}" destId="e${i}" srcOrd="0"/>`,
+    ).join('');
+    const chain = `<dgm:dataModel xmlns:dgm="http://schemas.openxmlformats.org/drawingml/2006/diagram"><dgm:ptLst><dgm:pt modelId="doc" type="doc"/>${pts}</dgm:ptLst><dgm:cxnLst>${cxns}</dgm:cxnLst></dgm:dataModel>`;
+    expect(chain.length).toBeLessThan(MAX_AUX_PART_BYTES);
+    const pkg = openPptx(
+      tinyPptx(
+        [
+          { shapes: [diagramFrame('rId9', bx(0, 0)), sp([para('first')], { box: bx(0, IN) })], rels },
+          { shapes: [sp([para('second')], { box: bx(0, 0) })] },
+        ],
+        { extra: { 'ppt/diagrams/data1.xml': chain } },
+      ),
+    );
+    expect(readSlide(pkg, pkg.slides[0] as SlideRef).text).toBe('first');
+    expect(readSlide(pkg, pkg.slides[1] as SlideRef).text).toBe('second');
+  });
+
+  it('S26i degrades a PptxError or RangeError from an aux reader, and rethrows anything else', () => {
+    const pkg = openPptx(
+      tinyPptx([{ shapes: [], rels: [{ id: 'rId9', type: 'chart', target: '../charts/chart1.xml' }] }], {
+        extra: { 'ppt/charts/chart1.xml': chartXml({ title: 'T' }) },
+      }),
+    );
+    const rel = pkg.rels('ppt/slides/slide1.xml').get('rId9');
+    const run = (e: Error) =>
+      readAux(pkg, 'ppt/slides/slide1.xml', rel, /\/chart$/, () => {
+        throw e;
+      });
+    expect(run(new PptxError('unsupported', 'x', 'p'))).toBeUndefined();
+    expect(run(new RangeError('Maximum call stack size exceeded'))).toBeUndefined();
+    expect(() => run(new TypeError('bug'))).toThrow(TypeError);
+  });
+
+  it('S26g reads a Hebrew diagram and Hebrew text in one row right to left', () => {
+    const rels = [{ id: 'rId9', type: 'diagramData', target: '../diagrams/data1.xml' }];
+    const pkg = openPptx(
+      tinyPptx(
+        [
+          {
+            shapes: [
+              diagramFrame('rId9', bx(0, 0, 4 * IN, IN)),
+              sp([para('\u05E9\u05DC\u05D5\u05DD', { rtl: true })], { box: bx(6 * IN, 0, 4 * IN, IN) }),
+            ],
+            rels,
+          },
+        ],
+        { extra: { 'ppt/diagrams/data1.xml': diagramData([{ id: 'a', text: '\u05D0' }], { cat: 'list' }) } },
+      ),
+    );
+    expect(readSlide(pkg, pkg.slides[0] as SlideRef).text).toBe(
+      '\u05E9\u05DC\u05D5\u05DD\n\n[diagram] \u05D0',
+    );
   });
 
   it('S26a reads a chart title and series names behind the frame', () => {
