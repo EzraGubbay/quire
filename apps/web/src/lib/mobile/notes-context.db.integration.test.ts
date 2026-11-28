@@ -75,14 +75,18 @@ describe.skipIf(!run)('note context and session-note mapping (integration)', () 
     const noteB = await newNote(A.id, 'b', { sessionId: l1.id, createdAt: at(5), updatedAt: at(6) });
     const noteL2 = await newNote(A.id, 'l2', { sessionId: l2.id, createdAt: at(1), updatedAt: at(1) });
     const loose = await newNote(A.id, 'loose', { folderId: raw.id });
+    // A note pointing at a documents-scope folder (invalid data) gets no folder context.
+    const slides = await newFolder(A.id, 'documents', 'Slides');
+    const stray = await newNote(A.id, 'stray', { folderId: slides.id });
     const noteOther = await newNote(B.id, 'other', { sessionId: lb.id });
 
-    const rows: Note[] = [noteA, noteB, noteL2, loose];
+    const rows: Note[] = [noteA, noteB, noteL2, loose, stray];
     const ctx = await noteContexts(A.id, rows);
     expect(ctx.get(noteA.id)).toEqual({ folder: 'Raw', session: { kind: 'lecture', number: 1 } });
     expect(ctx.get(noteB.id)).toEqual({ folder: undefined, session: { kind: 'lecture', number: 1 } });
     expect(ctx.get(noteL2.id)).toEqual({ folder: undefined, session: { kind: 'lecture', number: 2 } });
     expect(ctx.get(loose.id)).toEqual({ folder: 'Raw', session: undefined });
+    expect(ctx.get(stray.id)).toEqual({ folder: undefined, session: undefined });
     expect(Object.keys(ctx.get(noteA.id)?.session ?? {}).sort()).toEqual(['kind', 'number']);
 
     expect((await sessionNote(A.id, l1.id))?.id).toBe(noteA.id);

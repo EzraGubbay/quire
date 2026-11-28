@@ -1,6 +1,6 @@
 // Note rules shared by every transport: each note's folder and session context. Plain Drizzle reads (no
 // Next-coupled lib); the context reads are injectable so the builder unit-tests with fakes.
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { db } from '@/db/client';
 import { type Folder, folders, type Note, type Session, sessions } from '@/db/schema';
 
@@ -15,8 +15,12 @@ export interface NoteContextSources {
 }
 
 export const DB_NOTE_SOURCES: NoteContextSources = {
+  // Notes folders only: matches the web note page and research list_project_files.
   folders: (projectId) =>
-    db.select({ id: folders.id, name: folders.name }).from(folders).where(eq(folders.projectId, projectId)),
+    db
+      .select({ id: folders.id, name: folders.name })
+      .from(folders)
+      .where(and(eq(folders.projectId, projectId), eq(folders.scope, 'notes'))),
   sessions: (projectId) =>
     db
       .select({ id: sessions.id, kind: sessions.kind, number: sessions.number })
