@@ -68,8 +68,9 @@ describe('repair op schemas', () => {
     expect(repairOpSchema.safeParse({ ...OPS[7], session: ptr(NEW_SESSION) }).success).toBe(false);
   });
 
-  it('rejects numbers outside 0..999 and unknown ops or choices', () => {
-    expect(repairOpSchema.safeParse({ ...OPS[4], to: 1000 }).success).toBe(false);
+  it('rejects numbers outside the stored range (ops) or 0..999 (choices) and unknown ops or choices', () => {
+    expect(repairOpSchema.safeParse({ ...OPS[4], to: 1000 }).success).toBe(true);
+    expect(repairOpSchema.safeParse({ ...OPS[4], to: 2_147_483_648 }).success).toBe(false);
     expect(repairOpSchema.safeParse({ ...OPS[4], to: -1 }).success).toBe(false);
     expect(repairOpSchema.safeParse({ ...OPS[4], to: 1.5 }).success).toBe(false);
     expect(repairOpSchema.safeParse({ op: 'dropTable' }).success).toBe(false);
