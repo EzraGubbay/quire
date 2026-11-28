@@ -14,6 +14,7 @@ import { PPTX_EXTRACTOR } from '@/core/extraction/pptx';
 import { readExtraction } from '@/core/extraction/store';
 import { db } from '@/db/client';
 import { documentPages, documents, pageExtractions, sessions } from '@/db/schema';
+import { listProjects } from '@/lib/projects';
 import { sessionTitle } from '@/lib/sessions';
 
 export interface ExtractionOverviewDoc {
@@ -120,6 +121,16 @@ export async function loadExtractionOverview(
     return doc;
   });
   return { docs, counts };
+}
+
+/** Deck counts per state across every course, archived ones included (a few queries per course). */
+export async function loadExtractionCounts(): Promise<Record<ExtractionState, number>> {
+  const total = emptyCounts();
+  for (const course of await listProjects({ kind: 'course', status: 'all' })) {
+    const { counts } = await loadExtractionOverview(course.id);
+    for (const state of Object.keys(total) as ExtractionState[]) total[state] += counts[state];
+  }
+  return total;
 }
 
 export interface ExtractionDiff {

@@ -2,16 +2,25 @@
 
 import { Button } from '@ezragubbay/folio';
 import { useState, useTransition } from 'react';
-import { cancelQueuedExtractionsAction, reextractCourseAction } from '@/app/actions/extraction';
+import {
+  cancelQueuedExtractionsAction,
+  reextractAllCoursesAction,
+  reextractCourseAction,
+} from '@/app/actions/extraction';
 import s from './settings.module.css';
 
-/** The only controls of the extraction preview: queue a re-extraction of this course, or cancel what is queued. */
-export function ExtractionActions({ slug }: { slug: string }) {
+/**
+ * The only controls of the extraction preview: queue a re-extraction, or cancel what is queued. For one course, or
+ * (without a slug) for every course.
+ */
+export function ExtractionActions({ slug }: { slug?: string }) {
   const [pending, start] = useTransition();
   const [result, setResult] = useState<string | null>(null);
   const reextract = (force: boolean) =>
     start(async () => {
-      const r = await reextractCourseAction(slug, force);
+      const r = await (slug === undefined
+        ? reextractAllCoursesAction(force)
+        : reextractCourseAction(slug, force));
       setResult(
         'error' in r
           ? r.error
