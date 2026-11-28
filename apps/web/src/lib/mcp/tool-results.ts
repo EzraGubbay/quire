@@ -3,6 +3,7 @@
 // server.ts; the only differences for COURSE_SCOPE are none, and RESEARCH_SCOPE uses its own resource URIs and
 // never prints the /api download URL (the research key cannot reach it).
 import type { ReadResourceResult } from '@modelcontextprotocol/sdk/types.js';
+import { documentMarkdown } from '@/core/markdown/document';
 import {
   buildTextResult,
   formatRanges,
@@ -95,7 +96,7 @@ export async function textToolResult(
 ): Promise<{ content: Content[] }> {
   const { doc, courseName } = await loadDoc(course, fileId, scope);
   if (doc.kind === 'markdown' && !doc.filePath) {
-    return text(`# ${doc.title}\n\n${doc.markdownBody ?? ''}`);
+    return text(documentMarkdown(doc.title, doc.markdownBody));
   }
   if (!doc.filePath) {
     return text(

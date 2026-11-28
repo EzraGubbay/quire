@@ -110,6 +110,7 @@ titled('tQ', '???');
 titled('tLong', 'A'.repeat(100));
 titled('tHe', 'הרצאה 3');
 titled('tEmoji', `${'A'.repeat(79)}😀`);
+titled('tParen', "Lecture (1) 'intro'");
 
 beforeEach(() => {
   getDocument.mockReset();
@@ -144,12 +145,22 @@ const PDF_NAME = "UTF-8''Week%203%20%20Graphs%20%20%20BFS";
 const WEB_PDF_HEADERS = {
   'content-type': 'application/pdf',
   'content-length': '1000',
-  'content-disposition': `inline; filename*=${PDF_NAME}.pdf`,
+  'content-disposition': `inline; filename="Week 3  Graphs   BFS.pdf"; filename*=${PDF_NAME}.pdf`,
+  'accept-ranges': 'bytes',
+  etag: PDF_ETAG,
   'cache-control': 'private, max-age=3600',
+};
+const MD_WEB_HEADERS = {
+  'content-type': 'text/markdown; charset=utf-8',
+  'content-disposition': `inline; filename="Notes  Dijkstra.md"; filename*=UTF-8''Notes%20%20Dijkstra.md`,
+  'accept-ranges': 'bytes',
+  etag: MD_ETAG,
+  'cache-control': 'private, no-store',
+  'content-length': '39',
 };
 const MOBILE_BASE = {
   'content-type': 'application/pdf',
-  'content-disposition': `inline; filename*=${PDF_NAME}.pdf`,
+  'content-disposition': `inline; filename="Week 3  Graphs   BFS.pdf"; filename*=${PDF_NAME}.pdf`,
   'accept-ranges': 'bytes',
   etag: PDF_ETAG,
   'cache-control': 'private, no-cache',
@@ -176,7 +187,7 @@ describe('web documents/[docId]/file', () => {
       expect(res.status).toBe(200);
       expect(headersOf(res)).toEqual({
         ...WEB_PDF_HEADERS,
-        'content-disposition': `attachment; filename*=${PDF_NAME}.pdf`,
+        'content-disposition': `attachment; filename="Week 3  Graphs   BFS.pdf"; filename*=${PDF_NAME}.pdf`,
       });
       expect(await bytes(res)).toEqual(PDF);
     }
@@ -184,29 +195,53 @@ describe('web documents/[docId]/file', () => {
     expect(headersOf(empty)).toEqual(WEB_PDF_HEADERS);
   });
 
-  it('ignores Range: 200 with the full body and no range, etag or accept-ranges headers', async () => {
+  it('Range bytes=0-99 answers 206 with a content-range', async () => {
     const res = await callWebFile('dPdf', '', { range: 'bytes=0-99' });
-    expect(res.status).toBe(200);
-    expect(headersOf(res)).toEqual(WEB_PDF_HEADERS);
-    expect(await bytes(res)).toEqual(PDF);
+    expect(res.status).toBe(206);
+    expect(headersOf(res)).toEqual({
+      ...WEB_PDF_HEADERS,
+      'content-range': 'bytes 0-99/1000',
+      'content-length': '100',
+    });
+    expect(await bytes(res)).toEqual(PDF.subarray(0, 100));
   });
 
-  it('serves markdown with no content-length and no-store', async () => {
+  it('an unsatisfiable Range answers 416; If-None-Match answers 304', async () => {
+    const r = await callWebFile('dPdf', '', { range: 'bytes=5000-' });
+    expect(r.status).toBe(416);
+    expect(r.headers.get('content-range')).toBe('bytes */1000');
+    const n = await callWebFile('dPdf', '', { 'if-none-match': PDF_ETAG });
+    expect(n.status).toBe(304);
+    expect(n.body).toBeNull();
+  });
+
+  it('HEAD answers the GET status and headers with no body', async () => {
+    for (const [id, expected] of [
+      ['dPdf', WEB_PDF_HEADERS],
+      ['dMd', MD_WEB_HEADERS],
+    ] as const) {
+      const res = await webFile.HEAD(
+        new Request(`http://x/api/projects/algo/documents/${id}/file`, { method: 'HEAD' }),
+        ctx({ slug: 'algo', docId: id }),
+      );
+      expect(res.status).toBe(200);
+      expect(headersOf(res)).toEqual(expected);
+      expect(res.body).toBeNull();
+    }
+  });
+
+  it('serves markdown with content-length, a content-hash etag and no-store', async () => {
     const res = await callWebFile('dMd');
     expect(res.status).toBe(200);
-    expect(headersOf(res)).toEqual({
-      'content-type': 'text/markdown; charset=utf-8',
-      'content-disposition': "inline; filename*=UTF-8''Notes%20%20Dijkstra.md",
-      'cache-control': 'private, no-store',
-    });
+    expect(headersOf(res)).toEqual(MD_WEB_HEADERS);
     expect(await res.text()).toBe(MD_BODY);
   });
 
-  it('markdown with a null body is just the heading; Range is ignored', async () => {
+  it('markdown with a null body is just the heading; Range bytes=0-9 answers 206', async () => {
     expect(await (await callWebFile('dMdNull')).text()).toBe('# T\n\n');
     const res = await callWebFile('dMd', '', { range: 'bytes=0-9' });
-    expect(res.status).toBe(200);
-    expect(await res.text()).toBe(MD_BODY);
+    expect(res.status).toBe(206);
+    expect(await res.text()).toBe(MD_BODY.slice(0, 10));
   });
 
   it('has no kind check: a research project serves by slug', async () => {
@@ -229,17 +264,24 @@ describe('web documents/[docId]/file', () => {
   });
 
   it.each([
-    ['tQ', 'document.pdf'],
-    ['tLong', `${'A'.repeat(80)}.pdf`],
-    ['tHe', '%D7%94%D7%A8%D7%A6%D7%90%D7%94%203.pdf'],
-  ])('filename for title variant %s', async (id, name) => {
+    ['tQ', 'document.pdf', 'document.pdf'],
+    ['tLong', `${'A'.repeat(80)}.pdf`, `${'A'.repeat(80)}.pdf`],
+    ['tHe', '_____ 3.pdf', '%D7%94%D7%A8%D7%A6%D7%90%D7%94%203.pdf'],
+    ['tParen', "Lecture (1) 'intro'.pdf", 'Lecture%20%281%29%20%27intro%27.pdf'],
+  ])('filename for title variant %s', async (id, ascii, name) => {
     const res = await callWebFile(id);
     expect(res.status).toBe(200);
-    expect(res.headers.get('content-disposition')).toBe(`inline; filename*=UTF-8''${name}`);
+    expect(res.headers.get('content-disposition')).toBe(
+      `inline; filename="${ascii}"; filename*=UTF-8''${name}`,
+    );
   });
 
-  it('KNOWN BUG: an emoji straddling the 80-unit truncation throws URIError (500); see #108', async () => {
-    await expect(callWebFile('tEmoji')).rejects.toThrow(URIError);
+  it('fixed (#108): an emoji straddling the 80-unit cut is kept whole (200)', async () => {
+    const res = await callWebFile('tEmoji');
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-disposition')).toBe(
+      `inline; filename="${'A'.repeat(79)}_.pdf"; filename*=UTF-8''${'A'.repeat(79)}%F0%9F%98%80.pdf`,
+    );
   });
 });
 
@@ -248,7 +290,9 @@ describe('web documents/[docId]/original', () => {
   const ORIG_HEADERS = {
     'content-type': PPTX,
     'content-length': '600',
-    'content-disposition': "attachment; filename*=UTF-8''Week%203%3A%20Graphs%20%2F%20BFS%3F.pptx",
+    'content-disposition': `attachment; filename="Week 3_ Graphs _ BFS_.pptx"; filename*=UTF-8''Week%203%3A%20Graphs%20%2F%20BFS%3F.pptx`,
+    'accept-ranges': 'bytes',
+    etag: ORIG_ETAG,
     'cache-control': 'private, max-age=3600',
   };
 
@@ -263,19 +307,35 @@ describe('web documents/[docId]/original', () => {
     const res = await callWebOriginal('dNamed');
     expect(headersOf(res)).toEqual({
       ...ORIG_HEADERS,
-      'content-disposition': "attachment; filename*=UTF-8''%D7%94%D7%A8%D7%A6%D7%90%D7%94%201.pptx",
+      'content-disposition': `attachment; filename="_____ 1.pptx"; filename*=UTF-8''%D7%94%D7%A8%D7%A6%D7%90%D7%94%201.pptx`,
     });
     expect(await bytes(res)).toEqual(ORIG);
   });
 
-  it('ignores download/inline query and Range', async () => {
+  it('ignores the download/inline query; Range bytes=0-9 answers 206', async () => {
     for (const q of ['?download=', '?inline=1']) {
       expect(headersOf(await callWebOriginal('dPdf', q))).toEqual(ORIG_HEADERS);
     }
     const res = await callWebOriginal('dPdf', '', { range: 'bytes=0-9' });
+    expect(res.status).toBe(206);
+    expect(headersOf(res)).toEqual({
+      ...ORIG_HEADERS,
+      'content-range': 'bytes 0-9/600',
+      'content-length': '10',
+    });
+    expect(await bytes(res)).toEqual(ORIG.subarray(0, 10));
+  });
+
+  it('HEAD answers the GET status and headers with no body; If-None-Match answers 304', async () => {
+    const res = await webOriginal.HEAD(
+      new Request('http://x/api/projects/algo/documents/dPdf/original', { method: 'HEAD' }),
+      ctx({ slug: 'algo', docId: 'dPdf' }),
+    );
     expect(res.status).toBe(200);
     expect(headersOf(res)).toEqual(ORIG_HEADERS);
-    expect(await bytes(res)).toEqual(ORIG);
+    expect(res.body).toBeNull();
+    const n = await callWebOriginal('dPdf', '', { 'if-none-match': ORIG_ETAG });
+    expect(n.status).toBe(304);
   });
 
   it('unknown extension is application/octet-stream', async () => {
@@ -283,7 +343,7 @@ describe('web documents/[docId]/original', () => {
     expect(res.status).toBe(200);
     expect(res.headers.get('content-type')).toBe('application/octet-stream');
     expect(res.headers.get('content-disposition')).toBe(
-      "attachment; filename*=UTF-8''Week%203%3A%20Graphs%20%2F%20BFS%3F.zip",
+      `attachment; filename="Week 3_ Graphs _ BFS_.zip"; filename*=UTF-8''Week%203%3A%20Graphs%20%2F%20BFS%3F.zip`,
     );
   });
 
@@ -396,7 +456,7 @@ describe('mobile courses/[course]/files/[fileId]/content', () => {
     expect(headersOf(res)).toEqual({
       ...MOBILE_BASE,
       'content-type': PPTX,
-      'content-disposition': `inline; filename*=${PDF_NAME}.pptx`,
+      'content-disposition': `inline; filename="Week 3  Graphs   BFS.pptx"; filename*=${PDF_NAME}.pptx`,
       etag: ORIG_ETAG,
       'content-length': '600',
     });
@@ -406,7 +466,7 @@ describe('mobile courses/[course]/files/[fileId]/content', () => {
   it('format=original prefers originalName', async () => {
     const res = await callMobile('dNamed', '?format=original');
     expect(res.headers.get('content-disposition')).toBe(
-      "inline; filename*=UTF-8''%D7%94%D7%A8%D7%A6%D7%90%D7%94%201.pptx",
+      `inline; filename="_____ 1.pptx"; filename*=UTF-8''%D7%94%D7%A8%D7%A6%D7%90%D7%94%201.pptx`,
     );
   });
 
@@ -415,7 +475,7 @@ describe('mobile courses/[course]/files/[fileId]/content', () => {
     expect(res.status).toBe(200);
     expect(headersOf(res)).toEqual({
       'content-type': 'text/markdown; charset=utf-8',
-      'content-disposition': "inline; filename*=UTF-8''Notes%20%20Dijkstra.md",
+      'content-disposition': `inline; filename="Notes  Dijkstra.md"; filename*=UTF-8''Notes%20%20Dijkstra.md`,
       'accept-ranges': 'bytes',
       etag: MD_ETAG,
       'cache-control': 'private, no-cache',
@@ -476,31 +536,56 @@ describe('mobile courses/[course]/files/[fileId]/content', () => {
     expect(ranged.headers.get('content-range')).toBe('bytes */0');
   });
 
-  it('KNOWN BUG: an emoji straddling the 80-unit truncation throws URIError (500); see #108', async () => {
-    await expect(callMobile('tEmoji')).rejects.toThrow(URIError);
+  it('escapes apostrophes and parentheses in filename* (RFC 5987) and keeps them in the fallback', async () => {
+    const res = await callMobile('tParen');
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-disposition')).toBe(
+      `inline; filename="Lecture (1) 'intro'.pdf"; filename*=UTF-8''Lecture%20%281%29%20%27intro%27.pdf`,
+    );
+  });
+
+  it('HEAD answers the GET status and headers with no body', async () => {
+    const res = await mobileContent.GET(
+      new Request('http://x/api/mobile/v1/courses/algo/files/dPdf/content', {
+        method: 'HEAD',
+        headers: AUTH,
+      }),
+      ctx({ course: 'algo', fileId: 'dPdf' }),
+    );
+    expect(res.status).toBe(200);
+    expect(headersOf(res)).toEqual({ ...MOBILE_BASE, 'content-length': '1000' });
+    expect(res.body).toBeNull();
+  });
+
+  it('fixed (#108): an emoji straddling the 80-unit cut is kept whole (200)', async () => {
+    const res = await callMobile('tEmoji');
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-disposition')).toBe(
+      `inline; filename="${'A'.repeat(79)}_.pdf"; filename*=UTF-8''${'A'.repeat(79)}%F0%9F%98%80.pdf`,
+    );
   });
 });
 
 // --- Divergences: the inputs S1.2 must resolve ("desktop wins") ----------------------------------------------
 describe('web vs mobile divergences (inputs to S1.2)', () => {
-  it('pdf cache-control: web max-age=3600, mobile no-cache', async () => {
+  it('kept by design (desktop wins): pdf cache-control is web max-age=3600, mobile no-cache', async () => {
     expect((await callWebFile('dPdf')).headers.get('cache-control')).toBe('private, max-age=3600');
     expect((await callMobile('dPdf')).headers.get('cache-control')).toBe('private, no-cache');
   });
 
-  it('markdown cache-control: web no-store, mobile no-cache', async () => {
+  it('kept by design (desktop wins): markdown cache-control is web no-store, mobile no-cache', async () => {
     expect((await callWebFile('dMd')).headers.get('cache-control')).toBe('private, no-store');
     expect((await callMobile('dMd', '?format=markdown')).headers.get('cache-control')).toBe(
       'private, no-cache',
     );
   });
 
-  it('accept-ranges and etag: absent on web, present on mobile', async () => {
+  it('agreement: accept-ranges and the pdf etag are present and equal on web and mobile', async () => {
     const w = await callWebFile('dPdf');
     const m = await callMobile('dPdf');
-    expect(w.headers.has('accept-ranges')).toBe(false);
-    expect(w.headers.has('etag')).toBe(false);
+    expect(w.headers.get('accept-ranges')).toBe('bytes');
     expect(m.headers.get('accept-ranges')).toBe('bytes');
+    expect(w.headers.get('etag')).toBe(PDF_ETAG);
     expect(m.headers.get('etag')).toBe(PDF_ETAG);
   });
 

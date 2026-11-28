@@ -4,6 +4,8 @@
 // project / document / session / homework libs — no new queries except lemidaFilesByProject.
 import { stat } from 'node:fs/promises';
 import type { LemidaKind } from '@quire/shared';
+import { documentMarkdown } from '@/core/markdown/document';
+import { safeFileName } from '@/core/text/names';
 import type { Document, Session } from '@/db/schema';
 import { countDocuments, getDocument, listDocuments, listFolders, listPracticeExams } from '@/lib/documents';
 import { filePath, readStoredFile } from '@/lib/files';
@@ -186,11 +188,6 @@ const OFFICE_MIME: Record<string, string> = {
 };
 
 const extOf = (p: string): string => /\.([a-z0-9]+)$/i.exec(p)?.[1]?.toLowerCase() ?? '';
-const safeTitle = (title: string): string =>
-  title
-    .replace(/[\\/:*?"<>|]+/g, ' ')
-    .trim()
-    .slice(0, 80) || 'document';
 
 /** Size of a stored file, or a clean error that never leaks the absolute server path to the client. */
 async function sizeOnDisk(rel: string): Promise<number> {
@@ -231,12 +228,12 @@ export async function resolveFile(
 
   if (chosen === 'markdown') {
     if (doc.kind !== 'markdown') throw new Error('This file has no markdown body.');
-    const text = `# ${doc.title}\n\n${doc.markdownBody ?? ''}`;
+    const text = documentMarkdown(doc.title, doc.markdownBody);
     return {
       ...base,
       kind: 'markdown',
       mimeType: 'text/markdown',
-      filename: `${safeTitle(doc.title)}.md`,
+      filename: `${safeFileName(doc.title)}.md`,
       sizeBytes: Buffer.byteLength(text),
       text,
     };
@@ -248,7 +245,7 @@ export async function resolveFile(
       ...base,
       kind: 'binary',
       mimeType: OFFICE_MIME[ext] ?? 'application/octet-stream',
-      filename: doc.originalName ?? `${safeTitle(doc.title)}.${ext || 'bin'}`,
+      filename: doc.originalName ?? `${safeFileName(doc.title)}.${ext || 'bin'}`,
       sizeBytes: await sizeOnDisk(doc.originalPath),
       rel: doc.originalPath,
     };
@@ -258,7 +255,7 @@ export async function resolveFile(
     ...base,
     kind: 'binary',
     mimeType: 'application/pdf',
-    filename: `${safeTitle(doc.title)}.pdf`,
+    filename: `${safeFileName(doc.title)}.pdf`,
     sizeBytes: await sizeOnDisk(doc.filePath),
     rel: doc.filePath,
   };

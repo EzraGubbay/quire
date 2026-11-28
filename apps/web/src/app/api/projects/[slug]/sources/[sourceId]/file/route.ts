@@ -1,18 +1,12 @@
+import { respondWithFile } from '@/core/http/file-response';
+import { safeFileName } from '@/core/text/names';
 import { getProjectBySlug } from '@/lib/projects';
 import { getSource } from '@/lib/sources';
 
 export const dynamic = 'force-dynamic';
 
-const safeName = (title: string) =>
-  encodeURIComponent(
-    title
-      .replace(/[\\/:*?"<>|]+/g, ' ')
-      .trim()
-      .slice(0, 80) || 'source',
-  );
-
-/** A source has no file of its own; the download is a Markdown record: title, type, link, tags, description, snapshot. */
-export async function GET(_req: Request, ctx: { params: Promise<{ slug: string; sourceId: string }> }) {
+/** A source has no file of its own; the download is a Markdown record: title, type, link, tags, description, snapshot. Supports Range, ETag/If-None-Match and HEAD. */
+export async function GET(req: Request, ctx: { params: Promise<{ slug: string; sourceId: string }> }) {
   const { slug, sourceId } = await ctx.params;
   const project = await getProjectBySlug(slug);
   if (!project) return new Response('Not found', { status: 404 });
@@ -28,11 +22,14 @@ export async function GET(_req: Request, ctx: { params: Promise<{ slug: string; 
     ...(src.snapshotText ? ['', '---', '', '## Captured text', '', src.snapshotText] : []),
     '',
   ];
-  return new Response(lines.join('\n'), {
-    headers: {
-      'content-type': 'text/markdown; charset=utf-8',
-      'content-disposition': `attachment; filename*=UTF-8''${safeName(src.title)}.md`,
-      'cache-control': 'private, no-store',
-    },
+  return respondWithFile({
+    req,
+    body: { bytes: Buffer.from(lines.join('\n'), 'utf8') },
+    contentType: 'text/markdown; charset=utf-8',
+    fileName: `${safeFileName(src.title, 'source')}.md`,
+    disposition: 'attachment',
+    cacheControl: 'private, no-store',
   });
 }
+
+export const HEAD = GET;
