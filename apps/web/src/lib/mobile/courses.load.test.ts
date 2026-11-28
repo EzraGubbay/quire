@@ -4,11 +4,27 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const COURSE_ID = '22222222-2222-4222-8222-222222222222';
 const OTHER_ID = '33333333-3333-4333-8333-333333333333';
+const ARCHIVED_ID = '44444444-4444-4444-8444-444444444444';
 const RESEARCH_ID = '11111111-1111-4111-8111-111111111111';
-const course = { id: COURSE_ID, slug: 'parallel', name: 'Parallel', kind: 'course', meta: { code: 'C1' } };
-const other = { id: OTHER_ID, slug: 'other', name: 'Other', kind: 'course', meta: { code: 'C2' } };
+const course = {
+  id: COURSE_ID,
+  slug: 'parallel',
+  name: 'Parallel',
+  kind: 'course',
+  status: 'active',
+  meta: { code: 'C1' },
+};
+const other = {
+  id: OTHER_ID,
+  slug: 'other',
+  name: 'Other',
+  kind: 'course',
+  status: 'active',
+  meta: { code: 'C2' },
+};
 const research = { id: RESEARCH_ID, slug: 'kairos', name: 'KAIROS', kind: 'research', meta: {} };
-const all = [course, other, research];
+const archived = { id: ARCHIVED_ID, slug: 'old', name: 'Old', kind: 'course', status: 'archived', meta: {} };
+const all = [course, other, research, archived];
 
 const getProjectBySlug = vi.fn(async (s: string) => all.find((p) => p.slug === s));
 const getProjectById = vi.fn(async (id: string) => all.find((p) => p.id === id));
@@ -112,6 +128,10 @@ describe('course-file loaders (characterization)', () => {
   it('a research project resolves to null', async () => {
     expect(await loadCourseFiles('kairos')).toBeNull();
     expect(await loadCourseDetail('kairos')).toBeNull();
+  });
+  it('an archived course: detail is null, files still load (existing asymmetry)', async () => {
+    expect(await loadCourseDetail('old')).toBeNull();
+    expect(await loadCourseFiles('old')).not.toBeNull();
   });
 });
 

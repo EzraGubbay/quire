@@ -9,7 +9,7 @@ export type FileType = 'lecture' | 'recitation' | 'homework' | 'exam' | 'book' |
 
 /** Canonical internal course-file DTO. Key order is part of the MCP wire format; do not reorder. */
 export interface CatalogFile {
-  /** documents.id: stable, feeds get_file and the resource URI. */
+  /** documents.id — stable, feeds get_file and the resource URI. */
   fileId: string;
   title: string;
   type: FileType;
@@ -36,7 +36,7 @@ export interface LabelContext {
 }
 
 /**
- * Label one document by its placement. First match wins. Pure, unit-tested against hand-built fixtures.
+ * Label one document by its placement. First match wins. Pure — unit-tested against hand-built fixtures.
  * Current structural placement (a session, the practice-exam folder, a homework link) wins over the stored
  * Lemida label; a confident Lemida label only fills in when placement is ambiguous.
  */

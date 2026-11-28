@@ -79,7 +79,9 @@ export const loadCourses = (): Promise<CourseSummary[]> => listCourses();
 
 export async function loadCourseDetail(course: string): Promise<CourseDetail | null> {
   const p = await courseProject(course);
+  // The old path went through listCourses(), which only lists active courses; archived stays a 404 here.
   if (!p) return null;
+  if (p.status !== 'active') return null;
   const [sessions, files, notes] = await Promise.all([listSessions(p.id), loadCatalog(p), listNotes(p.id)]);
   return toCourseDetail(courseSummary(p, files.length), sessions, files, notes.length);
 }

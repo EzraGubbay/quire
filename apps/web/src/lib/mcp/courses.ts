@@ -1,7 +1,7 @@
 // Read-only data assembly for the Quire MCP server: list courses, list a course's files labeled by type
-// (lecture / recitation / homework / exam / book / paper / other), and resolve a file's bytes. The labeling
-// is a pure function (labelDocument) so it unit-tests without a DB. Everything here reuses the existing
-// project / document / session / homework libs — no new queries except lemidaFilesByProject.
+// (lecture / recitation / homework / exam / book / paper / other), and resolve a file's bytes. Labelling and the
+// file DTO live in core/catalog/course-files.ts (shared with mobile); this module injects the lib-backed sources
+// and maps the catalog to the MCP wire shape.
 import { stat } from 'node:fs/promises';
 import { type CatalogFile, type CatalogSources, loadCourseCatalog } from '@/core/catalog/course-files';
 import type { Project } from '@/db/schema';
