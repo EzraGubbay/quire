@@ -60,7 +60,7 @@ Paths are relative to `/api/mobile/v1`. `{course}` is a course slug or UUID.
 | GET | `/courses/{course}/sessions` | Lectures and recitations with deck file ids | 200 |
 | GET | `/courses/{course}/files` | Labelled course files | 200 |
 | GET | `/courses/{course}/files/{fileId}` | One course file | 200 |
-| GET | `/courses/{course}/files/{fileId}/content` | File bytes (`?format=pdf\|original\|markdown`), Range + ETag | 200 / 206 / 304 |
+| GET | `/courses/{course}/files/{fileId}/content` | File bytes (`?format=pdf\|original\|markdown`), `HEAD`, Range + `If-Range` + ETag | 200 / 206 / 304 |
 | GET | `/courses/{course}/notes` | Note summaries (read-only) | 200 |
 | GET | `/courses/{course}/notes/{noteId}` | Note with raw Markdown | 200 |
 | GET | `/threads` | Recent chat threads across courses with at least one message (`?limit=1..100`, default 20) | 200 |
@@ -85,10 +85,18 @@ curl -i "$BASE/api/mobile/v1/courses/$COURSE/files/$FILE/content?format=pdf" -H 
 curl -i "$BASE/api/mobile/v1/courses/$COURSE/files/$FILE/content?format=pdf" -H "Authorization: Bearer $TOKEN" -H 'Range: bytes=0-99'
 # Revalidate -> 304 with an empty body
 curl -i "$BASE/api/mobile/v1/courses/$COURSE/files/$FILE/content?format=pdf" -H "Authorization: Bearer $TOKEN" -H 'If-None-Match: "<etag>"'
+# Size and ETag without the body (HEAD answers the same status and headers as GET, never a body)
+curl -I "$BASE/api/mobile/v1/courses/$COURSE/files/$FILE/content?format=pdf" -H "Authorization: Bearer $TOKEN"
+# Resume a download: the range is honoured only if the ETag is unchanged
+curl -i "$BASE/api/mobile/v1/courses/$COURSE/files/$FILE/content?format=pdf" -H "Authorization: Bearer $TOKEN" -H 'Range: bytes=100-' -H 'If-Range: "<etag>"'
 ```
 
 An unsatisfiable range answers 416. Responses carry `Accept-Ranges: bytes`, a strong `ETag` and a
-`Content-Disposition` filename.
+`Content-Disposition` filename. `If-Range` is honoured only for an exact match of the strong ETag; a weak
+(`W/`), stale or HTTP-date validator makes the server ignore `Range` and send the full 200 (there is no
+`Last-Modified`). `If-None-Match` is evaluated first and wins over `Range`. `Content-Disposition` follows
+RFC 6266: `inline; filename="<ASCII fallback>"; filename*=UTF-8''<percent-encoded name>`. In the fallback,
+non-ASCII characters and `\ / : * ? " < > | %` become `_`; prefer `filename*`.
 
 ### Uploads
 
@@ -221,6 +229,9 @@ Every non-2xx response, and every `error` stream event, uses
 `{ "error": { "code": "...", "message": "..." } }` (stream events carry `code` and `message` at the
 top level instead).
 
+Responses without a body: 204, 304, 416, every `HEAD` response, and a bare 405 for a method that a known path
+does not support.
+
 | `code` | HTTP | When |
 |---|---|---|
 | `unauthorized` | 401 | Missing, malformed, unknown or revoked token |
@@ -237,7 +248,8 @@ top level instead).
   new response fields. Clients must ignore unknown response fields. Existing fields are never removed,
   renamed, retyped or made stricter.
 - Breaking changes ship as `/api/mobile/v2`, with v1 kept running alongside.
-- `GET /me` returns `apiVersion` (`1.x.y`); additive releases bump the minor version.
+- `GET /me` returns `apiVersion` (`1.x.y`); additive releases bump the minor version. Documentation-only corrections, with no wire change, bump the
+  patch version.
 
 ## Contract fixtures
 

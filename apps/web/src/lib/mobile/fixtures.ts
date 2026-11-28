@@ -8,6 +8,7 @@ import { pushFixtures } from './push/events';
 export const FIXTURES_DIR = 'docs/api/fixtures/mobile-v1';
 export const SPEC_PATH = new URL('../../../../../docs/api/mobile-v1.openapi.yaml', import.meta.url);
 
+// `head` is omitted on purpose: a HEAD response never has a body, so it has no examples.
 const METHODS = ['get', 'post', 'put', 'patch', 'delete'] as const;
 
 interface Media {

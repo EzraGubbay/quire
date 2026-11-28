@@ -19,7 +19,7 @@ const raw = readFileSync(SPEC_PATH, 'utf8');
 // biome-ignore lint/suspicious/noExplicitAny: walking an arbitrary OpenAPI document
 const spec = parse(raw) as any;
 
-const METHODS = ['get', 'post', 'put', 'patch', 'delete'];
+const METHODS = ['get', 'head', 'post', 'put', 'patch', 'delete'];
 const EXPECTED_OPERATIONS = [
   'POST /auth/pair',
   'GET /me',
@@ -30,6 +30,7 @@ const EXPECTED_OPERATIONS = [
   'GET /courses/{course}/files',
   'GET /courses/{course}/files/{fileId}',
   'GET /courses/{course}/files/{fileId}/content',
+  'HEAD /courses/{course}/files/{fileId}/content',
   'GET /courses/{course}/notes',
   'GET /courses/{course}/notes/{noteId}',
   'GET /threads',
@@ -249,6 +250,15 @@ const FROZEN_ENUMS: Record<string, string[]> = {
     'markdown',
   ],
   '/paths//courses/{course}/files/{fileId}/content/get/responses/200/headers/Accept-Ranges/schema': ['bytes'],
+  '/paths//courses/{course}/files/{fileId}/content/get/responses/206/headers/Accept-Ranges/schema': ['bytes'],
+  '/paths//courses/{course}/files/{fileId}/content/head/parameters[format]/schema': [
+    'pdf',
+    'original',
+    'markdown',
+  ],
+  '/paths//courses/{course}/files/{fileId}/content/head/responses/200/headers/Accept-Ranges/schema': [
+    'bytes',
+  ],
   '/paths//courses/{course}/uploads/post/parameters[kind]/schema': ['document', 'note'],
   '/components/schemas/ErrorCode': [
     'unauthorized',
