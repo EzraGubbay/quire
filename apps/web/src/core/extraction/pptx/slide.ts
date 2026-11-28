@@ -1,5 +1,5 @@
 import { PptxError } from './errors';
-import { isRtl, mcBranch, paragraphText, tableText } from './paragraph';
+import { explicitRtl, letterRtl, mcBranch, paragraphParts, tableText } from './paragraph';
 import type { PptxPackage, SlideRef } from './presentation';
 import { child, children, path, type XNode } from './xml';
 
@@ -122,10 +122,12 @@ function groupLocal(x: XNode): Tx | undefined {
 }
 
 function bodyText(body: XNode, ctx: Ctx): { text: string; rtl: boolean } {
-  const paras = children(body, 'a:p').map((p) => ({ p, text: paragraphText(p, ctx.onMath) }));
+  const paras = children(body, 'a:p').map((p) => ({ p, ...paragraphParts(p, ctx.onMath) }));
   const lines = paras.filter((x) => x.text !== '');
   const first = lines[0];
-  return { text: lines.map((x) => x.text).join('\n'), rtl: first ? isRtl(first.p, first.text) : false };
+  // Direction comes from words: equations and footnote markers are not letters of the text's language.
+  const rtl = first ? (explicitRtl(first.p) ?? letterRtl(lines.map((x) => x.plain).join('\n'))) : false;
+  return { text: lines.map((x) => x.text).join('\n'), rtl };
 }
 
 function walk(nodes: XNode[], t: Tx, top: boolean, ctx: Ctx): Block[] {
@@ -246,7 +248,10 @@ function entryOf(pkg: PptxPackage, part: string, layouts: LayoutCache, isLayout:
   return entry;
 }
 
-/** Reads one visible slide. A hidden ref gives empty text without touching the part. */
+/**
+ * Reads one visible slide. A hidden ref gives empty text without touching the part. Does not release the slide
+ * part or its rels: direct callers must use `pptxSlides` or release both themselves.
+ */
 export function readSlide(pkg: PptxPackage, ref: SlideRef, layouts: LayoutCache = new Map()): SlideText {
   const flags = noFlags();
   if (ref.hidden) return { text: '', flags };

@@ -97,9 +97,9 @@ const REL_TYPE = `${NS_R}`;
 const DECL = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
 const ROOT_NS = `xmlns:a="${NS_A}" xmlns:r="${NS_R}" xmlns:p="${NS_P}" xmlns:mc="${NS_MC}" xmlns:a14="${NS_A14}" xmlns:m="${NS_M}"`;
 
-/** A text run. */
-export const run = (text: string, opts: { lang?: string } = {}): string =>
-  `<a:r><a:rPr lang="${opts.lang ?? 'en-US'}"/><a:t>${escapeXml(text)}</a:t></a:r>`;
+/** A text run; `baseline` shifts it (30000 superscript, -25000 subscript; a string such as "30%" is written as is). */
+export const run = (text: string, opts: { lang?: string; baseline?: number | string } = {}): string =>
+  `<a:r><a:rPr lang="${opts.lang ?? 'en-US'}"${opts.baseline === undefined ? '' : ` baseline="${opts.baseline}"`}/><a:t>${escapeXml(text)}</a:t></a:r>`;
 export const br = (): string => '<a:br/>';
 /** A field (slide number, date…) with its cached text. */
 export const fld = (type: string, text: string): string =>

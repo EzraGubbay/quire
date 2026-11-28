@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({ getSession: vi.fn(), createDeckDocument: vi.fn() }));
 
@@ -12,6 +12,7 @@ vi.mock('@/lib/projects', () => ({
   projectBase: () => '/c/algo',
 }));
 vi.mock('@/db/client', () => ({ db: {} }));
+vi.mock('@/auth', () => ({ auth: async () => null }));
 vi.mock('@/lib/sessions', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/sessions')>()),
   getSession: h.getSession,
@@ -45,5 +46,23 @@ describe('POST /api/projects/:slug/sessions/:id/deck', () => {
   it('returns only the id when the name matches', async () => {
     const res = await post('Lecture 5.pdf');
     expect(await res.json()).toEqual({ id: 'd1' });
+  });
+
+  describe('caller check', () => {
+    afterEach(() => {
+      for (const k of ['AUTH_MODE', 'AUTH_GITHUB_ID', 'AUTH_GITHUB_SECRET', 'ALLOWED_GITHUB_LOGIN']) {
+        delete process.env[k];
+      }
+    });
+
+    it('github mode without credentials -> 401 before any work', async () => {
+      process.env.AUTH_MODE = 'github';
+      process.env.AUTH_GITHUB_ID = 'id';
+      process.env.AUTH_GITHUB_SECRET = 'secret';
+      process.env.ALLOWED_GITHUB_LOGIN = 'owner';
+      const res = await post('Lecture 5.pdf');
+      expect(res.status).toBe(401);
+      expect(h.createDeckDocument).not.toHaveBeenCalled();
+    });
   });
 });

@@ -1,5 +1,6 @@
 // The agent posts one downloaded file here (multipart). Quire hashes, dedupes, classifies and places it.
 import { apiError, json, projectFromSlug } from '@/lib/api';
+import { assertRouteCaller } from '@/lib/assert-caller';
 import { type ImportMeta, importLemidaFile } from '@/lib/lemida/import';
 import { saveLemidaState } from '@/lib/lemida/state';
 
@@ -11,6 +12,8 @@ const str = (v: FormDataEntryValue | null): string | undefined =>
   typeof v === 'string' && v.length > 0 ? v : undefined;
 
 export async function POST(req: Request, ctx: { params: Promise<{ slug: string }> }) {
+  const denied = await assertRouteCaller(req, 'user');
+  if (denied) return denied;
   const { slug } = await ctx.params;
   const project = await projectFromSlug(slug);
   if (!project) return apiError('project not found', 404);

@@ -1,6 +1,7 @@
 // The Mac agent long-polls this to pick up the next command the panel queued. Claiming is atomic.
 import { z } from 'zod';
 import { json, readJson } from '@/lib/api';
+import { assertRouteCaller } from '@/lib/assert-caller';
 import { claimNextCommand, enqueueIfIdle, reapStaleCommands } from '@/lib/lemida/commands';
 import { enabledMappings } from '@/lib/lemida/courses';
 import { saveLemidaState } from '@/lib/lemida/state';
@@ -8,6 +9,8 @@ import { saveLemidaState } from '@/lib/lemida/state';
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: Request) {
+  const denied = await assertRouteCaller(req, 'user');
+  if (denied) return denied;
   await saveLemidaState({ agentSeenAt: new Date().toISOString() });
   await reapStaleCommands();
   // ?lease=1: the caller will heartbeat, so it gets the short lease. Legacy callers get the long one.
@@ -37,6 +40,8 @@ const enqueueSchema = z.object({
 
 /** The engine's auto-sync: queue a sync unless one is already waiting/running (or nothing is mapped). */
 export async function POST(req: Request) {
+  const denied = await assertRouteCaller(req, 'user');
+  if (denied) return denied;
   const body = await readJson(req, enqueueSchema);
   if (!body.ok) return body.res;
   await saveLemidaState({ agentSeenAt: new Date().toISOString() });

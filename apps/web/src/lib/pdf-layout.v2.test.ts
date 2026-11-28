@@ -1,0 +1,205 @@
+import { describe, expect, it } from 'vitest';
+import { layoutPage, type PdfTextItem } from './pdf-layout';
+
+// Hand-built pdf.js text items for the opt-in layout v2. Every glyph is half an em wide unless `width` is given.
+type Spec = {
+  size?: number;
+  rtl?: boolean;
+  font?: string;
+  mono?: boolean;
+  width?: number;
+  eol?: boolean;
+};
+const make = (str: string, x: number, y: number, o: Spec = {}): PdfTextItem => {
+  const size = o.size ?? 10;
+  return {
+    str,
+    rtl: o.rtl ?? false,
+    x,
+    y,
+    width: o.width ?? Array.from(str).length * 0.5 * size,
+    fontSize: size,
+    fontName: o.font ?? (o.rtl ? 'hebrew' : 'latin'),
+    eol: o.eol ?? false,
+    ...(o.mono ? { mono: true } : {}),
+  };
+};
+const v1 = (items: PdfTextItem[]) => layoutPage(items);
+const v2 = (items: PdfTextItem[]) => layoutPage(items, { version: 2 });
+
+describe('layout v2: glyph repair', () => {
+  it('counts unmapped glyphs and leaves v1 alone', () => {
+    const items = [make('a\u0001b', 72, 700, { eol: true })];
+    expect(v1(items)).toEqual({ text: 'a\u0001b', mathScore: 0 });
+    expect(v2(items)).toEqual({ text: 'a\uFFFDb', mathScore: 0, unmapped: 1 });
+  });
+
+  it('blanks a zero-width control glyph (a space stand-in) without counting it', () => {
+    const items = [
+      make('ab', 72, 700),
+      make('\u0000', 82, 700, { width: 0 }),
+      make('cd', 82, 700, { eol: true }),
+    ];
+    expect(v2(items)).toMatchObject({ text: 'abcd', unmapped: 0 });
+  });
+
+  it('keeps only the delimiter piece of a Symbol big delimiter', () => {
+    const pieces = [
+      make('\uF8EB', 72, 710),
+      make('\uF8EC', 72, 700),
+      make('\uF8ED', 72, 690),
+      make('x', 78, 700, { eol: true }),
+    ];
+    expect(v2(pieces).text).toBe('(x');
+  });
+
+  it('maps the Symbol trademark pieces to their signs', () => {
+    expect(v2([make('a\uF8E8\uF8E9\uF8EA', 72, 700, { eol: true })]).text).toBe('a®©™');
+  });
+});
+
+describe('layout v2: stacked delimiter dedupe', () => {
+  it('keeps the two n of an inline fraction', () => {
+    const items = [
+      make('T', 72, 700),
+      make('=', 80, 700),
+      make('n', 90, 704, { size: 7 }),
+      make('n', 90, 698, { size: 7 }),
+      make('+', 97, 700),
+      make('x', 105, 700, { eol: true }),
+    ];
+    expect(v1(items).text).toBe('T =^n + x');
+    expect(v2(items).text).toBe('T = n/n + x');
+  });
+
+  it('keeps the two 1 of x_1^1', () => {
+    const items = [
+      make('x', 72, 700),
+      make('1', 77, 698.5, { size: 7 }),
+      make('1', 77, 704, { size: 7 }),
+      make('+', 85, 700, { eol: true }),
+    ];
+    expect(v1(items).text).toBe('x_1 +');
+    expect(v2(items).text).toBe('x_1^1 +');
+  });
+
+  it('still drops the second piece of a stacked bar', () => {
+    const items = [
+      make('a', 72, 700),
+      make('\u2223', 82, 700, { size: 10.9 }),
+      make('\u2223', 82, 693.4, { size: 10.9 }),
+      make('b', 90, 700, { eol: true }),
+    ];
+    expect(v1(items).text).toBe(v2(items).text);
+    expect(v2(items).text).toBe('a \u2223 b');
+  });
+
+  it('does not drop a repeated delimiter that is far away vertically', () => {
+    const items = [make('(', 72, 700), make('(', 72, 660), make('a', 80, 700, { eol: true })];
+    expect(v2(items).text).not.toBe(v1(items).text);
+  });
+});
+
+describe('layout v2: scripts need a base', () => {
+  it('turns a superscript at the start of a line into a footnote marker', () => {
+    const items = [
+      make('2', 72, 702, { size: 6 }),
+      make('Break the problem into parts.', 76, 700, { size: 9, eol: true }),
+    ];
+    expect(v1(items).text).toBe('^2Break the problem into parts.');
+    expect(v2(items).text).toBe('[2] Break the problem into parts.');
+  });
+
+  it('keeps a superscript that touches its base', () => {
+    const items = [
+      make('recursion', 72, 700),
+      make('2', 117, 704, { size: 7 }),
+      make('is used', 124, 700, { eol: true }),
+    ];
+    expect(v1(items).text).toBe('recursion^2 is used');
+    expect(v2(items).text).toBe('recursion^2 is used');
+  });
+
+  it('reads a superscript that floats away from every base as plain text', () => {
+    const items = [make('word', 72, 700), make('x', 102, 704, { size: 7, eol: true })];
+    expect(v1(items).text).toBe('word^x');
+    expect(v2(items).text).toBe('word x');
+  });
+
+  it('lets a superscript share the base of the subscript before it (x_i^2)', () => {
+    const items = [
+      make('value', 72, 700),
+      make('i', 97, 698.5, { size: 7 }),
+      make('2', 97, 704, { size: 7, eol: true }),
+    ];
+    expect(v2(items).text).toBe('value_i^2');
+  });
+
+  it('puts a footnote marker at the right edge of a right-to-left line', () => {
+    const items = [make('שלב', 100, 700, { rtl: true }), make('3', 116, 704, { size: 6, eol: true })];
+    expect(v2(items).text).toBe('[3] שלב');
+  });
+
+  describe('code lines', () => {
+    const code = (advance: number, mono = true): PdfTextItem[] => {
+      const w = (n: number, size = 10) => n * advance * size;
+      return [
+        make('Graph', 72, 700, { mono, width: w(5) }),
+        make('*', 72 + w(5), 702, { mono, size: 7.5, width: w(1, 7.5) }),
+        make(' g, int n, float', 72 + w(5) + w(1, 7.5), 700, { mono, width: w(16), eol: true }),
+      ];
+    };
+    it('gives a monospace line no scripts', () => {
+      expect(v1(code(0.6)).text).toBe('Graph^* g, int n, float');
+      expect(v2(code(0.6)).text).toBe('Graph* g, int n, float');
+    });
+    it('still reads a pointer-sized script after a base in a line that is not code', () => {
+      // 0.5 em runs are what any equal-width subset font gives: not a code font.
+      expect(v2(code(0.5)).text).toBe('Graph^* g, int n, float');
+      expect(v2(code(0.6, false)).text).toBe('Graph^* g, int n, float');
+    });
+  });
+});
+
+describe('layout v2: review fixes', () => {
+  it('keeps a superscript set after an italic correction (V^2, Y^n)', () => {
+    expect(v2([make('V', 72, 700), make('2', 79.5, 704, { size: 7, eol: true })]).text).toBe('V^2');
+    expect(v2([make('Y', 72, 700), make('n', 79.5, 704, { size: 7, eol: true })]).text).toBe('Y^n');
+  });
+
+  it('keeps both limits of an integral painted superscript first', () => {
+    const items = [
+      make('∫', 72, 700, { width: 4.44 }),
+      make('1', 78.7, 705, { size: 7 }),
+      make('0', 76.4, 695, { size: 7 }),
+      make('f(x) dx', 86, 700, { eol: true }),
+    ];
+    expect(v2(items).text).toBe('∫^1_0 f(x) dx');
+  });
+
+  it('collapses a bar built from four copies', () => {
+    const copies = [700, 693.4, 686.8, 680.2].map((y) => make('∣', 82, y, { size: 10.9 }));
+    const items = [make('a', 72, 700), ...copies, make('b', 90, 700, { eol: true })];
+    expect(v2(items).text).toBe('a ∣ b');
+    const parens = [700, 693.4, 686.8, 680.2].map((y) => make('(', 82, y));
+    expect(v2([make('a', 72, 700), ...parens, make('b', 90, 700, { eol: true })]).text).toBe('a ( b');
+  });
+
+  it('does not merge the delimiters of two equations stacked at the same x', () => {
+    const column = (top: number) => [
+      make('\uF8EB', 72, top + 10),
+      make('\uF8EC', 72, top),
+      make('\uF8ED', 72, top - 10),
+      make('x', 78, top, { eol: true }),
+    ];
+    expect(v2([...column(700), ...column(600)]).text).toBe('(x\n(x');
+  });
+
+  it('does not take a line of digits for code', () => {
+    const items = [
+      make('103 102 101', 72, 700, { mono: true, width: 66, eol: true }),
+      make('5', 142, 704, { size: 7, mono: true }),
+    ];
+    expect(v2(items).text).toBe(v1(items).text);
+  });
+});
