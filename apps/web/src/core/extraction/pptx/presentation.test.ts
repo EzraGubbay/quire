@@ -25,6 +25,13 @@ describe('openPptx', () => {
     ]);
   });
 
+  it('P1b reports the size of a present part and undefined for an absent one', () => {
+    const pkg = openPptx(tinyPptx(three, { extra: { 'ppt/charts/chart1.xml': '<c:chartSpace/>' } }));
+    expect(pkg.size('ppt/charts/chart1.xml')).toBe('<c:chartSpace/>'.length);
+    expect(pkg.size('ppt/charts/chart2.xml')).toBeUndefined();
+    expect(pkg.size('ppt/slides/slide1.xml')).toBeGreaterThan(0);
+  });
+
   it('P2 follows sldIdLst, not file numbers', () => {
     const pkg = openPptx(tinyPptx(three, { order: [3, 1, 2] }));
     expect(pkg.slides.map((s) => s.part)).toEqual([
