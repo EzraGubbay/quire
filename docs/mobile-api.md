@@ -250,6 +250,7 @@ does not support.
 - Breaking changes ship as `/api/mobile/v2`, with v1 kept running alongside.
 - `GET /me` returns `apiVersion` (`1.x.y`); additive releases bump the minor version. Documentation-only corrections, with no wire change, bump the
   patch version.
+- The full change policy is in [`api/CONTRACT.md`](api/CONTRACT.md).
 
 ## Contract fixtures
 

@@ -289,6 +289,30 @@ const FROZEN_ENUMS: Record<string, string[]> = {
   '/components/schemas/TestPushResult/properties/outcome': ['sent', 'unregistered', 'retryable', 'failed'],
 };
 
+/** Label of each frozen enum in the closed-enum table of docs/api/CONTRACT.md. A new enum needs a row there. */
+const ENUM_LABELS: Record<string, string> = {
+  '/paths//courses/{course}/files/{fileId}/content/get/parameters[format]/schema': 'content format',
+  '/paths//courses/{course}/files/{fileId}/content/get/responses/200/headers/Accept-Ranges/schema':
+    'Accept-Ranges',
+  '/paths//courses/{course}/files/{fileId}/content/get/responses/206/headers/Accept-Ranges/schema':
+    'Accept-Ranges',
+  '/paths//courses/{course}/files/{fileId}/content/head/parameters[format]/schema': 'content format',
+  '/paths//courses/{course}/files/{fileId}/content/head/responses/200/headers/Accept-Ranges/schema':
+    'Accept-Ranges',
+  '/paths//courses/{course}/uploads/post/parameters[kind]/schema': 'uploads kind',
+  '/components/schemas/ErrorCode': 'ErrorCode',
+  '/components/schemas/CourseSession/properties/kind': 'CourseSession.kind',
+  '/components/schemas/CourseFile/properties/type': 'CourseFile.type',
+  '/components/schemas/NoteSummary/properties/session/properties/kind': 'NoteSummary.session.kind',
+  '/components/schemas/ChatMessage/properties/role': 'ChatMessage.role',
+  '/components/schemas/UploadJob/properties/status': 'UploadJob.status',
+  '/components/schemas/UploadJob/properties/kind': 'UploadJob.kind',
+  '/components/schemas/PushCategory': 'PushCategory',
+  '/components/schemas/PushRegistrationRequest/properties/platform': 'platform',
+  '/components/schemas/PushRegistration/properties/platform': 'platform',
+  '/components/schemas/TestPushResult/properties/outcome': 'TestPushResult.outcome',
+};
+
 describe('contract enums are frozen (docs/api/CONTRACT.md)', () => {
   const collected = collectEnums(spec);
 
@@ -298,6 +322,15 @@ describe('contract enums are frozen (docs/api/CONTRACT.md)', () => {
 
   it('every enum in the spec is frozen', () => {
     expect(Object.keys(collected).sort()).toEqual(Object.keys(FROZEN_ENUMS).sort());
+  });
+
+  it('CONTRACT.md lists every frozen enum', () => {
+    expect(Object.keys(ENUM_LABELS).sort()).toEqual(Object.keys(FROZEN_ENUMS).sort());
+    const doc = readFileSync(
+      fileURLToPath(new URL('../../../../../docs/api/CONTRACT.md', import.meta.url)),
+      'utf8',
+    );
+    for (const label of new Set(Object.values(ENUM_LABELS))) expect(doc, label).toContain(`\`${label}\``);
   });
 
   it('error responses use the default status of their code', () => {

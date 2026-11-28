@@ -13,6 +13,7 @@ info:
     - Breaking changes ship as a new base path, `/api/mobile/v2`, with v1 kept running alongside it.
     - `GET /me` returns `apiVersion` (semver, `1.x.y`); additive releases bump the minor version.
       Documentation-only corrections, with no wire change, bump the patch version.
+    - The full change policy is in `docs/api/CONTRACT.md`.
 
     ## Errors
     Every non-2xx response (and every `error` stream event) uses the envelope
