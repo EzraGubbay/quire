@@ -36,6 +36,36 @@ describe('tinyPdf options', () => {
   });
 });
 
+describe('tinyPdf images and fontName', () => {
+  it('draws every image of a page and names the font as asked', async () => {
+    const bytes = tinyPdf(
+      [
+        {
+          runs: [run('sym', 72, 'ab')],
+          image: { x: 0, y: 0, width: 100, height: 100 },
+          images: [
+            { x: 10, y: 10, width: 20, height: 20 },
+            { x: 200, y: 200, width: 40, height: 30 },
+          ],
+        },
+      ],
+      { fonts: { sym: { fontName: 'ABCDEF+Symbol' } } },
+    );
+    const doc = await openPdf(bytes);
+    try {
+      const page = await doc.getPage(1);
+      const { OPS } = await import('pdfjs-dist/legacy/build/pdf.mjs');
+      const ops = await page.getOperatorList();
+      expect(ops.fnArray.filter((f: number) => f === OPS.paintImageXObject)).toHaveLength(3);
+      const content = await page.getTextContent();
+      const name = (content.items[0] as { fontName: string }).fontName;
+      expect(page.commonObjs.get(name).name).toBe('ABCDEF+Symbol');
+    } finally {
+      await doc.destroy();
+    }
+  });
+});
+
 describe('layout v2: glyphs pdf.js cannot map', () => {
   it('shows a dropped multiplication sign as U+FFFD instead of deleting it', async () => {
     const { v1, v2 } = await extract(
