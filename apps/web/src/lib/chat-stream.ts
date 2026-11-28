@@ -37,6 +37,8 @@ export interface ChatStreamDeps<M> {
   saveAnswer(res: AnswerResult): Promise<M>;
   saveFailure(message: string, partial: string, meta: { kind: string; retryable: boolean }): Promise<M>;
   shape?: ChatStreamShape<M>;
+  /** Called once when the stream has finished, after the answer or failure row was saved (releases the turn's claim). */
+  onClose?: () => void;
 }
 
 export function errorKind(err: unknown): string {
@@ -83,7 +85,29 @@ export function chatEventStream<M>(deps: ChatStreamDeps<M>): ReadableStream<Uint
         } catch {
           // already closed
         }
+        try {
+          deps.onClose?.();
+        } catch {
+          // a throwing hook must not break the stream
+        }
       }
+    },
+  });
+}
+
+/** A finished turn served from its stored rows: `user` then `done`, no deltas and no model call. */
+export function replayEventStream<M>(
+  shape: ChatStreamShape<M>,
+  user: M,
+  answer: M,
+  fallback: boolean,
+): ReadableStream<Uint8Array> {
+  const body = [shape.user(user), shape.done(answer, fallback)].map((e) => `${JSON.stringify(e)}\n`).join('');
+  const bytes = new TextEncoder().encode(body);
+  return new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(bytes);
+      controller.close();
     },
   });
 }

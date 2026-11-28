@@ -468,9 +468,20 @@ export const chatMessages = pgTable(
     errorKind: text('error_kind'),
     /** Whether re-asking the same question unchanged may succeed, decided when the turn failed. Null as for errorKind. */
     errorRetryable: boolean('error_retryable'),
+    /**
+     * The Idempotency-Key of the turn this row belongs to (the question and its answer rows). Null for unkeyed turns.
+     * Uniqueness per thread among questions is enforced by a per-(thread, key) advisory lock in
+     * core/chat/idempotency.ts, not by the index, which only makes the lookup cheap.
+     */
+    clientKey: text('client_key'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index('chat_messages_thread_idx').on(t.threadId, t.createdAt)],
+  (t) => [
+    index('chat_messages_thread_idx').on(t.threadId, t.createdAt),
+    index('chat_messages_thread_client_key_idx')
+      .on(t.threadId, t.clientKey)
+      .where(sql`${t.clientKey} IS NOT NULL AND ${t.role} = 'user'`),
+  ],
 );
 
 /** Every model call, for the monthly cap and the spend view. */
