@@ -1,5 +1,6 @@
 import type { BuiltinFolder, FolderScope } from '@quire/shared';
 import { and, asc, desc, eq, sql } from 'drizzle-orm';
+import { enqueueExtraction } from '@/core/extraction/enqueue';
 import { db } from '@/db/client';
 import { type Document, documentPages, documents, type Folder, folders, notes } from '@/db/schema';
 import { ConvertUnavailable, officeToPdf } from './convert';
@@ -247,6 +248,12 @@ export async function attachPdf(projectId: string, id: string, data: Uint8Array)
       updatedAt: new Date(),
     })
     .where(eq(documents.id, id));
+  // Shadow text extraction for a deck that has its original: never lets a failure break the upload.
+  try {
+    await enqueueExtraction(db, { ...doc, filePath: rel, pageCount: extracted.pageCount });
+  } catch (err) {
+    console.warn('[extract] enqueue failed', (err as Error)?.name ?? 'Error');
+  }
 }
 
 export async function createMarkdownDocument(
