@@ -7,6 +7,7 @@ import {
   API_VERSION,
   ChatStreamEvent,
   ERROR_CODES,
+  ERROR_STATUS,
   ErrorEnvelope,
   Me,
   PairRequest,
@@ -215,5 +216,96 @@ describe('zod schemas', () => {
   it('ChatStreamEvent rejects an unknown event type', () => {
     expect(ChatStreamEvent.safeParse({ type: 'delta', text: 'hi' }).success).toBe(true);
     expect(ChatStreamEvent.safeParse({ type: 'wat' }).success).toBe(false);
+  });
+});
+
+/** Every `enum` in the spec: pointer (key path; a named parameter is `[name]`) to its values. */
+function collectEnums(
+  node: unknown,
+  ptr = '',
+  out: Record<string, unknown[]> = {},
+): Record<string, unknown[]> {
+  if (Array.isArray(node)) {
+    node.forEach((v, i) => {
+      const name =
+        v && typeof v === 'object' && 'name' in v ? String((v as { name: unknown }).name) : String(i);
+      collectEnums(v, `${ptr}[${name}]`, out);
+    });
+  } else if (node && typeof node === 'object') {
+    for (const [k, v] of Object.entries(node)) {
+      if (k === 'enum' && Array.isArray(v)) out[ptr] = v;
+      else collectEnums(v, `${ptr}/${k}`, out);
+    }
+  }
+  return out;
+}
+
+// Editing a value list here is a breaking change for Android, which has no unknown-enum fallback except
+// ErrorCode. See docs/api/CONTRACT.md before touching it.
+const FROZEN_ENUMS: Record<string, string[]> = {
+  '/paths//courses/{course}/files/{fileId}/content/get/parameters[format]/schema': [
+    'pdf',
+    'original',
+    'markdown',
+  ],
+  '/paths//courses/{course}/files/{fileId}/content/get/responses/200/headers/Accept-Ranges/schema': ['bytes'],
+  '/paths//courses/{course}/uploads/post/parameters[kind]/schema': ['document', 'note'],
+  '/components/schemas/ErrorCode': [
+    'unauthorized',
+    'not_found',
+    'invalid_request',
+    'rate_limited',
+    'ai_unavailable',
+    'internal',
+    'push_unavailable',
+  ],
+  '/components/schemas/CourseSession/properties/kind': ['lecture', 'recitation'],
+  '/components/schemas/CourseFile/properties/type': [
+    'lecture',
+    'recitation',
+    'homework',
+    'exam',
+    'book',
+    'paper',
+    'other',
+  ],
+  '/components/schemas/NoteSummary/properties/session/properties/kind': ['lecture', 'recitation'],
+  '/components/schemas/ChatMessage/properties/role': ['user', 'assistant'],
+  '/components/schemas/UploadJob/properties/status': ['queued', 'processing', 'done', 'failed'],
+  '/components/schemas/UploadJob/properties/kind': ['document', 'note'],
+  '/components/schemas/PushCategory': ['files', 'deadlines', 'notes'],
+  '/components/schemas/PushRegistrationRequest/properties/platform': ['android'],
+  '/components/schemas/PushRegistration/properties/platform': ['android'],
+  '/components/schemas/TestPushResult/properties/outcome': ['sent', 'unregistered', 'retryable', 'failed'],
+};
+
+describe('contract enums are frozen (docs/api/CONTRACT.md)', () => {
+  const collected = collectEnums(spec);
+
+  it('no enum gained, lost or reordered a value', () => {
+    for (const [ptr, values] of Object.entries(FROZEN_ENUMS)) expect(collected[ptr], ptr).toEqual(values);
+  });
+
+  it('every enum in the spec is frozen', () => {
+    expect(Object.keys(collected).sort()).toEqual(Object.keys(FROZEN_ENUMS).sort());
+  });
+
+  it('error responses use the default status of their code', () => {
+    const OVERRIDES: Record<string, string> = { 'POST /courses/{course}/uploads 413': 'invalid_request' };
+    let checked = 0;
+    for (const r of responses()) {
+      const status = Number(r.status);
+      const json = r.content['application/json'];
+      if (!(status >= 400) || !json) continue;
+      for (const ex of examplesOf(json)) {
+        const code = (ex as { error: { code: (typeof ERROR_CODES)[number] } }).error.code;
+        expect(ERROR_CODES, `${r.key} ${r.status}`).toContain(code);
+        const label = `${r.key} ${r.status}`;
+        const expected = OVERRIDES[label] === code ? status : ERROR_STATUS[code];
+        expect(status, label).toBe(expected);
+        checked++;
+      }
+    }
+    expect(checked).toBeGreaterThan(20);
   });
 });
