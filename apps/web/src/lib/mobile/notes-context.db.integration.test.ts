@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { inArray } from 'drizzle-orm';
 import { afterAll, describe, expect, it } from 'vitest';
 import { noteContexts } from '@/app/api/mobile/v1/courses/[course]/notes/context';
+import { sessionNoteIds } from '@/core/notes/context';
 import { db, getSql } from '@/db/client';
 import { folders, type Note, notes, projects, sessions } from '@/db/schema';
 import { sessionNote } from '@/lib/notes';
@@ -91,6 +92,11 @@ describe.skipIf(!run)('note context and session-note mapping (integration)', () 
 
     expect((await sessionNote(A.id, l1.id))?.id).toBe(noteA.id);
     expect((await sessionNote(A.id, r1.id))?.id).toBeUndefined();
+
+    // The bulk query agrees with the single-session query, and stays inside the project.
+    const ids = await sessionNoteIds(A.id);
+    for (const s of [l1, l2, r1]) expect(ids.get(s.id)).toBe((await sessionNote(A.id, s.id))?.id);
+    expect(ids.has(lb.id)).toBe(false);
 
     expect(await loadCourseSessions(A.slug)).toEqual([
       expect.objectContaining({ kind: 'lecture', number: 1, noteId: noteA.id }),

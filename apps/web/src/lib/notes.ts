@@ -1,5 +1,6 @@
 import { type EntityKind, slugify } from '@quire/shared';
 import { and, asc, desc, eq, ilike, inArray, ne, or, sql } from 'drizzle-orm';
+import { sessionNote } from '@/core/notes/context';
 import { db } from '@/db/client';
 import { annotations, documents, type Link, links, type Note, notes, sessions, sources } from '@/db/schema';
 import { extractWikiLinks } from './markdown';
@@ -8,16 +9,7 @@ export async function listNotes(projectId: string): Promise<Note[]> {
   return db.select().from(notes).where(eq(notes.projectId, projectId)).orderBy(desc(notes.updatedAt));
 }
 
-/** The raw note taken in a lecture or recitation, if one exists. */
-export async function sessionNote(projectId: string, sessionId: string): Promise<Note | undefined> {
-  const rows = await db
-    .select()
-    .from(notes)
-    .where(and(eq(notes.projectId, projectId), eq(notes.sessionId, sessionId)))
-    .orderBy(asc(notes.createdAt))
-    .limit(1);
-  return rows[0];
-}
+export { sessionNote };
 
 /**
  * Unlink notes tied to a session (session_id → null) WITHOUT deleting them, optionally keeping one tied.
