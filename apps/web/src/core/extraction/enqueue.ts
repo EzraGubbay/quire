@@ -4,6 +4,7 @@ import { type JobsExecutor, jobQueue } from '@/core/jobs/queue';
 import type { Db } from '@/db/client';
 import { documents, jobs, pageExtractions } from '@/db/schema';
 import {
+  comparableContentHash,
   EXTRACT_JOB,
   type ExtractPayload,
   extractDedupeKey,
@@ -108,7 +109,9 @@ export async function enqueueProjectExtractions(
       const pages = doc.pageCount ?? 0;
       const mainOk =
         main?.rows === pages &&
-        (main.hash === null || doc.contentHash === null || main.hash === doc.contentHash);
+        (main.hash === null ||
+          comparableContentHash(doc, plan.extractor) === null ||
+          main.hash === comparableContentHash(doc, plan.extractor));
       const baseOk = (doc.fileSize ?? 0) > opts.maxPdfBytes || base?.rows === pages;
       if (mainOk && baseOk) {
         counts.upToDate++;

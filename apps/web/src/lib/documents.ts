@@ -248,11 +248,14 @@ export async function attachPdf(projectId: string, id: string, data: Uint8Array)
       updatedAt: new Date(),
     })
     .where(eq(documents.id, id));
-  // Shadow text extraction for a deck that has its original: never lets a failure break the upload.
-  try {
-    await enqueueExtraction(db, { ...doc, filePath: rel, pageCount: extracted.pageCount });
-  } catch (err) {
-    console.warn('[extract] enqueue failed', (err as Error)?.name ?? 'Error');
+  // Shadow text extraction for a deck that has its original (a paper stub has none and is never extracted): never
+  // lets a failure break the upload.
+  if (doc.originalPath) {
+    try {
+      await enqueueExtraction(db, { ...doc, filePath: rel, pageCount: extracted.pageCount });
+    } catch (err) {
+      console.warn('[extract] enqueue failed', (err as Error)?.name ?? 'Error');
+    }
   }
 }
 

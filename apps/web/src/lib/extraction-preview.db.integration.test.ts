@@ -71,7 +71,7 @@ describe.runIf(run)('extraction preview loaders (db)', () => {
       .values({ projectId, kind: 'lecture', number: 3, title: 'Sync' })
       .returning();
     const queued = await newDoc(projectId, { title: 'A queued', sessionId: session?.id ?? null });
-    const plain = await newDoc(projectId, { title: 'B plain', originalPath: null });
+    const plain = await newDoc(projectId, { title: 'B plain', originalPath: null, filePath: null });
     await newDoc(await newProject(), { title: 'other course' });
     await enqueueExtraction(db, queued);
 
@@ -81,7 +81,7 @@ describe.runIf(run)('extraction preview loaders (db)', () => {
     expect(docs[0]?.status.state).toBe('queued');
     expect(docs[1]).toMatchObject({
       id: plain.id,
-      status: { state: 'not_eligible', reason: 'no_v2_extractor' },
+      status: { state: 'not_eligible', reason: 'no_pdf_rendering' },
     });
     expect(counts).toMatchObject({ queued: 1, not_eligible: 1, done: 0 });
   });

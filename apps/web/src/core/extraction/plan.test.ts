@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { PermanentJobError } from '@/core/jobs/queue';
+import { PDF_V2_VERSION } from './pdf-v2';
 import {
+  comparableContentHash,
   ExtractionSkipped,
   extractDedupeKey,
   extractPayload,
@@ -26,28 +28,39 @@ describe('planExtraction', () => {
       version: PPTX_READER_VERSION,
     });
   });
-  it('skips other originals and PDF-only documents until pdf-v2 exists', () => {
-    for (const ext of ['key', 'odp', 'ppt']) {
-      expect(planExtraction(doc({ originalPath: `p/d.original.${ext}` }))).toEqual({
-        skip: 'no_v2_extractor',
-        detail: `original is .${ext}`,
-      });
+  it('chooses pdf-v2 for a PDF-only deck and for any original that is not a PPTX', () => {
+    for (const originalPath of [null, 'p/d.original.key', 'p/d.original.odp', 'p/d.original.ppt']) {
+      expect(planExtraction(doc({ originalPath }))).toEqual({ extractor: 'pdf-v2', version: PDF_V2_VERSION });
     }
-    expect(planExtraction(doc({ originalPath: null }))).toEqual({
-      skip: 'no_v2_extractor',
-      detail: 'PDF only',
-    });
   });
   it('skips documents without a PDF rendering', () => {
     for (const over of [{ filePath: null }, { pageCount: null }, { pageCount: 0 }]) {
       expect(planExtraction(doc(over))).toMatchObject({ skip: 'no_pdf_rendering' });
     }
   });
+  it('skips a PDF-only document that has no pages yet as no_pdf_rendering', () => {
+    expect(planExtraction(doc({ originalPath: null, filePath: null }))).toMatchObject({
+      skip: 'no_pdf_rendering',
+    });
+  });
   it('skips non-PDF documents', () => {
     expect(planExtraction(doc({ kind: 'markdown' }))).toEqual({
       skip: 'not_pdf_document',
       detail: 'markdown',
     });
+  });
+});
+
+describe('comparableContentHash', () => {
+  it('is the content hash, except for pdf-v2 on a deck whose hash is of the original', () => {
+    expect(
+      comparableContentHash({ contentHash: 'h', originalPath: 'p/d.original.odp' }, 'pdf-v2'),
+    ).toBeNull();
+    expect(comparableContentHash({ contentHash: 'h', originalPath: null }, 'pdf-v2')).toBe('h');
+    expect(comparableContentHash({ contentHash: 'h', originalPath: 'p/d.original.pptx' }, 'pptx-v1')).toBe(
+      'h',
+    );
+    expect(comparableContentHash({ contentHash: null, originalPath: null }, 'pdf-v2')).toBeNull();
   });
 });
 

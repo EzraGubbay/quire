@@ -15,6 +15,7 @@ import {
   enqueueProjectExtractions,
   latestExtractJobs,
 } from './enqueue';
+import { PDF_V2_VERSION } from './pdf-v2';
 import { EXTRACT_JOB, extractDedupeKey } from './plan';
 import { PPTX_READER_VERSION } from './pptx';
 import { writeExtraction } from './store';
@@ -106,12 +107,18 @@ describe.runIf(run)('extract job enqueue (db)', () => {
   });
 
   it('reports why an ineligible document is not queued', async () => {
-    const doc = await newDoc(await newProject(), { originalPath: null });
+    const doc = await newDoc(await newProject(), { originalPath: null, filePath: null });
     expect(await enqueueExtraction(db, doc)).toEqual({
       queued: false,
-      skip: { reason: 'no_v2_extractor', detail: 'PDF only' },
+      skip: { reason: 'no_pdf_rendering', detail: 'the document has no PDF pages yet' },
     });
     expect(await jobFor(doc.id)).toBeUndefined();
+  });
+
+  it('queues a PDF-only deck under pdf-v2', async () => {
+    const doc = await newDoc(await newProject(), { originalPath: null });
+    expect(await enqueueExtraction(db, doc)).toMatchObject({ queued: true, created: true });
+    expect((await jobFor(doc.id))?.dedupeKey).toBe(extractDedupeKey(doc.id, 'pdf-v2', PDF_V2_VERSION));
   });
 
   it('project enqueue skips up-to-date decks, re-queues stale ones and counts ineligible ones', async () => {
@@ -124,7 +131,7 @@ describe.runIf(run)('extract job enqueue (db)', () => {
     await writeExtraction(db, changed.id, 'pptx-v1', PPTX_READER_VERSION, pages(2), { sourceHash: 'old' });
     const noBaseline = await newDoc(pid, { fileSize: 100 });
     await writeExtraction(db, noBaseline.id, 'pptx-v1', PPTX_READER_VERSION, pages(2), { sourceHash: 'h' });
-    const ineligible = await newDoc(pid, { originalPath: null });
+    const ineligible = await newDoc(pid, { filePath: null });
 
     const counts = await enqueueProjectExtractions(db, [pid], { maxPdfBytes: MAX_PDF, requestedBy: 'owner' });
     expect(counts).toEqual({ queued: 3, alreadyQueued: 0, upToDate: 1, ineligible: 1 });
@@ -142,6 +149,25 @@ describe.runIf(run)('extract job enqueue (db)', () => {
       upToDate: 0,
       ineligible: 0,
     });
+  });
+
+  it('treats an .odp deck as up to date when its pdf-v2 rows read the PDF, whatever the original hashes to', async () => {
+    const pid = await newProject();
+    const odp = await newDoc(pid, {
+      fileSize: 100,
+      originalPath: 'x/d.original.odp',
+      contentHash: 'hash-of-the-original',
+    });
+    await writeExtraction(db, odp.id, 'pdf-v2', PDF_V2_VERSION, pages(2), { sourceHash: 'hash-of-the-pdf' });
+    await writeExtraction(db, odp.id, 'pdf-v1', 1, pages(2), { sourceHash: 'hash-of-the-pdf' });
+    const pdfOnly = await newDoc(pid, { fileSize: 100, originalPath: null, contentHash: 'pdf-new' });
+    await writeExtraction(db, pdfOnly.id, 'pdf-v2', PDF_V2_VERSION, pages(2), { sourceHash: 'pdf-old' });
+    await writeExtraction(db, pdfOnly.id, 'pdf-v1', 1, pages(2), { sourceHash: 'pdf-old' });
+    const counts = await enqueueProjectExtractions(db, [pid], { maxPdfBytes: MAX_PDF });
+    // The .odp deck is current; the PDF-only deck's PDF changed (its content hash is the PDF's), so it re-queues.
+    expect(counts).toEqual({ queued: 1, alreadyQueued: 0, upToDate: 1, ineligible: 0 });
+    expect(await jobFor(odp.id)).toBeUndefined();
+    expect(await jobFor(pdfOnly.id)).toBeDefined();
   });
 
   it('cancels queued and retrying jobs of one project only, never a running one', async () => {
