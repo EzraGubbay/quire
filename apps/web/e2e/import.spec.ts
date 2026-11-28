@@ -1,3 +1,4 @@
+import { statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 
@@ -18,6 +19,19 @@ test('import a paper from a direct PDF link', async ({ page, baseURL }) => {
   const slug = page.url().match(/\/p\/([^/]+)\//)?.[1];
   const docId = page.url().split('/').pop();
   const pdfUrl = `${baseURL}/api/projects/${slug}/documents/${docId}/file`;
+
+  // The real route handler, proxy and compression keep Range and HEAD semantics on the wire.
+  const size = statSync(fixture).size;
+  const ranged = await page.request.get(pdfUrl, { headers: { range: 'bytes=0-99' } });
+  expect(ranged.status()).toBe(206);
+  expect(ranged.headers()['content-range']).toBe(`bytes 0-99/${size}`);
+  expect(ranged.headers()['accept-ranges']).toBe('bytes');
+  expect(ranged.headers().etag).toBeTruthy();
+  expect((await ranged.body()).length).toBe(100);
+  const head = await page.request.head(pdfUrl);
+  expect(head.status()).toBe(200);
+  expect(head.headers()['content-length']).toBe(String(size));
+  expect((await head.body()).length).toBe(0);
 
   await page.getByRole('link', { name: 'Documents' }).first().click();
   await page.getByRole('button', { name: 'Add document' }).click();
