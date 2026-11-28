@@ -1,19 +1,20 @@
 // Read-only data assembly for the Quire MCP server: list courses, list a course's files labeled by type
-// (lecture / recitation / homework / exam / book / paper / other), and resolve a file's bytes. The labeling
-// is a pure function (labelDocument) so it unit-tests without a DB. Everything here reuses the existing
-// project / document / session / homework libs — no new queries except lemidaFilesByProject.
+// (lecture / recitation / homework / exam / book / paper / other), and resolve a file's bytes. Labelling and the
+// file DTO live in core/catalog/course-files.ts (shared with mobile); this module injects the lib-backed sources
+// and maps the catalog to the MCP wire shape.
 import { stat } from 'node:fs/promises';
-import type { LemidaKind } from '@quire/shared';
-import type { Document, Session } from '@/db/schema';
+import { type CatalogFile, type CatalogSources, loadCourseCatalog } from '@/core/catalog/course-files';
+import { documentMarkdown } from '@/core/markdown/document';
+import { safeFileName } from '@/core/text/names';
+import type { Project } from '@/db/schema';
 import { countDocuments, getDocument, listDocuments, listFolders, listPracticeExams } from '@/lib/documents';
 import { filePath, readStoredFile } from '@/lib/files';
 import { listAssignments } from '@/lib/homework';
 import { lemidaFilesByProject } from '@/lib/lemida/files';
 import { listProjects, projectMeta } from '@/lib/projects';
-import { listSessions, sessionTitle } from '@/lib/sessions';
+import { listSessions } from '@/lib/sessions';
 import { COURSE_SCOPE, type McpScope, resolveProjectIn } from './scope';
 
-export type FileType = 'lecture' | 'recitation' | 'homework' | 'exam' | 'book' | 'paper' | 'other';
 export type FileFormat = 'pdf' | 'original' | 'markdown';
 
 export interface CourseSummary {
@@ -26,64 +27,10 @@ export interface CourseSummary {
   fileCount: number;
 }
 
-export interface CourseFile {
-  /** documents.id — stable, feeds get_file and the resource URI. */
-  fileId: string;
-  title: string;
-  type: FileType;
-  /** When the file is a deck attached to a lecture/recitation. */
-  session?: { number: number; title: string };
-  /** Folder name otherwise. */
-  folder?: string;
-  pageCount: number | null;
-  sizeBytes: number | null;
-  kind: 'pdf' | 'markdown';
-  hasPdf: boolean;
-  hasOriginal: boolean;
-  hasMarkdown: boolean;
-  resourceUri: string;
-}
+/** The MCP wire shape: the catalog file without its mobile-only `updatedAt`. */
+export type CourseFile = Omit<CatalogFile, 'updatedAt'>;
 
-export interface LabelContext {
-  sessionsById: Map<string, Session>;
-  practiceExamFolderId: string | null;
-  homeworkDocIds: Set<string>;
-  folderNameById: Map<string, string>;
-  lemidaByDocId: Map<string, LemidaKind>;
-}
-
-/**
- * Label one document by its placement. First match wins. Pure — unit-tested against hand-built fixtures.
- * Current structural placement (a session, the practice-exam folder, a homework link) wins over the stored
- * Lemida label; a confident Lemida label only fills in when placement is ambiguous.
- */
-export function labelDocument(
-  doc: Document,
-  ctx: LabelContext,
-): { type: FileType; session?: { number: number; title: string }; folder?: string } {
-  const folderName = doc.folderId ? ctx.folderNameById.get(doc.folderId) : undefined;
-  // 1. Deck on a lecture/recitation session.
-  if (doc.sessionId) {
-    const s = ctx.sessionsById.get(doc.sessionId);
-    if (s) return { type: s.kind, session: { number: s.number, title: sessionTitle(s) } };
-  }
-  // 2. Practice-exam folder.
-  if (doc.folderId && doc.folderId === ctx.practiceExamFolderId) return { type: 'exam', folder: folderName };
-  // 3. Homework: an assignment's sheet/returned doc, or the "Homework" folder.
-  if (ctx.homeworkDocIds.has(doc.id) || folderName === 'Homework') {
-    return { type: 'homework', folder: folderName };
-  }
-  // 4. Course material → book.
-  if (folderName === 'Course material') return { type: 'book', folder: folderName };
-  // 5. A confident Lemida label (the human/learned decision) fills the gap when placement is ambiguous.
-  const lemida = ctx.lemidaByDocId.get(doc.id);
-  if (lemida && lemida !== 'unknown' && lemida !== 'other') {
-    return { type: lemida as FileType, folder: folderName };
-  }
-  // 6. Research paper vs. plain other.
-  if (doc.arxivId || doc.doi || doc.sourceUrl) return { type: 'paper', folder: folderName };
-  return { type: 'other', folder: folderName };
-}
+export { type FileType, type LabelContext, labelDocument } from '@/core/catalog/course-files';
 
 /**
  * Resolve a course by slug or UUID. Only `kind='course'` projects resolve: a research project answers exactly
@@ -91,73 +38,65 @@ export function labelDocument(
  */
 export const resolveCourse = (course: string) => resolveProjectIn(COURSE_SCOPE, course);
 
+export function courseSummary(p: Project, fileCount: number): CourseSummary {
+  const meta = projectMeta(p);
+  return {
+    slug: p.slug,
+    id: p.id,
+    name: p.name,
+    code: meta.code,
+    semester: meta.semester,
+    type: meta.type,
+    fileCount,
+  };
+}
+
 /** All courses with cheap per-course file counts. */
 export async function listCourses(): Promise<CourseSummary[]> {
   const courses = await listProjects({ kind: 'course' });
-  return Promise.all(
-    courses.map(async (p) => {
-      const meta = projectMeta(p);
-      return {
-        slug: p.slug,
-        id: p.id,
-        name: p.name,
-        code: meta.code,
-        semester: meta.semester,
-        type: meta.type,
-        fileCount: await countDocuments(p.id),
-      };
-    }),
-  );
+  return Promise.all(courses.map(async (p) => courseSummary(p, await countDocuments(p.id))));
 }
 
-async function buildLabelContext(projectId: string): Promise<LabelContext> {
-  const [sessions, folders, practice, assignments, lemida] = await Promise.all([
-    listSessions(projectId),
-    listFolders(projectId, 'documents'),
-    listPracticeExams(projectId),
-    listAssignments(projectId),
-    lemidaFilesByProject(projectId),
-  ]);
-  return {
-    sessionsById: new Map(sessions.map((s) => [s.id, s])),
-    practiceExamFolderId: practice.folderId,
-    folderNameById: new Map(folders.map((f) => [f.id, f.name])),
-    homeworkDocIds: new Set(
-      assignments
-        .flatMap((a) => [a.sheetDocumentId, a.returnedDocumentId])
-        .filter((id): id is string => Boolean(id)),
-    ),
-    lemidaByDocId: new Map(
-      lemida
-        .map((f) => [f.placement?.documentId, f.correctedKind ?? f.detectedKind] as const)
-        .filter((e): e is readonly [string, LemidaKind] => Boolean(e[0])),
-    ),
-  };
-}
+export const courseResourceUri = (slug: string, docId: string): string =>
+  `quire://course/${slug}/file/${docId}`;
+
+// Lazy wrappers on purpose: nothing is read off the lib modules until a call, so tests that mock them partially
+// still import this module.
+const catalogSources: CatalogSources = {
+  listDocuments: (id) => listDocuments(id),
+  listSessions: (id) => listSessions(id),
+  listFolders: (id) => listFolders(id, 'documents'),
+  practiceExamFolderId: async (id) => (await listPracticeExams(id)).folderId,
+  listAssignments: (id) => listAssignments(id),
+  lemidaFiles: (id) => lemidaFilesByProject(id),
+};
+
+/** One course's catalog: each backing source is queried once. */
+export const loadCatalog = (p: Pick<Project, 'id' | 'slug'>): Promise<CatalogFile[]> =>
+  loadCourseCatalog(p.id, catalogSources, (docId) => courseResourceUri(p.slug, docId));
+
+// Explicit key order: the MCP JSON (and its goldens) must not gain or reorder fields.
+const toMcpCourseFile = (f: CatalogFile): CourseFile => ({
+  fileId: f.fileId,
+  title: f.title,
+  type: f.type,
+  session: f.session,
+  folder: f.folder,
+  pageCount: f.pageCount,
+  sizeBytes: f.sizeBytes,
+  kind: f.kind,
+  hasPdf: f.hasPdf,
+  hasOriginal: f.hasOriginal,
+  hasMarkdown: f.hasMarkdown,
+  resourceUri: f.resourceUri,
+});
 
 export async function listCourseFiles(
   course: string,
 ): Promise<{ course: { slug: string; name: string }; files: CourseFile[] }> {
   const project = await resolveCourse(course);
   if (!project) throw new Error(`No course found for "${course}"`);
-  const [docs, ctx] = await Promise.all([listDocuments(project.id), buildLabelContext(project.id)]);
-  const files = docs.map((d): CourseFile => {
-    const label = labelDocument(d, ctx);
-    return {
-      fileId: d.id,
-      title: d.title,
-      type: label.type,
-      session: label.session,
-      folder: label.folder,
-      pageCount: d.pageCount,
-      sizeBytes: d.fileSize,
-      kind: d.kind,
-      hasPdf: Boolean(d.filePath),
-      hasOriginal: Boolean(d.originalPath),
-      hasMarkdown: d.kind === 'markdown',
-      resourceUri: `quire://course/${project.slug}/file/${d.id}`,
-    };
-  });
+  const files = (await loadCatalog(project)).map(toMcpCourseFile);
   return { course: { slug: project.slug, name: project.name }, files };
 }
 
@@ -186,11 +125,6 @@ const OFFICE_MIME: Record<string, string> = {
 };
 
 const extOf = (p: string): string => /\.([a-z0-9]+)$/i.exec(p)?.[1]?.toLowerCase() ?? '';
-const safeTitle = (title: string): string =>
-  title
-    .replace(/[\\/:*?"<>|]+/g, ' ')
-    .trim()
-    .slice(0, 80) || 'document';
 
 /** Size of a stored file, or a clean error that never leaks the absolute server path to the client. */
 async function sizeOnDisk(rel: string): Promise<number> {
@@ -231,12 +165,12 @@ export async function resolveFile(
 
   if (chosen === 'markdown') {
     if (doc.kind !== 'markdown') throw new Error('This file has no markdown body.');
-    const text = `# ${doc.title}\n\n${doc.markdownBody ?? ''}`;
+    const text = documentMarkdown(doc.title, doc.markdownBody);
     return {
       ...base,
       kind: 'markdown',
       mimeType: 'text/markdown',
-      filename: `${safeTitle(doc.title)}.md`,
+      filename: `${safeFileName(doc.title)}.md`,
       sizeBytes: Buffer.byteLength(text),
       text,
     };
@@ -248,7 +182,7 @@ export async function resolveFile(
       ...base,
       kind: 'binary',
       mimeType: OFFICE_MIME[ext] ?? 'application/octet-stream',
-      filename: doc.originalName ?? `${safeTitle(doc.title)}.${ext || 'bin'}`,
+      filename: doc.originalName ?? `${safeFileName(doc.title)}.${ext || 'bin'}`,
       sizeBytes: await sizeOnDisk(doc.originalPath),
       rel: doc.originalPath,
     };
@@ -258,7 +192,7 @@ export async function resolveFile(
     ...base,
     kind: 'binary',
     mimeType: 'application/pdf',
-    filename: `${safeTitle(doc.title)}.pdf`,
+    filename: `${safeFileName(doc.title)}.pdf`,
     sizeBytes: await sizeOnDisk(doc.filePath),
     rel: doc.filePath,
   };

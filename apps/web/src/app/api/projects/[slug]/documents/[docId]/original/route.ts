@@ -1,6 +1,5 @@
-import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
-import { Readable } from 'node:stream';
+import { respondWithFile } from '@/core/http/file-response';
 import { getDocument } from '@/lib/documents';
 import { filePath } from '@/lib/files';
 import { getProjectBySlug } from '@/lib/projects';
@@ -14,8 +13,8 @@ const TYPES: Record<string, string> = {
   odp: 'application/vnd.oasis.opendocument.presentation',
 };
 
-/** Downloads the uploaded deck (.pptx etc.) that the stored PDF was rendered from. */
-export async function GET(_req: Request, ctx: { params: Promise<{ slug: string; docId: string }> }) {
+/** Downloads the uploaded deck (.pptx etc.) that the stored PDF was rendered from. Supports Range, ETag/If-None-Match and HEAD. */
+export async function GET(req: Request, ctx: { params: Promise<{ slug: string; docId: string }> }) {
   const { slug, docId } = await ctx.params;
   const project = await getProjectBySlug(slug);
   if (!project) return new Response('Not found', { status: 404 });
@@ -25,14 +24,14 @@ export async function GET(_req: Request, ctx: { params: Promise<{ slug: string; 
   const info = await stat(abs).catch(() => null);
   if (!info) return new Response('File missing', { status: 404 });
   const ext = doc.originalPath.split('.').pop()?.toLowerCase() ?? '';
-  const name = doc.originalName ?? `${doc.title}.${ext}`;
-  const stream = Readable.toWeb(createReadStream(abs)) as ReadableStream;
-  return new Response(stream, {
-    headers: {
-      'content-type': TYPES[ext] ?? 'application/octet-stream',
-      'content-length': String(info.size),
-      'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(name)}`,
-      'cache-control': 'private, max-age=3600',
-    },
+  return respondWithFile({
+    req,
+    body: { absPath: abs, size: info.size, mtimeMs: info.mtimeMs },
+    contentType: TYPES[ext] ?? 'application/octet-stream',
+    fileName: doc.originalName ?? `${doc.title}.${ext}`,
+    disposition: 'attachment',
+    cacheControl: 'private, max-age=3600',
   });
 }
+
+export const HEAD = GET;
