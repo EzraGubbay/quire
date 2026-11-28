@@ -193,9 +193,9 @@ describe('get_file text is re-extracted from the PDF', () => {
 
   it('caches the analysed pages on disk and serves them without the PDF', async () => {
     const first = await getText();
-    const cacheFile = path.join(tmp, 'p1', `s1.mcp-text-v1-${sample.byteLength}.json`);
+    const cacheFile = path.join(tmp, 'p1', `s1.mcp-text-v2-legacy-${sample.byteLength}.json`);
     const cache = JSON.parse(await readFile(cacheFile, 'utf8'));
-    expect(cache.v).toBe(1);
+    expect(cache.v).toBe(2);
     expect(Object.keys(cache.pages)).toEqual(['1', '2', '3', '4']);
     expect(cache.pages['2']).toEqual({ t: SAMPLE_TEXT[1], f: 1 });
     expect(cache.pages['3']).toEqual({ t: SAMPLE_TEXT[2], m: 1 });
@@ -211,7 +211,7 @@ describe('get_file text is re-extracted from the PDF', () => {
     expect(content.texts.get(1)).toBe(SAMPLE_TEXT[0]);
     // Page 1 already overflows 50 characters; the rest keep their stored text and are not analysed.
     expect(content.texts.get(2)).toBe(staleRows[1]?.text);
-    const cacheFile = path.join(tmp, 'p1', `s1.mcp-text-v1-${sample.byteLength}.json`);
+    const cacheFile = path.join(tmp, 'p1', `s1.mcp-text-v2-legacy-${sample.byteLength}.json`);
     expect(Object.keys(JSON.parse(await readFile(cacheFile, 'utf8')).pages)).toEqual(['1']);
     // A later call adds to the cache instead of replacing it.
     await loadPageContent(sampleDoc(), '3');
@@ -219,7 +219,7 @@ describe('get_file text is re-extracted from the PDF', () => {
   });
 
   it('ignores a cache written by another extractor version or for another file size', async () => {
-    const cacheFile = path.join(tmp, 'p1', `s1.mcp-text-v1-${sample.byteLength}.json`);
+    const cacheFile = path.join(tmp, 'p1', `s1.mcp-text-v2-legacy-${sample.byteLength}.json`);
     await writeFile(cacheFile, JSON.stringify({ v: 0, pages: { 1: { t: 'from an old extractor' } } }));
     expect(await getText({ pages: '1' })).toContain(SAMPLE_TEXT[0]);
     await writeFile(cacheFile, 'not json');

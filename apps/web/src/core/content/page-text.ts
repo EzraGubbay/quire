@@ -9,8 +9,11 @@ import type { Document } from '@/db/schema';
 export const SPARSE_CHARS = 40;
 /** Don't extract text on the fly from PDFs bigger than this (pages are normally stored at upload). */
 export const MAX_ON_THE_FLY_BYTES = 60 * 1024 * 1024;
-/** Bump when the extractor's output changes: it is part of the on-disk cache name. */
-export const TEXT_CACHE_VERSION = 1;
+/**
+ * Bump when the extractor's output changes: it is part of the on-disk cache name. Only legacy text is cached
+ * (v2 rows live in the database), so the name carries the source: `-legacy-`.
+ */
+export const TEXT_CACHE_VERSION = 2;
 
 export const range = (a: number, b: number): number[] => Array.from({ length: b - a + 1 }, (_, i) => a + i);
 
@@ -76,9 +79,9 @@ export interface PageTextDeps {
 
 export type PageTextDoc = Pick<Document, 'id' | 'projectId' | 'filePath' | 'fileSize' | 'pageCount'>;
 
-/** <project>/<doc>.mcp-text-v<N>-<size>.json: the version and the file size invalidate it. */
+/** <project>/<doc>.mcp-text-v<N>-legacy-<size>.json: the version and the file size invalidate it. */
 export const textCachePath = (doc: Pick<Document, 'projectId' | 'id' | 'fileSize'>): string =>
-  `${doc.projectId}/${doc.id}.mcp-text-v${TEXT_CACHE_VERSION}-${doc.fileSize ?? 0}.json`;
+  `${doc.projectId}/${doc.id}.mcp-text-v${TEXT_CACHE_VERSION}-legacy-${doc.fileSize ?? 0}.json`;
 
 async function readTextCache(deps: PageTextDeps, rel: string): Promise<TextCache> {
   try {

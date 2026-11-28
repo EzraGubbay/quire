@@ -4,6 +4,7 @@ import {
   MAX_ON_THE_FLY_BYTES,
   type PageTextDeps,
   type PageTextDoc,
+  TEXT_CACHE_VERSION,
   textCachePath,
 } from './page-text';
 
@@ -51,7 +52,10 @@ describe('loadPageContent (legacy)', () => {
   });
 
   it('answers from the cache without opening the PDF', async () => {
-    const cache = JSON.stringify({ v: 1, pages: { 1: { t: 'c1' }, 2: { t: 'c2', f: 1 }, 3: { t: 'c3' } } });
+    const cache = JSON.stringify({
+      v: TEXT_CACHE_VERSION,
+      pages: { 1: { t: 'c1' }, 2: { t: 'c2', f: 1 }, 3: { t: 'c3' } },
+    });
     const { deps, writeCache } = fakeDeps({ readCache: vi.fn(async () => cache) });
     const c = await loadPageContent(doc(), { budget: 20_000 }, deps);
     expect(c.texts.get(2)).toBe('c2');
@@ -60,7 +64,10 @@ describe('loadPageContent (legacy)', () => {
   });
 
   it('ignores a cache of another version or garbage', async () => {
-    for (const raw of [JSON.stringify({ v: 0, pages: { 1: { t: 'old' } } }), 'not json']) {
+    for (const raw of [
+      JSON.stringify({ v: TEXT_CACHE_VERSION - 1, pages: { 1: { t: 'old' } } }),
+      'not json',
+    ]) {
       const { deps } = fakeDeps({ readCache: vi.fn(async () => raw) });
       const c = await loadPageContent(doc(), { pages: '1', budget: 20_000 }, deps);
       expect(c.texts.get(1)).toBe('fresh 1');
