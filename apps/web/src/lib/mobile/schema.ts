@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { PUSH_CATEGORIES } from './push/events';
 
 /** Semver of the v1 contract. Additive-only within v1; breaking changes ship as /v2. */
-export const API_VERSION = '1.2.1';
+export const API_VERSION = '1.3.0';
 
 // ── Error envelope ──────────────────────────────────────────────────────────────────────────────────
 
@@ -21,7 +21,11 @@ export const ERROR_CODES = [
 export const ErrorCode = z.enum(ERROR_CODES);
 export type ErrorCode = z.infer<typeof ErrorCode>;
 
-export const ErrorEnvelope = z.object({ error: z.object({ code: ErrorCode, message: z.string() }) });
+/** The body of an error: the envelope's `error` object, and the base of a persisted message failure. */
+export const ErrorBody = z.object({ code: ErrorCode, message: z.string(), retryable: z.boolean() });
+export type ErrorBody = z.infer<typeof ErrorBody>;
+
+export const ErrorEnvelope = z.object({ error: ErrorBody });
 export type ErrorEnvelope = z.infer<typeof ErrorEnvelope>;
 
 /** Default HTTP status for each error code (handlers may override). */
@@ -33,6 +37,21 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   ai_unavailable: 503,
   internal: 500,
   push_unavailable: 503,
+};
+
+/**
+ * Default `retryable` for each error code: whether the same request, unchanged, may succeed later. Clients decide
+ * whether to offer Retry from the `retryable` field, never from `code` or `kind`. A stream `error` event decides
+ * per failure instead (see `errorRetryable` in lib/chat-stream.ts).
+ */
+export const ERROR_RETRYABLE: Record<ErrorCode, boolean> = {
+  unauthorized: false, // needs re-pairing or signing in
+  not_found: false,
+  invalid_request: false,
+  rate_limited: true,
+  ai_unavailable: false, // AI is not configured, or the provider account refuses (quota, auth)
+  internal: true,
+  push_unavailable: false, // push is not set up on this server
 };
 
 // ── Shared primitives ───────────────────────────────────────────────────────────────────────────────

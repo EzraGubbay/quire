@@ -226,21 +226,25 @@ and logged as `[push:fake] sent type=<type> registration=<id>` instead of being 
 ## Errors
 
 Every non-2xx response, and every `error` stream event, uses
-`{ "error": { "code": "...", "message": "..." } }` (stream events carry `code` and `message` at the
-top level instead).
+`{ "error": { "code": "...", "message": "...", "retryable": false } }` (stream events carry `code`, `message`
+and `retryable` at the top level instead).
+
+`retryable` is the server's judgement that the same request, unchanged, may succeed later. Clients decide on
+Retry from it alone, never from `code` or `kind` (from 1.3.0; older servers omit it). The table gives each
+code's default; a stream `error` event decides per failure.
 
 Responses without a body: 204, 304, 416, every `HEAD` response, and a bare 405 for a method that a known path
 does not support.
 
-| `code` | HTTP | When |
-|---|---|---|
-| `unauthorized` | 401 | Missing, malformed, unknown or revoked token |
-| `not_found` | 404 | Unknown course, file, note or thread; unknown v1 path |
-| `invalid_request` | 400 | Malformed body or parameter, bad or reused pairing code |
-| `rate_limited` | 429 | Too many requests, or AI budget exhausted |
-| `ai_unavailable` | 503 | The AI provider is unavailable |
-| `internal` | 500 | Unexpected server error |
-| `push_unavailable` | 503 | Push is not set up on this server (only `POST /push/test`) |
+| `code` | HTTP | Retryable | When |
+|---|---|---|---|
+| `unauthorized` | 401 | no | Missing, malformed, unknown or revoked token |
+| `not_found` | 404 | no | Unknown course, file, note or thread; unknown v1 path |
+| `invalid_request` | 400 | no | Malformed body or parameter, bad or reused pairing code |
+| `rate_limited` | 429 | yes | Too many requests, or the system-wide monthly AI budget is used up (stream only) |
+| `ai_unavailable` | 503 | no | AI is not configured, or the server's AI provider account refuses requests (quota, auth) |
+| `internal` | 500 | yes | Unexpected server error |
+| `push_unavailable` | 503 | no | Push is not set up on this server (only `POST /push/test`) |
 
 ## Versioning policy
 

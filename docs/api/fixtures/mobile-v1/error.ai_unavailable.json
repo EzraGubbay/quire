@@ -1,6 +1,7 @@
 {
   "error": {
     "code": "ai_unavailable",
-    "message": "The AI service is currently unavailable"
+    "message": "The AI service is currently unavailable",
+    "retryable": false
   }
 }

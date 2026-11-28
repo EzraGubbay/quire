@@ -32,8 +32,8 @@ the spec).
 - New response headers.
 - New named examples.
 - New push `type` values: clients drop an unknown `v` or `type`.
-- New error codes: Android maps an unknown code to `Unknown`. A new code needs an entry in `ERROR_CODES` and
-  `ERROR_STATUS`, a `components.responses` entry with an example (which produces `error.<code>.json`), a row in
+- New error codes: Android maps an unknown code to `Unknown`. A new code needs an entry in `ERROR_CODES`,
+  `ERROR_STATUS` and `ERROR_RETRYABLE`, a `components.responses` entry with an example (which produces `error.<code>.json`), a row in
   the error table of `docs/mobile-api.md`, and a follow-up Android issue.
 
 ## 4. Not allowed in v1
@@ -74,8 +74,10 @@ Open string sets, for which clients must tolerate unknown values: the stream `er
 
 ## 6. Error envelope rules
 
-- Shape: `{ "error": { "code", "message" } }`. Stream `error` events carry `code`, `message` and an optional
-  `kind` at the top level.
+- Shape: `{ "error": { "code", "message", "retryable" } }`. Stream `error` events carry `code`, `message`,
+  `retryable` and an optional `kind` at the top level.
+- Clients decide whether to offer Retry from `retryable`, never from `code` or `kind`. The default per code is
+  `ERROR_RETRYABLE`; the stream decides per failure.
 - `message` is human text. Clients never parse it.
 - Each code has a default status (`ERROR_STATUS`). The one documented override is `invalid_request` with 413
   for an oversize upload.

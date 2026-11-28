@@ -1,6 +1,7 @@
 {
   "error": {
     "code": "internal",
-    "message": "Internal server error"
+    "message": "Internal server error",
+    "retryable": true
   }
 }

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Quire Mobile API
-  version: 1.2.1
+  version: 1.3.0
   description: |
     HTTP contract between the Quire web app (`apps/web`) and the native mobile clients.
 
@@ -16,8 +16,11 @@ info:
     - The full change policy is in `docs/api/CONTRACT.md`.
 
     ## Errors
-    Every non-2xx response (and every `error` stream event) uses the envelope
-    `{ "error": { "code": string, "message": string } }`. `code` is one of `unauthorized`, `not_found`,
+    Every non-2xx response uses the envelope
+    `{ "error": { "code": string, "message": string, "retryable": boolean } }`; an `error` stream event carries
+    the same three fields at the top level. `retryable` is the server's judgement of whether the same request,
+    unchanged, may succeed later. Clients decide whether to offer Retry from `retryable` alone, never from `code`
+    or `kind`. `code` is one of `unauthorized`, `not_found`,
     `invalid_request`, `rate_limited`, `ai_unavailable`, `internal`, `push_unavailable` (only `POST /push/test`
     returns it).
 
@@ -670,7 +673,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorEnvelope' }
-              example: { error: { code: invalid_request, message: Idempotency-Key header is required } }
+              example: { error: { code: invalid_request, message: Idempotency-Key header is required, retryable: false } }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '413':
@@ -678,7 +681,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorEnvelope' }
-              example: { error: { code: invalid_request, message: Upload is larger than 100 MB } }
+              example: { error: { code: invalid_request, message: Upload is larger than 100 MB, retryable: false } }
         '500': { $ref: '#/components/responses/Internal' }
 
   /uploads/{uploadId}:
@@ -838,58 +841,62 @@ components:
       content:
         application/json:
           schema: { $ref: '#/components/schemas/ErrorEnvelope' }
-          example: { error: { code: unauthorized, message: Missing or invalid bearer token } }
+          example: { error: { code: unauthorized, message: Missing or invalid bearer token, retryable: false } }
     NotFound:
       description: The resource does not exist.
       content:
         application/json:
           schema: { $ref: '#/components/schemas/ErrorEnvelope' }
-          example: { error: { code: not_found, message: No course found for "no-such-course" } }
+          example: { error: { code: not_found, message: No course found for "no-such-course", retryable: false } }
     InvalidRequest:
       description: Malformed body, parameter or pairing code.
       content:
         application/json:
           schema: { $ref: '#/components/schemas/ErrorEnvelope' }
-          example: { error: { code: invalid_request, message: 'code: Invalid pairing code' } }
+          example: { error: { code: invalid_request, message: 'code: Invalid pairing code', retryable: false } }
     RateLimited:
       description: Too many requests.
       content:
         application/json:
           schema: { $ref: '#/components/schemas/ErrorEnvelope' }
-          example: { error: { code: rate_limited, message: Too many requests; retry later } }
+          example: { error: { code: rate_limited, message: Too many requests; retry later, retryable: true } }
     AiUnavailable:
-      description: The AI provider is unavailable.
+      description: AI is not configured, or the server's AI provider account refuses requests (quota, auth). Not retryable as is.
       content:
         application/json:
           schema: { $ref: '#/components/schemas/ErrorEnvelope' }
-          example: { error: { code: ai_unavailable, message: The AI service is currently unavailable } }
+          example: { error: { code: ai_unavailable, message: The AI service is currently unavailable, retryable: false } }
     Internal:
       description: Unexpected server error.
       content:
         application/json:
           schema: { $ref: '#/components/schemas/ErrorEnvelope' }
-          example: { error: { code: internal, message: Internal server error } }
+          example: { error: { code: internal, message: Internal server error, retryable: true } }
     PushUnavailable:
       description: Push is not set up on this server (no or invalid FCM credential). Only `POST /push/test` returns it.
       content:
         application/json:
           schema: { $ref: '#/components/schemas/ErrorEnvelope' }
-          example: { error: { code: push_unavailable, message: Push notifications are not set up on this server } }
+          example: { error: { code: push_unavailable, message: Push notifications are not set up on this server, retryable: false } }
 
   schemas:
     ErrorCode:
       type: string
       enum: [unauthorized, not_found, invalid_request, rate_limited, ai_unavailable, internal, push_unavailable]
+    ErrorBody:
+      type: object
+      required: [code, message, retryable]
+      properties:
+        code: { $ref: '#/components/schemas/ErrorCode' }
+        message: { type: string }
+        retryable:
+          type: boolean
+          description: Whether the same request, unchanged, may succeed later. Decide on Retry from this, never from `code`.
     ErrorEnvelope:
       type: object
       required: [error]
       properties:
-        error:
-          type: object
-          required: [code, message]
-          properties:
-            code: { $ref: '#/components/schemas/ErrorCode' }
-            message: { type: string }
+        error: { $ref: '#/components/schemas/ErrorBody' }
     Device:
       type: object
       required: [id, name]

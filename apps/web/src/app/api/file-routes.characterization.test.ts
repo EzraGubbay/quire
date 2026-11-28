@@ -168,7 +168,7 @@ const MOBILE_BASE = {
 const mobileErr = async (res: Response, status: number, code: string, message: string) => {
   expect(res.status).toBe(status);
   expect(headersOf(res)).toEqual({ 'content-type': 'application/json' });
-  expect(await res.json()).toEqual({ error: { code, message } });
+  expect(await res.json()).toEqual({ error: { code, message, retryable: false } });
 };
 
 // --- Web: documents/[docId]/file ----------------------------------------------------------------------------
@@ -367,7 +367,11 @@ describe('mobile courses/[course]/files/[fileId]/content', () => {
       expect(res.status).toBe(401);
       expect(headersOf(res)).toEqual({ 'content-type': 'application/json', 'www-authenticate': 'Bearer' });
       expect(await res.json()).toEqual({
-        error: { code: 'unauthorized', message: 'Missing, invalid or revoked device token' },
+        error: {
+          code: 'unauthorized',
+          message: 'Missing, invalid or revoked device token',
+          retryable: false,
+        },
       });
     }
     expect(getDocument).not.toHaveBeenCalled();
