@@ -60,6 +60,8 @@ const uuid = z.string().uuid();
 const sessionId = z.union([uuid, z.literal(NEW_SESSION)]);
 const label = z.string().max(500);
 const name = z.string().max(1000);
+/** Retitle values are compared against the database, so they are not clipped at plan time; generous cap only. */
+const title = z.string().max(100_000);
 const num = z.number().int().min(0).max(999);
 const ptr = z.object({ id: sessionId, kind, label });
 const realPtr = z.object({ id: uuid, kind, label });
@@ -80,7 +82,7 @@ export const repairOpSchema: z.ZodType<RepairOp> = z.discriminatedUnion('op', [
     from: ptr.nullable(),
     to: ptr.nullable(),
   }),
-  z.object({ op: z.literal('retitleDoc'), docId: uuid, docName: name, from: name, to: name }),
+  z.object({ op: z.literal('retitleDoc'), docId: uuid, docName: name, from: title, to: title }),
   z.object({ op: z.literal('createSession'), session: ptr, number: num, title: name }),
   z.object({
     op: z.literal('renumberSession'),

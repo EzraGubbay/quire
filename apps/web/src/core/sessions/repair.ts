@@ -81,6 +81,13 @@ export class RepairPlanError extends Error {
   }
 }
 
+/**
+ * Display-only strings (file names, note titles, session labels) are clipped to the zod caps in `repair-ops.ts`.
+ * Titles from file metadata are unbounded, and a stored op that fails its schema could block undo for good.
+ * Values the database compares (`from`/`to` of a retitle, session titles) are never clipped.
+ */
+const clip = (s: string, max = 500): string => (s.length > max ? `${s.slice(0, max - 1)}\u2026` : s);
+
 const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 const byTitleThenId = (a: { title: string; id: string }, b: { title: string; id: string }): number =>
   cmp(a.title, b.title) || cmp(a.id, b.id);
@@ -89,24 +96,24 @@ const byAge = (a: RepairNote, b: RepairNote): number =>
 const ptrOf = (s: { id: string; kind: SessionKind; displayTitle: string }): SessionPtr => ({
   id: s.id,
   kind: s.kind,
-  label: s.displayTitle,
+  label: clip(s.displayTitle),
 });
 
 const moveDoc = (
   d: Pick<IntegrityDocument, 'id' | 'title' | 'originalName'>,
   from: SessionPtr | null,
   to: SessionPtr | null,
-): RepairOp => ({ op: 'moveDoc', docId: d.id, docName: d.originalName ?? d.title, from, to });
+): RepairOp => ({ op: 'moveDoc', docId: d.id, docName: clip(d.originalName ?? d.title, 1000), from, to });
 const moveNote = (n: RepairNote, from: SessionPtr | null, to: SessionPtr | null): RepairOp => ({
   op: 'moveNote',
   noteId: n.id,
-  noteTitle: n.title,
+  noteTitle: clip(n.title, 1000),
   from,
   to,
 });
 const createSessionOp = (kind: SessionKind, number: number, title: string): RepairOp => ({
   op: 'createSession',
-  session: { id: NEW_SESSION, kind, label: displayTitleOf(kind, number, title) },
+  session: { id: NEW_SESSION, kind, label: clip(displayTitleOf(kind, number, title)) },
   number,
   title,
 });
@@ -261,7 +268,9 @@ function planned(state: RepairState, a: SessionAnomaly): Planned {
       const { document: doc, session: o } = a;
       const hasFile = doc.originalName !== null;
       const retitle = (to: string): RepairOp[] =>
-        to === doc.title ? [] : [{ op: 'retitleDoc', docId: doc.id, docName: doc.name, from: doc.title, to }];
+        to === doc.title
+          ? []
+          : [{ op: 'retitleDoc', docId: doc.id, docName: clip(doc.name, 1000), from: doc.title, to }];
       const fromFile = (): RepairOp[] => retitle(deckTitleFromFile(doc.name, o));
       const toSession = (): RepairOp[] => retitle(o.displayTitle);
       const warn = ['Wiki links that use the old title will no longer match it.'];
