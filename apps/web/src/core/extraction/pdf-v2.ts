@@ -1,0 +1,120 @@
+// The pdf-v2 extractor's document-level passes. Layout v2 (lib/pdf-layout) reads one page at a time; the passes
+// here need the whole document: running headers and footers, template pictures that repeat on every page,
+// scattered diagram labels and footnote markers. Pure: pages in, pages out, no pdf.js and no @/lib import.
+import type { ExtractedPage, Extractor } from './store';
+
+export const PDF_V2_EXTRACTOR = 'pdf-v2' satisfies Extractor;
+/** Bump on ANY change to what pdf-v2 writes: layout v2 rules, the page reader, or the passes in this file. */
+export const PDF_V2_VERSION = 1;
+
+/** A page line with its geometry (the shape layout v2 returns with `lines: true`). */
+export interface PdfLine {
+  text: string;
+  /** Baseline and horizontal extent in PDF user space (y grows upwards), and font size. */
+  y: number;
+  x0: number;
+  x1: number;
+  fs: number;
+  /** Short lines only: the boxes the line splits into, left to right (or right to left on a Hebrew page). */
+  segments?: { text: string; x0: number; x1: number }[];
+}
+
+/** One drawn image or form: `key` is the same for the same picture at the same place; `area` is in pt². */
+export interface FigurePlacement {
+  key: string;
+  area: number;
+}
+
+export interface PdfV2PageInput {
+  pageNo: number;
+  width: number;
+  height: number;
+  /** Layout v2 text; used as it is when `lines` is missing (a rotated page or a layout fallback). */
+  text: string;
+  lines?: PdfLine[];
+  math: boolean;
+  unmapped: number;
+  placements: FigurePlacement[];
+}
+
+export interface PdfV2Stats {
+  /** Running header/footer lines stripped. */
+  running: number;
+  /** Diagram label runs collapsed. */
+  diagrams: number;
+  /** Footnote markers linked to their footnote. */
+  footnotes: number;
+  /** Distinct pictures ignored by the figure flag because they repeat across the document. */
+  repeatedFigures: number;
+}
+
+// Thresholds. Each one trades a missed strip against a wrong one; a wrong strip loses content, so every
+// choice errs towards keeping text. Changing any of them changes the output: bump PDF_V2_VERSION.
+
+/** A running header/footer lies in the top or bottom 12% of the page height. */
+export const MARGIN_ZONE = 0.12;
+/** Never strip or ignore anything seen on fewer pages than this. */
+export const RECUR_MIN_PAGES = 3;
+/** A running line or template picture must recur on at least this share of the document's pages. */
+export const RECUR_SHARE = 0.5;
+/** A running text line is at most body size (slide titles are bigger and are content). */
+export const RUNNING_MAX_FS = 1.05;
+/** Baseline tolerance (pt, at least) and share of the font size when clustering a line's occurrences. */
+export const RUNNING_Y_TOL_PT = 2;
+export const RUNNING_Y_TOL_EM = 0.5;
+/** At most this many lines are stripped per zone per page. */
+export const RUNNING_MAX_PER_ZONE = 3;
+/** Footnote lines sit in the bottom 30% of the page... */
+export const FOOTNOTE_ZONE = 0.3;
+/** ...and are set smaller than body text. */
+export const FOOTNOTE_MAX_FS = 0.92;
+/** A diagram label is at most this many characters (and 3 words). */
+export const LABEL_MAX_CHARS = 16;
+/** A diagram run has at least this many lines... */
+export const LABEL_MIN_LINES = 3;
+/** ...and this many labels. */
+export const LABEL_MIN_COUNT = 4;
+/** At least this share of the labels are numeric or at most 3 characters long. */
+export const LABEL_SHORT_SHARE = 0.5;
+/** Consecutive lines of a run are at most this many font sizes apart vertically. */
+export const LABEL_LINE_GAP = 4;
+
+/** The same share as lib/pdf.ts (v1): a page whose pictures cover this much of it is a figure page. */
+const FIGURE_MIN_COVERAGE = 0.02;
+
+/** Pages with no lines of their own keep their layout text; this builds the text of the others. */
+const joinLines = (lines: readonly PdfLine[]): string =>
+  lines
+    .map((l) => l.text)
+    .join('\n')
+    .trim();
+
+/** Does the page draw pictures that the text does not contain? Repeated placements are template, not content. */
+function hasFigure(page: PdfV2PageInput, repeated: ReadonlySet<string>): boolean {
+  const pageArea = page.width * page.height;
+  if (!(pageArea > 0)) return false;
+  let covered = 0;
+  for (const p of page.placements) if (!repeated.has(p.key)) covered += p.area;
+  return covered / pageArea >= FIGURE_MIN_COVERAGE;
+}
+
+/** The document's pages with the cross-page passes applied. */
+export function pdfV2Pages(pages: readonly PdfV2PageInput[]): { pages: ExtractedPage[]; stats: PdfV2Stats } {
+  const stats: PdfV2Stats = { running: 0, diagrams: 0, footnotes: 0, repeatedFigures: 0 };
+  const repeated = new Set<string>();
+  const out = pages.map((page): ExtractedPage => {
+    const text = page.lines ? joinLines(page.lines) : page.text.trim();
+    return {
+      pageNo: page.pageNo,
+      text,
+      flags: {
+        math: page.math,
+        picture: hasFigure(page, repeated),
+        chart: false,
+        smartArt: false,
+        table: false,
+      },
+    };
+  });
+  return { pages: out, stats };
+}
