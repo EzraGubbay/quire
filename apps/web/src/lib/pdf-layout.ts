@@ -819,7 +819,9 @@ const STACKABLE =
 const duplicateDelimiter = (prev: Item, it: Item): boolean => {
   const dy = Math.abs(prev.y - it.y);
   // Fake bold: the same text painted again a hair away.
-  if (prev.str === it.str && Math.abs(prev.x - it.x) < 0.25 * it.fontSize && dy < 0.25 * it.fontSize) {
+  const advance = it.width / Math.max(codePoints(it.str).length, 1);
+  const shadow = Math.min(0.1 * it.fontSize, 0.5 * advance || 0.1 * it.fontSize);
+  if (prev.str === it.str && Math.abs(prev.x - it.x) < shadow && dy < 0.25 * it.fontSize) {
     return prev.str.trim() !== '';
   }
   return (
@@ -864,19 +866,48 @@ const NEEDS_REPAIR = /(?![\t\n])[\p{Cc}\uF8E5-\uF8FE]/u;
 const BOTTOM_PIECE = /[\uF8ED\uF8F8\uF8F0\uF8FB\uF8F3\uF8FE]/;
 const SYMBOL_PIECES_G = /[\uF8E5-\uF8FE]/g;
 
+const wordEdge = /[\p{L}\p{Nd}]/u;
+const isNarrowControl = (it: PdfTextItem): boolean =>
+  it.width > 0 && it.width < 0.4 * it.fontSize && it.str.replace(CONTROL, '') === '' && it.str !== '';
+
+/**
+ * Fonts that really draw a space as a glyph with no text mapping show up as the same narrow control-only item
+ * again and again between words. A control-only item counts as such a space glyph only when the same font and
+ * character recur at least three times with a letter or digit on both sides; one that does not (a lone `*` or
+ * `·` in a narrow font) is a missing glyph.
+ */
+function spaceGlyphKeys(items: PdfTextItem[]): Set<string> {
+  const counts = new Map<string, number>();
+  for (let i = 0; i < items.length; i++) {
+    const it = items[i] as PdfTextItem;
+    if (!isNarrowControl(it)) continue;
+    let before = i - 1;
+    while (before >= 0 && (items[before] as PdfTextItem).str.trim() === '') before--;
+    let after = i + 1;
+    while (after < items.length && (items[after] as PdfTextItem).str.trim() === '') after++;
+    const left = (items[before]?.str.trimEnd() ?? '').slice(-1);
+    const right = (items[after]?.str.trimStart() ?? '').slice(0, 1);
+    if (!wordEdge.test(left) || !wordEdge.test(right)) continue;
+    const key = `${it.fontName}|${it.str}`;
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return new Set([...counts].filter(([, n]) => n >= 3).map(([key]) => key));
+}
+
 function repairGlyphs(items: PdfTextItem[]): { items: PdfTextItem[]; unmapped: number } {
   let unmapped = 0;
   let touched = false;
+  const spaces = items.some(isNarrowControl) ? spaceGlyphKeys(items) : new Set<string>();
   const out = items.map((it) => {
     if (!NEEDS_REPAIR.test(it.str)) return it;
     touched = true;
     const hasControl = HAS_CONTROL.test(it.str);
     const hasPiece = SYMBOL_PIECE.test(it.str);
     if (!hasControl && !hasPiece) return it;
-    // A zero-width control glyph is pdf.js's stand-in for a space-like glyph, not missing content.
-    // A control glyph narrower than 0.4 em in a word gap is a space glyph the same way.
-    if (hasControl && it.width < 0.4 * it.fontSize && it.str.replace(CONTROL, '') === '') {
-      return { ...it, str: '' };
+    // A zero-width control glyph is pdf.js's stand-in for a space-like glyph, not missing content; so is a
+    // narrow one that recurs between words (see spaceGlyphKeys).
+    if (hasControl && it.str.replace(CONTROL, '') === '') {
+      if (it.width === 0 || spaces.has(`${it.fontName}|${it.str}`)) return { ...it, str: '' };
     }
     let str = it.str.replace(CONTROL, () => {
       unmapped++;
@@ -945,11 +976,15 @@ const sameKind = (a: string, b: string): boolean =>
  */
 function rejoinSplits(lines: Line[]): Line[] {
   let current = lines;
+  // Baselines are bucketed in a fixed unit for the page (half the median font size) and searched one bucket
+  // either way, so lines of slightly different sizes still meet.
+  const sizes = lines.map((l) => l.fs).sort((a, b) => a - b);
+  const unit = 0.5 * (sizes[Math.floor(sizes.length / 2)] ?? 10);
   for (let pass = 0; pass < 4; pass++) {
     const out: Line[] = [];
     // Earlier lines by baseline (in half-em steps), so the search stays close to linear.
     const buckets = new Map<number, number[]>();
-    const keyOf = (l: Line) => Math.round(l.y / (0.5 * l.fs));
+    const keyOf = (l: Line) => Math.round(l.y / unit);
     const register = (l: Line, at: number) => {
       const k = keyOf(l);
       const list = buckets.get(k);
@@ -1047,7 +1082,8 @@ function splitBoxes(items: Item[]): Item[][] {
 
 /** Each box is laid out on its own (so it gets its own base direction), then the boxes follow in reading order. */
 function layoutBoxes(boxes: Item[][], ctx: PageContext, stats: Stats, rules: Rules): Piece[] {
-  const ordered = ctx.rtlDominant ? boxes.slice().reverse() : boxes;
+  // A line that is mostly right-to-left reads right to left whatever the page is; otherwise the page decides.
+  const ordered = ctx.rtlDominant || rtlLineOf(lineOf(boxes.flat())) ? boxes.slice().reverse() : boxes;
   const pieces: Piece[] = [];
   for (const items of ordered) {
     const line = lineOf(items);
@@ -1066,12 +1102,13 @@ function layoutBoxes(boxes: Item[][], ctx: PageContext, stats: Stats, rules: Rul
 
 // ---- v2: full-size stacked fractions -------------------------------------------------------------------------
 
-/** What may stand next to a fraction: arithmetic and relation signs. */
 const WHITESPACE = /\s/u;
+const OPENING_DELIMITER = /[([{|\u27E8\u2308\u230A]$/u;
+/** What may stand next to a fraction: an item that is just an arithmetic or relation sign (not a hyphen). */
 /** An operator at either end of an item's string (pdf.js may pad it with a space). */
 const FRACTION_EDGE =
-  /^\s*[=+\u2212\-\u00B7\u22C5\u00D7\u2217<>\u2264\u2265\u2248\u223C\u2260\u2208]|[=+\u2212\-\u00B7\u22C5\u00D7\u2217<>\u2264\u2265\u2248\u223C\u2260\u2208]\s*$/u;
-const FRACTION_OPERATOR = /^[=+\u2212\-\u00B7\u22C5\u00D7\u2217<>\u2264\u2265\u2248\u223C\u2260\u2208]$/u;
+  /^\s*[=+\u2212\u00B7\u22C5\u00D7\u2217<>\u2264\u2265\u2248\u223C\u2260\u2208]|[=+\u2212\u00B7\u22C5\u00D7\u2217<>\u2264\u2265\u2248\u223C\u2260\u2208]\s*$/u;
+const FRACTION_OPERATOR = /^[=+\u2212\u00B7\u22C5\u00D7\u2217<>\u2264\u2265\u2248\u223C\u2260\u2208]$/u;
 
 /**
  * Word, OMML and TeX displays set a fraction as two full-size items, numerator over denominator, centred on
@@ -1104,16 +1141,58 @@ function stackFractions(items: PdfTextItem[]): { items: PdfTextItem[]; stacked: 
     if (list) list.push(i);
     else byHeight.set(k, [i]);
   });
+  const itemsAt = (y: number, reach: number): number[] => {
+    const found: number[] = [];
+    for (let k = bucket(y - reach); k <= bucket(y + reach); k++) {
+      for (const i of byHeight.get(k) ?? [])
+        if (Math.abs((items[i] as PdfTextItem).y - y) <= reach) found.push(i);
+    }
+    return found;
+  };
+  // Another numerator-over-denominator column next to this one with no operator between them is a matrix.
+  const hasSiblingColumn = (a: number, b: number, x0: number, x1: number, mid: number): boolean => {
+    const top = items[a] as PdfTextItem;
+    const bottom = items[b] as PdfTextItem;
+    const reach = 1.5 * top.fontSize;
+    const beside = (y: number): number[] =>
+      itemsAt(y, 0.35 * top.fontSize).filter((j) => {
+        if (j === a || j === b || !candidate(j)) return false;
+        const it = items[j] as PdfTextItem;
+        const rightGap = it.x - x1;
+        const leftGap = x0 - (it.x + widthOf(j));
+        return (
+          (rightGap >= -0.1 * top.fontSize && rightGap <= reach) ||
+          (leftGap >= -0.1 * top.fontSize && leftGap <= reach)
+        );
+      });
+    for (const t of beside(top.y)) {
+      const tt = items[t] as PdfTextItem;
+      const tx1 = tt.x + widthOf(t);
+      const twin = beside(bottom.y).some((u) => {
+        const ut = items[u] as PdfTextItem;
+        return Math.min(tx1, ut.x + widthOf(u)) - Math.max(tt.x, ut.x) > 0;
+      });
+      if (!twin) continue;
+      const [lo, hi] = tt.x >= x1 - 0.1 * top.fontSize ? [x1, tt.x] : [tx1, x0];
+      const operatorBetween = itemsAt(mid, 0.35 * top.fontSize).some((i) => {
+        const it = items[i] as PdfTextItem;
+        return (
+          FRACTION_OPERATOR.test(text[i] as string) &&
+          it.x >= lo - 0.1 * top.fontSize &&
+          it.x <= hi + 0.1 * top.fontSize
+        );
+      });
+      if (!operatorBetween) return true;
+    }
+    return false;
+  };
   const out = items.slice();
   const used = new Set<number>();
   let stacked = 0;
   // Start from the operators (there are few): the pair must sit beside one, centred on its height.
   for (let m = 0; m < items.length; m++) {
     const anchor = items[m] as PdfTextItem;
-    const sign = codePoints(text[m] as string);
-    const first = FRACTION_OPERATOR.test(sign[0] ?? '');
-    const last = FRACTION_OPERATOR.test(sign[sign.length - 1] ?? '');
-    if (!first && !last) continue;
+    if (!FRACTION_OPERATOR.test(text[m] as string)) continue;
     const fs = anchor.fontSize;
     const mLeft = anchor.x;
     const mRight = anchor.x + widthOf(m);
@@ -1153,7 +1232,25 @@ function stackFractions(items: PdfTextItem[]): { items: PdfTextItem[]; stacked: 
         const x1 = Math.max(top.x + topW, bottom.x + bottomW);
         const onLeft = mRight <= x0 + 0.1 * top.fontSize && x0 - mRight <= top.fontSize;
         const onRight = mLeft >= x1 - 0.1 * top.fontSize && mLeft - x1 <= top.fontSize;
-        if (!((onLeft && last) || (onRight && first))) continue;
+        if (!onLeft && !onRight) continue;
+        // Not a fraction: a vector, matrix or cases bracket (an opening delimiter between the operator and
+        // the pair, or another column of the same shape next to it), or a list ending in a separator.
+        if (/[,;:]$/u.test(text[a] as string) || /[,;:]$/u.test(text[b] as string)) continue;
+        const [gapLo, gapHi] = onLeft
+          ? [mRight - 0.1 * fs, x0 + 0.1 * fs]
+          : [x1 - 0.1 * fs, mLeft + 0.1 * fs];
+        if (
+          itemsAt(mid, 0.6 * fs).some(
+            (i) =>
+              i !== a &&
+              i !== b &&
+              OPENING_DELIMITER.test(text[i] as string) &&
+              (items[i] as PdfTextItem).x >= gapLo &&
+              (items[i] as PdfTextItem).x <= gapHi,
+          )
+        )
+          continue;
+        if (hasSiblingColumn(a, b, x0, x1, mid)) continue;
         out[a] = {
           ...top,
           str: `${fractionPart(text[a] as string)}/${fractionPart(text[b] as string)}`,

@@ -334,17 +334,136 @@ describe('layout v2: full-size stacked fractions', () => {
 });
 
 describe('layout v2: small review notes', () => {
-  it('reads a narrow control glyph as a space, not a missing glyph', () => {
+  it('reads a narrow control glyph that recurs between words as a space glyph', () => {
+    const gap = (x: number) => make('\u0001', x, 700, { width: 2 });
     const items = [
       make('ab', 72, 700),
-      make('\u0000', 82, 700, { width: 2 }),
-      make('cd', 86, 700, { eol: true }),
+      gap(82),
+      make('cd', 84, 700),
+      gap(94),
+      make('ef', 96, 700),
+      gap(106),
+      make('gh', 108, 700, { eol: true }),
     ];
-    expect(v2(items)).toMatchObject({ text: 'ab cd', unmapped: 0 });
+    expect(v2(items)).toMatchObject({ text: 'ab cd ef gh', unmapped: 0 });
+  });
+
+  it('keeps a lone narrow control glyph visible and counted', () => {
+    const items = [
+      make('ab', 72, 700),
+      make('\u0001', 82, 700, { width: 2 }),
+      make('cd', 84, 700, { eol: true }),
+    ];
+    expect(v2(items)).toMatchObject({ text: 'ab\uFFFDcd', unmapped: 1 });
   });
 
   it('drops text painted twice a hair apart (fake bold)', () => {
     const items = [make('Bold', 72, 700), make('Bold', 72.4, 700.3, { eol: true })];
     expect(v2(items).text).toBe('Bold');
+  });
+});
+
+describe('layout v2: review round 1', () => {
+  const stackAt = (num: string, den: string, x: number): PdfTextItem[] => [
+    make(num, x, 706),
+    make(den, x, 694),
+  ];
+  const noFraction = (items: PdfTextItem[]) => {
+    expect(v2(items.map((it) => ({ ...it, eol: true }))).text).not.toContain('/');
+  };
+
+  it('does not read a column vector in parentheses as a fraction', () => {
+    noFraction([
+      make('v', 72, 700),
+      make('=', 80, 700, { width: 5 }),
+      make('(', 88, 695, { width: 4.6 }),
+      ...stackAt('1', '2', 94),
+      make(')', 100, 695, { width: 4.6 }),
+    ]);
+  });
+
+  it('does not read matrix columns as fractions', () => {
+    noFraction([
+      make('A', 72, 700),
+      make('=', 80, 700, { width: 5 }),
+      make('[', 88, 695, { width: 3 }),
+      ...stackAt('1', '3', 93),
+      ...stackAt('2', '4', 103),
+      make(']', 110, 695, { width: 3 }),
+    ]);
+    // Without bracket items the neighbouring column still says matrix.
+    noFraction([
+      make('A', 72, 700),
+      make('=', 80, 700, { width: 5 }),
+      ...stackAt('1', '3', 93),
+      ...stackAt('2', '4', 103),
+    ]);
+  });
+
+  it('does not read a cases bracket or a comma list as a fraction', () => {
+    noFraction([
+      make('f(x)', 72, 700, { width: 18 }),
+      make('=', 92, 700, { width: 5 }),
+      make('{', 99, 695, { width: 4 }),
+      ...stackAt('1,', '0,', 105),
+    ]);
+    noFraction([make('x', 72, 700), make('=', 80, 700), ...stackAt('1,', '0,', 90)]);
+  });
+
+  it('does not read a label ending in an equals sign next to two cells as a fraction', () => {
+    noFraction([make('Total =', 50, 700), ...stackAt('10', '20', 92)]);
+  });
+
+  it('does not take a hyphen at the end of a line for an operator', () => {
+    noFraction([
+      make('see the', 72, 712),
+      make('-', 108, 706),
+      make('rest', 118, 712),
+      make('word', 118, 700),
+    ]);
+  });
+
+  it('keeps the genuine fractions beside operators', () => {
+    const items = [...stackAt('n', '2', 72), make('+', 82, 700), ...stackAt('n', '4', 92)].map(
+      (it, i, all) => ({ ...it, eol: i === all.length - 1 }),
+    );
+    expect(v2(items).text).toBe('n/2 + n/4');
+  });
+
+  describe('Hebrew boxes on a left-to-right page', () => {
+    const english = [
+      make('This is a long English paragraph line with many words', 72, 760, { eol: true }),
+      make('and another long English line to make it dominant', 72, 748, { eol: true }),
+    ];
+    const heb = (str: string, x: number, o: Spec = {}) => make(str, x, 740, { rtl: true, ...o });
+    it('keeps Hebrew words with wide gaps in reading order', () => {
+      const row = [heb('אחת', 400), heb('שתיים', 350), heb('שלוש', 300, { eol: true })];
+      expect(v2([...english, ...row]).text.split('\n')[2]).toBe('אחת שתיים שלוש');
+    });
+    it('keeps the order v1 gives when an English word sits between the boxes', () => {
+      const row = [heb('אחת', 400), make('PDF', 360, 740), heb('שלוש', 300, { eol: true })];
+      expect(v2([...english, ...row]).text).toBe(v1([...english, ...row]).text);
+    });
+  });
+
+  it('does not take overlapping letters of a word for fake bold', () => {
+    const items = [
+      make('wi', 72, 700),
+      make('l', 82, 700, { width: 2.5 }),
+      make('l', 84.5, 700, { width: 2.5 }),
+      make('s', 87, 700, { eol: true }),
+    ];
+    expect(v2(items).text).toBe('wills');
+    const two = [make('i', 72, 700, { width: 2.5 }), make('i', 74.5, 700, { width: 2.5, eol: true })];
+    expect(v2(two).text).toBe('ii');
+  });
+
+  it('rejoins a label whose pieces have slightly different sizes', () => {
+    const items = [
+      make('Lab', 72, 700, { eol: true }),
+      make('next box', 72, 686, { eol: true }),
+      make('el', 87, 700, { size: 10.9, eol: true }),
+    ];
+    expect(v2(items).text).toBe('Label\nnext box');
   });
 });
