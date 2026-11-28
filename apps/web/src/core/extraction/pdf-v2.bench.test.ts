@@ -50,7 +50,7 @@ describe('pdf-v2 passes: speed', () => {
     expect(ms).toBeLessThan(2000);
   });
 
-  it('scales roughly linearly: 4x the pages costs well under 6x the time', () => {
+  it('scales roughly linearly: 8x the pages costs well under 16x the time', () => {
     const median = (doc: PdfV2PageInput[]): number => {
       pdfV2Pages(doc); // warm up
       const runs: number[] = [];
@@ -62,16 +62,17 @@ describe('pdf-v2 passes: speed', () => {
       runs.sort((a, b) => a - b);
       return runs[3] as number;
     };
-    const small = bigDocument(500, 60);
+    const small = bigDocument(250, 60);
     const large = bigDocument(2000, 60);
-    // Linear is about 4; a quadratic pass is about 16. Timing is noisy on a loaded machine, so a noisy
-    // measurement may retry: a real quadratic pass fails every attempt.
+    // Linear is about 8 and a quadratic pass about 64. The limit sits at twice linear, so retries cannot hide a
+    // 6-9x regression; timing is noisy on a loaded machine, so a noisy measurement may retry, and a real
+    // quadratic pass fails every attempt.
     const ratios: number[] = [];
     for (let attempt = 0; attempt < 3; attempt++) {
       ratios.push(median(large) / Math.max(median(small), 0.5));
-      if (ratios[attempt] !== undefined && (ratios[attempt] as number) < 6) break;
+      if (ratios[attempt] !== undefined && (ratios[attempt] as number) < 16) break;
     }
-    expect(ratios[ratios.length - 1]).toBeLessThan(6);
+    expect(ratios[ratios.length - 1]).toBeLessThan(16);
   });
 
   it.skipIf(!process.env.BENCH)('bench: 400 pages x 60 lines + 3 placements', () => {

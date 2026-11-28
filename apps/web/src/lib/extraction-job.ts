@@ -9,7 +9,7 @@ import { db } from '@/db/client';
 import { documents } from '@/db/schema';
 import { readStoredFile } from '@/lib/files';
 import { MAX_ON_THE_FLY_BYTES, SPARSE_CHARS } from '@/lib/mcp/content';
-import { openPdfAnalyzer } from '@/lib/pdf';
+import { openPdfAnalyzer, openPdfV2Reader } from '@/lib/pdf';
 
 export function extractDeps(): ExtractDeps {
   return {
@@ -31,6 +31,7 @@ export function extractDeps(): ExtractDeps {
     readFile: (rel) => readStoredFile(rel),
     // The same analyzer settings the MCP content loader uses, so the baseline is what Claude gets today.
     openPdf: (bytes) => openPdfAnalyzer(bytes, SPARSE_CHARS),
+    openPdfV2: (bytes) => openPdfV2Reader(bytes, SPARSE_CHARS),
     readExtraction: (documentId, extractor, version) => readExtraction(db, documentId, extractor, version),
     writeExtraction: (documentId, extractor, version, pages, opts) =>
       writeExtraction(db, documentId, extractor, version, pages, opts),

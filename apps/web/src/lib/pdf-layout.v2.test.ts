@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { layoutPage, type PdfTextItem } from './pdf-layout';
+import { isSymbolFont, layoutPage, type PdfTextItem } from './pdf-layout';
 
 // Hand-built pdf.js text items for the opt-in layout v2. Every glyph is half an em wide unless `width` is given.
 type Spec = {
@@ -7,6 +7,7 @@ type Spec = {
   rtl?: boolean;
   font?: string;
   mono?: boolean;
+  symbol?: boolean;
   width?: number;
   eol?: boolean;
 };
@@ -22,6 +23,7 @@ const make = (str: string, x: number, y: number, o: Spec = {}): PdfTextItem => {
     fontName: o.font ?? (o.rtl ? 'hebrew' : 'latin'),
     eol: o.eol ?? false,
     ...(o.mono ? { mono: true } : {}),
+    ...(o.symbol ? { symbol: true } : {}),
   };
 };
 const v1 = (items: PdfTextItem[]) => layoutPage(items);
@@ -32,6 +34,44 @@ describe('layout v2: glyph repair', () => {
     const items = [make('a\u0001b', 72, 700, { eol: true })];
     expect(v1(items)).toEqual({ text: 'a\u0001b', mathScore: 0 });
     expect(v2(items)).toEqual({ text: 'a\uFFFDb', mathScore: 0, unmapped: 1 });
+  });
+
+  it('reads a control glyph inside an item as a space when it recurs and the font writes no real spaces', () => {
+    const page = v2([make('This\u0003is\u0003a\u0003test', 72, 700, { eol: true })]);
+    expect(page).toMatchObject({ text: 'This is a test', unmapped: 0 });
+  });
+
+  it('keeps U+FFFD for an in-item control when the font also writes real spaces', () => {
+    const str = 'de\u0001ne the pro\u0001le of the ref\u0001ne';
+    expect(v2([make(str, 72, 700, { eol: true })])).toMatchObject({
+      text: 'de\uFFFDne the pro\uFFFDle of the ref\uFFFDne',
+      unmapped: 3,
+    });
+  });
+
+  it('keeps U+FFFD for single-word ligature items of an italic font whose spaces are separate items', () => {
+    const it = (str: string, x: number) => make(str, x, 700, { font: 'italic' });
+    const items = [
+      make('We', 72, 700),
+      it(' ', 82),
+      it('de\u0001ne', 87),
+      it(' ', 112),
+      it('speci\u0001c', 117),
+      it(' ', 152),
+      it('pro\u0001le', 157),
+    ];
+    items[items.length - 1] = { ...(items[items.length - 1] as PdfTextItem), eol: true };
+    expect(v2(items)).toMatchObject({
+      text: 'We de\uFFFDne speci\uFFFDc pro\uFFFDle',
+      unmapped: 3,
+    });
+  });
+
+  it('keeps U+FFFD when an in-item control recurs fewer than three times', () => {
+    expect(v2([make('This\u0003is\u0003a test', 72, 700, { eol: true })])).toMatchObject({
+      text: 'This\uFFFDis\uFFFDa test',
+      unmapped: 2,
+    });
   });
 
   it('blanks a zero-width control glyph (a space stand-in) without counting it', () => {
@@ -55,6 +95,37 @@ describe('layout v2: glyph repair', () => {
 
   it('maps the Symbol trademark pieces to their signs', () => {
     expect(v2([make('a\uF8E8\uF8E9\uF8EA', 72, 700, { eol: true })]).text).toBe('a®©™');
+  });
+});
+
+describe('layout v2: Word Symbol private-use characters', () => {
+  it('maps the Symbol codes of a Symbol-font item', () => {
+    const items = [make('\uF061 \uF0A3 \uF062', 72, 700, { symbol: true, eol: true })];
+    expect(v2(items).text).toBe('\u03B1 \u2264 \u03B2');
+  });
+
+  it('leaves the same characters alone in any other font, and in v1', () => {
+    const items = [make('\uF061 \uF0A3', 72, 700, { eol: true })];
+    expect(v2(items).text).toBe('\uF061 \uF0A3');
+    expect(v1([make('\uF061', 72, 700, { symbol: true, eol: true })]).text).toBe('\uF061');
+  });
+
+  it('keeps a Symbol private-use code that has no mapping', () => {
+    expect(v2([make('\uF081', 72, 700, { symbol: true, eol: true })]).text).toBe('\uF081');
+  });
+
+  it('recognises Adobe Symbol by name, with or without a subset prefix', () => {
+    for (const name of ['ABCDEF+Symbol', 'SymbolMT', 'Symbol', 'ABCDEF+Symbol,Bold', 'Symbol-Regular']) {
+      expect(isSymbolFont(name), name).toBe(true);
+    }
+    for (const name of ['Wingdings', 'Symbola', 'MT-Extra', 'ABCDEF+Wingdings-Regular', '']) {
+      expect(isSymbolFont(name), name).toBe(false);
+    }
+  });
+
+  it('feeds the delimiter pieces of a Symbol item to the piece repair', () => {
+    expect(v2([make('\uF0E8x', 72, 700, { symbol: true, eol: true })]).text).toBe('(x');
+    expect(v2([make('\uF0D6x', 72, 700, { symbol: true, eol: true })]).text).toBe('\u221Ax');
   });
 });
 
@@ -529,6 +600,32 @@ describe('layout v2: lines with geometry (opt-in)', () => {
       '\u05E9\u05DC\u05D5\u05DD \u05E2\u05D5\u05DC\u05DD',
       '\u05D2',
     ]);
+  });
+
+  it('reads a Latin multi-word box on a Hebrew page left to right', () => {
+    const page = withLines([
+      make('\u05E9\u05DC\u05D5\u05DD \u05E2\u05D5\u05DC\u05DD \u05D1\u05D3\u05D9\u05E7\u05D4', 72, 720, {
+        rtl: true,
+        eol: true,
+      }),
+      make('Big', 100, 700),
+      make('O', 119, 700),
+      make('\u05D2', 300, 700, { rtl: true, eol: true }),
+    ]);
+    const segs = page.lines?.[1]?.segments?.map((sg) => sg.text) ?? [];
+    expect(segs).toContain('Big O');
+    expect(segs).not.toContain('O Big');
+  });
+
+  it('reads a Hebrew multi-word box on a Latin page right to left', () => {
+    const page = withLines([
+      make('A whole line of plain Latin text on this page', 72, 720, { eol: true }),
+      make('\u05E2\u05D5\u05DC\u05DD', 200, 700, { rtl: true }),
+      make('\u05E9\u05DC\u05D5\u05DD', 225, 700, { rtl: true }),
+      make('X', 72, 700, { eol: true }),
+    ]);
+    const segs = page.lines?.[1]?.segments?.map((sg) => sg.text) ?? [];
+    expect(segs).toContain('\u05E9\u05DC\u05D5\u05DD \u05E2\u05D5\u05DC\u05DD');
   });
 
   it('keeps the join invariant on a mix of hand-built pages', () => {

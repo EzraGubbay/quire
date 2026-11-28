@@ -153,6 +153,84 @@ describe.skipIf(!run)('extract job (integration)', () => {
     expect(await db.select().from(pageExtractions).where(eq(pageExtractions.documentId, docId))).toEqual([]);
   });
 
+  it('a PDF-only course deck is extracted as pdf-v2 with a pdf-v1 baseline, and document_pages is untouched', async () => {
+    const { storeFile } = await import('@/lib/files');
+    const { enqueueExtraction } = await import('@/core/extraction/enqueue');
+    const { PDF_V2_VERSION } = await import('@/core/extraction/pdf-v2');
+    const [p] = await db
+      .insert(projects)
+      .values({ slug: `extract-it-${RUN}-${projectIds.length}`, name: 'it', kind: 'course' })
+      .returning();
+    if (!p) throw new Error('no project');
+    projectIds.push(p.id);
+    const pdf = pdfOf(3);
+    const [d] = await db
+      .insert(documents)
+      .values({ projectId: p.id, kind: 'pdf', title: 'plain', fileSize: pdf.byteLength, pageCount: 3 })
+      .returning();
+    if (!d) throw new Error('no doc');
+    const filePath = await storeFile(p.id, d.id, 'pdf', pdf);
+    await db.update(documents).set({ filePath }).where(eq(documents.id, d.id));
+    await db
+      .insert(documentPages)
+      .values([1, 2, 3].map((n) => ({ documentId: d.id, pageNo: n, text: `legacy ${n}` })));
+    const before = await db.select().from(documentPages).where(eq(documentPages.documentId, d.id));
+
+    const queued = await enqueueExtraction(db, { ...d, filePath });
+    expect(queued).toMatchObject({ queued: true, created: true });
+    expect(await tickOnce(d.id)).toBe('ran');
+    expect((await jobFor(d.id))?.status).toBe('done');
+
+    const rows = (extractor: 'pdf-v2' | 'pdf-v1') =>
+      db
+        .select()
+        .from(pageExtractions)
+        .where(and(eq(pageExtractions.documentId, d.id), eq(pageExtractions.extractor, extractor)))
+        .orderBy(pageExtractions.pageNo);
+    const v2 = await rows('pdf-v2');
+    const v1 = await rows('pdf-v1');
+    expect(v2.map((r) => [r.version, r.pageNo, r.text, r.sourceHash])).toEqual(
+      [1, 2, 3].map((n) => [PDF_V2_VERSION, n, `pdf page ${n}`, sha(pdf)]),
+    );
+    expect(v1.map((r) => [r.version, r.pageNo, r.text, r.sourceHash])).toEqual(
+      [1, 2, 3].map((n) => [1, n, `pdf page ${n}`, sha(pdf)]),
+    );
+    expect(await db.select().from(documentPages).where(eq(documentPages.documentId, d.id))).toEqual(before);
+  });
+
+  it('a course PDF uploaded through createDeckDocument queues exactly one pdf-v2 job at upload', async () => {
+    const { createDeckDocument } = await import('./documents');
+    const { PDF_V2_VERSION } = await import('@/core/extraction/pdf-v2');
+    const [p] = await db
+      .insert(projects)
+      .values({ slug: `extract-it-${RUN}-${projectIds.length}`, name: 'it', kind: 'course' })
+      .returning();
+    if (!p) throw new Error('no project');
+    projectIds.push(p.id);
+    const doc = await createDeckDocument(p.id, { fileName: 'lecture.pdf', data: pdfOf(2) });
+    const queued = await db
+      .select()
+      .from(jobs)
+      .where(
+        sql`${jobs.type} in ('extract', ${`extract-it-${RUN}`}) and ${jobs.payload}->>'documentId' = ${doc.id}`,
+      );
+    expect(queued).toHaveLength(1);
+    expect(queued[0]?.dedupeKey).toBe(`extract:${doc.id}:pdf-v2:${PDF_V2_VERSION}`);
+    expect(queued[0]?.payload).toEqual({ documentId: doc.id, requestedBy: 'system' });
+  });
+
+  it('a research PDF uploaded through createPdfDocument queues nothing', async () => {
+    const { createPdfDocument } = await import('./documents');
+    const [p] = await db
+      .insert(projects)
+      .values({ slug: `extract-it-${RUN}-${projectIds.length}`, name: 'it', kind: 'research' })
+      .returning();
+    if (!p) throw new Error('no project');
+    projectIds.push(p.id);
+    const doc = await createPdfDocument(p.id, { fileName: 'paper.pdf', data: pdfOf(2) });
+    expect(await jobFor(doc.id)).toBeUndefined();
+  });
+
   it('a PDF without an original (a paper) queues nothing', async () => {
     const { attachPdf } = await import('./documents');
     const [p] = await db

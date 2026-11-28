@@ -1,6 +1,7 @@
-// The `extract` background job: reads a deck's original PPTX and its PDF rendering and writes shadow per-page text to
-// `page_extractions`: `pptx-v1` (the new reader) and `pdf-v1` (a baseline that mirrors what the MCP content loader
-// derives from the PDF today, so the two can be compared). Nothing reads these rows yet and `document_pages` is
+// The `extract` background job: writes shadow per-page text to `page_extractions`. A deck with a PPTX original is
+// read by `pptx-v1`; any other document with a PDF (a PDF-only deck, a `.key` or `.odp` original) by `pdf-v2`
+// (layout v2 plus the cross-page passes). Next to either, a `pdf-v1` baseline mirrors what the MCP content loader
+// derives from the PDF today, so the two can be compared. Nothing reads these rows yet and `document_pages` is
 // never touched.
 //
 // Pure over injected deps (`lib/extraction-job.ts` wires the real ones) so it runs without a database or disk. The
@@ -8,6 +9,7 @@
 import { createHash } from 'node:crypto';
 import { PermanentJobError } from '@/core/jobs/queue';
 import type { JobHandler } from '@/core/jobs/worker';
+import { PDF_V2_EXTRACTOR, type PdfV2PageInput, pdfV2Pages } from './pdf-v2';
 import {
   ExtractionSkipped,
   type ExtractPayload,
@@ -37,6 +39,19 @@ export interface PdfPages {
   close(): Promise<unknown> | unknown;
 }
 
+/** One page as the pdf-v2 reader returns it: the pdf-v1 baseline and the input of the pdf-v2 passes. */
+export interface PdfV2ReadPage {
+  baseline: { text: string; figure: boolean; math: boolean };
+  page: PdfV2PageInput;
+}
+
+/** The page reader behind pdf-v2: one pass over each page yields both the baseline and the layout v2 input. */
+export interface PdfV2Source {
+  pageCount: number;
+  page(pageNo: number): Promise<PdfV2ReadPage>;
+  close(): Promise<unknown> | unknown;
+}
+
 export type WriteExtraction = (
   documentId: string,
   extractor: Extractor,
@@ -49,6 +64,8 @@ export interface ExtractDeps {
   loadDocument(id: string): Promise<ExtractDoc | undefined>;
   readFile(rel: string): Promise<Uint8Array>;
   openPdf(bytes: Uint8Array): Promise<PdfPages>;
+  /** The pdf-v2 page reader (baseline and layout v2 input in one pass). */
+  openPdfV2(bytes: Uint8Array): Promise<PdfV2Source>;
   readExtraction(documentId: string, extractor: Extractor, version: number): Promise<Extraction | undefined>;
   writeExtraction: WriteExtraction;
   /** The baseline is skipped for a PDF over this many bytes (the content loader does not analyse it either). */
@@ -99,11 +116,71 @@ export function createExtractHandler(deps: ExtractDeps): JobHandler<unknown> {
       await yieldNow();
     };
 
+    const runPdfV2 = async (doc: ExtractDoc, version: number): Promise<void> => {
+      if (!doc.filePath) throw new ExtractionSkipped('no_pdf_rendering');
+      const pageCount = doc.pageCount ?? 0;
+      const tooLarge = (size: number) =>
+        new ExtractionSkipped('pdf_too_large', `${Math.ceil(size / 1048576)} MiB`);
+      if ((doc.fileSize ?? 0) > deps.maxPdfBytes) throw tooLarge(doc.fileSize ?? 0);
+      let bytes: Uint8Array | undefined;
+      try {
+        bytes = await deps.readFile(doc.filePath);
+      } catch (err) {
+        if (isEnoent(err)) throw new ExtractionSkipped('no_pdf_rendering', 'the PDF file is missing');
+        throw err;
+      }
+      // The recorded size may be null or stale: the bytes read are what counts.
+      if (bytes.byteLength > deps.maxPdfBytes) throw tooLarge(bytes.byteLength);
+      const sourceHash = sha256(bytes);
+      if (!force) {
+        const [have, baseline] = await Promise.all([
+          deps.readExtraction(documentId, PDF_V2_EXTRACTOR, version),
+          deps.readExtraction(documentId, 'pdf-v1', PDF_V1_VERSION),
+        ]);
+        const current = (e: Extraction | undefined) =>
+          e?.sourceHash === sourceHash && e.pages.length === pageCount;
+        if (current(have) && current(baseline)) return;
+      }
+      const source = await deps.openPdfV2(bytes);
+      bytes = undefined; // the reader holds its own copy: keep no PDF bytes through the page loop
+      const raw: PdfV2PageInput[] = [];
+      const baseline: ExtractedPage[] = [];
+      try {
+        for (let n = 1; n <= source.pageCount; n++) {
+          await checkpoint();
+          const read = await source.page(n);
+          raw.push(read.page);
+          baseline.push({
+            pageNo: n,
+            text: wellFormed(read.baseline.text),
+            flags: {
+              math: read.baseline.math,
+              picture: read.baseline.figure,
+              chart: false,
+              smartArt: false,
+              table: false,
+            },
+          });
+        }
+      } finally {
+        await Promise.resolve(source.close()).catch(() => {});
+      }
+      const v2 = pdfV2Pages(raw).pages.map((p) => ({ ...p, text: wellFormed(p.text) }));
+      ctx.signal.throwIfAborted();
+      await deps.writeExtraction(documentId, PDF_V2_EXTRACTOR, version, v2, { sourceHash });
+      ctx.signal.throwIfAborted();
+      await deps.writeExtraction(documentId, 'pdf-v1', PDF_V1_VERSION, baseline, { sourceHash });
+      // The work is saved: a stop during the cooldown completes the job instead of releasing it to be redone.
+      await cooldown(deps.cooldownMs ?? DEFAULT_COOLDOWN_MS, ctx.signal);
+    };
+
     const doc = await deps.loadDocument(documentId);
     if (!doc) throw new ExtractionSkipped('document_gone');
     const plan = planExtraction(doc);
     if ('skip' in plan) throw new ExtractionSkipped(plan.skip, plan.detail);
-    // pdf-v2 will be tried here when the PPTX extractor skips at run time (see planExtraction).
+    if (plan.extractor === PDF_V2_EXTRACTOR) return runPdfV2(doc, plan.version);
+    // Follow-up: pdf-v2 as the fallback when the PPTX extractor skips at run time. It needs an "extractor actually
+    // used" notion in the enqueue check and the preview first, so such decks are skipped for now.
     const pageCount = doc.pageCount ?? 0;
     const originalPath = doc.originalPath;
     if (!originalPath || !doc.filePath) throw new ExtractionSkipped('no_pdf_rendering');
@@ -118,7 +195,6 @@ export function createExtractHandler(deps: ExtractDeps): JobHandler<unknown> {
     const sourceHash = sha256(original);
     const pdfTooBig = (doc.fileSize ?? 0) > deps.maxPdfBytes;
 
-    let pdfBytes: Uint8Array | undefined;
     if (!force) {
       const [have, baseline] = await Promise.all([
         deps.readExtraction(documentId, plan.extractor, plan.version),
@@ -127,9 +203,14 @@ export function createExtractHandler(deps: ExtractDeps): JobHandler<unknown> {
       const haveOk = have?.sourceHash === sourceHash && have.pages.length === pageCount;
       if (haveOk && pdfTooBig) return;
       if (haveOk && baseline?.pages.length === pageCount && baseline.sourceHash !== null) {
-        // The baseline is current only while it was read from the PDF the document holds now.
-        pdfBytes = await deps.readFile(doc.filePath);
-        if (sha256(pdfBytes) === baseline.sourceHash) return;
+        // The baseline is current only while it was read from the PDF the document holds now. The bytes live in this
+        // block only, so they are not held through the PPTX parse; an unreadable PDF falls through and phase 2
+        // reports it without costing the PPTX text.
+        try {
+          if (sha256(await deps.readFile(doc.filePath)) === baseline.sourceHash) return;
+        } catch {
+          // fall through: phase 2 reports it
+        }
       }
     }
 
@@ -165,7 +246,7 @@ export function createExtractHandler(deps: ExtractDeps): JobHandler<unknown> {
     if (!pdfTooBig) {
       let analyzer: PdfPages | undefined;
       try {
-        const pdf = pdfBytes ?? (await deps.readFile(doc.filePath));
+        const pdf = await deps.readFile(doc.filePath);
         pdfHash = sha256(pdf);
         analyzer = await deps.openPdf(pdf);
         const pages: ExtractedPage[] = [];

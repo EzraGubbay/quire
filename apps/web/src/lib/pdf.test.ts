@@ -1,4 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import {
+  type FigurePlacement,
+  FIGURE_MIN_COVERAGE as V2_FIGURE_MIN_COVERAGE,
+} from '@/core/extraction/pdf-v2';
 import { openPdf } from '@/core/pdf/open';
 import {
   cleanPdfText,
@@ -8,9 +12,11 @@ import {
   imageCoverage,
   layoutItems,
   openPdfAnalyzer,
+  openPdfV2Reader,
 } from './pdf';
 import { GLITCH_TEXT_V1, GLITCH_TEXT_V2, glitchPdf } from './testing/glitch-pdf';
 import { SAMPLE_TEXT, samplePdf } from './testing/sample-pdf';
+import { tinyPdf } from './testing/tiny-pdf';
 
 describe('cleanPdfText', () => {
   it('strips NUL bytes that Postgres text cannot store', () => {
@@ -157,6 +163,88 @@ describe('imageCoverage', () => {
   });
 });
 
+describe('imageCoverage placements', () => {
+  const run = (ops: Op[], placements?: FigurePlacement[]) =>
+    imageCoverage(
+      ops.map(([fn]) => fn),
+      ops.map(([, args]) => args ?? null),
+      OPS,
+      A4,
+      placements,
+    );
+  const image = (x: number, objId = 'img_p0_1'): Op[] => [
+    [OPS.save],
+    [OPS.transform, [200, 0, 0, 100, x, 300]],
+    [OPS.paintImageXObject, [objId, 400, 200]],
+    [OPS.restore],
+  ];
+  const paths = Array.from({ length: 6 }, (): Op => [OPS.constructPath, [OPS.stroke]]);
+  const form: Op[] = [
+    [
+      OPS.paintFormXObjectBegin,
+      [
+        [1, 0, 0, 1, 100, 300],
+        [0, 0, 300, 200],
+      ],
+    ],
+    ...paths,
+    [OPS.paintFormXObjectEnd],
+  ];
+
+  it('returns the same coverage with and without a placements array', () => {
+    const ops = [...image(40), ...form, [OPS.paintInlineImageXObject, [{ width: 8, height: 8 }]] as Op];
+    const placements: FigurePlacement[] = [];
+    expect(run(ops, placements)).toBe(run(ops));
+    expect(placements).toHaveLength(3);
+    expect(placements.reduce((sum, p) => sum + p.area, 0) / A4).toBeCloseTo(run(ops), 10);
+  });
+
+  it('keys one picture the same on two pages whatever its object id, and a moved one differently', () => {
+    const a: FigurePlacement[] = [];
+    const b: FigurePlacement[] = [];
+    const moved: FigurePlacement[] = [];
+    run(image(40, 'img_p0_1'), a);
+    run(image(40, 'g_d0_img_p1_1'), b);
+    run(image(90), moved);
+    expect(a[0]?.key).toBe(b[0]?.key);
+    expect(moved[0]?.key).not.toBe(a[0]?.key);
+    expect(a[0]?.key).toBe('img:400x200:200,0,0,100,40,300');
+  });
+
+  it('keys an inline image by its own size and a solid mask as 1x1', () => {
+    const placements: FigurePlacement[] = [];
+    run(
+      [
+        [OPS.transform, [10, 0, 0, 10, 0, 0]],
+        [OPS.paintInlineImageXObject, [{ width: 3, height: 5 }]],
+        [OPS.paintInlineImageXObject, [{}]],
+      ],
+      placements,
+    );
+    expect(placements.map((p) => p.key.split(':')[1])).toEqual(['3x5', '1x1']);
+  });
+
+  it('records a counted form by its box and transform, and nothing for one that is not counted', () => {
+    const placements: FigurePlacement[] = [];
+    run(form, placements);
+    expect(placements).toEqual([{ key: 'form:0,0,300,200:1,0,0,1,100,300', area: 300 * 200 }]);
+    const none: FigurePlacement[] = [];
+    run(
+      [
+        [OPS.paintFormXObjectBegin, [null, [0, 0, 300, 200]]],
+        [OPS.showText, ['x']],
+        [OPS.paintFormXObjectEnd],
+      ],
+      none,
+    );
+    expect(none).toEqual([]);
+  });
+
+  it('uses the same figure threshold as the pdf-v2 passes', () => {
+    expect(FIGURE_MIN_COVERAGE).toBe(V2_FIGURE_MIN_COVERAGE);
+  });
+});
+
 describe('extraction through pdf.js (synthetic PDF: Hebrew TeX page, Hebrew Word page, math page, figure page)', () => {
   it('extractPdf returns every page in reading order with real word gaps', async () => {
     const pdf = await extractPdf(samplePdf());
@@ -191,6 +279,55 @@ describe('extraction through pdf.js (synthetic PDF: Hebrew TeX page, Hebrew Word
 
   it('builds the same bytes every time', () => {
     expect(Buffer.from(samplePdf()).equals(Buffer.from(samplePdf()))).toBe(true);
+  });
+});
+
+describe('openPdfV2Reader', () => {
+  const deckLike = () => {
+    const runs = (text: string) => [{ font: 'a', size: 10, x: 72, y: 700, glyphs: text }];
+    const logo = { x: 500, y: 780, width: 60, height: 40 };
+    return tinyPdf([
+      { runs: runs('page one has some text'), images: [logo] },
+      { runs: runs('page two has some text'), images: [logo, { x: 100, y: 300, width: 300, height: 200 }] },
+      { runs: runs('page three'), images: [{ ...logo, x: 400 }] },
+    ]);
+  };
+
+  it.each([
+    ['sample', samplePdf],
+    ['glitch', glitchPdf],
+    ['logo deck', deckLike],
+  ])('the baseline equals openPdfAnalyzer on the %s PDF', async (_name, make) => {
+    for (const min of [0, 40]) {
+      const bytes = make();
+      const analyzer = await openPdfAnalyzer(bytes, min);
+      const reader = await openPdfV2Reader(bytes, min);
+      try {
+        expect(reader.pageCount).toBe(analyzer.pageCount);
+        for (let n = 1; n <= analyzer.pageCount; n++) {
+          expect((await reader.page(n)).baseline).toEqual(await analyzer.page(n));
+        }
+      } finally {
+        await analyzer.close();
+        await reader.close();
+      }
+    }
+  });
+
+  it('returns layout v2 lines, the page size and keyed placements', async () => {
+    const reader = await openPdfV2Reader(deckLike(), 40);
+    try {
+      const one = (await reader.page(1)).page;
+      const two = (await reader.page(2)).page;
+      expect(one).toMatchObject({ pageNo: 1, width: 595, height: 842, unmapped: 0, math: false });
+      expect(one.text).toBe('page one has some text');
+      expect(one.lines?.[0]).toMatchObject({ text: 'page one has some text', y: 700, fs: 10 });
+      expect(one.placements).toHaveLength(1);
+      expect(two.placements).toHaveLength(2);
+      expect(two.placements[0]?.key).toBe(one.placements[0]?.key);
+    } finally {
+      await reader.close();
+    }
   });
 });
 

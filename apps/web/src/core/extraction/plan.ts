@@ -3,6 +3,7 @@
 import { z } from 'zod';
 import { PermanentJobError } from '@/core/jobs/queue';
 import type { Document } from '@/db/schema';
+import { PDF_V2_EXTRACTOR, PDF_V2_VERSION } from './pdf-v2';
 import { PPTX_EXTRACTOR, PPTX_READER_VERSION } from './pptx';
 import type { Extractor } from './store';
 
@@ -19,16 +20,16 @@ export type SkipReason =
   | 'original_missing'
   | 'pptx_unreadable'
   | 'slide_count_mismatch'
+  | 'pdf_too_large'
   | 'time_budget';
 
 export type PlanDoc = Pick<Document, 'kind' | 'filePath' | 'pageCount' | 'originalPath'>;
 export type ExtractionPlan = { extractor: Extractor; version: number } | { skip: SkipReason; detail: string };
 
 /**
- * The primary extractor for a document, or why there is none.
- *
- * Extension point: pdf-v2 (PDF-native extraction) will replace the `no_v2_extractor` branch below, and will also
- * become the fallback when the PPTX extractor skips at run time. Nothing else needs to change here.
+ * The primary extractor for a document, or why there is none: a `.pptx` original is read by pptx-v1, every other
+ * document that has a PDF (a PDF-only deck, a `.key` or `.odp` original) by pdf-v2. `no_v2_extractor` is no
+ * longer produced here but stays in `SkipReason`: jobs that died with it before pdf-v2 existed still name it.
  */
 export function planExtraction(doc: PlanDoc): ExtractionPlan {
   if (doc.kind !== 'pdf') return { skip: 'not_pdf_document', detail: doc.kind };
@@ -38,8 +39,19 @@ export function planExtraction(doc: PlanDoc): ExtractionPlan {
   if (doc.originalPath?.toLowerCase().endsWith('.pptx')) {
     return { extractor: PPTX_EXTRACTOR, version: PPTX_READER_VERSION };
   }
-  const ext = doc.originalPath?.match(/\.([A-Za-z0-9]{1,8})$/)?.[1]?.toLowerCase();
-  return { skip: 'no_v2_extractor', detail: ext ? `original is .${ext}` : 'PDF only' };
+  return { extractor: PDF_V2_EXTRACTOR, version: PDF_V2_VERSION };
+}
+
+/**
+ * The document hash to compare an extraction's `sourceHash` with, or null when they hash different bytes.
+ * `content_hash` is the hash of the original for a deck that has one, but pdf-v2 reads the PDF rendering: for such
+ * a deck the two never match, so the freshness check cannot use it.
+ */
+export function comparableContentHash(
+  doc: { contentHash: string | null; originalPath: string | null },
+  extractor: Extractor,
+): string | null {
+  return extractor === PDF_V2_EXTRACTOR && doc.originalPath ? null : doc.contentHash;
 }
 
 export const extractDedupeKey = (docId: string, extractor: Extractor, version: number) =>

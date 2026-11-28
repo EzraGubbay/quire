@@ -3,7 +3,14 @@ import { describe, expect, it, vi } from 'vitest';
 import { PermanentJobError } from '@/core/jobs/queue';
 import type { Job } from '@/db/schema';
 import { para, sp, tinyPptx } from '@/lib/testing/tiny-pptx';
-import { createExtractHandler, type ExtractDeps, type ExtractDoc, type PdfPages } from './job';
+import {
+  createExtractHandler,
+  type ExtractDeps,
+  type ExtractDoc,
+  type PdfPages,
+  type PdfV2Source,
+} from './job';
+import { PDF_V2_VERSION } from './pdf-v2';
 import { ExtractionSkipped, PDF_V1_VERSION } from './plan';
 import { PPTX_READER_VERSION } from './pptx';
 import type { ExtractedPage, Extraction } from './store';
@@ -28,12 +35,14 @@ interface Rig {
   writes: { extractor: string; version: number; pages: ExtractedPage[]; sourceHash: string }[];
   log: ReturnType<typeof vi.fn>;
   openPdf: ReturnType<typeof vi.fn>;
+  openPdfV2: ReturnType<typeof vi.fn>;
   readExtraction: ReturnType<typeof vi.fn>;
 }
 function rig(opts: {
   doc?: ExtractDoc | undefined;
   original?: Uint8Array | Error;
   analyzer?: PdfPages | Error;
+  source?: PdfV2Source | Error;
   existing?: Record<string, Extraction>;
   deps?: Partial<ExtractDeps>;
 }): Rig {
@@ -52,6 +61,29 @@ function rig(opts: {
     if (opts.analyzer instanceof Error) throw opts.analyzer;
     return analyzer;
   });
+  const source: PdfV2Source =
+    opts.source instanceof Error || opts.source === undefined
+      ? {
+          pageCount: 2,
+          page: async (n) => ({
+            baseline: { text: `pdf ${n}`, figure: n === 2, math: false },
+            page: {
+              pageNo: n,
+              width: 595,
+              height: 842,
+              text: `v2 ${n}`,
+              math: n === 1,
+              unmapped: 0,
+              placements: [],
+            },
+          }),
+          close: async () => {},
+        }
+      : opts.source;
+  const openPdfV2 = vi.fn(async () => {
+    if (opts.source instanceof Error) throw opts.source;
+    return source;
+  });
   const readExtraction = vi.fn(async (_d: string, extractor: string, version: number) => {
     return opts.existing?.[`${extractor}@${version}`];
   });
@@ -66,6 +98,7 @@ function rig(opts: {
       return PDF;
     },
     openPdf,
+    openPdfV2,
     readExtraction,
     writeExtraction: async (_d, extractor, version, pages, o) => {
       writes.push({ extractor, version, pages, sourceHash: o.sourceHash });
@@ -77,7 +110,7 @@ function rig(opts: {
     cooldownMs: 0,
     ...opts.deps,
   };
-  return { deps, writes, log, openPdf, readExtraction };
+  return { deps, writes, log, openPdf, openPdfV2, readExtraction };
 }
 
 const run = (r: Rig, payload: unknown = { documentId: ID }, signal = new AbortController().signal) =>
@@ -152,8 +185,11 @@ describe('extract job handler', () => {
 
   it('skips a missing document and a document with nothing to extract', async () => {
     await expect(run(rig({ doc: undefined }))).rejects.toMatchObject({ reason: 'document_gone' });
-    await expect(run(rig({ doc: baseDoc({ originalPath: null }) }))).rejects.toMatchObject({
-      reason: 'no_v2_extractor',
+    await expect(run(rig({ doc: baseDoc({ filePath: null }) }))).rejects.toMatchObject({
+      reason: 'no_pdf_rendering',
+    });
+    await expect(run(rig({ doc: baseDoc({ kind: 'markdown' }) }))).rejects.toMatchObject({
+      reason: 'not_pdf_document',
     });
   });
 
@@ -272,4 +308,258 @@ describe('extract job handler', () => {
     expect(r.writes.map((w) => w.extractor)).toEqual(['pptx-v1']);
     expect(r.log).toHaveBeenCalledWith('[extract] pdf-v1 baseline failed (TypeError)');
   });
+
+  it('falls through when the PDF is unreadable in the stale check, and reads the PDF again in phase 2', async () => {
+    const original = tinyPptx([slide('a'), slide('b')]);
+    const page = (n: number): ExtractedPage => ({
+      pageNo: n,
+      text: '',
+      flags: { math: false, picture: false, chart: false, smartArt: false, table: false },
+    });
+    const ext = (extractor: 'pptx-v1' | 'pdf-v1', version: number, sourceHash: string): Extraction => ({
+      documentId: ID,
+      extractor,
+      version,
+      sourceHash,
+      createdAt: new Date(),
+      pages: [page(1), page(2)],
+    });
+    const existing = {
+      [`pptx-v1@${PPTX_READER_VERSION}`]: ext('pptx-v1', PPTX_READER_VERSION, sha(original)),
+      [`pdf-v1@${PDF_V1_VERSION}`]: ext('pdf-v1', PDF_V1_VERSION, sha(PDF)),
+    };
+    const reads: string[] = [];
+    let pdfReads = 0;
+    const r = rig({
+      original,
+      existing,
+      deps: {
+        readFile: async (rel) => {
+          reads.push(rel);
+          if (rel.includes('original')) return original;
+          pdfReads += 1;
+          if (pdfReads === 1) throw Object.assign(new Error('denied'), { code: 'EACCES' });
+          return PDF;
+        },
+      },
+    });
+    await expect(run(r)).resolves.toBeUndefined();
+    expect(reads).toEqual(['p/d.original.pptx', 'p/d.pdf', 'p/d.pdf']);
+    expect(r.writes.map((w) => w.extractor)).toEqual(['pptx-v1', 'pdf-v1']);
+
+    // Unreadable in both places: pptx-v1 is still written and the baseline failure is logged.
+    const gone = rig({
+      original,
+      existing,
+      deps: {
+        readFile: async (rel) => {
+          if (rel.includes('original')) return original;
+          throw Object.assign(new Error('denied'), { code: 'EACCES' });
+        },
+      },
+    });
+    await expect(run(gone)).resolves.toBeUndefined();
+    expect(gone.writes.map((w) => w.extractor)).toEqual(['pptx-v1']);
+    expect(gone.log).toHaveBeenCalledWith('[extract] pdf-v1 baseline failed (Error)');
+  });
+
+  describe('pdf-v2 (a deck without a PPTX original)', () => {
+    const v2Doc = (over: Partial<ExtractDoc> = {}) => baseDoc({ originalPath: null, ...over });
+    const page = (n: number): ExtractedPage => ({
+      pageNo: n,
+      text: '',
+      flags: { math: false, picture: false, chart: false, smartArt: false, table: false },
+    });
+    const ext = (extractor: 'pdf-v2' | 'pdf-v1', version: number, sourceHash: string): Extraction => ({
+      documentId: ID,
+      extractor,
+      version,
+      sourceHash,
+      createdAt: new Date(),
+      pages: [page(1), page(2)],
+    });
+    const current = {
+      [`pdf-v2@${PDF_V2_VERSION}`]: ext('pdf-v2', PDF_V2_VERSION, sha(PDF)),
+      [`pdf-v1@${PDF_V1_VERSION}`]: ext('pdf-v1', PDF_V1_VERSION, sha(PDF)),
+    };
+
+    it('writes pdf-v2 and the pdf-v1 baseline, both with the sha256 of the PDF', async () => {
+      const r = rig({ doc: v2Doc() });
+      await run(r);
+      expect(r.writes.map((w) => `${w.extractor}@${w.version}`)).toEqual([
+        `pdf-v2@${PDF_V2_VERSION}`,
+        `pdf-v1@${PDF_V1_VERSION}`,
+      ]);
+      expect(r.writes.map((w) => w.sourceHash)).toEqual([sha(PDF), sha(PDF)]);
+      expect(r.writes[0]?.pages.map((p) => [p.pageNo, p.text, p.flags.math, p.flags.picture])).toEqual([
+        [1, 'v2 1', true, false],
+        [2, 'v2 2', false, false],
+      ]);
+      expect(r.writes[1]?.pages.map((p) => [p.pageNo, p.text, p.flags.picture])).toEqual([
+        [1, 'pdf 1', false],
+        [2, 'pdf 2', true],
+      ]);
+      expect(r.openPdf).not.toHaveBeenCalled();
+    });
+
+    it('does nothing when both sets are current, unless forced, and reruns for a changed PDF', async () => {
+      const r = rig({ doc: v2Doc(), existing: current });
+      await run(r);
+      expect(r.writes).toEqual([]);
+      expect(r.openPdfV2).not.toHaveBeenCalled();
+      await run(r, { documentId: ID, force: true });
+      expect(r.writes).toHaveLength(2);
+      const stale = rig({
+        doc: v2Doc(),
+        existing: { ...current, [`pdf-v1@${PDF_V1_VERSION}`]: ext('pdf-v1', PDF_V1_VERSION, 'older') },
+      });
+      await run(stale);
+      expect(stale.writes).toHaveLength(2);
+    });
+
+    it('skips a PDF over the size limit as pdf_too_large', async () => {
+      const r = rig({ doc: v2Doc({ fileSize: 5 * 1048576 }), deps: { maxPdfBytes: 1048576 } });
+      await expect(run(r)).rejects.toMatchObject({ reason: 'pdf_too_large', detail: '5 MiB' });
+      expect(r.writes).toEqual([]);
+    });
+
+    it('skips a PDF whose bytes exceed the limit even when the recorded size is null or small', async () => {
+      const r = rig({
+        doc: v2Doc({ fileSize: null }),
+        deps: { maxPdfBytes: 2, readFile: async () => new Uint8Array(3 * 1048576) },
+      });
+      await expect(run(r)).rejects.toMatchObject({ reason: 'pdf_too_large', detail: '3 MiB' });
+      expect(r.writes).toEqual([]);
+      expect(r.openPdfV2).not.toHaveBeenCalled();
+    });
+
+    it('skips as no_pdf_rendering when the PDF file is missing, and retries on other read failures', async () => {
+      const enoent = Object.assign(new Error('gone'), { code: 'ENOENT' });
+      const r = rig({
+        doc: v2Doc(),
+        deps: {
+          readFile: async () => {
+            throw enoent;
+          },
+        },
+      });
+      await expect(run(r)).rejects.toMatchObject({ reason: 'no_pdf_rendering' });
+      const eio = Object.assign(new Error('disk'), { code: 'EIO' });
+      const bad = rig({
+        doc: v2Doc(),
+        deps: {
+          readFile: async () => {
+            throw eio;
+          },
+        },
+      });
+      const err = await run(bad).catch((e) => e);
+      expect(err).toBe(eio);
+      expect(err).not.toBeInstanceOf(PermanentJobError);
+    });
+
+    it('rethrows a reader failure so the job retries, writes nothing, and still closes the reader', async () => {
+      const boom = new TypeError('pdf.js');
+      const close = vi.fn(async () => {});
+      const r = rig({
+        doc: v2Doc(),
+        source: {
+          pageCount: 2,
+          page: async (n) => {
+            if (n === 2) throw boom;
+            return { baseline: { text: 'a', figure: false, math: false }, page: pageInput(1) };
+          },
+          close,
+        },
+      });
+      const err = await run(r).catch((e) => e);
+      expect(err).toBe(boom);
+      expect(err).not.toBeInstanceOf(PermanentJobError);
+      expect(r.writes).toEqual([]);
+      expect(close).toHaveBeenCalled();
+      const open = rig({ doc: v2Doc(), source: boom });
+      await expect(run(open)).rejects.toBe(boom);
+    });
+
+    it('stops without writing when aborted mid-pages, and completes when aborted during the cooldown', async () => {
+      const ac = new AbortController();
+      const r = rig({ doc: v2Doc(), deps: { yieldNow: async () => ac.abort() } });
+      await expect(run(r, { documentId: ID }, ac.signal)).rejects.toThrow();
+      expect(r.writes).toEqual([]);
+      const ac2 = new AbortController();
+      const r2 = rig({
+        doc: v2Doc(),
+        deps: {
+          cooldownMs: 60_000,
+          cooldown: async () => ac2.abort(),
+        },
+      });
+      await expect(run(r2, { documentId: ID }, ac2.signal)).resolves.toBeUndefined();
+      expect(r2.writes).toHaveLength(2);
+    });
+
+    it('skips as time_budget when over the run budget', async () => {
+      let t = 0;
+      const r = rig({ doc: v2Doc(), deps: { now: () => (t += 400_000), maxRunMs: 600_000 } });
+      await expect(run(r)).rejects.toMatchObject({ reason: 'time_budget' });
+      expect(r.writes).toEqual([]);
+    });
+
+    it('replaces lone surrogates in both the pdf-v2 and the baseline text', async () => {
+      const lone = String.fromCharCode(0xd800);
+      const r = rig({
+        doc: v2Doc(),
+        source: {
+          pageCount: 1,
+          page: async () => ({
+            baseline: { text: `a${lone}b`, figure: false, math: false },
+            page: { ...pageInput(1), text: `c${lone}d`, lines: undefined },
+          }),
+          close: async () => {},
+        },
+      });
+      await run(r);
+      for (const w of r.writes) {
+        const text = w.pages[0]?.text ?? '';
+        expect(Array.from(text).map((c) => c.codePointAt(0))).toContain(0xfffd);
+        expect(text.includes(lone)).toBe(false);
+      }
+    });
+
+    it('applies the cross-page passes (a running footer is stripped)', async () => {
+      const pages = Array.from({ length: 4 }, (_, i) => ({
+        ...pageInput(i + 1),
+        text: '',
+        lines: [
+          { text: `Body ${i + 1}`, y: 600, x0: 72, x1: 120, fs: 10 },
+          { text: String(i + 1), y: 20, x0: 72, x1: 80, fs: 10 },
+        ],
+      }));
+      const r = rig({
+        doc: v2Doc({ pageCount: 4 }),
+        source: {
+          pageCount: 4,
+          page: async (n) => ({
+            baseline: { text: `pdf ${n}`, figure: false, math: false },
+            page: pages[n - 1] as (typeof pages)[number],
+          }),
+          close: async () => {},
+        },
+      });
+      await run(r);
+      expect(r.writes[0]?.pages.map((p) => p.text)).toEqual(['Body 1', 'Body 2', 'Body 3', 'Body 4']);
+    });
+  });
 });
+
+function pageInput(pageNo: number) {
+  return {
+    pageNo,
+    width: 595,
+    height: 842,
+    text: `v2 ${pageNo}`,
+    math: false,
+    unmapped: 0,
+    placements: [],
+  };
+}
