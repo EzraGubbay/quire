@@ -467,3 +467,67 @@ describe('layout v2: review round 1', () => {
     expect(v2(items).text).toBe('Label\nnext box');
   });
 });
+
+describe('layout v2: lines with geometry (opt-in)', () => {
+  const withLines = (items: PdfTextItem[]) => layoutPage(items, { version: 2, lines: true });
+
+  it('returns no lines key unless asked, for v1 and v2', () => {
+    const items = [make('hello world', 72, 700, { eol: true })];
+    expect('lines' in layoutPage(items)).toBe(false);
+    expect('lines' in layoutPage(items, { version: 2 })).toBe(false);
+    expect('lines' in layoutPage(items, { version: 1, lines: true })).toBe(false);
+  });
+
+  it('gives each output line its baseline, extent and size, and joins back to the text', () => {
+    const items = [
+      make('First line', 72, 700, { eol: true }),
+      make('Second', 90, 680, { size: 12, eol: true }),
+    ];
+    const page = withLines(items);
+    expect(page.lines?.map((l) => l.text).join('\n')).toBe(page.text);
+    expect(page.lines).toHaveLength(2);
+    expect(page.lines?.[0]).toMatchObject({ text: 'First line', y: 700, x0: 72, fs: 10 });
+    expect(page.lines?.[1]).toMatchObject({ text: 'Second', y: 680, x0: 90, fs: 12 });
+    expect(page.lines?.[0]?.x1).toBeCloseTo(72 + 10 * 5, 5);
+  });
+
+  it('splits a row of tree nodes into its boxes', () => {
+    const page = withLines([make('3', 100, 700), make('10', 160, 700, { eol: true })]);
+    expect(page.lines?.[0]?.segments?.map((s) => s.text)).toEqual(['3', '10']);
+    expect(page.lines?.[0]?.segments?.[1]?.x0).toBe(160);
+  });
+
+  it('gives a one-box line a single segment', () => {
+    const page = withLines([make('word', 72, 700, { eol: true })]);
+    expect(page.lines?.[0]?.segments).toEqual([{ text: 'word', x0: 72, x1: 92 }]);
+  });
+
+  it('computes no segments for a long sentence line', () => {
+    const sentence = 'A long sentence that is certainly more than forty-eight characters wide.';
+    const page = withLines([make(sentence, 72, 700, { eol: true })]);
+    expect(page.lines?.[0]?.text).toBe(sentence);
+    expect(page.lines?.[0]?.segments).toBeUndefined();
+  });
+
+  it('orders segments right to left on a right-to-left page', () => {
+    const page = withLines([
+      make('אב', 200, 700, { rtl: true }),
+      make('גד', 100, 700, { rtl: true, eol: true }),
+    ]);
+    const segs = page.lines?.[0]?.segments ?? [];
+    expect(segs).toHaveLength(2);
+    expect(segs[0]?.x0).toBeGreaterThan(segs[1]?.x0 ?? 0);
+  });
+
+  it('keeps the join invariant on a mix of hand-built pages', () => {
+    const pages = [
+      [make('a', 72, 700), make('b', 150, 700), make('c', 72, 680, { eol: true })],
+      [make('x', 72, 700), make('2', 78, 704, { size: 7, eol: true })],
+      [make('Title', 72, 750, { size: 18, eol: true }), make('body text here', 72, 700, { eol: true })],
+    ];
+    for (const items of pages) {
+      const page = withLines(items);
+      expect(page.lines?.map((l) => l.text).join('\n')).toBe(page.text);
+    }
+  });
+});

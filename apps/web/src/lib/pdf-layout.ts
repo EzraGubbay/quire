@@ -29,11 +29,32 @@ export interface PageLayout {
   mathScore: number;
   /** v2 only: glyphs pdf.js could not map to text (shown as U+FFFD). */
   unmapped?: number;
+  /** v2 with `lines: true` only: one entry per line of `text`, in order, with its geometry. */
+  lines?: LayoutLine[];
 }
+
+/** One output line with the geometry the cross-page passes need. */
+export interface LayoutLine {
+  /** The line's text exactly as it appears in `PageLayout.text` (one entry per output line, same order). */
+  text: string;
+  /** Dominant baseline and horizontal extent (PDF user space, y grows upwards), and the line's font size. */
+  y: number;
+  x0: number;
+  x1: number;
+  fs: number;
+  /** Short lines only: the boxes the line splits into (cells, node labels), in reading order. */
+  segments?: { text: string; x0: number; x1: number }[];
+}
+
+/** Segments are only computed for lines at most this long (chars) and with at most this many items. */
+const SEGMENT_MAX_CHARS = 48;
+const SEGMENT_MAX_ITEMS = 16;
 
 export interface LayoutOptions {
   /** 1 (default) is the original layout, unchanged; 2 is the opt-in layout with the repairs listed below. */
   version?: 1 | 2;
+  /** v2 only: also return the lines with their geometry (`PageLayout.lines`). */
+  lines?: boolean;
 }
 
 /** A page whose mathScore reaches this is flagged as math-heavy (its formulas are flattened in text). */
@@ -726,11 +747,11 @@ function pageContext(lines: Line[]): PageContext {
 
 /** Page text in reading order from pdf.js text items (content order, with positions). */
 export function layoutPage(items: PdfTextItem[], opts: LayoutOptions = {}): PageLayout {
-  if (opts.version === 2) return layoutPageV2(items);
+  if (opts.version === 2) return layoutPageV2(items, opts.lines === true);
   return layoutLines(buildLines(items), V1_RULES);
 }
 
-function layoutLines(lines: Line[], rules: Rules, stacked = 0): PageLayout {
+function layoutLines(lines: Line[], rules: Rules, stacked = 0, withLines = false): PageLayout {
   const ctx = pageContext(lines);
   const stats: Stats = { scripts: 0, stacked };
   const laid = lines.map((line) => layoutLine(line, ctx, stats, rules));
@@ -745,18 +766,49 @@ function layoutLines(lines: Line[], rules: Rules, stacked = 0): PageLayout {
     if (a && !m) asIs++;
     if (m && !a) mirrored++;
   }
-  const text = laid.map((pieces) => render(pieces, mirrored > asIs).trim()).join('\n');
+  const rendered = laid.map((pieces) => render(pieces, mirrored > asIs).trim());
+  const text = rendered.join('\n');
   const symbols = (text.match(MATH_SYMBOL) ?? []).filter((c) => IS_MATH_SYMBOL.test(c)).length;
   const bigOperators = (text.match(BIG_OPERATOR) ?? []).length;
-  return { text, mathScore: stats.scripts + symbols + 3 * (stats.stacked + bigOperators) };
+  const out: PageLayout = { text, mathScore: stats.scripts + symbols + 3 * (stats.stacked + bigOperators) };
+  if (withLines) out.lines = lines.map((line, i) => lineGeometry(line, rendered[i] as string, ctx));
+  return out;
+}
+
+function lineGeometry(line: Line, text: string, ctx: PageContext): LayoutLine {
+  const out: LayoutLine = { text, y: line.y, x0: line.minX, x1: line.maxX, fs: line.fs };
+  if (text.length === 0 || text.length > SEGMENT_MAX_CHARS || line.items.length > SEGMENT_MAX_ITEMS)
+    return out;
+  const boxes = splitBoxes(line.items);
+  if (boxes.length < 2) {
+    out.segments = [{ text, x0: line.minX, x1: line.maxX }];
+    return out;
+  }
+  const segments = boxes.map((box) => {
+    const sorted = box.slice().sort((a, b) => a.x - b.x);
+    let s = '';
+    sorted.forEach((it, i) => {
+      const prev = sorted[i - 1];
+      if (prev && gapIsSpace(prev, it)) s += ' ';
+      s += it.str;
+    });
+    return {
+      text: s.trim(),
+      x0: Math.min(...box.map((it) => it.x)),
+      x1: Math.max(...box.map((it) => it.right)),
+    };
+  });
+  segments.sort((a, b) => (ctx.rtlDominant ? b.x0 - a.x0 : a.x0 - b.x0));
+  out.segments = segments;
+  return out;
 }
 
 /** Layout v2: the v1 pipeline plus the repairs below (each one is opt-in through `version: 2`). */
-function layoutPageV2(items: PdfTextItem[]): PageLayout {
+function layoutPageV2(items: PdfTextItem[], withLines = false): PageLayout {
   const repaired = repairGlyphs(items);
   const fractions = stackFractions(repaired.items);
   return {
-    ...layoutLines(rejoinSplits(buildLines(fractions.items)), V2_RULES, fractions.stacked),
+    ...layoutLines(rejoinSplits(buildLines(fractions.items)), V2_RULES, fractions.stacked, withLines),
     unmapped: repaired.unmapped,
   };
 }

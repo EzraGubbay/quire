@@ -1,6 +1,6 @@
 // Server-side PDF text extraction with pdf.js (legacy build runs in Node without a DOM).
 import { openPdf } from '@/core/pdf/open';
-import { layoutPage, MATH_HEAVY_SCORE, type PdfTextItem } from './pdf-layout';
+import { type LayoutLine, layoutPage, MATH_HEAVY_SCORE, type PdfTextItem } from './pdf-layout';
 
 export interface ExtractedPdf {
   pageCount: number;
@@ -26,6 +26,8 @@ export const FIGURE_MIN_COVERAGE = 0.02;
 export interface LayoutItemsOptions {
   version?: 1 | 2;
   styles?: Record<string, { fontFamily?: string } | undefined>;
+  /** v2 only: also return the lines with their geometry (not available on the plain-join fallbacks). */
+  lines?: boolean;
 }
 
 interface RawTextItem {
@@ -50,6 +52,8 @@ export function cleanPdfText(s: string): string {
     .replace(/(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '');
 }
 
+const tidyLine = (s: string): string => cleanPdfText(s).replace(/ {2,}/g, ' ').trim();
+
 const tidy = (text: string): string =>
   cleanPdfText(text)
     .replace(/[ \t]+\n/g, '\n')
@@ -72,7 +76,7 @@ function joinItems(items: RawTextItem[]): string {
 export function layoutItems(
   rawItems: unknown[],
   opts: LayoutItemsOptions = {},
-): { text: string; mathScore: number; unmapped?: number } {
+): { text: string; mathScore: number; unmapped?: number; lines?: LayoutLine[] } {
   const items = (rawItems as RawTextItem[]).filter((it) => typeof it.str === 'string');
   const placed: PdfTextItem[] = [];
   let upright = 0;
@@ -98,11 +102,22 @@ export function layoutItems(
   // Positions only mean "left to right along a baseline" for upright text; rotated pages keep the plain join.
   if (sideways <= upright) {
     try {
-      const page = layoutPage(placed, { version: opts.version });
+      const page = layoutPage(placed, { version: opts.version, lines: opts.lines });
       return {
         text: tidy(page.text),
         mathScore: page.mathScore,
         ...(page.unmapped === undefined ? {} : { unmapped: page.unmapped }),
+        ...(page.lines === undefined
+          ? {}
+          : {
+              lines: page.lines.map((l) => ({
+                ...l,
+                text: tidyLine(l.text),
+                ...(l.segments
+                  ? { segments: l.segments.map((g) => ({ ...g, text: tidyLine(g.text) })) }
+                  : {}),
+              })),
+            }),
       };
     } catch {
       // fall through to the plain join

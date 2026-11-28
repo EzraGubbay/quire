@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { openPdf } from '@/core/pdf/open';
 import { layoutItems } from './pdf';
+import { glitchPdf } from './testing/glitch-pdf';
 import { samplePdf } from './testing/sample-pdf';
 import { type TinyFontOptions, type TinyRun, tinyPdf } from './testing/tiny-pdf';
 
@@ -91,5 +92,24 @@ describe('layout v2: glyphs pdf.js cannot map', () => {
     expect(v1.text).toBe('(3(4 + 2) - 1)');
     expect(v2.text).toBe('(3\uFFFD(4 + 2) - 1)');
     expect(v2.unmapped).toBe(1);
+  });
+});
+
+describe('layout v2 lines on real pdf.js output', () => {
+  it('joins back to the page text on every page of the sample and glitch PDFs', async () => {
+    for (const bytes of [samplePdf(), glitchPdf()]) {
+      const doc = await openPdf(bytes);
+      try {
+        for (let n = 1; n <= doc.numPages; n++) {
+          const content = await (await doc.getPage(n)).getTextContent();
+          const plain = layoutItems(content.items, { version: 2, styles: content.styles });
+          const withLines = layoutItems(content.items, { version: 2, styles: content.styles, lines: true });
+          expect(withLines.text).toBe(plain.text);
+          expect(withLines.lines?.map((l) => l.text).join('\n')).toBe(plain.text);
+        }
+      } finally {
+        await doc.destroy();
+      }
+    }
   });
 });
