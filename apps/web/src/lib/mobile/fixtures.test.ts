@@ -1,9 +1,11 @@
 // @vitest-environment node
+import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { buildFixtures, FIXTURES_DIR, SPEC_PATH } from './fixtures';
+import { parse } from 'yaml';
+import { buildFixtures, FIXTURES_DIR, INDEX_NAME, SPEC_PATH } from './fixtures';
 import { PUSH_TYPES, PushPayload, pushFixtureName, pushFixtures } from './push/events';
-import { ChatStreamEvent, ErrorEnvelope } from './schema';
+import { API_VERSION, ChatStreamEvent, ERROR_CODES, ErrorEnvelope } from './schema';
 
 const specText = readFileSync(SPEC_PATH, 'utf8');
 const built = buildFixtures(specText);
@@ -17,6 +19,8 @@ describe('mobile contract fixtures', () => {
     expect(names).toContain('error.unauthorized.json');
     expect(names).toContain('postMessage.200.normal.ndjson');
     expect(names).toContain('postMessage.200.error-mid-stream.ndjson');
+    expect(names).toContain('postMessage.200.error-budget.ndjson');
+    expect(names).toContain('postMessage.200.markdown.ndjson');
     for (const n of [
       'putPushRegistration.request.json',
       'putPushRegistration.200.json',
@@ -47,7 +51,7 @@ describe('mobile contract fixtures', () => {
 
   it('error fixtures parse as the error envelope', () => {
     const errs = [...built].filter(([n]) => n.startsWith('error.'));
-    expect(errs.length).toBe(7);
+    expect(errs.map(([n]) => n).sort()).toEqual(ERROR_CODES.map((c) => `error.${c}.json`).sort());
     for (const [, c] of errs) expect(ErrorEnvelope.safeParse(JSON.parse(c)).success).toBe(true);
   });
 
@@ -63,5 +67,53 @@ describe('mobile contract fixtures', () => {
     const failed = parse('postMessage.200.error-mid-stream.ndjson');
     expect(failed.some((e) => e.type === 'delta')).toBe(true);
     expect(failed.at(-1)?.type).toBe('error');
+
+    const budget = parse('postMessage.200.error-budget.ndjson');
+    expect(budget.some((e) => e.type === 'delta')).toBe(false);
+    expect(budget.at(-1)).toMatchObject({ type: 'error', code: 'rate_limited', kind: 'budget' });
+
+    const md = parse('postMessage.200.markdown.ndjson');
+    const deltas = md.flatMap((e) => (e.type === 'delta' ? [e.text] : []));
+    const done = md.at(-1);
+    expect(deltas.length).toBe(2);
+    expect(done?.type === 'done' ? done.message.content : null).toBe(deltas.join(''));
+  });
+});
+
+describe('INDEX.json', () => {
+  const sha256 = (b: string | Uint8Array) => createHash('sha256').update(b).digest('hex');
+  const text = built.get(INDEX_NAME) as string;
+  const index = JSON.parse(text) as {
+    contractVersion: string;
+    files: Record<string, string>;
+    generatedFrom: string;
+  };
+  const fixtureNames = [...built.keys()].filter((n) => n !== INDEX_NAME).sort();
+
+  it('is generated', () => {
+    expect(text).toBeDefined();
+  });
+
+  it('records the contract version, equal to API_VERSION and info.version', () => {
+    expect(index.contractVersion).toBe(API_VERSION);
+    expect(index.contractVersion).toBe(String(parse(specText).info.version));
+  });
+
+  it('hashes the raw bytes of the spec', () => {
+    expect(index.generatedFrom).toBe(sha256(readFileSync(SPEC_PATH)));
+  });
+
+  it('lists every fixture, sorted, with the hash of the bytes on disk', () => {
+    expect(Object.keys(index.files)).toEqual(fixtureNames);
+    for (const [name, hash] of Object.entries(index.files)) {
+      expect(sha256(readFileSync(`${dir}${name}`)), name).toBe(hash);
+    }
+  });
+
+  it('is deterministic LF JSON with the keys in a fixed order', () => {
+    expect(buildFixtures(specText).get(INDEX_NAME)).toBe(text);
+    expect(text.endsWith('}\n')).toBe(true);
+    expect(text).not.toContain('\r');
+    expect(Object.keys(index)).toEqual(['contractVersion', 'files', 'generatedFrom']);
   });
 });

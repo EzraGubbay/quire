@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { PUSH_CATEGORIES } from './push/events';
 
 /** Semver of the v1 contract. Additive-only within v1; breaking changes ship as /v2. */
-export const API_VERSION = '1.2.0';
+export const API_VERSION = '1.2.1';
 
 // ── Error envelope ──────────────────────────────────────────────────────────────────────────────────
 

@@ -203,3 +203,267 @@ describe('layout v2: review fixes', () => {
     expect(v2(items).text).toBe(v1(items).text);
   });
 });
+
+describe('layout v2: rejoining a split word', () => {
+  it('puts the 0 of 10 back after the 1 although another line was painted in between', () => {
+    const items = [
+      make('Node 1', 72, 700, { eol: true }),
+      make('other line', 72, 686, { eol: true }),
+      make('0', 102, 700, { eol: true }),
+    ];
+    expect(v1(items).text).toBe('Node 1\nother line\n0');
+    expect(v2(items).text).toBe('Node 10\nother line');
+  });
+
+  it('puts a label back together', () => {
+    const items = [
+      make('Lab', 72, 700, { eol: true }),
+      make('next box', 72, 686, { eol: true }),
+      make('el', 87, 700, { eol: true }),
+    ];
+    expect(v1(items).text).toBe('Lab\nnext box\nel');
+    expect(v2(items).text).toBe('Label\nnext box');
+  });
+
+  it('does not join two columns on one baseline', () => {
+    const items = [
+      make('left column', 72, 700, { eol: true }),
+      make('between', 72, 686, { eol: true }),
+      make('right column', 237, 700, { eol: true }),
+    ];
+    expect(v2(items).text).toBe(v1(items).text);
+  });
+
+  it('does not join table cells with a gap of half an em', () => {
+    const items = [
+      make('12', 72, 700, { eol: true }),
+      make('between', 72, 686, { eol: true }),
+      make('34', 87, 700, { eol: true }),
+    ];
+    expect(v2(items).text).toBe(v1(items).text);
+  });
+
+  it('does not join a letter and a punctuation mark', () => {
+    const items = [
+      make('word', 72, 700, { eol: true }),
+      make('between', 72, 686, { eol: true }),
+      make(',', 92, 700, { eol: true }),
+    ];
+    expect(v2(items).text).toBe(v1(items).text);
+  });
+
+  it('puts a Hebrew word painted in two boxes back in reading order', () => {
+    const items = [
+      make('\u05DE\u05D9', 115, 700, { rtl: true, eol: true }),
+      make('between', 72, 686, { eol: true }),
+      make('\u05D5\u05DF', 105, 700, { rtl: true, eol: true }),
+    ];
+    expect(v2(items).text).toBe('\u05DE\u05D9\u05D5\u05DF\nbetween');
+  });
+});
+
+describe('layout v2: boxes on one baseline of a right-to-left line', () => {
+  const heb = (str: string, x: number, y = 700, extra: Spec = {}) => make(str, x, y, { rtl: true, ...extra });
+  // A second Hebrew line makes the page right-to-left dominant.
+  const paragraph = [heb('תרגיל מיון שלב', 400, 740, { eol: true })];
+
+  it('keeps the three cells of a table row apart and in order (TeX, painted left to right)', () => {
+    const row = [
+      make('12.5', 72, 700),
+      make('O(n log n)', 130, 700),
+      heb('מיון מיזוג', 220, 700, { eol: true }),
+    ];
+    expect(v1([...paragraph, ...row]).text.split('\n')[1]).toBe('מיון מיזוג 12.5 O(n log n)');
+    expect(v2([...paragraph, ...row]).text.split('\n')[1]).toBe('מיון מיזוג O(n log n) 12.5');
+  });
+
+  it('keeps the cells apart when the row was written in logical order (Word)', () => {
+    const row = [heb('מיון מיזוג', 220), make('O(n log n)', 130, 700), make('12.5', 72, 700, { eol: true })];
+    expect(v2([...paragraph, ...row]).text.split('\n')[1]).toBe('מיון מיזוג O(n log n) 12.5');
+  });
+
+  it('puts a Hebrew box after the English box painted before it on the same baseline', () => {
+    const row = [make('Step 3: sort (n = 10)', 72, 700), heb('שלב 3: מיון', 230, 700, { eol: true })];
+    expect(v2([...paragraph, ...row]).text.split('\n')[1]).toBe('שלב 3: מיון Step 3: sort (n = 10)');
+  });
+
+  it('never cuts a line without right-to-left text', () => {
+    const items = [make('a = b', 72, 700), make('c = d', 172, 700, { eol: true })];
+    expect(v2(items).text).toBe(v1(items).text);
+  });
+});
+
+describe('layout v2: full-size stacked fractions', () => {
+  const stack = (num: string, den: string, x: number): PdfTextItem[] => [
+    make(num, x, 706),
+    make(den, x, 694),
+  ];
+  it('reads n over 2, n over 4, n over 8 around plus signs as fractions', () => {
+    const items = [
+      ...stack('n', '2', 72),
+      make('+', 82, 700),
+      ...stack('n', '4', 92),
+      make('+', 102, 700),
+      ...stack('n', '8', 112),
+    ].map((it, i, all) => ({
+      ...it,
+      eol: i === all.length - 1 || it.str === '2' || it.str === '4' || it.str === '+',
+    }));
+    expect(v2(items).text).toBe('n/2 + n/4 + n/8');
+    expect(v2(items).mathScore).toBeGreaterThanOrEqual(9);
+  });
+
+  it('leaves two stacked table cells next to a centred word alone', () => {
+    const items = [...stack('3', '4', 72), make('Total', 82, 700)].map((it) => ({ ...it, eol: true }));
+    expect(v2(items).text).not.toContain('/');
+  });
+
+  it('does not stack a pair without an operator beside it', () => {
+    expect(v2(stack('n', '2', 72).map((it) => ({ ...it, eol: true }))).text).toBe('n\n2');
+  });
+
+  it('keeps script-size pairs on the script path', () => {
+    const items = [
+      make('T', 72, 700),
+      make('=', 80, 700),
+      make('n', 90, 704, { size: 7 }),
+      make('n', 90, 698, { size: 7, eol: true }),
+    ];
+    expect(v2(items).text).toBe('T = n/n');
+  });
+});
+
+describe('layout v2: small review notes', () => {
+  it('reads a narrow control glyph that recurs between words as a space glyph', () => {
+    const gap = (x: number) => make('\u0001', x, 700, { width: 2 });
+    const items = [
+      make('ab', 72, 700),
+      gap(82),
+      make('cd', 84, 700),
+      gap(94),
+      make('ef', 96, 700),
+      gap(106),
+      make('gh', 108, 700, { eol: true }),
+    ];
+    expect(v2(items)).toMatchObject({ text: 'ab cd ef gh', unmapped: 0 });
+  });
+
+  it('keeps a lone narrow control glyph visible and counted', () => {
+    const items = [
+      make('ab', 72, 700),
+      make('\u0001', 82, 700, { width: 2 }),
+      make('cd', 84, 700, { eol: true }),
+    ];
+    expect(v2(items)).toMatchObject({ text: 'ab\uFFFDcd', unmapped: 1 });
+  });
+
+  it('drops text painted twice a hair apart (fake bold)', () => {
+    const items = [make('Bold', 72, 700), make('Bold', 72.4, 700.3, { eol: true })];
+    expect(v2(items).text).toBe('Bold');
+  });
+});
+
+describe('layout v2: review round 1', () => {
+  const stackAt = (num: string, den: string, x: number): PdfTextItem[] => [
+    make(num, x, 706),
+    make(den, x, 694),
+  ];
+  const noFraction = (items: PdfTextItem[]) => {
+    expect(v2(items.map((it) => ({ ...it, eol: true }))).text).not.toContain('/');
+  };
+
+  it('does not read a column vector in parentheses as a fraction', () => {
+    noFraction([
+      make('v', 72, 700),
+      make('=', 80, 700, { width: 5 }),
+      make('(', 88, 695, { width: 4.6 }),
+      ...stackAt('1', '2', 94),
+      make(')', 100, 695, { width: 4.6 }),
+    ]);
+  });
+
+  it('does not read matrix columns as fractions', () => {
+    noFraction([
+      make('A', 72, 700),
+      make('=', 80, 700, { width: 5 }),
+      make('[', 88, 695, { width: 3 }),
+      ...stackAt('1', '3', 93),
+      ...stackAt('2', '4', 103),
+      make(']', 110, 695, { width: 3 }),
+    ]);
+    // Without bracket items the neighbouring column still says matrix.
+    noFraction([
+      make('A', 72, 700),
+      make('=', 80, 700, { width: 5 }),
+      ...stackAt('1', '3', 93),
+      ...stackAt('2', '4', 103),
+    ]);
+  });
+
+  it('does not read a cases bracket or a comma list as a fraction', () => {
+    noFraction([
+      make('f(x)', 72, 700, { width: 18 }),
+      make('=', 92, 700, { width: 5 }),
+      make('{', 99, 695, { width: 4 }),
+      ...stackAt('1,', '0,', 105),
+    ]);
+    noFraction([make('x', 72, 700), make('=', 80, 700), ...stackAt('1,', '0,', 90)]);
+  });
+
+  it('does not read a label ending in an equals sign next to two cells as a fraction', () => {
+    noFraction([make('Total =', 50, 700), ...stackAt('10', '20', 92)]);
+  });
+
+  it('does not take a hyphen at the end of a line for an operator', () => {
+    noFraction([
+      make('see the', 72, 712),
+      make('-', 108, 706),
+      make('rest', 118, 712),
+      make('word', 118, 700),
+    ]);
+  });
+
+  it('keeps the genuine fractions beside operators', () => {
+    const items = [...stackAt('n', '2', 72), make('+', 82, 700), ...stackAt('n', '4', 92)].map(
+      (it, i, all) => ({ ...it, eol: i === all.length - 1 }),
+    );
+    expect(v2(items).text).toBe('n/2 + n/4');
+  });
+
+  describe('Hebrew boxes on a left-to-right page', () => {
+    const english = [
+      make('This is a long English paragraph line with many words', 72, 760, { eol: true }),
+      make('and another long English line to make it dominant', 72, 748, { eol: true }),
+    ];
+    const heb = (str: string, x: number, o: Spec = {}) => make(str, x, 740, { rtl: true, ...o });
+    it('keeps Hebrew words with wide gaps in reading order', () => {
+      const row = [heb('אחת', 400), heb('שתיים', 350), heb('שלוש', 300, { eol: true })];
+      expect(v2([...english, ...row]).text.split('\n')[2]).toBe('אחת שתיים שלוש');
+    });
+    it('keeps the order v1 gives when an English word sits between the boxes', () => {
+      const row = [heb('אחת', 400), make('PDF', 360, 740), heb('שלוש', 300, { eol: true })];
+      expect(v2([...english, ...row]).text).toBe(v1([...english, ...row]).text);
+    });
+  });
+
+  it('does not take overlapping letters of a word for fake bold', () => {
+    const items = [
+      make('wi', 72, 700),
+      make('l', 82, 700, { width: 2.5 }),
+      make('l', 84.5, 700, { width: 2.5 }),
+      make('s', 87, 700, { eol: true }),
+    ];
+    expect(v2(items).text).toBe('wills');
+    const two = [make('i', 72, 700, { width: 2.5 }), make('i', 74.5, 700, { width: 2.5, eol: true })];
+    expect(v2(two).text).toBe('ii');
+  });
+
+  it('rejoins a label whose pieces have slightly different sizes', () => {
+    const items = [
+      make('Lab', 72, 700, { eol: true }),
+      make('next box', 72, 686, { eol: true }),
+      make('el', 87, 700, { size: 10.9, eol: true }),
+    ];
+    expect(v2(items).text).toBe('Label\nnext box');
+  });
+});

@@ -1,6 +1,7 @@
 import { PptxError } from './errors';
-import { explicitRtl, letterRtl, mcBranch, paragraphParts, tableText } from './paragraph';
-import type { PptxPackage, SlideRef } from './presentation';
+import { explicitRtl, KNOWN_MC, letterRtl, mcBranch, paragraphParts, tableText } from './paragraph';
+import { chartText, diagramText, notesText } from './parts';
+import type { PptxPackage, Rel, SlideRef } from './presentation';
 import { child, children, path, type XNode } from './xml';
 
 /** Tops within this fraction of the slide height count as one row. */
@@ -27,6 +28,16 @@ export const noFlags = (): SlideFlags => ({
   smartArt: false,
   table: false,
 });
+
+/** A slide picture counts as a figure when it covers at least this fraction of the slide area... */
+export const MIN_FIGURE_AREA = 0.05;
+/** ...and each of its sides is at least this fraction of the slide side (icons, logos and thin banners are not). */
+export const MIN_FIGURE_SIDE = 0.1;
+/** An auxiliary part (chart, diagram data, notes) larger than this is not parsed; its frame is still flagged. */
+export const MAX_AUX_PART_BYTES = 1024 * 1024;
+
+/** The `[diagram]` label is Latin whatever the nodes' language: direction comes from the nodes. */
+const DIAGRAM_LABEL = /^\[diagram\]/;
 
 /** Slide coordinates in EMU. */
 interface Box {
@@ -73,7 +84,10 @@ interface Block {
   doc: number;
 }
 interface Ctx {
+  cx: number;
   cy: number;
+  /** Reads a part related to the slide by `rid`; undefined when it cannot or should not be read. */
+  aux: <T>(rid: string | undefined, typeRe: RegExp, fn: (root: XNode) => T) => T | undefined;
   flags: SlideFlags;
   onMath: () => void;
   inherit: (ph: XNode) => Box | undefined;
@@ -121,6 +135,40 @@ function groupLocal(x: XNode): Tx | undefined {
   return { a: sx, b: g.x - x0 * sx, c: sy, d: g.y - y0 * sy };
 }
 
+/**
+ * Reads one related part (chart, diagram data, notes) through `fn`. Gives undefined, and never throws, when the
+ * relationship is missing, of another type or points at the slide itself, when the part is larger than
+ * `MAX_AUX_PART_BYTES`, or when it is missing or malformed (a PptxError). The parsed part is always released.
+ * The part's own relationships are never read. A PptxError and a RangeError (a resource backstop) degrade to undefined: an auxiliary part never fails the slide. Anything else is a bug and is rethrown.
+ */
+export function readAux<T>(
+  pkg: PptxPackage,
+  owner: string,
+  rel: Rel | undefined,
+  typeRe: RegExp,
+  fn: (root: XNode) => T,
+): T | undefined {
+  if (!rel || !typeRe.test(rel.type) || rel.target === owner) return undefined;
+  const size = pkg.size(rel.target);
+  if (size !== undefined && size > MAX_AUX_PART_BYTES) return undefined;
+  try {
+    return fn(pkg.part(rel.target));
+  } catch (e) {
+    if (e instanceof PptxError || e instanceof RangeError) return undefined;
+    throw e;
+  } finally {
+    pkg.release(rel.target);
+  }
+}
+
+/** True when a mapped picture box is figure-sized; a picture of unknown size counts as a figure. */
+function isFigure(box: Box | undefined, ctx: Ctx): boolean {
+  if (!box) return true;
+  const w = box.cx / ctx.cx;
+  const h = box.cy / ctx.cy;
+  return w * h >= MIN_FIGURE_AREA && w >= MIN_FIGURE_SIDE && h >= MIN_FIGURE_SIDE;
+}
+
 function bodyText(body: XNode, ctx: Ctx): { text: string; rtl: boolean } {
   const paras = children(body, 'a:p').map((p) => ({ p, ...paragraphParts(p, ctx.onMath) }));
   const lines = paras.filter((x) => x.text !== '');
@@ -130,6 +178,20 @@ function bodyText(body: XNode, ctx: Ctx): { text: string; rtl: boolean } {
   return { text: lines.map((x) => x.text).join('\n'), rtl };
 }
 
+/**
+ * Children of the first mc:Choice that needs an Office 2016 chart namespace (`cx`, `cx1`...), alone or with
+ * known ones. Its mc:Fallback only says the chart isn't available, so it is never read.
+ */
+function chartexChoice(alt: XNode): XNode[] | undefined {
+  for (const c of alt.children) {
+    if (c.name !== 'mc:Choice') continue;
+    const needs = (c.attrs.Requires ?? '').split(/\s+/).filter(Boolean);
+    const isCx = (p: string) => /^cx\d*$/.test(p);
+    if (needs.some(isCx) && needs.every((p) => isCx(p) || KNOWN_MC.has(p))) return c.children;
+  }
+  return undefined;
+}
+
 function walk(nodes: XNode[], t: Tx, top: boolean, ctx: Ctx): Block[] {
   const out: Block[] = [];
   const add = (text: string, box: Box | undefined, rtl = false, title = false) => {
@@ -137,9 +199,13 @@ function walk(nodes: XNode[], t: Tx, top: boolean, ctx: Ctx): Block[] {
   };
   for (const n of nodes) {
     if (n.name === 'mc:AlternateContent') {
-      out.push(...walk(mcBranch(n), t, top, ctx));
+      out.push(...walk(chartexChoice(n) ?? mcBranch(n), t, top, ctx));
     } else if (n.name === 'p:pic') {
-      if (!isHidden(n)) ctx.flags.picture = true;
+      if (isHidden(n)) continue;
+      const ph = path(n, 'p:nvPicPr', 'p:nvPr', 'p:ph');
+      const own = rawBox(path(n, 'p:spPr', 'a:xfrm'));
+      const box = own ? mapBox(own, t) : top && ph ? ctx.inherit(ph) : undefined;
+      if (isFigure(box, ctx)) ctx.flags.picture = true;
     } else if (n.name === 'p:sp' && !isHidden(n)) {
       const ph = path(n, 'p:nvSpPr', 'p:nvPr', 'p:ph');
       const type = ph?.attrs.type;
@@ -156,8 +222,16 @@ function walk(nodes: XNode[], t: Tx, top: boolean, ctx: Ctx): Block[] {
         ctx.flags.table = true;
         const tbl = data && child(data, 'a:tbl');
         add(tbl ? tableText(tbl, ctx.onMath) : '', mapBox(rawBox(child(n, 'p:xfrm')), t));
-      } else if (uri.endsWith('/chart')) ctx.flags.chart = true;
-      else if (uri.endsWith('/diagram')) ctx.flags.smartArt = true;
+      } else if (uri.endsWith('/chart') || uri.endsWith('/chartex')) {
+        ctx.flags.chart = true;
+        const rid = (data && (child(data, 'c:chart') ?? child(data, 'cx:chart')))?.attrs['r:id'];
+        add(ctx.aux(rid, /\/chart(Ex)?$/i, chartText) ?? '', mapBox(rawBox(child(n, 'p:xfrm')), t));
+      } else if (uri.endsWith('/diagram')) {
+        ctx.flags.smartArt = true;
+        const rid = (data && child(data, 'dgm:relIds'))?.attrs['r:dm'];
+        const text = ctx.aux(rid, /\/diagramData$/, (r) => diagramText(r, ctx.onMath)) ?? '';
+        add(text, mapBox(rawBox(child(n, 'p:xfrm')), t), letterRtl(text.replace(DIAGRAM_LABEL, '')));
+      }
     } else if (n.name === 'p:grpSp' && !isHidden(n)) {
       const x = path(n, 'p:grpSpPr', 'a:xfrm');
       const local = x && groupLocal(x);
@@ -279,7 +353,10 @@ export function readSlide(pkg: PptxPackage, ref: SlideRef, layouts: LayoutCache 
       : undefined;
   };
   const ctx: Ctx = {
+    cx: pkg.slideSize.cx,
     cy: pkg.slideSize.cy,
+    aux: (rid, typeRe, fn) =>
+      rid === undefined ? undefined : readAux(pkg, ref.part, pkg.rels(ref.part).get(rid), typeRe, fn),
     flags,
     onMath: () => {
       flags.math = true;
@@ -291,5 +368,9 @@ export function readSlide(pkg: PptxPackage, ref: SlideRef, layouts: LayoutCache 
     .find((b) => b.title)
     ?.text.replace(/\s*\n\s*/g, ' ')
     .trim();
-  return { ...(title ? { title } : {}), text: ordered.map((b) => b.text).join('\n\n'), flags };
+  // Speaker notes close the slide text; they are never the title and never set a flag (math included).
+  const notes = readAux(pkg, ref.part, pkg.relOfType(ref.part, '/notesSlide'), /\/notesSlide$/, notesText);
+  const blocks = ordered.map((b) => b.text);
+  if (notes) blocks.push(`Notes: ${notes}`);
+  return { ...(title ? { title } : {}), text: blocks.join('\n\n'), flags };
 }

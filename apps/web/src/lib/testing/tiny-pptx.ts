@@ -160,23 +160,145 @@ export const group = (
   `<a:off x="${g.off[0]}" y="${g.off[1]}"/><a:ext cx="${g.ext[0]}" cy="${g.ext[1]}"/>` +
   `<a:chOff x="${g.chOff[0]}" y="${g.chOff[1]}"/><a:chExt cx="${g.chExt[0]}" cy="${g.chExt[1]}"/></a:xfrm></p:grpSpPr>${shapes.join('')}</p:grpSp>`;
 
-export const pic = (box: TinyBox): string =>
-  `<p:pic><p:nvPicPr><p:cNvPr id="5" name="Picture"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="rIdImg"/></p:blipFill>` +
-  `<p:spPr>${xfrm(box)}</p:spPr></p:pic>`;
+/** A picture; without `box` it has no xfrm of its own, and `ph` makes it a placeholder picture. */
+export const pic = (box?: TinyBox, opts: { ph?: { type?: string; idx?: number } } = {}): string => {
+  const ph = opts.ph
+    ? `<p:ph${opts.ph.type ? ` type="${opts.ph.type}"` : ''}${opts.ph.idx !== undefined ? ` idx="${opts.ph.idx}"` : ''}/>`
+    : '';
+  return (
+    `<p:pic><p:nvPicPr><p:cNvPr id="5" name="Picture"/><p:cNvPicPr/><p:nvPr>${ph}</p:nvPr></p:nvPicPr><p:blipFill><a:blip r:embed="rIdImg"/></p:blipFill>` +
+    `<p:spPr>${box ? xfrm(box) : ''}</p:spPr></p:pic>`
+  );
+};
 
 export const graphicFrame = (uriSuffix: 'chart' | 'diagram', box: TinyBox): string =>
   `<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="6" name="Frame"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr>` +
   `${xfrm(box, 'p:xfrm')}<a:graphic><a:graphicData uri="${NS_A}/${uriSuffix}"/></a:graphic></p:graphicFrame>`;
 
+const NS_DGM = 'http://schemas.openxmlformats.org/drawingml/2006/diagram';
+
+/** A SmartArt graphicFrame whose data model is the slide relationship `rid`. */
+export const diagramFrame = (rid: string, box: TinyBox): string =>
+  `<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="8" name="Diagram"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr>` +
+  `${xfrm(box, 'p:xfrm')}<a:graphic><a:graphicData uri="${NS_DGM}"><dgm:relIds xmlns:dgm="${NS_DGM}" r:dm="${rid}" r:lo="rIdLo" r:qs="rIdQs" r:cs="rIdCs"/></a:graphicData></a:graphic></p:graphicFrame>`;
+
+/** A SmartArt node: `parent` is another node's id (default: a child of the document point). */
+export interface TinyDiagramNode {
+  id: string;
+  text: string;
+  parent?: string;
+  /** Position among its siblings (srcOrd); default: the node's index. */
+  ord?: number;
+}
+
+/**
+ * A SmartArt data part. Besides the node points it writes the document point, a parTrans and a sibTrans point
+ * per node and one presOf connection, as PowerPoint does, so readers must filter them out.
+ */
+export const diagramData = (
+  nodes: TinyDiagramNode[],
+  opts: { cat?: string; loTypeId?: string } = {},
+): string => {
+  const pt = (n: TinyDiagramNode) =>
+    `<dgm:pt modelId="${n.id}"><dgm:prSet/><dgm:spPr/><dgm:t><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US"/><a:t>${escapeXml(n.text)}</a:t></a:r></a:p></dgm:t></dgm:pt>`;
+  const aux = nodes.flatMap((n) => [
+    `<dgm:pt modelId="${n.id}-par" type="parTrans" cxnId="${n.id}-c"><dgm:prSet/><dgm:spPr/><dgm:t><a:bodyPr/><a:p><a:endParaRPr lang="en-US"/></a:p></dgm:t></dgm:pt>`,
+    `<dgm:pt modelId="${n.id}-sib" type="sibTrans" cxnId="${n.id}-c"><dgm:prSet/><dgm:spPr/><dgm:t><a:bodyPr/><a:p><a:endParaRPr lang="en-US"/></a:p></dgm:t></dgm:pt>`,
+  ]);
+  const doc =
+    `<dgm:pt modelId="doc" type="doc"><dgm:prSet${opts.cat ? ` loCatId="${opts.cat}"` : ''}${opts.loTypeId ? ` loTypeId="${opts.loTypeId}"` : ''}/><dgm:spPr/>` +
+    `<dgm:t><a:bodyPr/><a:p><a:endParaRPr lang="en-US"/></a:p></dgm:t></dgm:pt>`;
+  const cxns = nodes.map(
+    (n, i) =>
+      `<dgm:cxn modelId="${n.id}-c" srcId="${n.parent ?? 'doc'}" destId="${n.id}" srcOrd="${n.ord ?? i}" destOrd="0" parTransId="${n.id}-par" sibTransId="${n.id}-sib"/>`,
+  );
+  const presOf = `<dgm:cxn modelId="presOf1" type="presOf" srcId="${nodes[0]?.id ?? 'doc'}" destId="pres1" srcOrd="0" destOrd="0"/>`;
+  return (
+    `${DECL}<dgm:dataModel xmlns:dgm="${NS_DGM}" xmlns:a="${NS_A}"><dgm:ptLst>${doc}${nodes.map(pt).join('')}${aux.join('')}</dgm:ptLst>` +
+    `<dgm:cxnLst>${cxns.join('')}${presOf}</dgm:cxnLst></dgm:dataModel>`
+  );
+};
+
+const NS_C = 'http://schemas.openxmlformats.org/drawingml/2006/chart';
+
+const NS_CX = 'http://schemas.microsoft.com/office/drawing/2014/chartex';
+
+/**
+ * A chart graphicFrame that points at the slide relationship `rid`. `chartex` writes an Office 2016 chart the
+ * way PowerPoint does: an mc:Choice that requires cx1, and a Fallback shape saying the chart isn't available.
+ */
+export const chartFrame = (rid: string, box: TinyBox, kind: 'chart' | 'chartex' = 'chart'): string => {
+  if (kind === 'chartex') {
+    const frame =
+      `<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="7" name="Chart"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr>` +
+      `${xfrm(box, 'p:xfrm')}<a:graphic><a:graphicData uri="${NS_CX}"><cx:chart xmlns:cx="${NS_CX}" r:id="${rid}"/></a:graphicData></a:graphic></p:graphicFrame>`;
+    const fallback = sp([para("This chart isn't available in your version of PowerPoint.")], { box });
+    return `<mc:AlternateContent><mc:Choice Requires="cx1">${frame}</mc:Choice><mc:Fallback>${fallback}</mc:Fallback></mc:AlternateContent>`;
+  }
+  return chartFrameXml(rid, box);
+};
+
+const chartFrameXml = (rid: string, box: TinyBox): string =>
+  `<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="7" name="Chart"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr>` +
+  `${xfrm(box, 'p:xfrm')}<a:graphic><a:graphicData uri="${NS_C}"><c:chart xmlns:c="${NS_C}" r:id="${rid}"/></a:graphicData></a:graphic></p:graphicFrame>`;
+
+/**
+ * A chart part. `title` is a rich title, `titleRef` a cached string-reference title, `series` the series
+ * names (each as a cached string reference).
+ */
+export const chartXml = (opts: { title?: string; titleRef?: string; series?: string[] } = {}): string => {
+  const title = opts.title
+    ? `<c:title><c:tx><c:rich><a:bodyPr/><a:p><a:r><a:t>${escapeXml(opts.title)}</a:t></a:r></a:p></c:rich></c:tx></c:title>`
+    : opts.titleRef
+      ? `<c:title><c:tx><c:strRef><c:f>Sheet1!$A$1</c:f><c:strCache><c:ptCount val="1"/><c:pt idx="0"><c:v>${escapeXml(opts.titleRef)}</c:v></c:pt></c:strCache></c:strRef></c:tx></c:title>`
+      : '';
+  const ser = (opts.series ?? [])
+    .map(
+      (name, i) =>
+        `<c:ser><c:idx val="${i}"/><c:order val="${i}"/><c:tx><c:strRef><c:f>Sheet1!$B$1</c:f><c:strCache><c:ptCount val="1"/><c:pt idx="0"><c:v>${escapeXml(name)}</c:v></c:pt></c:strCache></c:strRef></c:tx></c:ser>`,
+    )
+    .join('');
+  return `${DECL}<c:chartSpace xmlns:c="${NS_C}" xmlns:a="${NS_A}" xmlns:r="${NS_R}"><c:chart>${title}<c:plotArea><c:barChart>${ser}</c:barChart></c:plotArea></c:chart></c:chartSpace>`;
+};
+
+/** An Office 2016 chart part with a rich-free text title and series names. */
+export const chartexXml = (opts: { title?: string; series?: string[] } = {}): string => {
+  const title = opts.title
+    ? `<cx:title><cx:tx><cx:txData><cx:f>Sheet1!$A$1</cx:f><cx:v>${escapeXml(opts.title)}</cx:v></cx:txData></cx:tx></cx:title>`
+    : '';
+  const ser = (opts.series ?? [])
+    .map(
+      (name) =>
+        `<cx:series layoutId="waterfall"><cx:tx><cx:txData><cx:f>Sheet1!$B$1</cx:f><cx:v>${escapeXml(name)}</cx:v></cx:txData></cx:tx></cx:series>`,
+    )
+    .join('');
+  return `${DECL}<cx:chartSpace xmlns:cx="${NS_CX}" xmlns:a="${NS_A}"><cx:chart>${title}<cx:plotArea><cx:plotAreaRegion>${ser}</cx:plotAreaRegion></cx:plotArea></cx:chart></cx:chartSpace>`;
+};
+
 /** A whole slide part around the given shapes. */
 export const slideXml = (shapes: string[], opts: { show?: boolean } = {}): string =>
   `${DECL}<p:sld ${ROOT_NS}${opts.show === false ? ' show="0"' : ''}><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>${shapes.join('')}</p:spTree></p:cSld></p:sld>`;
+
+/** A notes page: slide image, body (the notes) and slide number placeholders. */
+export const notesXml = (paras: string[]): string =>
+  `${DECL}<p:notes ${ROOT_NS}><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>` +
+  `<p:sp><p:nvSpPr><p:cNvPr id="2" name="Slide Image"/><p:cNvSpPr/><p:nvPr><p:ph type="sldImg"/></p:nvPr></p:nvSpPr><p:spPr/><p:txBody><a:bodyPr/><a:p><a:r><a:t>Slide image text</a:t></a:r></a:p></p:txBody></p:sp>` +
+  `${sp(
+    paras.map((t) => para(t)),
+    { ph: { type: 'body', idx: 1 }, name: 'Notes' },
+  )}` +
+  `${sp([para([fld('slidenum', '7')])], { ph: { type: 'sldNum', idx: 5 }, name: 'Slide Number' })}` +
+  `</p:spTree></p:cSld></p:notes>`;
 
 export interface TinySlide {
   shapes?: string[];
   /** A whole slide part; overrides `shapes`. */
   xml?: string;
   show?: boolean;
+  /** Speaker notes: the paragraphs of the notes page body. The notes page also gets a slide image and a slide number placeholder, as PowerPoint writes it. */
+  notes?: string[];
+  /** Extra relationships of this slide. A `type` containing `://` is used as is, else it is under the OOXML relationships namespace. */
+  rels?: { id: string; type: string; target: string }[];
 }
 
 export interface TinyPptxOptions {
@@ -254,8 +376,15 @@ export function tinyPptx(slides: TinySlide[], opts: TinyPptxOptions = {}): Uint8
   };
   slides.forEach((s, i) => {
     files[`ppt/slides/slide${i + 1}.xml`] = s.xml ?? slideXml(s.shapes ?? [], { show: s.show });
+    if (s.notes) files[`ppt/notesSlides/notesSlide${i + 1}.xml`] = notesXml(s.notes);
     files[`ppt/slides/_rels/slide${i + 1}.xml.rels`] = rels([
       rel('rId1', 'slideLayout', '../slideLayouts/slideLayout1.xml'),
+      ...(s.notes ? [rel('rIdNotes', 'notesSlide', `../notesSlides/notesSlide${i + 1}.xml`)] : []),
+      ...(s.rels ?? []).map((r) =>
+        r.type.includes('://')
+          ? `<Relationship Id="${r.id}" Type="${escapeXml(r.type)}" Target="${escapeXml(r.target)}"/>`
+          : rel(r.id, r.type, r.target),
+      ),
     ]);
   });
 
