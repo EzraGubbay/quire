@@ -204,6 +204,25 @@ export function runningLines(
   return result;
 }
 
+/**
+ * Placement keys drawn on at least half of the pages (and never fewer than three): a template background or a
+ * logo, not content. A figure repeated on a few pages (a progressive build) is below that and stays content.
+ */
+export function repeatedPlacements(pages: readonly PdfV2PageInput[]): Set<string> {
+  const seen = new Map<string, Set<number>>();
+  pages.forEach((page, p) => {
+    for (const placement of page.placements) {
+      const on = seen.get(placement.key) ?? new Set<number>();
+      on.add(p);
+      seen.set(placement.key, on);
+    }
+  });
+  const need = recurrence(pages.length);
+  const repeated = new Set<string>();
+  for (const [key, on] of seen) if (on.size >= need) repeated.add(key);
+  return repeated;
+}
+
 /** Pages with no lines of their own keep their layout text; this builds the text of the others. */
 const joinLines = (lines: readonly PdfLine[]): string =>
   lines
@@ -223,7 +242,8 @@ function hasFigure(page: PdfV2PageInput, repeated: ReadonlySet<string>): boolean
 /** The document's pages with the cross-page passes applied. */
 export function pdfV2Pages(pages: readonly PdfV2PageInput[]): { pages: ExtractedPage[]; stats: PdfV2Stats } {
   const stats: PdfV2Stats = { running: 0, diagrams: 0, footnotes: 0, repeatedFigures: 0 };
-  const repeated = new Set<string>();
+  const repeated = repeatedPlacements(pages);
+  stats.repeatedFigures = repeated.size;
   const bodyFs = medianFontSize(pages);
   const textPages = pages.filter((p) => p.lines?.some((l) => l.text.trim() !== '')).length;
   const stripped = runningLines(pages, bodyFs, textPages);

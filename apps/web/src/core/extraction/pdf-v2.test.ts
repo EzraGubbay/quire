@@ -143,3 +143,68 @@ describe('pdfV2Pages: running headers and footers', () => {
     expect(t[1]).toBe('Body 2\nfour');
   });
 });
+
+describe('pdfV2Pages: the figure flag ignores repeated pictures', () => {
+  const BACKGROUND = { key: 'img:1000x700:bg', area: 595 * 842 };
+  const LOGO = { key: 'img:60x40:logo', area: 60 * 40 };
+  const FIGURE = { key: 'img:400x300:fig', area: 200 * 150 };
+  const flags = (pages: ReturnType<typeof deck>) =>
+    pdfV2Pages(pages).pages.flatMap((p) => (p.flags.picture ? [p.pageNo] : []));
+
+  it('F1: a background on every page does not flag; a unique figure on page 4 does', () => {
+    const pages = deck(
+      10,
+      () => [],
+      (n) => [BACKGROUND, ...(n === 4 ? [FIGURE] : [])],
+    );
+    const result = pdfV2Pages(pages);
+    expect(flags(pages)).toEqual([4]);
+    expect(result.stats.repeatedFigures).toBe(1);
+  });
+
+  it('F2: a small logo on every page does not flag', () => {
+    expect(
+      flags(
+        deck(
+          10,
+          () => [],
+          () => [{ key: 'img:600x400:logo', area: 600 * 400 }],
+        ),
+      ),
+    ).toEqual([]);
+  });
+
+  it('F3: the same figure on pages 4-6 (a progressive build) flags all three', () => {
+    const pages = deck(
+      10,
+      () => [],
+      (n) => (n >= 4 && n <= 6 ? [FIGURE] : []),
+    );
+    expect(flags(pages)).toEqual([4, 5, 6]);
+    expect(pdfV2Pages(pages).stats.repeatedFigures).toBe(0);
+  });
+
+  it('F4: on a 2-page document the same picture on both pages flags both (below three pages)', () => {
+    const pages = deck(
+      2,
+      () => [],
+      () => [FIGURE],
+    );
+    expect(flags(pages)).toEqual([1, 2]);
+  });
+
+  it('F5: a sparse page with a big unique image is flagged (v1 skipped sparse pages)', () => {
+    const pages = deck(
+      10,
+      () => [],
+      (n) => (n === 2 ? [{ key: 'img:800x800:big', area: 300 * 300 }] : [LOGO]),
+    );
+    expect(flags(pages)).toEqual([2]);
+  });
+
+  it('a placement below the 2% share does not flag, and a zero-size page does not divide by zero', () => {
+    const small = page(1, [body('x')], { placements: [{ key: 'k', area: 100 }] });
+    const flat = page(2, [body('y')], { width: 0, height: 0, placements: [{ key: 'k2', area: 100 }] });
+    expect(pdfV2Pages([small, flat]).pages.map((p) => p.flags.picture)).toEqual([false, false]);
+  });
+});
