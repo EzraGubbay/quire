@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { apiError, json, projectFromSlug, readJson } from '@/lib/api';
+import { assertRouteCaller } from '@/lib/assert-caller';
 import { getRun, logMetrics, updateRun } from '@/lib/experiments';
 
 export const dynamic = 'force-dynamic';
@@ -12,6 +13,8 @@ const schema = z.object({
 
 /** POST /finish — marks the run done or failed, with optional final metrics. */
 export async function POST(req: Request, ctx: { params: Promise<{ slug: string; runId: string }> }) {
+  const denied = await assertRouteCaller(req, 'owner');
+  if (denied) return denied;
   const { slug, runId } = await ctx.params;
   const project = await projectFromSlug(slug);
   if (!project) return apiError('project not found', 404);

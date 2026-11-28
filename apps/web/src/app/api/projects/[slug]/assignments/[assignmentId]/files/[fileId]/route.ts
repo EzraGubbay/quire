@@ -4,6 +4,7 @@ import { Readable } from 'node:stream';
 import { and, eq } from 'drizzle-orm';
 import { db } from '@/db/client';
 import { assignmentFiles, assignments } from '@/db/schema';
+import { assertRouteCaller } from '@/lib/assert-caller';
 import { filePath } from '@/lib/files';
 import { getProjectBySlug } from '@/lib/projects';
 
@@ -11,9 +12,11 @@ export const dynamic = 'force-dynamic';
 
 /** Downloads a submitted homework file. */
 export async function GET(
-  _req: Request,
+  req: Request,
   ctx: { params: Promise<{ slug: string; assignmentId: string; fileId: string }> },
 ) {
+  const denied = await assertRouteCaller(req, 'owner');
+  if (denied) return denied;
   const { slug, assignmentId, fileId } = await ctx.params;
   const project = await getProjectBySlug(slug);
   if (!project) return new Response('Not found', { status: 404 });

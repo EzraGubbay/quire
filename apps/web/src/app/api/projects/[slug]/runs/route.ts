@@ -1,6 +1,7 @@
 import { RUN_STATUSES } from '@quire/shared';
 import { z } from 'zod';
 import { apiError, json, projectFromSlug, readJson } from '@/lib/api';
+import { assertRouteCaller } from '@/lib/assert-caller';
 import { createRun, ensureExperiment } from '@/lib/experiments';
 import { projectBase } from '@/lib/projects';
 
@@ -16,6 +17,8 @@ const schema = z.object({
 
 /** POST /api/projects/:slug/runs — start a run (creates the experiment on first use). */
 export async function POST(req: Request, ctx: { params: Promise<{ slug: string }> }) {
+  const denied = await assertRouteCaller(req, 'owner');
+  if (denied) return denied;
   const { slug } = await ctx.params;
   const project = await projectFromSlug(slug);
   if (!project) return apiError('project not found', 404);

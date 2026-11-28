@@ -1,11 +1,14 @@
 import { RUN_STATUSES } from '@quire/shared';
 import { z } from 'zod';
 import { apiError, json, projectFromSlug, readJson } from '@/lib/api';
+import { assertRouteCaller } from '@/lib/assert-caller';
 import { getRun, updateRun } from '@/lib/experiments';
 
 export const dynamic = 'force-dynamic';
 
-export async function GET(_req: Request, ctx: { params: Promise<{ slug: string; runId: string }> }) {
+export async function GET(req: Request, ctx: { params: Promise<{ slug: string; runId: string }> }) {
+  const denied = await assertRouteCaller(req, 'owner');
+  if (denied) return denied;
   const { slug, runId } = await ctx.params;
   const project = await projectFromSlug(slug);
   if (!project) return apiError('project not found', 404);
@@ -22,6 +25,8 @@ const patch = z.object({
 });
 
 export async function PATCH(req: Request, ctx: { params: Promise<{ slug: string; runId: string }> }) {
+  const denied = await assertRouteCaller(req, 'owner');
+  if (denied) return denied;
   const { slug, runId } = await ctx.params;
   const project = await projectFromSlug(slug);
   if (!project) return apiError('project not found', 404);

@@ -1,6 +1,7 @@
 import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { Readable } from 'node:stream';
+import { assertRouteCaller } from '@/lib/assert-caller';
 import { filePath } from '@/lib/files';
 import { getProjectBySlug } from '@/lib/projects';
 import { getTest } from '@/lib/tests';
@@ -9,6 +10,8 @@ export const dynamic = 'force-dynamic';
 
 /** The generated test as a PDF (for paper or an iPad pen app). */
 export async function GET(req: Request, ctx: { params: Promise<{ slug: string; testId: string }> }) {
+  const denied = await assertRouteCaller(req, 'owner');
+  if (denied) return denied;
   const { slug, testId } = await ctx.params;
   const project = await getProjectBySlug(slug);
   if (!project) return new Response('Not found', { status: 404 });

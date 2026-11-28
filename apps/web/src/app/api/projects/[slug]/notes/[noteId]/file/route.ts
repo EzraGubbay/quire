@@ -1,6 +1,7 @@
 import { respondWithFile } from '@/core/http/file-response';
 import { documentMarkdown } from '@/core/markdown/document';
 import { safeFileName } from '@/core/text/names';
+import { assertRouteCaller } from '@/lib/assert-caller';
 import { getNote, getNoteBySlug } from '@/lib/notes';
 import { getProjectBySlug } from '@/lib/projects';
 
@@ -8,6 +9,8 @@ export const dynamic = 'force-dynamic';
 
 /** The note as a Markdown file (title as heading, body as written, wiki links intact). Supports Range, ETag/If-None-Match and HEAD. */
 export async function GET(req: Request, ctx: { params: Promise<{ slug: string; noteId: string }> }) {
+  const denied = await assertRouteCaller(req, 'owner');
+  if (denied) return denied;
   const { slug, noteId } = await ctx.params;
   const project = await getProjectBySlug(slug);
   if (!project) return new Response('Not found', { status: 404 });
