@@ -290,7 +290,9 @@ describe('web documents/[docId]/original', () => {
   const ORIG_HEADERS = {
     'content-type': PPTX,
     'content-length': '600',
-    'content-disposition': "attachment; filename*=UTF-8''Week%203%3A%20Graphs%20%2F%20BFS%3F.pptx",
+    'content-disposition': `attachment; filename="Week 3_ Graphs _ BFS_.pptx"; filename*=UTF-8''Week%203%3A%20Graphs%20%2F%20BFS%3F.pptx`,
+    'accept-ranges': 'bytes',
+    etag: ORIG_ETAG,
     'cache-control': 'private, max-age=3600',
   };
 
@@ -305,19 +307,35 @@ describe('web documents/[docId]/original', () => {
     const res = await callWebOriginal('dNamed');
     expect(headersOf(res)).toEqual({
       ...ORIG_HEADERS,
-      'content-disposition': "attachment; filename*=UTF-8''%D7%94%D7%A8%D7%A6%D7%90%D7%94%201.pptx",
+      'content-disposition': `attachment; filename="_____ 1.pptx"; filename*=UTF-8''%D7%94%D7%A8%D7%A6%D7%90%D7%94%201.pptx`,
     });
     expect(await bytes(res)).toEqual(ORIG);
   });
 
-  it('ignores download/inline query and Range', async () => {
+  it('ignores the download/inline query; Range bytes=0-9 answers 206', async () => {
     for (const q of ['?download=', '?inline=1']) {
       expect(headersOf(await callWebOriginal('dPdf', q))).toEqual(ORIG_HEADERS);
     }
     const res = await callWebOriginal('dPdf', '', { range: 'bytes=0-9' });
+    expect(res.status).toBe(206);
+    expect(headersOf(res)).toEqual({
+      ...ORIG_HEADERS,
+      'content-range': 'bytes 0-9/600',
+      'content-length': '10',
+    });
+    expect(await bytes(res)).toEqual(ORIG.subarray(0, 10));
+  });
+
+  it('HEAD answers the GET status and headers with no body; If-None-Match answers 304', async () => {
+    const res = await webOriginal.HEAD(
+      new Request('http://x/api/projects/algo/documents/dPdf/original', { method: 'HEAD' }),
+      ctx({ slug: 'algo', docId: 'dPdf' }),
+    );
     expect(res.status).toBe(200);
     expect(headersOf(res)).toEqual(ORIG_HEADERS);
-    expect(await bytes(res)).toEqual(ORIG);
+    expect(res.body).toBeNull();
+    const n = await callWebOriginal('dPdf', '', { 'if-none-match': ORIG_ETAG });
+    expect(n.status).toBe(304);
   });
 
   it('unknown extension is application/octet-stream', async () => {
@@ -325,7 +343,7 @@ describe('web documents/[docId]/original', () => {
     expect(res.status).toBe(200);
     expect(res.headers.get('content-type')).toBe('application/octet-stream');
     expect(res.headers.get('content-disposition')).toBe(
-      "attachment; filename*=UTF-8''Week%203%3A%20Graphs%20%2F%20BFS%3F.zip",
+      `attachment; filename="Week 3_ Graphs _ BFS_.zip"; filename*=UTF-8''Week%203%3A%20Graphs%20%2F%20BFS%3F.zip`,
     );
   });
 
