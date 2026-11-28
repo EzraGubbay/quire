@@ -117,8 +117,29 @@ function normalizeLine(text: string): string {
     .trim()
     .replace(/\p{Nd}+/gu, '#')
     .split(' ')
-    .map((token) => (/^[ivxlc]{1,6}$|^[IVXLC]{1,6}$/u.test(token) ? '#' : token))
+    .map((token) => (ROMAN.test(token) ? '#' : token))
     .join(' ');
+}
+
+const ROMAN = /^[ivxlc]{1,6}$|^[IVXLC]{1,6}$/u;
+const ROMAN_VALUE: Record<string, number> = { i: 1, v: 5, x: 10, l: 50, c: 100 };
+
+/** Value of a roman numeral token, so a roman page number can be compared with the page's own number. */
+function romanValue(token: string): number {
+  let total = 0;
+  const digits = Array.from(token.toLowerCase(), (c) => ROMAN_VALUE[c] ?? 0);
+  digits.forEach((d, i) => {
+    total += d < (digits[i + 1] ?? 0) ? -d : d;
+  });
+  return total;
+}
+
+/** The numbers a line carries, in reading order, exactly where `normalizeLine` puts a `#`: digit runs and roman numerals. */
+function numberTokens(text: string): string[] {
+  return text
+    .normalize('NFKC')
+    .split(/\s+/u)
+    .flatMap((token) => (ROMAN.test(token) ? [token] : (token.match(/\p{Nd}+/gu) ?? [])));
 }
 
 const PAGE_NUMBER_LINE = /^(?:(?:page|p\.|slide|עמוד)\s*)?[-–—]?\s*#\s*[-–—]?(?:\s*(?:\/|of|מתוך)\s*#)?$/iu;
@@ -131,10 +152,12 @@ interface Occurrence {
   offset: number;
   fs: number;
   pageNumber: boolean;
-  /** The digit runs of the original text, and the page's own number, to tell a running number from a heading. */
+  /** The numbers (digit runs and roman numerals) of the original text, and the page's own number, to tell a running number from a heading. */
   digits: string[];
   pageNo: number;
 }
+
+const numberValue = (token: string): number => (ROMAN.test(token) ? romanValue(token) : Number(token));
 
 /**
  * Lines that differ only by a number are the same line to the key, but not always the same content: `Example 3`
@@ -149,7 +172,7 @@ function numbersAreRunning(cluster: readonly Occurrence[], bodyFs: number): bool
     const values = cluster.map((o) => o.digits[j]);
     if (values.every((v) => v === first.digits[j])) continue;
     if (cluster.some((o) => o.fs >= bodyFs)) return false;
-    const deltas = cluster.map((o) => Number(o.digits[j]) - o.pageNo);
+    const deltas = cluster.map((o) => numberValue(o.digits[j] ?? '') - o.pageNo);
     if (deltas.some((d) => Number.isNaN(d) || d !== deltas[0])) return false;
   }
   return true;
@@ -185,7 +208,7 @@ export function runningLines(
         offset: zone === 'head' ? page.height - l.y : l.y,
         fs: l.fs,
         pageNumber,
-        digits: l.text.normalize('NFKC').match(/\p{Nd}+/gu) ?? [],
+        digits: numberTokens(l.text),
         pageNo: page.pageNo,
       });
       groups.set(key, list);
@@ -332,12 +355,15 @@ export function collapseDiagramLabels(lines: readonly PdfLine[]): { lines: PdfLi
 
 const MARK = '\\p{Nd}{1,2}|[*\u2020\u2021\u00A7]';
 const FOOTNOTE_LINE = new RegExp(`^(?:\\[(${MARK})\\]|(${MARK}))\\s+\\p{L}`, 'u');
-// A word of at least three letters followed by a raised marker (layout v2 writes a superscript as ^2 or ^{12}).
 /** A function or operator name: its raised number is an exponent, never a footnote. */
 const MATH_WORD = /^(?:sin|cos|tan|cot|sec|csc|log|ln|lg|exp|sinh|cosh|tanh|max|min|det|deg|dim|ker|arg)$/iu;
+/** A unit of measure: `meters^2` is an area, even with no number in front of it. */
+const UNIT_WORD =
+  /^(?:meters?|metres?|kilometers?|kilometres?|centimeters?|centimetres?|millimeters?|millimetres?|inch|inches|feet|foot|yards?|miles?|acres?|hectares?|seconds?|minutes?|hours?|days?|grams?|kilograms?|liters?|litres?|hertz|watts?|volts?|joules?|newtons?|pascals?|kelvin|bytes?|pixels?)$/iu;
 // What follows an exponent in a formula: an operator, an opening bracket or a single variable.
 const MATH_AFTER = /^(?:[+\-\u2212\u00D7*/=<>\u2264\u2265(]|\p{L}(?:\s|$))/u;
 
+// A word of at least three letters followed by a raised marker (layout v2 writes a superscript as ^2 or ^{12}).
 const AFTER_WORD_MARKER = new RegExp(
   `(\\p{L}{3,})\\^(?:\\{(${MARK})\\}|(${MARK}))(?=$|[\\s.,;:!?)\\]])`,
   'gu',
@@ -374,7 +400,7 @@ export function linkFootnotes(
       AFTER_WORD_MARKER,
       (whole, base: string, braced, bare, at: number, all: string) => {
         const mark = (braced ?? bare ?? '') as string;
-        if (!notes.has(mark) || MATH_WORD.test(base)) return whole;
+        if (!notes.has(mark) || MATH_WORD.test(base) || UNIT_WORD.test(base)) return whole;
         const before = all.slice(0, at);
         if (/\p{Nd}\s*$/u.test(before)) return whole; // a quantity with a unit: 12 meters^2
         if (MATH_AFTER.test(all.slice(at + whole.length).trimStart())) return whole;
