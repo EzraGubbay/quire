@@ -389,7 +389,11 @@ describe.skipIf(!run)('review fixes (integration)', () => {
     );
     expect((await rowsOf(p.id)).sessions.find((x) => x.id === b.id)?.number).toBe(3);
     await db.update(sessions).set({ number: 3 }).where(eq(sessions.id, c.id));
-    const two = await applyRepair(db, p.id, await makePlan(p.id, 'duplicate_number:lecture:3'));
+    const two = await applyRepair(
+      db,
+      p.id,
+      await makePlan(p.id, 'duplicate_number:lecture:3', { kind: 'merge', keepId: b.id }),
+    );
     expect((await rowsOf(p.id)).sessions.find((x) => x.id === b.id)?.title).toBe('Cc');
     await undoRepair(db, p.id, two.repairId);
     await undoRepair(db, p.id, one.repairId);
