@@ -19,12 +19,21 @@ export interface PdfTextItem {
   fontName: string;
   /** pdf.js `hasEOL`: a line break follows this item. */
   eol: boolean;
+  /** pdf.js style says the font is monospace (v2 only). */
+  mono?: boolean;
 }
 
 export interface PageLayout {
   text: string;
   /** How much formula layout the page has (scripts, fractions, limits, big operators, math symbols). */
   mathScore: number;
+  /** v2 only: glyphs pdf.js could not map to text (shown as U+FFFD). */
+  unmapped?: number;
+}
+
+export interface LayoutOptions {
+  /** 1 (default) is the original layout, unchanged; 2 is the opt-in layout with the repairs listed below. */
+  version?: 1 | 2;
 }
 
 /** A page whose mathScore reaches this is flagged as math-heavy (its formulas are flattened in text). */
@@ -83,6 +92,8 @@ interface Token {
   space: boolean;
   rtl: boolean;
   fonts: string[];
+  /** v2: a footnote marker, always set apart from the text next to it. */
+  marker?: boolean;
   /** Leftmost and rightmost item of the token. */
   left: Item;
   right: Item;
@@ -293,24 +304,25 @@ function gapIsSpace(a: Item, b: Item): boolean {
  * an overlaid combining mark (TeX's `\not` is a zero-width U+0338 *before* the `=`) after the character it
  * covers, so the pair composes to one character (≠).
  */
-function tidyItems(items: Item[]): Item[] {
+function tidyItems(items: Item[], rules: Rules = V1_RULES): Item[] {
   const out: Item[] = [];
   let pending = '';
+  // v2 compares with the last copy seen (kept or dropped), so a tall bar built from many copies collapses fully.
+  let seen: Item | undefined;
   for (const it of items) {
-    const prev = out[out.length - 1];
+    const prev = rules.v2 ? seen : out[out.length - 1];
     if (COMBINING_ONLY.test(it.str.trim())) {
       pending += it.str.trim();
       continue;
     }
-    if (prev && prev.str === it.str && Math.abs(prev.x - it.x) < 0.5 && Math.abs(prev.y - it.y) > 0.5) {
-      continue;
-    }
+    seen = it;
+    if (prev && rules.duplicate(prev, it)) continue;
     if (pending) {
       const [first = '', ...rest] = codePoints(it.str);
       out.push({ ...it, str: `${first}${pending}${rest.join('')}`.normalize('NFC') });
       pending = '';
     } else if (LEADING_MARK.test(it.str)) {
-      // The same overlay when pdf.js merged the mark and its base into one item ("̸=").
+      // The same overlay when pdf.js merged the mark and its base into one item ("\u0338=").
       out.push({ ...it, str: it.str.replace(LEADING_MARKS, '$1$3$2').normalize('NFC') });
     } else {
       out.push(it);
@@ -331,6 +343,21 @@ function roleOf(it: Item, line: Line): Role | undefined {
   if (shift >= SUP_SHIFT) return 'sup';
   return undefined;
 }
+
+/** The places where layout v2 differs from v1; v1 uses these exact v1 rules, so its output cannot change. */
+interface Rules {
+  v2: boolean;
+  roleOf: (it: Item, line: Line) => Role | undefined;
+  /** The second piece of a stacked delimiter. */
+  duplicate: (prev: Item, it: Item) => boolean;
+}
+
+const V1_RULES: Rules = {
+  v2: false,
+  roleOf,
+  duplicate: (prev, it) =>
+    prev.str === it.str && Math.abs(prev.x - it.x) < 0.5 && Math.abs(prev.y - it.y) > 0.5,
+};
 
 interface Group {
   role?: Role;
@@ -356,32 +383,58 @@ function stacked(a: Group, b: Group): boolean {
 
 const fractionPart = (s: string): string => (/^[\p{L}\p{N}]+$/u.test(s) ? s : `(${s})`);
 
+/** A v2 script needs something to hang on: a base to its left, or (right-to-left) to its right, or the script before it. */
+function hasBase(
+  span: [number, number],
+  bases: Item[],
+  prev: [number, number] | undefined,
+  line: Line,
+): boolean {
+  const tol = 0.15 * line.fs;
+  // TeX leaves an italic correction between a base and its script (and may paint the superscript first).
+  const left = 0.5 * line.fs;
+  const [x0, x1] = span;
+  if (prev && (Math.abs(x0 - prev[0]) <= tol || Math.abs(x0 - prev[1]) <= tol)) return true;
+  return bases.some((b) => (b.rtl ? b.x - tol <= x1 && x1 <= b.x + tol : b.x <= x0 && x0 <= b.right + left));
+}
+
+/** A superscript marker (a footnote number or sign) with nothing before it on the line. */
+const FOOTNOTE_MARK = /^[\p{Nd}*\u2020\u2021\u00A7]{1,3}$/u;
+const atLineStart = (span: [number, number], line: Line): boolean =>
+  line.items.some((it) => it.rtl) ? span[1] >= line.maxX - 0.01 : span[0] <= line.minX + 0.01;
+
 /** Items (in the order given) as tokens: plain items, `_x` / `^{…}` scripts and `a/b` stacked fractions. */
-function tokenize(ordered: Item[], line: Line, stats: Stats): Token[] {
+function tokenize(ordered: Item[], line: Line, stats: Stats, rules: Rules = V1_RULES): Token[] {
   const groups: Group[] = [];
   ordered.forEach((it, i) => {
-    const role = roleOf(it, line);
+    const role = rules.roleOf(it, line);
     const last = groups[groups.length - 1];
     if (role && last && last.role === role) last.items.push(it);
     else groups.push({ role, items: [it], space: i > 0 && gapIsSpace(ordered[i - 1] as Item, it) });
   });
 
   const tokens: Token[] = [];
+  // v2: a space is forced after a footnote marker; `bases` are the items scripts may hang on.
+  let forceSpace = false;
+  let prevScript: [number, number] | undefined;
+  const bases = rules.v2 ? groups.filter((g) => !g.role).flatMap((g) => g.items) : [];
   const push = (text: string, space: boolean, gs: Group[]) => {
     const items = gs.flatMap((g) => g.items);
     tokens.push({
       text,
-      space,
+      space: space || forceSpace,
       rtl: items.some((it) => it.rtl),
       fonts: items.map((it) => it.fontName),
       left: items.reduce((a, b) => (b.x < a.x ? b : a)),
       right: items.reduce((a, b) => (b.right > a.right ? b : a)),
     });
+    forceSpace = false;
   };
   for (let i = 0; i < groups.length; i++) {
     const g = groups[i] as Group;
     if (!g.role) {
       push(groupText(g), g.space, [g]);
+      prevScript = undefined;
       continue;
     }
     const next = groups[i + 1];
@@ -391,7 +444,23 @@ function tokenize(ordered: Item[], line: Line, stats: Stats): Token[] {
       push(`${fractionPart(groupText(num))}/${fractionPart(groupText(den))}`, g.space, [g, next]);
       stats.stacked++;
       i++;
+      prevScript = undefined;
       continue;
+    }
+    if (rules.v2 && !g.items.some((it) => it.limit)) {
+      const span = extent(g);
+      if (!hasBase(span, bases, prevScript, line)) {
+        // No base to hang on: a footnote marker at the start of the line, otherwise plain text.
+        const body = groupText(g);
+        const marker = g.role === 'sup' && FOOTNOTE_MARK.test(body) && atLineStart(span, line);
+        const rtlLine = line.items.some((it) => it.rtl);
+        push(marker ? `[${body}]` : body, g.space || (marker && rtlLine), [g]);
+        if (marker) (tokens[tokens.length - 1] as Token).marker = true;
+        forceSpace = marker && !rtlLine;
+        prevScript = undefined;
+        continue;
+      }
+      prevScript = span;
     }
     const body = groupText(g);
     push(`${g.role === 'sub' ? '_' : '^'}${codePoints(body).length === 1 ? body : `{${body}}`}`, false, [g]);
@@ -524,12 +593,13 @@ function baseDirection(seq: Seq[], line: Line, ctx: PageContext): Dir {
 }
 
 /** A right-to-left line whose items the PDF wrote left to right (TeX): sort by x, then visual → logical. */
-function layoutVisualLine(items: Item[], line: Line, ctx: PageContext, stats: Stats): Piece[] {
+function layoutVisualLine(items: Item[], line: Line, ctx: PageContext, stats: Stats, rules: Rules): Piece[] {
   const visual = items.map((it, i) => ({ it, i })).sort((a, b) => a.it.x - b.it.x || a.i - b.i);
   const tokens = tokenize(
     visual.map((v) => v.it),
     line,
     stats,
+    rules,
   );
   const seq: Seq[] = [];
   for (const t of tokens) {
@@ -544,15 +614,15 @@ function layoutVisualLine(items: Item[], line: Line, ctx: PageContext, stats: St
  * the word gaps have to be read off the page. The gap that logically follows a token is on its trailing
  * side, or — when leaving a deeper run — on the leading side of the token that follows.
  */
-function layoutLogicalLine(items: Item[], line: Line, ctx: PageContext, stats: Stats): Piece[] {
-  const tokens = tokenize(items, line, stats);
+function layoutLogicalLine(items: Item[], line: Line, ctx: PageContext, stats: Stats, rules: Rules): Piece[] {
+  const tokens = tokenize(items, line, stats, rules);
   const gapLeft = tokens.map(() => false);
   const gapRight = tokens.map(() => false);
   const byX = tokens.map((t, i) => ({ t, i })).sort((a, b) => a.t.left.x - b.t.left.x || a.i - b.i);
   for (let k = 1; k < byX.length; k++) {
     const a = byX[k - 1] as { t: Token; i: number };
     const b = byX[k] as { t: Token; i: number };
-    gapRight[a.i] = gapLeft[b.i] = gapIsSpace(a.t.right, b.t.left);
+    gapRight[a.i] = gapLeft[b.i] = gapIsSpace(a.t.right, b.t.left) || !!(a.t.marker || b.t.marker);
   }
   let ascending = 0;
   for (let i = 1; i < tokens.length; i++) {
@@ -580,16 +650,16 @@ function layoutLogicalLine(items: Item[], line: Line, ctx: PageContext, stats: S
   return pieces;
 }
 
-function layoutLine(line: Line, ctx: PageContext, stats: Stats): Piece[] {
-  const items = tidyItems(line.items);
+function layoutLine(line: Line, ctx: PageContext, stats: Stats, rules: Rules = V1_RULES): Piece[] {
+  const items = tidyItems(line.items, rules);
   if (!items.some((it) => it.rtl)) {
     // No right-to-left text: content order is reading order.
-    const tokens = tokenize(items, line, stats);
+    const tokens = tokenize(items, line, stats, rules);
     return [{ text: tokens.map((t) => (t.space ? ' ' : '') + t.text).join(''), r: false }];
   }
   return ctx.visualOrder
-    ? layoutVisualLine(items, line, ctx, stats)
-    : layoutLogicalLine(items, line, ctx, stats);
+    ? layoutVisualLine(items, line, ctx, stats, rules)
+    : layoutLogicalLine(items, line, ctx, stats, rules);
 }
 
 function balanced(pieces: Piece[], mirror: boolean): boolean {
@@ -641,11 +711,15 @@ function pageContext(lines: Line[]): PageContext {
 }
 
 /** Page text in reading order from pdf.js text items (content order, with positions). */
-export function layoutPage(items: PdfTextItem[]): PageLayout {
-  const lines = buildLines(items);
+export function layoutPage(items: PdfTextItem[], opts: LayoutOptions = {}): PageLayout {
+  if (opts.version === 2) return layoutPageV2(items);
+  return layoutLines(buildLines(items), V1_RULES);
+}
+
+function layoutLines(lines: Line[], rules: Rules): PageLayout {
   const ctx = pageContext(lines);
   const stats: Stats = { scripts: 0, stacked: 0 };
-  const laid = lines.map((line) => layoutLine(line, ctx, stats));
+  const laid = lines.map((line) => layoutLine(line, ctx, stats, rules));
   // TeX stores bracket *shapes* (a "(" glyph closes a right-to-left parenthesis); Word stores the logical
   // character. Whichever reading balances more lines wins for the whole page.
   let asIs = 0;
@@ -661,4 +735,160 @@ export function layoutPage(items: PdfTextItem[]): PageLayout {
   const symbols = (text.match(MATH_SYMBOL) ?? []).filter((c) => IS_MATH_SYMBOL.test(c)).length;
   const bigOperators = (text.match(BIG_OPERATOR) ?? []).length;
   return { text, mathScore: stats.scripts + symbols + 3 * (stats.stacked + bigOperators) };
+}
+
+/** Layout v2: the v1 pipeline plus the repairs below (each one is opt-in through `version: 2`). */
+function layoutPageV2(items: PdfTextItem[]): PageLayout {
+  const repaired = repairGlyphs(items);
+  return { ...layoutLines(buildLines(repaired.items), V2_RULES), unmapped: repaired.unmapped };
+}
+
+/**
+ * A line set in a monospace font that behaves like code: nearly all of it is monospace, and every multi-character
+ * run advances by the same typical monospace width (pdf.js calls any equal-width subset font monospace, so the
+ * style flag alone is not enough). Code has no sub/superscripts: a `*` in a pointer type sits a little high.
+ */
+const codeLines = new WeakMap<Line, boolean>();
+function isCodeLine(line: Line): boolean {
+  const known = codeLines.get(line);
+  if (known !== undefined) return known;
+  let mono = 0;
+  let monoLetters = 0;
+  let all = 0;
+  const advances: number[] = [];
+  for (const it of line.items) {
+    const chars = codePoints(it.str.replace(/\s/gu, '')).length;
+    all += chars;
+    if (!it.mono) continue;
+    mono += chars;
+    if (LETTER.test(it.str)) monoLetters++;
+    const n = codePoints(it.str).length;
+    if (n > 1 && it.fontSize > 0) advances.push(it.width / (n * it.fontSize));
+  }
+  let code = false;
+  if (mono >= 8 && monoLetters > 0 && mono >= 0.8 * all && advances.length > 0) {
+    advances.sort((x, y) => x - y);
+    const median = advances[Math.floor(advances.length / 2)] as number;
+    code = median >= 0.52 && median <= 0.66 && advances.every((a) => Math.abs(a - median) <= 0.06 * median);
+  }
+  codeLines.set(line, code);
+  return code;
+}
+
+/** v2: an item is a script when it is clearly smaller than the line (under 0.8) and shifted; never in code. */
+function roleOfV2(it: Item, line: Line): Role | undefined {
+  if (isCodeLine(line)) return undefined;
+  const shift = (it.y - line.y) / line.fs;
+  if (it.limit) return shift < 0 ? 'sub' : 'sup';
+  if (it.fontSize >= 0.8 * line.fs) return undefined;
+  if (shift <= SUB_SHIFT) return 'sub';
+  if (shift >= SUP_SHIFT) return 'sup';
+  return undefined;
+}
+
+/** A single bracket or bar: the only glyph TeX and Word build tall delimiters from by stacking copies. */
+const STACKABLE =
+  /^[|\u2016\u2223\u2225()[\]{}\u27E8\u27E9\u2308\u2309\u230A\u230B\u23AA\u239C\u239F\u23A2\u23A5\u23A8\u23AC]$/u;
+
+/**
+ * v1 drops any repeated string at the same x on another baseline, which also drops real content (the two `n`
+ * of an inline fraction, the two `1` of x_1^1). v2 drops only stacked delimiters one line height apart at most.
+ */
+const duplicateDelimiter = (prev: Item, it: Item): boolean => {
+  const dy = Math.abs(prev.y - it.y);
+  return (
+    prev.str === it.str &&
+    STACKABLE.test(it.str) &&
+    Math.abs(prev.x - it.x) < 0.5 &&
+    dy > 0.5 &&
+    dy <= 1.5 * Math.max(prev.fontSize, it.fontSize)
+  );
+};
+
+const V2_RULES: Rules = { v2: true, roleOf: roleOfV2, duplicate: duplicateDelimiter };
+
+// ---- v2: glyph repair -------------------------------------------------------------------------------------
+
+/**
+ * When a glyph has no text mapping pdf.js emits its character code as the character, which for low codes is a
+ * control character (and a text column cannot hold those). Show it as U+FFFD instead of letting it vanish
+ * silently, so a reader sees that something is missing rather than a plausible but wrong text.
+ */
+const CONTROL = /(?![\t\n])\p{Cc}/gu;
+const HAS_CONTROL = /(?![\t\n])\p{Cc}/u;
+const UNMAPPED = '\uFFFD';
+
+/**
+ * Adobe's Symbol font draws big delimiters from pieces (top, extender, middle, bottom) that pdf.js reports as
+ * private-use characters. The bottom piece stands for the whole delimiter; the other pieces say nothing.
+ */
+const SYMBOL_PIECES: Record<string, string> = {
+  '\uF8ED': '(',
+  '\uF8F8': ')',
+  '\uF8F0': '[',
+  '\uF8FB': ']',
+  '\uF8F3': '{',
+  '\uF8FE': '}',
+  '\uF8E8': '\u00AE',
+  '\uF8E9': '\u00A9',
+  '\uF8EA': '\u2122',
+};
+const SYMBOL_PIECE = /[\uF8E5-\uF8FE]/;
+const BOTTOM_PIECE = /[\uF8ED\uF8F8\uF8F0\uF8FB\uF8F3\uF8FE]/;
+const SYMBOL_PIECES_G = /[\uF8E5-\uF8FE]/g;
+
+function repairGlyphs(items: PdfTextItem[]): { items: PdfTextItem[]; unmapped: number } {
+  let unmapped = 0;
+  const out = items.map((it) => {
+    const hasControl = HAS_CONTROL.test(it.str);
+    const hasPiece = SYMBOL_PIECE.test(it.str);
+    if (!hasControl && !hasPiece) return it;
+    // A zero-width control glyph is pdf.js's stand-in for a space-like glyph, not missing content.
+    if (hasControl && it.width === 0 && it.str.replace(CONTROL, '') === '') return { ...it, str: '' };
+    let str = it.str.replace(CONTROL, () => {
+      unmapped++;
+      return UNMAPPED;
+    });
+    if (hasPiece) str = str.replace(SYMBOL_PIECES_G, (c) => SYMBOL_PIECES[c] ?? '');
+    return { ...it, str };
+  });
+  return { items: centrePieces(out, items), unmapped };
+}
+
+/**
+ * The bottom piece of a stacked delimiter sits about a line below the text it belongs to. Put the surviving
+ * delimiter at the middle of its pieces' heights so it stays on the line of the text it brackets.
+ */
+function centrePieces(repaired: PdfTextItem[], original: PdfTextItem[]): PdfTextItem[] {
+  const pieces = original
+    .map((it, i) => ({ it, i }))
+    .filter(({ it }) => it.str.length === 1 && SYMBOL_PIECE.test(it.str))
+    .sort((a, b) => a.it.x - b.it.x || b.it.y - a.it.y);
+  if (pieces.length < 2) return repaired;
+  const out = repaired.slice();
+  let cluster: typeof pieces = [];
+  const flush = () => {
+    if (cluster.length > 1) {
+      const mid = cluster.reduce((sum, p) => sum + p.it.y, 0) / cluster.length;
+      for (const p of cluster) {
+        const kept = out[p.i] as PdfTextItem;
+        if (kept.str !== '') out[p.i] = { ...kept, y: mid };
+      }
+    }
+    cluster = [];
+  };
+  for (const p of pieces) {
+    const last = cluster[cluster.length - 1];
+    if (
+      last &&
+      (Math.abs(last.it.x - p.it.x) >= 0.5 * p.it.fontSize || last.it.y - p.it.y > 1.2 * p.it.fontSize)
+    ) {
+      flush();
+    }
+    cluster.push(p);
+    // The bottom piece ends a delimiter: the next piece at this x belongs to another one.
+    if (BOTTOM_PIECE.test(p.it.str)) flush();
+  }
+  flush();
+  return out;
 }

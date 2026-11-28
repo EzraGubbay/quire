@@ -1,0 +1,1202 @@
+[
+ {
+  "text": "treevaluetree value\nSteptreevaluetree sort\nTn TnTnTn \u2223\nvalue treesortsorttree\ntree \u05e9\u05dc\u05d1value \u05e9\u05dc\u05d1\u2223",
+  "mathScore": 2
+ },
+ {
+  "text": "7\u201357\u201357\u20135 2020 2021 \u2013\n\u2224\u0338\u0338\u0338\u2223\n\u2260\u2260=\nTn Tn\nvalue value treeStep",
+  "mathScore": 4
+ },
+ {
+  "text": "TnTnTnTn\n\u2260=",
+  "mathScore": 1
+ },
+ {
+  "text": "7\u201352 \u20132 \u2013\ngraph \u05ea\u05e8\u05d2\u05d9\u05dctree \u05e9\u05dc\u05d1the \u05ea\u05e8\u05d2\u05d9\u05dc\u2223",
+  "mathScore": 1
+ },
+ {
+  "text": "\nsort \u05de\u05d9\u05d6\u05d5\u05d2Step \u05ea\u05e8\u05d2\u05d9\u05dc\ntreevalue\n\u221112 12\ngraph \u05e9\u05dc\u05d1graph \u05de\u05d9\u05d6\u05d5\u05d2Step \u05de\u05d9\u05d5\u05df\n7\u201357\u20135 7\u201352 \u2013 7\u20135",
+  "mathScore": 4
+ },
+ {
+  "text": "\u05e9\u05dc\u05d1 \u05ea\u05e8\u05d2\u05d9\u05dc\u05de\u05d9\u05d6\u05d5\u05d2\n(_1\u222b_i)^ix^2+^i",
+  "mathScore": 9
+ },
+ {
+  "text": "(\u2264 \u2264x\u222b\n(_20_1\u2264^i+^1\n\n\u2264_in_i\u2264_i+^2=_2\n2 \u2013 7\u201357\u20135",
+  "mathScore": 18
+ },
+ {
+  "text": "Tn TnTn \u2223\n12^1+^212_in^1\n2 \u20137\u201357\u20135 2020 2021 \u2013\n\u05de\u05d9\u05d5\u05dfgraph\u2223 \u05de\u05d9\u05d6\u05d5\u05d2 Step \u05de\u05d9\u05d6\u05d5\u05d2 value\nvalue Stepgraph thevalue\n0_i0^2+_2\u2211_2\nTn TnTn Tn",
+  "mathScore": 14
+ },
+ {
+  "text": "x^i+_i\u2211^1\u2211^1\nx=0\nTnTn TnTn\n(0 \u222b 12 \u2223\nx^1=_20_i\n\u05ea\u05e8\u05d2\u05d9\u05dc\u05e9\u05dc\u05d1 \u05ea\u05e8\u05d2\u05d9\u05dc \u05e9\u05dc\u05d1\nsortStep",
+  "mathScore": 20
+ },
+ {
+  "text": "==\u2260\u0338\ngraph graph graph sortthe\nTn TnTn Tn\n==\n2020 2021 \u20132020 2021 \u2013 \u2223",
+  "mathScore": 2
+ },
+ {
+  "text": "x\u222b ) \u222b\n\u05de\u05d9\u05d6\u05d5\u05d2\u05ea\u05e8\u05d2\u05d9\u05dc \u05ea\u05e8\u05d2\u05d9\u05dc\ngraph \u05de\u05d9\u05d5\u05df \u2223 the\u05e9\u05dc\u05d1sort \u05de\u05d9\u05d5\u05df tree \u05ea\u05e8\u05d2\u05d9\u05dc\n=\u2260\n\u2211+ 12 \u2264",
+  "mathScore": 15
+ },
+ {
+  "text": "Tn Tn Tn\nTn Tn TnTn Tn\n=\u222b (12+\n7\u20135 2 \u2013 2020 2021 \u2013",
+  "mathScore": 4
+ },
+ {
+  "text": "\u05de\u05d9\u05d5\u05dfStep \u05ea\u05e8\u05d2\u05d9\u05dc graph \u05de\u05d9\u05d5\u05dfgraph \u05e9\u05dc\u05d1 graph\n\u05e9\u05dc\u05d1Step \u05ea\u05e8\u05d2\u05d9\u05dc the \u05de\u05d9\u05d5\u05dftree \u05ea\u05e8\u05d2\u05d9\u05dc tree \u05de\u05d9\u05d5\u05df value\n7\u201357\u20135 7\u20135\n12nn\n+12 12\nTnTn\n\u222b_i\u2211_2\u2211_1)^i \u2223",
+  "mathScore": 17
+ },
+ {
+  "text": "x) \u226412\nvalueSteptreesort the",
+  "mathScore": 1
+ },
+ {
+  "text": "2020 2021 \u20137\u20135 2020 2021 \u2013\nTnTnTnTnTn\n\u2260\u0338=",
+  "mathScore": 1
+ },
+ {
+  "text": "Tn TnTn TnTn\n\u2260\u0338\u0338\n2 \u20132020 2021 \u2013 2020 2021 \u2013\nStep\u05ea\u05e8\u05d2\u05d9\u05dctree \u05e9\u05dc\u05d1graph \u05e9\u05dc\u05d1 the \u05de\u05d9\u05d5\u05df\u2223\nthe \u05e9\u05dc\u05d1 Step \u05de\u05d9\u05d6\u05d5\u05d2 tree \u05ea\u05e8\u05d2\u05d9\u05dc",
+  "mathScore": 2
+ },
+ {
+  "text": "graph value tree the Step\nthetree the",
+  "mathScore": 0
+ },
+ {
+  "text": "\u05ea\u05e8\u05d2\u05d9\u05dc\u05ea\u05e8\u05d2\u05d9\u05dc \u05de\u05d9\u05d6\u05d5\u05d2 \u05e9\u05dc\u05d1\u05e9\u05dc\u05d1\n\u05ea\u05e8\u05d2\u05d9\u05dc\u05de\u05d9\u05d5\u05df \u05de\u05d9\u05d5\u05df \u05de\u05d9\u05d5\u05df\n12 \u222b ((\n(^i\u2211^1n^20^1 \u2223\n12^1n^20^112^2+_i\n\u2260\u2260\u0338",
+  "mathScore": 20
+ },
+ {
+  "text": "TnTnTnTn\n\u2264^2=^1\n\n\u2211_212^i=^1",
+  "mathScore": 10
+ },
+ {
+  "text": "==\nTn Tn TnTn Tn\n2020 2021 \u20132 \u2013 2020 2021 \u20137\u201357\u20135\n\u05de\u05d9\u05d5\u05df \u05e9\u05dc\u05d1\u05de\u05d9\u05d6\u05d5\u05d2 \u05de\u05d9\u05d5\u05df \u05ea\u05e8\u05d2\u05d9\u05dc\n\u05ea\u05e8\u05d2\u05d9\u05dcsort \u05e9\u05dc\u05d1 tree\n\u05e9\u05dc\u05d1 graph \u05ea\u05e8\u05d2\u05d9\u05dc tree\ntree Step tree Step",
+  "mathScore": 0
+ },
+ {
+  "text": "\u05ea\u05e8\u05d2\u05d9\u05dc sort \u05ea\u05e8\u05d2\u05d9\u05dc value \u05ea\u05e8\u05d2\u05d9\u05dcgraph \u05de\u05d9\u05d6\u05d5\u05d2 Step\nTnTnTn TnTn \u2223\n+ ( ) (\nvaluegraph graph Step\nTn TnTn Tn\n\u2211 0\ngraph sort sortgraph tree \u2223",
+  "mathScore": 6
+ },
+ {
+  "text": "value \u05de\u05d9\u05d6\u05d5\u05d2 graph \u05de\u05d9\u05d5\u05df\n=====\nx =\nTnTn\nStepvalue\nTnTnTnTn\nx = x",
+  "mathScore": 0
+ },
+ {
+  "text": "\u2260\nvaluesort Steptreetree\n==\nn ) (",
+  "mathScore": 1
+ },
+ {
+  "text": ")_20_2\u222b_1(^1\n2 \u2013 7\u20135\n= \u2224\u0338\u2223",
+  "mathScore": 10
+ },
+ {
+  "text": "2020 2021 \u2013 2020 2021 \u20132020 2021 \u20137\u20135 2020 2021 \u2013\nStep graphvalue",
+  "mathScore": 0
+ },
+ {
+  "text": "sortsort\nn\u22640 =\n12 \u2211 \u2223\n2 \u2013 2 \u2013\n7\u201352 \u2013 2 \u20137\u20135",
+  "mathScore": 6
+ },
+ {
+  "text": "\u05de\u05d9\u05d6\u05d5\u05d2 \u05e9\u05dc\u05d1\u05e9\u05dc\u05d1\u05e9\u05dc\u05d1\nn\u222bn ) 0\n+ =12\u2211\n\u05de\u05d9\u05d5\u05df \u05ea\u05e8\u05d2\u05d9\u05dc \u05de\u05d9\u05d5\u05df\n\u222b_ix_1 \u2223\n\u2260\u0338 \u2223\n= \u2211x\u2211 \u2223",
+  "mathScore": 26
+ },
+ {
+  "text": "2 \u2013 7\u20135 2 \u2013 2020 2021 \u20132 \u2013\nTnTn TnTn Tn \u2223\n\u05de\u05d9\u05d6\u05d5\u05d2 sort \u05e9\u05dc\u05d1 sort \u05ea\u05e8\u05d2\u05d9\u05dc value\ntree valuegraph tree\nsort Step \u2223\n===\n\u05e9\u05dc\u05d1 tree \u05e9\u05dc\u05d1 Step \u05de\u05d9\u05d5\u05dfsort \u05de\u05d9\u05d5\u05df the \u05ea\u05e8\u05d2\u05d9\u05dc tree",
+  "mathScore": 2
+ },
+ {
+  "text": "graph \u05e9\u05dc\u05d1 graph \u05de\u05d9\u05d5\u05dfvalue \u05de\u05d9\u05d5\u05dftree \u05de\u05d9\u05d5\u05dfsort \u05ea\u05e8\u05d2\u05d9\u05dc\n+ + ) \u222b\n0_i+_i12_2\u2211_i\nx +\ntree \u05de\u05d9\u05d5\u05df the \u05e9\u05dc\u05d1Step \u05e9\u05dc\u05d1\u2223\nTnTn TnTn \u2223\n==\u2260",
+  "mathScore": 15
+ },
+ {
+  "text": "12012(+\ntree \u05de\u05d9\u05d6\u05d5\u05d2 Step \u05de\u05d9\u05d5\u05df\n==\n\u2264^2\u222b^i\n\u05de\u05d9\u05d6\u05d5\u05d2\u05de\u05d9\u05d6\u05d5\u05d2 \u05e9\u05dc\u05d1\u2223\n)^2=_i+^20_1+^2",
+  "mathScore": 13
+ },
+ {
+  "text": "\u05de\u05d9\u05d6\u05d5\u05d2 value \u05ea\u05e8\u05d2\u05d9\u05dc value \u05ea\u05e8\u05d2\u05d9\u05dcthe \u05de\u05d9\u05d6\u05d5\u05d2 value\n+ (x+\nn_112_10^2\nTn TnTnTnTn \u2223\n\u05de\u05d9\u05d5\u05df sort \u05e9\u05dc\u05d1 sort \u05e9\u05dc\u05d1value \u05de\u05d9\u05d6\u05d5\u05d2 graph\n\u2211^2\u2264_1)^20_2",
+  "mathScore": 13
+ },
+ {
+  "text": "tree \u05de\u05d9\u05d5\u05df graph \u05e9\u05dc\u05d1\nvalue \u05de\u05d9\u05d6\u05d5\u05d2 the \u05de\u05d9\u05d6\u05d5\u05d2 tree \u05ea\u05e8\u05d2\u05d9\u05dc",
+  "mathScore": 0
+ },
+ {
+  "text": "\u05de\u05d9\u05d5\u05df sort \u05de\u05d9\u05d5\u05df \u2223 Step \u05de\u05d9\u05d6\u05d5\u05d2sort \u05de\u05d9\u05d6\u05d5\u05d2tree \u05de\u05d9\u05d5\u05df Step\n\u2260\u0338\n2020 2021 \u20132 \u2013\n\u2264 (x+\ntree graph",
+  "mathScore": 3
+ },
+ {
+  "text": "=^i(_i+_ix_2 \u2223\n\u2260\n2020 2021 \u2013 7\u20135 2020 2021 \u2013\n\u2260=\u2260\n\u05de\u05d9\u05d5\u05df\u05e9\u05dc\u05d1 \u05ea\u05e8\u05d2\u05d9\u05dc\u05de\u05d9\u05d5\u05df\u05ea\u05e8\u05d2\u05d9\u05dc",
+  "mathScore": 8
+ },
+ {
+  "text": "2020 2021 \u20137\u20135 2 \u20137\u20135\n0_1\u2211^i(_2",
+  "mathScore": 7
+ },
+ {
+  "text": "TnTn\n\u05de\u05d9\u05d6\u05d5\u05d2 \u05e9\u05dc\u05d1 \u05de\u05d9\u05d6\u05d5\u05d2\nsort graph\n2020 2021 \u2013 2020 2021 \u2013 2020 2021 \u2013 2 \u2013",
+  "mathScore": 0
+ },
+ {
+  "text": "x^i=_1)^1\n12_ix_1=_1 \u2223\n7\u20135 2020 2021 \u2013 7\u20135 7\u201357\u20135 \u2223\n=\u2260",
+  "mathScore": 9
+ },
+ {
+  "text": "\u05ea\u05e8\u05d2\u05d9\u05dc\u05ea\u05e8\u05d2\u05d9\u05dc\nthe \u05de\u05d9\u05d6\u05d5\u05d2 graph \u05de\u05d9\u05d5\u05df the \u05de\u05d9\u05d5\u05df Step \u05de\u05d9\u05d5\u05df tree \u05de\u05d9\u05d6\u05d5\u05d2\nthevaluevalue\n\u05e9\u05dc\u05d1 \u05de\u05d9\u05d6\u05d5\u05d2 \u05de\u05d9\u05d6\u05d5\u05d2\u05ea\u05e8\u05d2\u05d9\u05dc\nTnTn",
+  "mathScore": 0
+ },
+ {
+  "text": "=_2\u222b^in_i\u2264_i\nTn Tn",
+  "mathScore": 9
+ },
+ {
+  "text": "Tn Tn\ngraphsort sort the\ngraph thetheStepStep\n==== \u2223\nTn Tn Tn TnTn\nStepStep\n\u2211xx",
+  "mathScore": 5
+ },
+ {
+  "text": "\u05de\u05d9\u05d6\u05d5\u05d2 \u05ea\u05e8\u05d2\u05d9\u05dc\u05e9\u05dc\u05d1 \u05de\u05d9\u05d6\u05d5\u05d2 \u05ea\u05e8\u05d2\u05d9\u05dc\nn_1\u222b_i\u2211_20^i\u222b_i\n)x \u2223\n\u222b n\n2 \u2013 2020 2021 \u20132020 2021 \u20132 \u2013\n\u2260\u0338\u0338=\n\u2211 x )\u2264",
+  "mathScore": 28
+ },
+ {
+  "text": "x_i\u2211_i12_i12_2\n+ (x 0\nStepvalue\n\u2264_2\u2211_20_1\nvaluegraphtree",
+  "mathScore": 16
+ },
+ {
+  "text": "Tn Tn\n\u05de\u05d9\u05d5\u05df \u05de\u05d9\u05d6\u05d5\u05d2 \u05e9\u05dc\u05d1\nTnTnTn\nTn Tn Tn\nxx 12 0(\n\u05e9\u05dc\u05d1the \u05de\u05d9\u05d6\u05d5\u05d2 sort",
+  "mathScore": 0
+ },
+ {
+  "text": "the \u05ea\u05e8\u05d2\u05d9\u05dctree \u05ea\u05e8\u05d2\u05d9\u05dc Step \u05e9\u05dc\u05d1 value \u05de\u05d9\u05d5\u05df sort \u05de\u05d9\u05d5\u05df\n=\u2260\n+12 \u2264 \u222b \u2264\nTn Tn TnTnTn\n\u2260\n+x (",
+  "mathScore": 8
+ },
+ {
+  "text": "Stepthetree value\n0^i\u222b^2\u222b_20_1\n\u2264 0\nTnTn TnTn Tn\n+_in_i\n)_2(^i=^2+^i\u2211^i\nTn TnTnTn Tn",
+  "mathScore": 24
+ },
+ {
+  "text": "\u2260\u0338\u0338\n7\u20135 2 \u2013 2 \u2013\n\u2260\u0338 \u2223\n=\u2260\u2260",
+  "mathScore": 5
+ },
+ {
+  "text": "Tn TnTn Tn\nsortsort\n\u2260\u0338",
+  "mathScore": 1
+ },
+ {
+  "text": "\u2211+ \u222b 0 (\ntree the sort Stepsort\n\n\u05de\u05d9\u05d5\u05df the \u05de\u05d9\u05d6\u05d5\u05d2 graph \u05ea\u05e8\u05d2\u05d9\u05dc Step\n\u05de\u05d9\u05d5\u05df Step \u05e9\u05dc\u05d1 sort",
+  "mathScore": 8
+ },
+ {
+  "text": "=_2\u222b_1\n\u05ea\u05e8\u05d2\u05d9\u05dc \u05ea\u05e8\u05d2\u05d9\u05dc \u05de\u05d9\u05d6\u05d5\u05d2\n\u05de\u05d9\u05d6\u05d5\u05d2 \u05e9\u05dc\u05d1 \u05ea\u05e8\u05d2\u05d9\u05dc\u05ea\u05e8\u05d2\u05d9\u05dc\n=\u2260\u0338\u0338 \u2223",
+  "mathScore": 8
+ },
+ {
+  "text": "\u2260=\nthe sort\n2020 2021 \u2013 2020 2021 \u2013\n7\u201352 \u2013 2 \u2013\n12\u2264\n\u05e9\u05dc\u05d1 sort \u05de\u05d9\u05d5\u05df graph\n(x",
+  "mathScore": 2
+ },
+ {
+  "text": "=\u2260\u0338\nx^20_2+_1n_1\nx^10_10^2\ntreetreegraphSteptree",
+  "mathScore": 8
+ },
+ {
+  "text": "sortgraph graph sort\nTnTnTn Tn Tn\nvalue \u05ea\u05e8\u05d2\u05d9\u05dc graph \u05e9\u05dc\u05d1 the \u05e9\u05dc\u05d1graph \u05de\u05d9\u05d6\u05d5\u05d2",
+  "mathScore": 0
+ },
+ {
+  "text": "Stepgraph tree thesort \u2223\n2020 2021 \u2013 2 \u2013 2 \u2013\nTn Tn Tn TnTn\n0^2\u222b_i)^ix^i \u2223",
+  "mathScore": 10
+ },
+ {
+  "text": "=^1n_i+_2\u2264_1=^i\n7\u201352 \u2013 7\u20135 7\u20135 2 \u2013 \u2223\nTn TnTn Tn Tn\ngraph tree sort",
+  "mathScore": 7
+ },
+ {
+  "text": "=\u2260\u0338=\n) 12\u2264 \u2223",
+  "mathScore": 3
+ },
+ {
+  "text": "x_i0_1n_i12^1\n\n7\u201352020 2021 \u20137\u201357\u20135\nStepgraphsort \u2223\n2 \u20132 \u20137\u201352 \u20132 \u2013",
+  "mathScore": 5
+ },
+ {
+  "text": "graph sort\n(^2\u222b^2\u222b^20^2)_1\n\u05e9\u05dc\u05d1the \u05e9\u05dc\u05d1sort \u05de\u05d9\u05d5\u05df the \u05e9\u05dc\u05d1graph \u05de\u05d9\u05d5\u05df value\n\u05e9\u05dc\u05d1graph \u05de\u05d9\u05d5\u05df sort \u05de\u05d9\u05d6\u05d5\u05d2value \u05ea\u05e8\u05d2\u05d9\u05dctree \u05de\u05d9\u05d6\u05d5\u05d2 graph\nStepsort\n\u222b \u2211 n 120",
+  "mathScore": 21
+ },
+ {
+  "text": "graph \u05de\u05d9\u05d6\u05d5\u05d2 tree \u05de\u05d9\u05d6\u05d5\u05d2 value \u05de\u05d9\u05d5\u05dfsort \u05de\u05d9\u05d5\u05df the \u05ea\u05e8\u05d2\u05d9\u05dc\n\u05e9\u05dc\u05d1\u05de\u05d9\u05d5\u05df \u05ea\u05e8\u05d2\u05d9\u05dc\u05ea\u05e8\u05d2\u05d9\u05dc\nthevalue Step \u2223\n\u2211\u222b",
+  "mathScore": 9
+ },
+ {
+  "text": "Tn Tn TnTn Tn \u2223\nsort \u05de\u05d9\u05d6\u05d5\u05d2 value \u05de\u05d9\u05d5\u05df sort \u05de\u05d9\u05d6\u05d5\u05d2graph \u05ea\u05e8\u05d2\u05d9\u05dc\nthe \u05ea\u05e8\u05d2\u05d9\u05dcgraph \u05ea\u05e8\u05d2\u05d9\u05dc value \u05de\u05d9\u05d6\u05d5\u05d2sort \u05e9\u05dc\u05d1\nnn",
+  "mathScore": 1
+ },
+ {
+  "text": "tree graph \u2223\nTnTn",
+  "mathScore": 1
+ },
+ {
+  "text": "x \u222b\u2211 \u222b\u2211\n(_2)_1 \u2223\n12^1n^i)_2\u2211_i\n(12 \u2223",
+  "mathScore": 28
+ },
+ {
+  "text": "value tree sort treesort\nthe \u05de\u05d9\u05d5\u05df graph \u05ea\u05e8\u05d2\u05d9\u05dc tree \u05ea\u05e8\u05d2\u05d9\u05dc tree \u05e9\u05dc\u05d1\nvalue \u05e9\u05dc\u05d1 sort \u05de\u05d9\u05d5\u05df the \u05e9\u05dc\u05d1graph \u05e9\u05dc\u05d1sort \u05e9\u05dc\u05d1\ngraph \u05de\u05d9\u05d5\u05df graph \u05ea\u05e8\u05d2\u05d9\u05dcvalue \u05e9\u05dc\u05d1 the \u05de\u05d9\u05d6\u05d5\u05d2",
+  "mathScore": 0
+ },
+ {
+  "text": "\u05de\u05d9\u05d6\u05d5\u05d2 the \u05de\u05d9\u05d6\u05d5\u05d2 tree \u05e9\u05dc\u05d1tree \u05ea\u05e8\u05d2\u05d9\u05dc value\n\u222b_2\u2211_i\n)^1\u2264^i\ntree tree graph the Step \u2223\n\u05ea\u05e8\u05d2\u05d9\u05dcStep \u05ea\u05e8\u05d2\u05d9\u05dc the",
+  "mathScore": 14
+ },
+ {
+  "text": "+^10_i12^2\n\u05ea\u05e8\u05d2\u05d9\u05dcsort \u05e9\u05dc\u05d1 sort\n=\u2260\u0338\n=\u2260",
+  "mathScore": 5
+ },
+ {
+  "text": "\u05e9\u05dc\u05d1tree \u05e9\u05dc\u05d1 sort \u05de\u05d9\u05d5\u05df the\n2 \u20132 \u2013",
+  "mathScore": 0
+ },
+ {
+  "text": "2 \u20132 \u2013\n(^2(_2n^2\n(^1(_2\nn^ix^1(^1+_i\u2264^1\nTn Tn Tn Tn\ntree graph",
+  "mathScore": 11
+ },
+ {
+  "text": "(^i=^2\u2211^i0^1\nthetree\n0_i\u2211^1+_i \u2223\n=_1+^1)^1\u2264^2+_2\n\u2260\u0338=\ngraph \u05de\u05d9\u05d5\u05dfvalue \u05ea\u05e8\u05d2\u05d9\u05dcsort \u05de\u05d9\u05d5\u05df tree \u05ea\u05e8\u05d2\u05d9\u05dc",
+  "mathScore": 23
+ },
+ {
+  "text": "=== \u2223\n= ( x\n=\u2260\u0338\u0338",
+  "mathScore": 2
+ },
+ {
+  "text": "2020 2021 \u20137\u201352 \u2013\nsort \u05e9\u05dc\u05d1sort \u05de\u05d9\u05d6\u05d5\u05d2 the \u05de\u05d9\u05d5\u05df the \u05ea\u05e8\u05d2\u05d9\u05dc\n\u2264x 12",
+  "mathScore": 1
+ },
+ {
+  "text": "\u05de\u05d9\u05d6\u05d5\u05d2 \u05de\u05d9\u05d6\u05d5\u05d2\u05de\u05d9\u05d5\u05df \u05de\u05d9\u05d5\u05df\u05de\u05d9\u05d6\u05d5\u05d2\nn_1)_i\n\u2211_i=^ix^i\u2211^i0_i\n\u2260=== \u2223",
+  "mathScore": 17
+ },
+ {
+  "text": "valuesort\n12^i=^i\u2211_2",
+  "mathScore": 7
+ },
+ {
+  "text": "\u2260\u0338\u0338\u0338\n\u05de\u05d9\u05d5\u05dfvalue \u05de\u05d9\u05d6\u05d5\u05d2 value \u05e9\u05dc\u05d1 Step \u05ea\u05e8\u05d2\u05d9\u05dc Step \u05de\u05d9\u05d5\u05df value\nTn TnTnTn\ntree sortStep\n\u05de\u05d9\u05d5\u05dftree \u05de\u05d9\u05d6\u05d5\u05d2value \u05de\u05d9\u05d5\u05dfthe \u05e9\u05dc\u05d1 tree",
+  "mathScore": 1
+ },
+ {
+  "text": "12 n x (\nTnTn TnTnTn\n++ n\ngraph \u05de\u05d9\u05d5\u05dfsort \u05e9\u05dc\u05d1\n+ \u2264\u2211x\n12_i=^2",
+  "mathScore": 7
+ },
+ {
+  "text": "n_ix_1=^i\ngraph valuevalue thetree",
+  "mathScore": 3
+ },
+ {
+  "text": ")+\n\u222b x\n2020 2021 \u2013 2020 2021 \u20132 \u2013",
+  "mathScore": 4
+ },
+ {
+  "text": "\u2264 n\u2264 120\n\u2260==\n2 \u2013 2 \u2013 2020 2021 \u20137\u201352 \u2013\n2 \u20137\u201352 \u2013\nthethe graph",
+  "mathScore": 3
+ },
+ {
+  "text": "2020 2021 \u20132 \u20132 \u20137\u20135\nsortgraph\n\u05de\u05d9\u05d6\u05d5\u05d2tree \u05e9\u05dc\u05d1graph \u05ea\u05e8\u05d2\u05d9\u05dcsort \u05de\u05d9\u05d5\u05df tree\n2 \u20132 \u2013\n12 \u2211 0+\u2211\n2020 2021 \u20137\u20135\n\u2211_212_i=_2\u222b_ix_1",
+  "mathScore": 21
+ },
+ {
+  "text": "2 \u2013 2020 2021 \u2013 7\u201352020 2021 \u2013\n\u05de\u05d9\u05d6\u05d5\u05d2 \u05de\u05d9\u05d6\u05d5\u05d2\u05de\u05d9\u05d5\u05df",
+  "mathScore": 0
+ },
+ {
+  "text": "\u05ea\u05e8\u05d2\u05d9\u05dc \u05ea\u05e8\u05d2\u05d9\u05dc\n7\u20135 2 \u2013 2 \u2013 2 \u2013",
+  "mathScore": 0
+ },
+ {
+  "text": "2 \u2013 2020 2021 \u2013\n\u05e9\u05dc\u05d1Step \u05de\u05d9\u05d6\u05d5\u05d2 tree\n+_1\u2211^1x_212_1\nTn Tn Tn Tn\nthetree Step tree",
+  "mathScore": 8
+ },
+ {
+  "text": "tree value\nx\u222b\u222bx \u2211",
+  "mathScore": 12
+ },
+ {
+  "text": "2 \u20132020 2021 \u20132020 2021 \u2013 2020 2021 \u20132 \u2013\n0+= \u222b\ntree the sortgraph",
+  "mathScore": 4
+ },
+ {
+  "text": "(_2\u2264^i\nTnTnTn\nStep graphtree\n0_1\u2211_2\u2264^20_1 \u2223\nvalue the sort graph",
+  "mathScore": 13
+ },
+ {
+  "text": "\u2211^1\u222b^2\u2211_10^1\n\u2260\u0338= \u2223\n2 \u2013 7\u20135 2020 2021 \u2013 2 \u20132 \u2013\ngraphthe sorttree \u2223\n12_212^1n_ix_i\n12^2\u222b_i \u2223",
+  "mathScore": 30
+ },
+ {
+  "text": "graphthe\n(^i(^212_i\n= +\u2211 )\n\u05de\u05d9\u05d5\u05dfsort \u05de\u05d9\u05d5\u05df value \u05e9\u05dc\u05d1 tree\nStep Stepvalue treevalue\nTnTnTn \u2223",
+  "mathScore": 8
+ },
+ {
+  "text": "treegraph\nStep value sort tree graph \u2223\nStepsort theStep\nTn Tn Tn",
+  "mathScore": 1
+ },
+ {
+  "text": "=_i\u2211^1\n\u2211 \u2264\nn\u2264 x12\n2 \u20132020 2021 \u2013 7\u20135 \u2223\n=\u2264\n)_2=^2\u222b_i=^2",
+  "mathScore": 22
+ },
+ {
+  "text": "\u2264 0 x()\ntreetree valuevalue\n\u2264^1\u2264^2=_1x^112_i\n7\u201352 \u2013\ngraphthethethethe",
+  "mathScore": 8
+ },
+ {
+  "text": "\u05ea\u05e8\u05d2\u05d9\u05dc\u05ea\u05e8\u05d2\u05d9\u05dc\u05de\u05d9\u05d5\u05df\n\u05ea\u05e8\u05d2\u05d9\u05dc\u05ea\u05e8\u05d2\u05d9\u05dc\u05e9\u05dc\u05d1\u2223",
+  "mathScore": 1
+ },
+ {
+  "text": "12^i\u2211_1x_i\u2211_i12_2\nvalue \u05de\u05d9\u05d6\u05d5\u05d2Step \u05de\u05d9\u05d6\u05d5\u05d2 tree \u05de\u05d9\u05d6\u05d5\u05d2 Step \u05e9\u05dc\u05d1 sort \u05ea\u05e8\u05d2\u05d9\u05dc\n\u05e9\u05dc\u05d1 \u05de\u05d9\u05d5\u05df \u05ea\u05e8\u05d2\u05d9\u05dc \u05de\u05d9\u05d6\u05d5\u05d2 \u05e9\u05dc\u05d1\nthevalue\n\u2264)",
+  "mathScore": 14
+ },
+ {
+  "text": "sort treethe\n2020 2021 \u20132 \u20137\u20135\n\u05de\u05d9\u05d5\u05df \u05de\u05d9\u05d5\u05df\u05de\u05d9\u05d5\u05df",
+  "mathScore": 0
+ },
+ {
+  "text": "Tn Tn\n\u2211^i\u2264_2\n) \u2211 x =\n+\u222b +=\n12^10_ix_2=_1\u2211_2",
+  "mathScore": 24
+ },
+ {
+  "text": "2020 2021 \u20137\u201352020 2021 \u2013 2 \u2013 2020 2021 \u2013\ngraph \u05de\u05d9\u05d6\u05d5\u05d2value \u05de\u05d9\u05d5\u05df the \u05de\u05d9\u05d5\u05df\u2223\ntree \u05e9\u05dc\u05d1 the \u05ea\u05e8\u05d2\u05d9\u05dc tree \u05e9\u05dc\u05d1\n\u2211_ix^10^2\u2264^1\nn_i\u2264^20_i+^i\ntreethethevaluethe\nn ( \u222b",
+  "mathScore": 19
+ },
+ {
+  "text": "thegraphvalue\n\u05de\u05d9\u05d6\u05d5\u05d2\u05ea\u05e8\u05d2\u05d9\u05dc \u05de\u05d9\u05d6\u05d5\u05d2 \u05de\u05d9\u05d5\u05df\nn\u222b\n\u05ea\u05e8\u05d2\u05d9\u05dc \u05ea\u05e8\u05d2\u05d9\u05dc\u05e9\u05dc\u05d1",
+  "mathScore": 4
+ },
+ {
+  "text": "graph graph\nTn TnTnTnTn\n2020 2021 \u20137\u20135\n\u2211 = = =\u222b\n\u2260\u0338=",
+  "mathScore": 9
+ },
+ {
+  "text": "TnTnTn TnTn\nTn TnTn TnTn",
+  "mathScore": 0
+ },
+ {
+  "text": "\u05ea\u05e8\u05d2\u05d9\u05dc\u05de\u05d9\u05d5\u05df\nTnTn Tn Tn Tn\n\u2260\u0338=\ntree the graph\nx )\u222b \u222b\u2211\n2020 2021 \u2013 2 \u2013 7\u201352020 2021 \u20132 \u2013",
+  "mathScore": 13
+ },
+ {
+  "text": "valueStep\nTnTn\n\u05ea\u05e8\u05d2\u05d9\u05dc graph \u05de\u05d9\u05d6\u05d5\u05d2value \u05ea\u05e8\u05d2\u05d9\u05dcvalue \u05e9\u05dc\u05d1graph \u05de\u05d9\u05d6\u05d5\u05d2 tree",
+  "mathScore": 0
+ },
+ {
+  "text": "Tn TnTn Tn\nsort tree\n\u05e9\u05dc\u05d1 \u05ea\u05e8\u05d2\u05d9\u05dc\u05ea\u05e8\u05d2\u05d9\u05dc\u05de\u05d9\u05d6\u05d5\u05d2\nsortgraphStep valuegraph\n\u2260\nvaluevaluetreesort \u2223",
+  "mathScore": 2
+ },
+ {
+  "text": "===\u2260\n\u2211^2\u2211_2(^i0_2 \u2223\n\u2260\u2260\n2020 2021 \u2013 2 \u20132020 2021 \u20132020 2021 \u2013\n= \u2224\u2223",
+  "mathScore": 18
+ },
+ {
+  "text": "graph value the\n7\u201352 \u2013 7\u20135 7\u20135\n\u05ea\u05e8\u05d2\u05d9\u05dc\u05ea\u05e8\u05d2\u05d9\u05dc\u05e9\u05dc\u05d1 \u05de\u05d9\u05d5\u05df\nStep \u05e9\u05dc\u05d1 graph \u05de\u05d9\u05d6\u05d5\u05d2 sort \u05e9\u05dc\u05d1the \u05e9\u05dc\u05d1graph \u05de\u05d9\u05d6\u05d5\u05d2\n\u05de\u05d9\u05d5\u05df\u05ea\u05e8\u05d2\u05d9\u05dc \u05de\u05d9\u05d5\u05df\ngraph \u05de\u05d9\u05d5\u05dfgraph \u05ea\u05e8\u05d2\u05d9\u05dc the \u05e9\u05dc\u05d1tree \u05e9\u05dc\u05d1",
+  "mathScore": 0
+ },
+ {
+  "text": "the \u05ea\u05e8\u05d2\u05d9\u05dcthe \u05de\u05d9\u05d5\u05dfsort \u05de\u05d9\u05d5\u05df\nStepgraph sort\nStep \u05de\u05d9\u05d6\u05d5\u05d2tree \u05e9\u05dc\u05d1 graph \u05de\u05d9\u05d5\u05df the \u05de\u05d9\u05d6\u05d5\u05d2\u2223\nvalue \u05de\u05d9\u05d6\u05d5\u05d2the \u05de\u05d9\u05d6\u05d5\u05d2 value \u05de\u05d9\u05d5\u05dftree \u05ea\u05e8\u05d2\u05d9\u05dc\n2020 2021 \u20132020 2021 \u20137\u201352 \u20132020 2021 \u2013",
+  "mathScore": 1
+ },
+ {
+  "text": "TnTn Tn\n\u222b_in_1)_212^2\n\u222b = \u2211 0\n0^2n_i+^i\n====\ntree \u05de\u05d9\u05d6\u05d5\u05d2 sort \u05ea\u05e8\u05d2\u05d9\u05dc sort \u05de\u05d9\u05d6\u05d5\u05d2 the \u05de\u05d9\u05d5\u05dftree \u05de\u05d9\u05d5\u05df",
+  "mathScore": 19
+ },
+ {
+  "text": "Tn Tn\n\u222b^1\u2264_i)_i\n\u05ea\u05e8\u05d2\u05d9\u05dc the \u05e9\u05dc\u05d1 value \u05de\u05d9\u05d5\u05dfthe \u05de\u05d9\u05d6\u05d5\u05d2 sort \u05ea\u05e8\u05d2\u05d9\u05dc graph",
+  "mathScore": 8
+ },
+ {
+  "text": "graph \u05de\u05d9\u05d5\u05dftree\u05de\u05d9\u05d5\u05dfsort \u05de\u05d9\u05d5\u05df sort \u05ea\u05e8\u05d2\u05d9\u05dc graph \u05ea\u05e8\u05d2\u05d9\u05dc\u2223\nTnTn Tn\n7\u201352 \u2013 2 \u2013 7\u20135 2 \u2013\ngraph \u05e9\u05dc\u05d1 Step \u05ea\u05e8\u05d2\u05d9\u05dcStep \u05de\u05d9\u05d6\u05d5\u05d2\nx (\nthe \u05ea\u05e8\u05d2\u05d9\u05dctree \u05ea\u05e8\u05d2\u05d9\u05dc value \u05de\u05d9\u05d5\u05dfgraph \u05ea\u05e8\u05d2\u05d9\u05dc tree \u05de\u05d9\u05d5\u05df\ntree \u05ea\u05e8\u05d2\u05d9\u05dcsort \u05ea\u05e8\u05d2\u05d9\u05dcgraph \u05de\u05d9\u05d5\u05dfStep \u05e9\u05dc\u05d1",
+  "mathScore": 1
+ },
+ {
+  "text": "12)\u22110\n2020 2021 \u20132020 2021 \u2013 7\u20135 7\u20135\n12^ix^1\u222b^in^i\u2264_1\n\u2211_2\u2211^i0_2\u2211_1",
+  "mathScore": 30
+ },
+ {
+  "text": "tree the valuethe\n\u226412\n\u05de\u05d9\u05d6\u05d5\u05d2the \u05de\u05d9\u05d5\u05dfsort \u05ea\u05e8\u05d2\u05d9\u05dc graph \u05ea\u05e8\u05d2\u05d9\u05dc value\nx_112_ix_2x_1=_2 \u2223\n7\u201357\u20135",
+  "mathScore": 7
+ },
+ {
+  "text": "Tn TnTn Tn\n\u2260= \u2223\n) \u222bn0 12 \u2223",
+  "mathScore": 7
+ },
+ {
+  "text": "treeStep\n\u05de\u05d9\u05d5\u05df Step \u05ea\u05e8\u05d2\u05d9\u05dcgraph \u05ea\u05e8\u05d2\u05d9\u05dc sort \u05de\u05d9\u05d6\u05d5\u05d2 sort \u05de\u05d9\u05d5\u05df value\ngraphtree treetree",
+  "mathScore": 0
+ },
+ {
+  "text": "2 \u2013 2020 2021 \u20137\u20135\n7\u20135 2 \u2013\nTn Tn\n=\u222b \u2211\u222b+\n\u2264_1+_1n^2+^2",
+  "mathScore": 17
+ },
+ {
+  "text": "the graphStep\nx12",
+  "mathScore": 0
+ },
+ {
+  "text": "\ngraphsort the graphStep\n12 12",
+  "mathScore": 0
+ },
+ {
+  "text": "7\u201357\u201357\u20135 2 \u2013\nTn TnTnTn",
+  "mathScore": 0
+ },
+ {
+  "text": "=_1)_2\u2264_i(_2(_2\nsort sortsort graphtree\nn( x\u2264 =\nTnTnTnTn \u2223\ngraph tree Step \u2223\nStep treesortgraph\ntreethe",
+  "mathScore": 9
+ },
+ {
+  "text": "TnTn Tn\nTn Tn TnTn Tn\n\u2260=\u2260\ntheStep the value sort\n7\u201357\u201352020 2021 \u2013 7\u20135\nvaluetree sortthe tree\nn n \u2223",
+  "mathScore": 3
+ },
+ {
+  "text": "(_i\u2211_1\u2264_10^i \u2223\nx \u2211+ \u2211\u222b \u2223",
+  "mathScore": 23
+ },
+ {
+  "text": "\u05de\u05d9\u05d5\u05df \u05e9\u05dc\u05d1\u05de\u05d9\u05d5\u05df \u05ea\u05e8\u05d2\u05d9\u05dc \u05de\u05d9\u05d5\u05df\nTnTnTn",
+  "mathScore": 0
+ },
+ {
+  "text": "Tn Tn\n2 \u2013 7\u20135\nvaluetree sortsort \u2223\n\u2260 \u2224\u0338\u2223\ngraph tree valuesortStep\n\u2211+12 +\nTn TnTn \u2223",
+  "mathScore": 9
+ },
+ {
+  "text": "Tn Tn\n==\u2260\n\u05de\u05d9\u05d6\u05d5\u05d2 sort \u05de\u05d9\u05d6\u05d5\u05d2 the\ngraphStep tree\nn^i+^2\u222b_2x_1\n\u05de\u05d9\u05d5\u05df \u05de\u05d9\u05d5\u05df\u05de\u05d9\u05d6\u05d5\u05d2 \u2223\n\u2260\u2260",
+  "mathScore": 12
+ },
+ {
+  "text": "\u2264 12\u222b\n12 = \u2264 \u222b x\nthe \u05de\u05d9\u05d5\u05dfStep \u05de\u05d9\u05d5\u05dfsort \u05ea\u05e8\u05d2\u05d9\u05dcthe \u05ea\u05e8\u05d2\u05d9\u05dc\n7\u201352 \u2013 7\u201352 \u2013\n7\u201352 \u20132020 2021 \u2013\nthe \u05de\u05d9\u05d6\u05d5\u05d2 the \u05de\u05d9\u05d5\u05df tree \u05e9\u05dc\u05d1tree \u05ea\u05e8\u05d2\u05d9\u05dc\nthethe Stepsort",
+  "mathScore": 10
+ },
+ {
+  "text": "\u2264_1x_i\nvaluegraph tree\n+ nn\n)_2)_1\u2211_in^1",
+  "mathScore": 11
+ },
+ {
+  "text": "\u05ea\u05e8\u05d2\u05d9\u05dc\u05e9\u05dc\u05d1\u05de\u05d9\u05d5\u05df \u05e9\u05dc\u05d1\n\u2260\u0338\u0338\n=\u2260\u0338\u0338\nthe sortthesortthe\nTn Tn Tn TnTn\nStep \u05de\u05d9\u05d5\u05dfthe \u05e9\u05dc\u05d1graph \u05ea\u05e8\u05d2\u05d9\u05dcvalue \u05e9\u05dc\u05d1tree \u05de\u05d9\u05d5\u05df",
+  "mathScore": 2
+ },
+ {
+  "text": "\u2260\n2020 2021 \u20137\u20135 7\u201352020 2021 \u2013 7\u20135 \u2223\nTn Tn Tn TnTn\n2 \u20137\u201352020 2021 \u2013\n\u05e9\u05dc\u05d1 graph \u05e9\u05dc\u05d1 Step\nthetree",
+  "mathScore": 2
+ },
+ {
+  "text": "2 \u20137\u20135 7\u20135 7\u20135 2020 2021 \u2013\n\u2260\u2260\u0338\ngraphgraphsort\n2 \u2013 2 \u20132020 2021 \u20132 \u2013",
+  "mathScore": 2
+ },
+ {
+  "text": "= \u2224\u0338\u2223\nStep \u05ea\u05e8\u05d2\u05d9\u05dcsort \u05de\u05d9\u05d5\u05df\u2223\nStepgraph graph",
+  "mathScore": 3
+ },
+ {
+  "text": "x) + 0=\n(12(\nn_in^2\u2264^10_2\u2264_1\n\u05de\u05d9\u05d6\u05d5\u05d2\u05de\u05d9\u05d6\u05d5\u05d2 \u05de\u05d9\u05d5\u05df\n\u05de\u05d9\u05d5\u05df\u05de\u05d9\u05d6\u05d5\u05d2 \u05de\u05d9\u05d6\u05d5\u05d2\n0\u2211 n\ngraph \u05e9\u05dc\u05d1 graph \u05de\u05d9\u05d6\u05d5\u05d2graph \u05de\u05d9\u05d5\u05df the \u05ea\u05e8\u05d2\u05d9\u05dc",
+  "mathScore": 11
+ },
+ {
+  "text": "\u05de\u05d9\u05d5\u05df \u05ea\u05e8\u05d2\u05d9\u05dc\u05ea\u05e8\u05d2\u05d9\u05dc \u05ea\u05e8\u05d2\u05d9\u05dc \u05e9\u05dc\u05d1\u2223\nsort\u2223 \u05e9\u05dc\u05d1 Step \u05de\u05d9\u05d5\u05df sort \u05de\u05d9\u05d5\u05df\nthe graph\n\u2260\u2260 \u2223",
+  "mathScore": 5
+ },
+ {
+  "text": "\u05e9\u05dc\u05d1graph \u05de\u05d9\u05d6\u05d5\u05d2 the \u05ea\u05e8\u05d2\u05d9\u05dc value\nn_1=^2\u2264_1x^2\n2 \u20132 \u2013 2 \u20132020 2021 \u2013 \u2223\nTnTn Tn TnTn\nTn Tn Tn \u2223\n+ \u222b \u222b \u2223\nTn Tn Tn",
+  "mathScore": 16
+ },
+ {
+  "text": "x ( = =\n\u2264\u222b\n\u05e9\u05dc\u05d1\u2223 Step \u05ea\u05e8\u05d2\u05d9\u05dcsort \u05e9\u05dc\u05d1 graph \u05de\u05d9\u05d6\u05d5\u05d2 sort",
+  "mathScore": 6
+ },
+ {
+  "text": "\u05ea\u05e8\u05d2\u05d9\u05dc \u05de\u05d9\u05d5\u05df \u05de\u05d9\u05d6\u05d5\u05d2 \u05de\u05d9\u05d5\u05df\n(^1\u2264_112_2\u2264_212^1\n\u05ea\u05e8\u05d2\u05d9\u05dc \u05de\u05d9\u05d6\u05d5\u05d2 \u05de\u05d9\u05d6\u05d5\u05d2 \u05de\u05d9\u05d5\u05df\n====\n\u2260",
+  "mathScore": 8
+ },
+ {
+  "text": "2020 2021 \u20137\u20135\ngraph treegraph\nthegraphStep StepStep\nthegraph\nthesortgraph graphsort\n12( 12n12\n\u05de\u05d9\u05d5\u05dfvalue \u05e9\u05dc\u05d1 sort \u05ea\u05e8\u05d2\u05d9\u05dcvalue \u05e9\u05dc\u05d1 the \u05de\u05d9\u05d5\u05df sort",
+  "mathScore": 0
+ },
+ {
+  "text": "2 \u20132020 2021 \u2013 \u2223\n) n\nvalue sort \u2223\n===\u2260\n2 \u20137\u201352 \u20137\u20135\n2020 2021 \u2013 2 \u2013",
+  "mathScore": 3
+ },
+ {
+  "text": "graphvaluevalue\nn_2)^1\nthevalue thegraphthe\n7\u20135 2020 2021 \u20137\u20135 \u2223\n2020 2021 \u20137\u201352 \u2013 7\u20135 7\u20135 \u2223",
+  "mathScore": 4
+ },
+ {
+  "text": "x12 0 ( x\nx 1212\n\u05de\u05d9\u05d5\u05df graph \u05de\u05d9\u05d6\u05d5\u05d2 tree\nthesort graph Step",
+  "mathScore": 0
+ },
+ {
+  "text": "2 \u2013 7\u20135 2020 2021 \u2013 2 \u2013 2 \u2013\ntree sortStep",
+  "mathScore": 0
+ },
+ {
+  "text": "TnTn Tn TnTn\nx+n",
+  "mathScore": 0
+ },
+ {
+  "text": "graph sort\n\u05de\u05d9\u05d5\u05dfsort \u05e9\u05dc\u05d1the \u05e9\u05dc\u05d1the \u05de\u05d9\u05d5\u05dfsort \u05ea\u05e8\u05d2\u05d9\u05dc tree\n2 \u20132020 2021 \u2013 7\u20135\nTn Tn",
+  "mathScore": 0
+ },
+ {
+  "text": "2020 2021 \u20132020 2021 \u2013\n\u2260\u0338\u0338\u0338",
+  "mathScore": 1
+ },
+ {
+  "text": "graph \u05de\u05d9\u05d6\u05d5\u05d2 Step \u05ea\u05e8\u05d2\u05d9\u05dctree \u05de\u05d9\u05d6\u05d5\u05d2the \u05e9\u05dc\u05d1\n2 \u20132 \u20132020 2021 \u2013 7\u20135",
+  "mathScore": 0
+ },
+ {
+  "text": "Stepvalue\nthe sort tree sortgraph\n\u2260\u0338\u0338\u0338 \u2223\n2 \u20137\u201352020 2021 \u20137\u20135 \u2223\nStep \u05e9\u05dc\u05d1 the \u05de\u05d9\u05d6\u05d5\u05d2sort \u05e9\u05dc\u05d1 sort \u05ea\u05e8\u05d2\u05d9\u05dc value \u05e9\u05dc\u05d1\n\u2211^2)_in^1 \u2223",
+  "mathScore": 11
+ },
+ {
+  "text": "treethe valuethegraph\nthe \u05ea\u05e8\u05d2\u05d9\u05dcvalue \u05de\u05d9\u05d6\u05d5\u05d2value \u05e9\u05dc\u05d1 tree \u05e9\u05dc\u05d1 tree \u05ea\u05e8\u05d2\u05d9\u05dc\nthe \u05de\u05d9\u05d5\u05df the \u05e9\u05dc\u05d1value \u05ea\u05e8\u05d2\u05d9\u05dcsort \u05e9\u05dc\u05d1\n2020 2021 \u20137\u20135\ngraph sort\nvalue \u05de\u05d9\u05d6\u05d5\u05d2 value \u05ea\u05e8\u05d2\u05d9\u05dcsort \u05de\u05d9\u05d5\u05df",
+  "mathScore": 0
+ },
+ {
+  "text": "+_1=_i\n2 \u20132 \u20137\u201352020 2021 \u2013 2 \u2013\n\nTn Tn Tn\n2020 2021 \u20132020 2021 \u20137\u20135 2020 2021 \u2013\n7\u20135 2 \u2013 2 \u2013 7\u20135",
+  "mathScore": 2
+ },
+ {
+  "text": "valuethe graph the\n12+",
+  "mathScore": 0
+ },
+ {
+  "text": "TnTnTn TnTn\nn(012 \u2223\n\u2260\u0338\u0338\u0338\n2 \u20137\u20135 7\u20135\nthe tree\nStep Step the tree value",
+  "mathScore": 2
+ },
+ {
+  "text": "+ (\u2211 \u2211\u2264\n\u05ea\u05e8\u05d2\u05d9\u05dc \u05ea\u05e8\u05d2\u05d9\u05dc \u05de\u05d9\u05d5\u05df\u05e9\u05dc\u05d1\n=\u2260\u0338\n\u222b^i=_2\n2020 2021 \u2013 7\u201352020 2021 \u2013\u2223\n7\u20135 2020 2021 \u2013 2020 2021 \u2013",
+  "mathScore": 17
+ },
+ {
+  "text": "tree \u05ea\u05e8\u05d2\u05d9\u05dc Step \u05de\u05d9\u05d6\u05d5\u05d2\n2020 2021 \u20132020 2021 \u2013\nTn Tn\n===\nTn Tn TnTn Tn\nTnTn Tn Tn Tn \u2223",
+  "mathScore": 1
+ },
+ {
+  "text": "sortgraphthe thevalue\n\u2260\n+^i0^2\u222b^ix^1\u2264^i\nTnTn Tn\nTn Tn",
+  "mathScore": 11
+ },
+ {
+  "text": "\n0\u2211 = =",
+  "mathScore": 4
+ },
+ {
+  "text": "2 \u2013 7\u201357\u201352020 2021 \u2013\nTnTnTn Tn\n\n=_1+^1\u2264^i\u2264^i\u222b_2",
+  "mathScore": 11
+ },
+ {
+  "text": "Tn TnTnTn\n(^1x_i)^2\n2 \u20132020 2021 \u20132 \u2013 2020 2021 \u2013\n2 \u20137\u20135 2 \u2013 2 \u2013 \u2223\n2020 2021 \u20137\u20135",
+  "mathScore": 4
+ },
+ {
+  "text": "valuesortsort \u2223\n12^20^2+^i \u2223",
+  "mathScore": 5
+ },
+ {
+  "text": "7\u20135 2 \u20137\u201357\u20135\n\u2211^1\u2211_2+_1\u2264_1\n\u2260=",
+  "mathScore": 14
+ },
+ {
+  "text": "\u2224\u0338\u0338\u2223\nsort value\n2 \u20137\u20135",
+  "mathScore": 2
+ },
+ {
+  "text": "TnTnTnTn Tn\nTnTnTn Tn Tn",
+  "mathScore": 0
+ },
+ {
+  "text": "value \u05de\u05d9\u05d5\u05dfStep \u05de\u05d9\u05d5\u05df sort \u05de\u05d9\u05d6\u05d5\u05d2\n2 \u20137\u20135\nthe \u05de\u05d9\u05d6\u05d5\u05d2 value \u05de\u05d9\u05d6\u05d5\u05d2\n\u05de\u05d9\u05d6\u05d5\u05d2\u05e9\u05dc\u05d1\u05e9\u05dc\u05d1 \u05de\u05d9\u05d5\u05df \u05de\u05d9\u05d5\u05df\nn( ) \u2211)\ngraph value value",
+  "mathScore": 4
+ },
+ {
+  "text": "valuetree\nTn Tn\n7\u201357\u20135 7\u201357\u201357\u20135\n\u05ea\u05e8\u05d2\u05d9\u05dc\u05de\u05d9\u05d6\u05d5\u05d2 \u2223",
+  "mathScore": 1
+ },
+ {
+  "text": "value \u05de\u05d9\u05d6\u05d5\u05d2tree \u05de\u05d9\u05d6\u05d5\u05d2Step \u05ea\u05e8\u05d2\u05d9\u05dcStep \u05de\u05d9\u05d6\u05d5\u05d2\n7\u201352 \u2013 2020 2021 \u2013\ntree value tree\ngraph StepStep\ntree\u05ea\u05e8\u05d2\u05d9\u05dcStep \u05e9\u05dc\u05d1 graph \u05de\u05d9\u05d5\u05dfsort \u05de\u05d9\u05d5\u05df\u2223\nthe \u05de\u05d9\u05d5\u05dfvalue \u05ea\u05e8\u05d2\u05d9\u05dc",
+  "mathScore": 1
+ },
+ {
+  "text": "\u2260\u0338\u0338\u0338\n2020 2021 \u2013 7\u201352020 2021 \u2013 2 \u2013 2 \u2013\n\u05ea\u05e8\u05d2\u05d9\u05dc value \u05ea\u05e8\u05d2\u05d9\u05dc sort \u05de\u05d9\u05d5\u05df sort\nTn TnTnTn\n\u05de\u05d9\u05d6\u05d5\u05d2 tree \u05e9\u05dc\u05d1Step \u05de\u05d9\u05d6\u05d5\u05d2tree \u05e9\u05dc\u05d1 Step \u05ea\u05e8\u05d2\u05d9\u05dc tree",
+  "mathScore": 1
+ },
+ {
+  "text": "2020 2021 \u20137\u20135\nTnTn TnTn",
+  "mathScore": 0
+ },
+ {
+  "text": "=\u2260\nTnTn Tn\n\u05de\u05d9\u05d5\u05df value \u05e9\u05dc\u05d1sort \u05e9\u05dc\u05d1 sort \u05ea\u05e8\u05d2\u05d9\u05dc graph\nn\u2211n\n\u05ea\u05e8\u05d2\u05d9\u05dc value \u05de\u05d9\u05d6\u05d5\u05d2 Step\nTnTn \u2223\nx0",
+  "mathScore": 6
+ },
+ {
+  "text": "graphthevalue sort\n",
+  "mathScore": 0
+ },
+ {
+  "text": "0^i=^2\u2211_in_i\n2020 2021 \u20137\u201352 \u2013\n\u05de\u05d9\u05d6\u05d5\u05d2\u2223 value\u05ea\u05e8\u05d2\u05d9\u05dc Step \u05de\u05d9\u05d5\u05df graph \u05e9\u05dc\u05d1the \u05de\u05d9\u05d5\u05df Step\n====\n7\u201352 \u2013",
+  "mathScore": 9
+ },
+ {
+  "text": "= \u2224\u2223\n\u05e9\u05dc\u05d1value \u05e9\u05dc\u05d1 the \u05ea\u05e8\u05d2\u05d9\u05dcthe \u05e9\u05dc\u05d1the \u05de\u05d9\u05d5\u05df sort\n=n\n7\u201352 \u2013 2 \u20137\u201357\u20135\n\u2260\u0338\u0338\u0338\n\u2211_i=^1+^in^2",
+  "mathScore": 11
+ },
+ {
+  "text": "x^in_2\n(_1+^1\u2264_2=_i=^i\n\u2260\u0338\u0338\u0338\n2020 2021 \u20132020 2021 \u2013\ntree thevalue\nStep Stepthe valuetree",
+  "mathScore": 9
+ },
+ {
+  "text": "=\u2260\u0338\u0338\n\u2260\nsort tree Step\nx^i\u2211^i0_i\u2264^2",
+  "mathScore": 11
+ },
+ {
+  "text": "tree \u05ea\u05e8\u05d2\u05d9\u05dcvalue \u05de\u05d9\u05d5\u05df tree \u05e9\u05dc\u05d1 sort \u05e9\u05dc\u05d1\n00 \u222b)\n\u05de\u05d9\u05d6\u05d5\u05d2\u05e9\u05dc\u05d1 \u05ea\u05e8\u05d2\u05d9\u05dc \u05ea\u05e8\u05d2\u05d9\u05dc\u05de\u05d9\u05d5\u05df\n\u2264_i+_i\n\u05e9\u05dc\u05d1\u05ea\u05e8\u05d2\u05d9\u05dc\u05de\u05d9\u05d6\u05d5\u05d2",
+  "mathScore": 7
+ },
+ {
+  "text": "sortStep tree tree\n=\u2260\nsort \u05ea\u05e8\u05d2\u05d9\u05dctree \u05e9\u05dc\u05d1\u2223",
+  "mathScore": 2
+ },
+ {
+  "text": ")_1\u2211_1\n0^1\u2211_i(^1\ngraphthe tree sorttree \u2223\n0^112^2x_1\n)12 (12 n\n\u05de\u05d9\u05d6\u05d5\u05d2sort \u05ea\u05e8\u05d2\u05d9\u05dc graph\n2 \u20132020 2021 \u2013",
+  "mathScore": 17
+ },
+ {
+  "text": "===\nvalue graph\nTn Tn",
+  "mathScore": 0
+ },
+ {
+  "text": "Step \u05ea\u05e8\u05d2\u05d9\u05dc value \u05de\u05d9\u05d5\u05dfthe \u05de\u05d9\u05d5\u05df the \u05de\u05d9\u05d5\u05df\nStep \u05e9\u05dc\u05d1 value \u05e9\u05dc\u05d1\ngraph \u05de\u05d9\u05d5\u05dfthe \u05de\u05d9\u05d5\u05df\n7\u201352020 2021 \u2013 2020 2021 \u2013\nsortgraph\n7\u201352 \u20132020 2021 \u20137\u20135 7\u20135 \u2223",
+  "mathScore": 1
+ },
+ {
+  "text": "\u05de\u05d9\u05d5\u05df\u05de\u05d9\u05d6\u05d5\u05d2 \u05e9\u05dc\u05d1\nn 12",
+  "mathScore": 0
+ },
+ {
+  "text": "==\u2260\u0338 \u2223\n0 x== \u2264\n=\u2260\n0 + )\n\u2260\u2260",
+  "mathScore": 6
+ },
+ {
+  "text": "7\u20135 7\u20135\nTnTnTnTn Tn\ntree \u05de\u05d9\u05d6\u05d5\u05d2the \u05e9\u05dc\u05d1tree \u05e9\u05dc\u05d1the \u05de\u05d9\u05d5\u05dfvalue \u05de\u05d9\u05d6\u05d5\u05d2\n\u05ea\u05e8\u05d2\u05d9\u05dc \u05de\u05d9\u05d6\u05d5\u05d2\u05ea\u05e8\u05d2\u05d9\u05dc \u05ea\u05e8\u05d2\u05d9\u05dc \u05de\u05d9\u05d6\u05d5\u05d2\u2223\n\u05e9\u05dc\u05d1 \u05ea\u05e8\u05d2\u05d9\u05dc \u05ea\u05e8\u05d2\u05d9\u05dc \u05de\u05d9\u05d6\u05d5\u05d2",
+  "mathScore": 1
+ },
+ {
+  "text": "x_i0_1\u2264^i=^1\n\u2264_2\u2264^112_2\u2264_2\n==\u2260\n\u2264 + \u222b12\u222b\nTnTn\nTnTnTnTn\n\u05de\u05d9\u05d6\u05d5\u05d2Step \u05de\u05d9\u05d5\u05df graph",
+  "mathScore": 22
+ },
+ {
+  "text": "7\u20135 7\u201352020 2021 \u2013 2 \u20132 \u2013\n===\n7\u201352 \u2013 2020 2021 \u2013 2 \u2013\n= 0 )\u2211+\n=^20_1\u222b_1\u2264^1n^i",
+  "mathScore": 14
+ },
+ {
+  "text": "\u05e9\u05dc\u05d1 value \u05ea\u05e8\u05d2\u05d9\u05dc sort \u05de\u05d9\u05d5\u05df Step\n\u2211^1)^1\nvalue value sort the",
+  "mathScore": 6
+ },
+ {
+  "text": "\u05ea\u05e8\u05d2\u05d9\u05dc tree \u05ea\u05e8\u05d2\u05d9\u05dc value \u2223\nTn Tn Tn\n==\u2260\u0338\n2020 2021 \u20132 \u2013 7\u20135 \u2223\ntreetreegraph graph tree \u2223\nTnTnTn Tn Tn",
+  "mathScore": 4
+ },
+ {
+  "text": ")_2n^i(_1+^1\n\u05ea\u05e8\u05d2\u05d9\u05dc graph \u05de\u05d9\u05d6\u05d5\u05d2 Step \u05e9\u05dc\u05d1 graph\nsort valuesort tree \u2223\n7\u201357\u20135\ngraph tree\n\u2260\u0338\n\u05de\u05d9\u05d6\u05d5\u05d2 tree \u05de\u05d9\u05d6\u05d5\u05d2 the",
+  "mathScore": 6
+ },
+ {
+  "text": "graphsort\nvalue valuegraph Step \u2223\n\u222b \u222b+ ( \u2264 \u2223\nn_in_i0_1\n2 \u20137\u20135",
+  "mathScore": 14
+ },
+ {
+  "text": "treeStep\nn \u2264 n\n7\u20135 2020 2021 \u2013\ngraph graph\n\u05e9\u05dc\u05d1 value \u05ea\u05e8\u05d2\u05d9\u05dc value",
+  "mathScore": 1
+ },
+ {
+  "text": "TnTnTnTn\nsort Step graph sort\n\u2211 \u222b0\n0^i)_2n^i+^2",
+  "mathScore": 12
+ },
+ {
+  "text": "x_i)_in_2\u2211_i\nx)= \u2223\n\u2211 x12\u2211\n2 \u20132020 2021 \u2013 2 \u2013\n\u2211 n\nTn Tn Tn Tn\n2 \u20132020 2021 \u2013 2020 2021 \u2013 2020 2021 \u2013",
+  "mathScore": 21
+ },
+ {
+  "text": "Step \u05ea\u05e8\u05d2\u05d9\u05dcgraph \u05de\u05d9\u05d5\u05df\nsort \u05de\u05d9\u05d5\u05dfsort \u05e9\u05dc\u05d1value \u05de\u05d9\u05d6\u05d5\u05d2 graph \u05e9\u05dc\u05d1 tree \u05e9\u05dc\u05d1\nStep \u05de\u05d9\u05d5\u05dfsort \u05de\u05d9\u05d5\u05df\n==\n12 \u2264 = 12\u222b\nsort graphtreethe\nTnTn",
+  "mathScore": 5
+ },
+ {
+  "text": "\u05de\u05d9\u05d5\u05dfsort \u05ea\u05e8\u05d2\u05d9\u05dc sort \u2223\n=\u2260\u0338\ntree graphStepthe \u2223",
+  "mathScore": 3
+ },
+ {
+  "text": "0_i)_i=^112_i\n\u05ea\u05e8\u05d2\u05d9\u05dc\u05ea\u05e8\u05d2\u05d9\u05dc\u05e9\u05dc\u05d1 \u05de\u05d9\u05d5\u05df\u2223\n2020 2021 \u2013 2020 2021 \u2013 7\u201352 \u2013\n\u05ea\u05e8\u05d2\u05d9\u05dc\u05e9\u05dc\u05d1 \u05ea\u05e8\u05d2\u05d9\u05dc\u05ea\u05e8\u05d2\u05d9\u05dc \u05e9\u05dc\u05d1\ngraph Stepgraph \u2223\n\u2260",
+  "mathScore": 7
+ },
+ {
+  "text": "2020 2021 \u20132 \u20132020 2021 \u2013\nsort \u05de\u05d9\u05d5\u05df value \u05de\u05d9\u05d5\u05df tree \u05de\u05d9\u05d6\u05d5\u05d2Step \u05e9\u05dc\u05d1sort \u05de\u05d9\u05d6\u05d5\u05d2\nx)) =\n\u2260\u0338\n\u2260\u0338\u0338\ngraphgraphtreesort",
+  "mathScore": 2
+ },
+ {
+  "text": "sort sortsort tree\n)^1)_10_i\n= \u2224\u0338\u2223\n2 \u20132 \u2013\n\u05de\u05d9\u05d5\u05df Step \u05de\u05d9\u05d6\u05d5\u05d2 the",
+  "mathScore": 5
+ },
+ {
+  "text": ")x = (\u2211 \u2223\ngraph \u05ea\u05e8\u05d2\u05d9\u05dc graph \u05de\u05d9\u05d6\u05d5\u05d2 sort \u05de\u05d9\u05d6\u05d5\u05d2\n7\u201357\u20135 2 \u2013 2 \u2013\n\u2260=\u2260\nthesort\nStep \u05ea\u05e8\u05d2\u05d9\u05dcthe \u05de\u05d9\u05d5\u05df the \u05de\u05d9\u05d5\u05dfvalue \u05de\u05d9\u05d6\u05d5\u05d2",
+  "mathScore": 7
+ },
+ {
+  "text": "\u2260\u0338\u0338\u0338\n\u2264_2)_1)^i",
+  "mathScore": 5
+ },
+ {
+  "text": "\u05de\u05d9\u05d6\u05d5\u05d2the \u05e9\u05dc\u05d1 sort \u05de\u05d9\u05d6\u05d5\u05d2graph \u05e9\u05dc\u05d1 the\nTn Tn Tn\nTn Tn\n\u05e9\u05dc\u05d1sort \u05de\u05d9\u05d6\u05d5\u05d2sort \u05de\u05d9\u05d6\u05d5\u05d2 tree",
+  "mathScore": 0
+ },
+ {
+  "text": "value \u05e9\u05dc\u05d1 sort \u05ea\u05e8\u05d2\u05d9\u05dc Step \u05de\u05d9\u05d6\u05d5\u05d2graph \u05de\u05d9\u05d6\u05d5\u05d2\n\u05ea\u05e8\u05d2\u05d9\u05dc\u05ea\u05e8\u05d2\u05d9\u05dc \u05e9\u05dc\u05d1 \u05de\u05d9\u05d5\u05df\u05de\u05d9\u05d6\u05d5\u05d2\n\u05de\u05d9\u05d5\u05df\u05ea\u05e8\u05d2\u05d9\u05dc \u05de\u05d9\u05d5\u05df\u05de\u05d9\u05d6\u05d5\u05d2\u05de\u05d9\u05d5\u05df",
+  "mathScore": 0
+ },
+ {
+  "text": "\u221112\n) x \u2223",
+  "mathScore": 5
+ },
+ {
+  "text": "7\u201352 \u2013 2020 2021 \u2013 2 \u2013 2 \u2013 \u2223\n2020 2021 \u2013 7\u20135\nsortgraph sort\nsortgraphsort Step sort",
+  "mathScore": 1
+ },
+ {
+  "text": "=\u2260\u0338\nsort graph Step Step graph\n2020 2021 \u20132020 2021 \u2013",
+  "mathScore": 1
+ },
+ {
+  "text": "sort \u05de\u05d9\u05d5\u05df the \u05ea\u05e8\u05d2\u05d9\u05dc\n2020 2021 \u20137\u201352020 2021 \u2013\nTn TnTnTn Tn\nvalue Step",
+  "mathScore": 0
+ },
+ {
+  "text": "2020 2021 \u2013 2 \u2013 2 \u2013\nTnTn\n2020 2021 \u20132020 2021 \u20137\u20135 7\u20135 2020 2021 \u2013\n=^1+_10^2\n2020 2021 \u2013 7\u201357\u20135",
+  "mathScore": 3
+ },
+ {
+  "text": "0\u2211+ \u222b0\n\u05de\u05d9\u05d6\u05d5\u05d2 \u05ea\u05e8\u05d2\u05d9\u05dc \u05de\u05d9\u05d5\u05df\u05e9\u05dc\u05d1 \u05e9\u05dc\u05d1\n\u2260 \u2223",
+  "mathScore": 10
+ },
+ {
+  "text": "x=\nTn TnTn TnTn",
+  "mathScore": 0
+ },
+ {
+  "text": "2 \u2013 2 \u2013 7\u201357\u201352020 2021 \u2013 \u2223\n2020 2021 \u2013 7\u20135 7\u201352020 2021 \u2013\n\u222b ( +\nTnTnTn\n2020 2021 \u20132020 2021 \u2013 2020 2021 \u2013 7\u20135 \u2223",
+  "mathScore": 6
+ },
+ {
+  "text": "=====\nStepvaluesortsort graph \u2223\n+^2=^in_2\u2264^2\u2211^i",
+  "mathScore": 11
+ },
+ {
+  "text": "\u2260\u0338\n2020 2021 \u2013 7\u201352 \u2013 2020 2021 \u2013 7\u20135\ngraphthe thethe tree\nvalue sortthe\n===",
+  "mathScore": 1
+ },
+ {
+  "text": "tree tree\n\u05ea\u05e8\u05d2\u05d9\u05dc \u05de\u05d9\u05d6\u05d5\u05d2\u05de\u05d9\u05d6\u05d5\u05d2",
+  "mathScore": 0
+ },
+ {
+  "text": "Step treevalue value\nvalue treesort Step\n=_i0^10_212^i\u2211^1\n12 =x\n7\u20135 2020 2021 \u20132020 2021 \u2013 7\u20135\n\u05de\u05d9\u05d6\u05d5\u05d2sort \u05e9\u05dc\u05d1 Step",
+  "mathScore": 9
+ },
+ {
+  "text": "n^i)_i\n\u222b =0 \u2264 )\n\u2260\u0338\u0338\u0338\nvalue \u05de\u05d9\u05d5\u05df value \u05ea\u05e8\u05d2\u05d9\u05dc\nTn TnTn Tn\n\u222b_i\u2211_i=^i=_2(^i \u2223\n\u2211=(",
+  "mathScore": 26
+ },
+ {
+  "text": "\u2260\u2260\n=== \u2223\ngraph tree value Stepthe\n= =)",
+  "mathScore": 3
+ },
+ {
+  "text": "sort tree value treeStep\n=\u2260\n+ 12 n )\nvalue tree Step\nsortStep Step value",
+  "mathScore": 1
+ },
+ {
+  "text": "7\u201352020 2021 \u2013 7\u201352020 2021 \u2013 \u2223\nStep \u05e9\u05dc\u05d1 value \u05de\u05d9\u05d6\u05d5\u05d2 graph \u05de\u05d9\u05d5\u05df tree \u05de\u05d9\u05d5\u05df Step \u05ea\u05e8\u05d2\u05d9\u05dc\n12^1)^10^1x_i\u2264_2\n(^2=_1\u2264^i\n\u2211^10_i(^i+_2\nTn Tn \u2223",
+  "mathScore": 20
+ },
+ {
+  "text": "Tn TnTnTn\nStep \u05de\u05d9\u05d6\u05d5\u05d2 Step \u05ea\u05e8\u05d2\u05d9\u05dc Step \u05ea\u05e8\u05d2\u05d9\u05dc the \u05de\u05d9\u05d5\u05df\u2223\nsort \u05ea\u05e8\u05d2\u05d9\u05dcStep \u05de\u05d9\u05d5\u05df value \u05de\u05d9\u05d6\u05d5\u05d2 tree \u05de\u05d9\u05d6\u05d5\u05d2value \u05e9\u05dc\u05d1\nTn TnTnTn Tn\n7\u201352020 2021 \u2013 2 \u20137\u20135",
+  "mathScore": 1
+ },
+ {
+  "text": "\u05de\u05d9\u05d6\u05d5\u05d2 tree \u05ea\u05e8\u05d2\u05d9\u05dc graph\nStepsort\nx^2=^1x^2+^2\n\u05e9\u05dc\u05d1sort \u05ea\u05e8\u05d2\u05d9\u05dcsort \u05ea\u05e8\u05d2\u05d9\u05dc value",
+  "mathScore": 4
+ },
+ {
+  "text": "\u05e9\u05dc\u05d1 value \u05de\u05d9\u05d6\u05d5\u05d2 Step \u05de\u05d9\u05d5\u05df graph \u05de\u05d9\u05d5\u05df value \u05de\u05d9\u05d5\u05df value\nTnTn\nvaluethegraph sortvalue\n\n\u05e9\u05dc\u05d1 \u05de\u05d9\u05d6\u05d5\u05d2\u05de\u05d9\u05d5\u05df \u05de\u05d9\u05d5\u05df\u05de\u05d9\u05d5\u05df",
+  "mathScore": 0
+ },
+ {
+  "text": "2020 2021 \u2013 7\u20135 2 \u20132020 2021 \u2013 \u2223\n(^1x^1n_i12_2 \u2223\nsortsort\n\u05ea\u05e8\u05d2\u05d9\u05dc\u05e9\u05dc\u05d1 \u05e9\u05dc\u05d1 \u05e9\u05dc\u05d1\n\u05e9\u05dc\u05d1tree \u05ea\u05e8\u05d2\u05d9\u05dcthe \u05ea\u05e8\u05d2\u05d9\u05dc the \u2223\n\u05e9\u05dc\u05d1graph \u05ea\u05e8\u05d2\u05d9\u05dc value \u05de\u05d9\u05d6\u05d5\u05d2 Step\nsort the",
+  "mathScore": 7
+ },
+ {
+  "text": "TnTn\n0 ) \u2211\n",
+  "mathScore": 4
+ },
+ {
+  "text": "\u2260\n\u05de\u05d9\u05d6\u05d5\u05d2tree \u05e9\u05dc\u05d1 graph \u05ea\u05e8\u05d2\u05d9\u05dc the\n===\n\u05e9\u05dc\u05d1 the \u05e9\u05dc\u05d1the \u05de\u05d9\u05d5\u05dftree \u05de\u05d9\u05d6\u05d5\u05d2 sort\n)^i=_2\u2264_i0_1 \u2223\n\u05e9\u05dc\u05d1sort \u05de\u05d9\u05d6\u05d5\u05d2 Step",
+  "mathScore": 7
+ },
+ {
+  "text": "+^2n^1\nStepsort sort graph\n12_i=^1\u2264_212_i\ngraph Step value\n+^1=_in_i\nvaluethe tree",
+  "mathScore": 10
+ },
+ {
+  "text": "thethetree\nTnTn TnTn",
+  "mathScore": 0
+ },
+ {
+  "text": "+n\n= 12( =\n2 \u2013 2020 2021 \u20137\u201352020 2021 \u2013\n\u05de\u05d9\u05d6\u05d5\u05d2\u05ea\u05e8\u05d2\u05d9\u05dc\u05de\u05d9\u05d6\u05d5\u05d2\u05de\u05d9\u05d5\u05df\u05e9\u05dc\u05d1",
+  "mathScore": 0
+ },
+ {
+  "text": "Tn Tn\nvalue \u05ea\u05e8\u05d2\u05d9\u05dcgraph \u05de\u05d9\u05d6\u05d5\u05d2\ntree treeStep the\nvaluesort graph\n2020 2021 \u20132020 2021 \u2013",
+  "mathScore": 0
+ },
+ {
+  "text": "\u05de\u05d9\u05d6\u05d5\u05d2\u05de\u05d9\u05d6\u05d5\u05d2 \u05de\u05d9\u05d6\u05d5\u05d2\n+_1\u222b^1\u2211_1",
+  "mathScore": 11
+ },
+ {
+  "text": "valuesort\nsort graphgraphsortvalue \u2223",
+  "mathScore": 1
+ },
+ {
+  "text": "\u05de\u05d9\u05d5\u05df the \u05e9\u05dc\u05d1 value \u05e9\u05dc\u05d1 value\nn_1\u2211_2\n+^1=_i0^i\u2211_2 \u2223\nsortthesortgraph\n\u2260\u0338=\n\u05de\u05d9\u05d6\u05d5\u05d2 the \u05e9\u05dc\u05d1 the \u05ea\u05e8\u05d2\u05d9\u05dc value",
+  "mathScore": 16
+ },
+ {
+  "text": "Stepgraph the\n\u2211 12\nn^2\u2264_i\u2211^1\u2264^1\u2264_i\n7\u20135 2020 2021 \u2013",
+  "mathScore": 16
+ },
+ {
+  "text": "Tn TnTnTn\nTn TnTn\nTnTn TnTn\n\u05e9\u05dc\u05d1 \u05de\u05d9\u05d5\u05df\u05de\u05d9\u05d5\u05df \u05ea\u05e8\u05d2\u05d9\u05dc \u05de\u05d9\u05d6\u05d5\u05d2\n==\u2260=\nvaluetree",
+  "mathScore": 1
+ },
+ {
+  "text": "Tn Tn TnTn\nStep sort Step \u2223\n\u05de\u05d9\u05d5\u05df\u05ea\u05e8\u05d2\u05d9\u05dc \u05de\u05d9\u05d6\u05d5\u05d2\u05de\u05d9\u05d5\u05df\nTn TnTnTn",
+  "mathScore": 1
+ },
+ {
+  "text": "tree graph tree\n==\n\u2260\u0338",
+  "mathScore": 1
+ },
+ {
+  "text": "\u05ea\u05e8\u05d2\u05d9\u05dc\u05e9\u05dc\u05d1\n2 \u20132 \u2013 7\u201352020 2021 \u2013\n\u2264^1=^1)^1\n=== \u2223\n\u05e9\u05dc\u05d1 \u05ea\u05e8\u05d2\u05d9\u05dc\n)\u2211 0 \u2264 ( \u2223\n\u2264+12 n",
+  "mathScore": 12
+ },
+ {
+  "text": "Tn TnTnTn Tn\n2 \u2013 7\u20135 2020 2021 \u2013 2 \u2013 7\u20135\n2 \u20132020 2021 \u2013 7\u20135 7\u20135\n\u2211_2\u222b^i12_2\u2264^1+_2\n\u05ea\u05e8\u05d2\u05d9\u05dc \u05de\u05d9\u05d6\u05d5\u05d2\u05de\u05d9\u05d5\u05df\n\u2264) = \u2223\n\u05e9\u05dc\u05d1 the \u05de\u05d9\u05d6\u05d5\u05d2the \u05de\u05d9\u05d5\u05df graph \u05de\u05d9\u05d5\u05df graph \u05de\u05d9\u05d6\u05d5\u05d2 value",
+  "mathScore": 16
+ },
+ {
+  "text": "Tn Tn Tn Tn Tn\n\u2264^1x_1(_2)^i\nTnTnTn\nTn TnTn TnTn\ntreetreeStep sort\nvalue \u05ea\u05e8\u05d2\u05d9\u05dc value \u05e9\u05dc\u05d1sort \u05de\u05d9\u05d6\u05d5\u05d2\n2 \u20132 \u20132 \u2013",
+  "mathScore": 5
+ },
+ {
+  "text": "\u05e9\u05dc\u05d1\u05e9\u05dc\u05d1\u05e9\u05dc\u05d1 \u05de\u05d9\u05d6\u05d5\u05d2\n2 \u2013 2020 2021 \u20132020 2021 \u2013 2 \u2013 2 \u2013\nStep \u05de\u05d9\u05d5\u05dfvalue \u05e9\u05dc\u05d1value \u05ea\u05e8\u05d2\u05d9\u05dc",
+  "mathScore": 0
+ },
+ {
+  "text": "\u2211^1(_i12_2\u2264_1=_1\nthe \u05de\u05d9\u05d6\u05d5\u05d2the \u05ea\u05e8\u05d2\u05d9\u05dc the \u05de\u05d9\u05d6\u05d5\u05d2\n==\u2260=\nTnTn\ntreetree\nthe \u05de\u05d9\u05d6\u05d5\u05d2 the \u05ea\u05e8\u05d2\u05d9\u05dcthe \u05ea\u05e8\u05d2\u05d9\u05dcStep \u05ea\u05e8\u05d2\u05d9\u05dc tree \u05ea\u05e8\u05d2\u05d9\u05dc",
+  "mathScore": 11
+ },
+ {
+  "text": "\u2264( ( 0\u2211\nthe \u05ea\u05e8\u05d2\u05d9\u05dc value \u05ea\u05e8\u05d2\u05d9\u05dc",
+  "mathScore": 5
+ },
+ {
+  "text": "\u05de\u05d9\u05d5\u05df \u05ea\u05e8\u05d2\u05d9\u05dc\n)_1n_2=^2\n\u05de\u05d9\u05d5\u05df\u05ea\u05e8\u05d2\u05d9\u05dc \u05de\u05d9\u05d6\u05d5\u05d2\ngraph \u05de\u05d9\u05d5\u05df Step \u05ea\u05e8\u05d2\u05d9\u05dc\n7\u201352020 2021 \u2013 2020 2021 \u2013 2 \u2013 2 \u2013\nn) + (\nTn Tn",
+  "mathScore": 3
+ },
+ {
+  "text": "(^2x^1)^10^1\n2 \u20137\u20135 7\u20135",
+  "mathScore": 4
+ },
+ {
+  "text": "==\nvaluegraphtree\n\u05e9\u05dc\u05d1tree \u05de\u05d9\u05d6\u05d5\u05d2the \u05de\u05d9\u05d6\u05d5\u05d2value \u05ea\u05e8\u05d2\u05d9\u05dcStep \u05de\u05d9\u05d6\u05d5\u05d2 the\nTnTn \u2223\n==\u2260\u0338\n\u05de\u05d9\u05d6\u05d5\u05d2 graph \u05de\u05d9\u05d6\u05d5\u05d2 tree\n\u05e9\u05dc\u05d1 sort \u05de\u05d9\u05d5\u05df Step \u05de\u05d9\u05d6\u05d5\u05d2graph \u05de\u05d9\u05d5\u05df sort",
+  "mathScore": 2
+ },
+ {
+  "text": "2020 2021 \u20132020 2021 \u2013\n12 \u222b 12\n\u05e9\u05dc\u05d1 \u05e9\u05dc\u05d1",
+  "mathScore": 4
+ },
+ {
+  "text": "\u222b\u2264 x \u2211 \u2223\n\ntree sorttree \u2223",
+  "mathScore": 11
+ },
+ {
+  "text": "Tn TnTnTnTn\n\u05de\u05d9\u05d5\u05df\u05de\u05d9\u05d5\u05df\n\u2260\nthe \u05e9\u05dc\u05d1 graph \u05de\u05d9\u05d6\u05d5\u05d2 Step \u05ea\u05e8\u05d2\u05d9\u05dcStep \u05de\u05d9\u05d6\u05d5\u05d2",
+  "mathScore": 1
+ },
+ {
+  "text": "\u2260\n0_1=_i(_i(_i\ntheStepgraphthe\nsortthe value value Step\n2020 2021 \u2013 2 \u2013 2020 2021 \u20132 \u2013",
+  "mathScore": 5
+ },
+ {
+  "text": "sortStepvaluethevalue \u2223\ntreegraph\n\n\u05de\u05d9\u05d5\u05dfvalue \u05ea\u05e8\u05d2\u05d9\u05dc sort \u05de\u05d9\u05d5\u05dfStep \u05ea\u05e8\u05d2\u05d9\u05dcsort \u05e9\u05dc\u05d1 tree\n(_2(_112^in_i \u2223",
+  "mathScore": 6
+ },
+ {
+  "text": "7\u20135 7\u20135\ngraph tree\nx xx \u222b\nTn TnTn\n2 \u20132 \u2013 7\u20135",
+  "mathScore": 4
+ },
+ {
+  "text": "nn (12\n)^2\u2211^2\u2211^i(_2",
+  "mathScore": 12
+ },
+ {
+  "text": "7\u201352 \u20132 \u2013 2 \u2013 7\u20135 \u2223\n\u05ea\u05e8\u05d2\u05d9\u05dcStep \u05de\u05d9\u05d5\u05dfthe \u05ea\u05e8\u05d2\u05d9\u05dc the \u05de\u05d9\u05d5\u05dfthe \u05de\u05d9\u05d5\u05df tree\ntree graphsort",
+  "mathScore": 1
+ },
+ {
+  "text": "12^1)^1n^i=_i\nTnTn TnTn Tn",
+  "mathScore": 4
+ },
+ {
+  "text": "\n= + \u2211 = \u2223",
+  "mathScore": 5
+ },
+ {
+  "text": "graphsort graphsort sort\nTn TnTnTn",
+  "mathScore": 0
+ },
+ {
+  "text": "\u2264x \u2211\u222b\nsorttree graph graph tree\n\u2260\u0338\n\n\u222b 0+12+\n\u2260=\u2260\n)_1=_10_ix^1",
+  "mathScore": 20
+ },
+ {
+  "text": "n ) +x\u222b\n12n= 0 \u2264 \u2223",
+  "mathScore": 6
+ },
+ {
+  "text": "TnTn\nTn Tn Tn TnTn\n\u05de\u05d9\u05d6\u05d5\u05d2sort \u05e9\u05dc\u05d1 value\nthevaluetree \u2223\n)_1)_2n_2\n\u05de\u05d9\u05d6\u05d5\u05d2tree \u05de\u05d9\u05d6\u05d5\u05d2Step \u05de\u05d9\u05d6\u05d5\u05d2graph \u05ea\u05e8\u05d2\u05d9\u05dcthe \u05de\u05d9\u05d6\u05d5\u05d2 graph\n\u2260",
+  "mathScore": 5
+ },
+ {
+  "text": "7\u20135 2020 2021 \u2013 2 \u2013 2 \u2013 \u2223\nTnTn TnTn Tn\n\u222b_i\u2264^2n^1+_i\u222b^i\n\u05ea\u05e8\u05d2\u05d9\u05dc value \u05de\u05d9\u05d6\u05d5\u05d2tree \u05de\u05d9\u05d6\u05d5\u05d2 Step\n\u2260==\n\u05de\u05d9\u05d5\u05dfvalue \u05de\u05d9\u05d6\u05d5\u05d2 sort \u05de\u05d9\u05d6\u05d5\u05d2Step \u05ea\u05e8\u05d2\u05d9\u05dcStep \u05ea\u05e8\u05d2\u05d9\u05dc sort\nsortgraph",
+  "mathScore": 16
+ },
+ {
+  "text": "value \u05de\u05d9\u05d6\u05d5\u05d2graph \u05de\u05d9\u05d6\u05d5\u05d2 value \u05de\u05d9\u05d5\u05df the \u05e9\u05dc\u05d1 value \u05de\u05d9\u05d6\u05d5\u05d2\n=\u2260\u0338\n)\u2264\u2211\n\u2264^2=_2\n\u05e9\u05dc\u05d1\u05de\u05d9\u05d5\u05df \u05ea\u05e8\u05d2\u05d9\u05dc \u05de\u05d9\u05d5\u05df\nTnTn TnTnTn \u2223",
+  "mathScore": 10
+ },
+ {
+  "text": "\nTnTn Tn\n2 \u20132020 2021 \u2013\nTn TnTnTn\n\u05e9\u05dc\u05d1\u05de\u05d9\u05d6\u05d5\u05d2\nthe \u05e9\u05dc\u05d1 graph \u05de\u05d9\u05d6\u05d5\u05d2Step \u05de\u05d9\u05d5\u05df Step \u05e9\u05dc\u05d1\ngraphtree",
+  "mathScore": 0
+ },
+ {
+  "text": "\u05de\u05d9\u05d5\u05df tree \u05de\u05d9\u05d5\u05df the\n=\u2260==\n\u2260==\n\u2260\u2260\u0338\n2020 2021 \u2013 2 \u20132020 2021 \u2013\n(_1x^1\u2211_2\u222b^1",
+  "mathScore": 16
+ },
+ {
+  "text": "value \u05e9\u05dc\u05d1 Step \u05de\u05d9\u05d6\u05d5\u05d2value \u05e9\u05dc\u05d1 the \u05de\u05d9\u05d6\u05d5\u05d2the \u05de\u05d9\u05d6\u05d5\u05d2\u2223\ntreetreesort\nn^2x_1+_1x^2+_2\n=\u2260\u0338\u0338\nsorttree Stepthe \u2223\n= x\u222b 12(\nStep \u05de\u05d9\u05d6\u05d5\u05d2 the \u05e9\u05dc\u05d1",
+  "mathScore": 12
+ },
+ {
+  "text": "12_20^1(_1\n===\n0()\n\u2260\u0338\n2 \u20132020 2021 \u2013\n\u2260\u0338",
+  "mathScore": 5
+ },
+ {
+  "text": "\u2264\u222b\n\u2260\u0338\u0338\u0338\n\u05ea\u05e8\u05d2\u05d9\u05dcvalue \u05ea\u05e8\u05d2\u05d9\u05dc tree\nsort theStep",
+  "mathScore": 6
+ },
+ {
+  "text": "\u2260\n\u05de\u05d9\u05d6\u05d5\u05d2 \u05ea\u05e8\u05d2\u05d9\u05dc\u05e9\u05dc\u05d1\u05e9\u05dc\u05d1\u05ea\u05e8\u05d2\u05d9\u05dc",
+  "mathScore": 1
+ },
+ {
+  "text": "tree \u05de\u05d9\u05d5\u05df value \u05de\u05d9\u05d6\u05d5\u05d2 sort \u05de\u05d9\u05d5\u05df value \u05e9\u05dc\u05d1 Step \u05de\u05d9\u05d5\u05df\nsorttree graphStep sort",
+  "mathScore": 0
+ },
+ {
+  "text": "\u2260\u0338\u0338\n\u2211^20^1n^i",
+  "mathScore": 8
+ },
+ {
+  "text": "TnTnTnTn Tn\n\u2260 \u2224\u2223\n7\u201352 \u20137\u20135 2020 2021 \u2013\n==\n\u2260\u0338\u0338\u0338\nStepStepsortgraph sort\nsortthevalue the",
+  "mathScore": 4
+ },
+ {
+  "text": "sort \u05de\u05d9\u05d6\u05d5\u05d2 Step \u05de\u05d9\u05d6\u05d5\u05d2graph \u05e9\u05dc\u05d1 Step \u05e9\u05dc\u05d1 graph \u05de\u05d9\u05d5\u05df\n\u2264^112_2)^2x^i)_i",
+  "mathScore": 6
+ },
+ {
+  "text": "the \u05de\u05d9\u05d5\u05df sort \u05de\u05d9\u05d5\u05dftree \u05e9\u05dc\u05d1\nStep \u05ea\u05e8\u05d2\u05d9\u05dctree \u05e9\u05dc\u05d1 sort \u05ea\u05e8\u05d2\u05d9\u05dcvalue \u05de\u05d9\u05d6\u05d5\u05d2\n7\u20135 2 \u2013\u2223\n\u2211 +\n7\u201352 \u2013\n(_2\u2211_2\n7\u20135 2 \u20132020 2021 \u2013",
+  "mathScore": 11
+ },
+ {
+  "text": "value graphgraph\nSteptree\ntree \u05e9\u05dc\u05d1 sort \u05de\u05d9\u05d6\u05d5\u05d2 Step \u05ea\u05e8\u05d2\u05d9\u05dc\u2223\nthe sort graph graph",
+  "mathScore": 1
+ },
+ {
+  "text": "7\u20135 2020 2021 \u2013\nthe sort graphsort",
+  "mathScore": 0
+ },
+ {
+  "text": "\u2260=\u2260\n7\u201352 \u2013 2020 2021 \u2013 2020 2021 \u2013 7\u20135\n7\u201352 \u20132020 2021 \u20132020 2021 \u2013\nthe Step the",
+  "mathScore": 2
+ },
+ {
+  "text": "=\u2260\u0338\n\u2264^20^1n^1(^1\n== \u2223\n\u2260\u0338\u2260\n\u2211_i\u2211_2\u2264_i)_2 \u2223",
+  "mathScore": 23
+ },
+ {
+  "text": "valuegraph value tree\n\u2211_2\u222b^1)^10^i\u222b^i \u2223\n12 (12 + \u2223\n) \u222b12\nsorttreethe sort tree\n7\u20135 2 \u20132020 2021 \u2013 2020 2021 \u2013",
+  "mathScore": 23
+ },
+ {
+  "text": "((\ngraph \u05de\u05d9\u05d6\u05d5\u05d2 graph \u05de\u05d9\u05d5\u05df Step \u05ea\u05e8\u05d2\u05d9\u05dc the \u05ea\u05e8\u05d2\u05d9\u05dcsort \u05de\u05d9\u05d5\u05df\n= 012 ((",
+  "mathScore": 0
+ },
+ {
+  "text": "TnTn Tn Tn Tn\n\u2264_1\u2264_i\nStepthe \u2223\n+^2+^2+^1\n(^212^212_i\u222b_2",
+  "mathScore": 16
+ },
+ {
+  "text": "2020 2021 \u2013 2 \u2013 2 \u2013 2020 2021 \u2013\nthe \u2223 \u05ea\u05e8\u05d2\u05d9\u05dc Step \u05de\u05d9\u05d5\u05df\n120 n\n2020 2021 \u20137\u20135 2 \u2013",
+  "mathScore": 1
+ },
+ {
+  "text": "value \u05e9\u05dc\u05d1the \u05e9\u05dc\u05d1the \u05ea\u05e8\u05d2\u05d9\u05dc\u2223\n+^10^2\u222b_2\u2211^1\n\u2260\nvalue \u05e9\u05dc\u05d1graph \u05de\u05d9\u05d6\u05d5\u05d2 value \u05ea\u05e8\u05d2\u05d9\u05dc\nTnTnTnTnTn",
+  "mathScore": 14
+ },
+ {
+  "text": "\u05e9\u05dc\u05d1 \u05ea\u05e8\u05d2\u05d9\u05dc\u05de\u05d9\u05d5\u05df\u05de\u05d9\u05d5\u05df\nTnTnTn Tn\nTn Tn",
+  "mathScore": 0
+ },
+ {
+  "text": "sort \u05e9\u05dc\u05d1 tree \u05e9\u05dc\u05d1\n\u05de\u05d9\u05d6\u05d5\u05d2 \u05de\u05d9\u05d5\u05df \u05ea\u05e8\u05d2\u05d9\u05dc \u05de\u05d9\u05d5\u05df\n+n\n2020 2021 \u20137\u20135 2020 2021 \u20137\u20135",
+  "mathScore": 0
+ },
+ {
+  "text": "=\u2260=\n\u05ea\u05e8\u05d2\u05d9\u05dc\u05de\u05d9\u05d6\u05d5\u05d2\n\u05de\u05d9\u05d5\u05df\u05e9\u05dc\u05d1\u05de\u05d9\u05d5\u05df \u05de\u05d9\u05d6\u05d5\u05d2\u05ea\u05e8\u05d2\u05d9\u05dc\n\u2260\u0338\u0338\nsort \u05ea\u05e8\u05d2\u05d9\u05dcgraph \u05e9\u05dc\u05d1sort \u05ea\u05e8\u05d2\u05d9\u05dc\n\u05ea\u05e8\u05d2\u05d9\u05dc\u05e9\u05dc\u05d1 \u05de\u05d9\u05d5\u05df\n\u222b^1\u2264^2)_1 \u2223",
+  "mathScore": 11
+ },
+ {
+  "text": "TnTnTn\nSteptheStep tree graph \u2223",
+  "mathScore": 1
+ },
+ {
+  "text": "Tn Tn Tn Tn\n\u2260\nTn Tn\ntheStep",
+  "mathScore": 1
+ },
+ {
+  "text": "sortgraph graph graphtree\ngraph tree \u2223",
+  "mathScore": 1
+ },
+ {
+  "text": "\u2264^10_1n_2n_i+_i\n\u222b n=\n\u05de\u05d9\u05d6\u05d5\u05d2Step \u05de\u05d9\u05d5\u05df sort",
+  "mathScore": 10
+ },
+ {
+  "text": "x=\ntree Stepvalue theStep\n\u05e9\u05dc\u05d1 \u05de\u05d9\u05d5\u05df \u05de\u05d9\u05d6\u05d5\u05d2\nTn Tn\nTn TnTnTnTn",
+  "mathScore": 0
+ },
+ {
+  "text": "2020 2021 \u20132020 2021 \u2013\n\u2260\nTn Tn Tn Tn Tn\nTnTn\nvalue value graph sort",
+  "mathScore": 1
+ },
+ {
+  "text": "Tn Tn\nTn TnTn\n\u2260\u0338\ngraphgraph sort graph\n( \u2211\u2211 012 \u2223",
+  "mathScore": 10
+ },
+ {
+  "text": "( 12 \u2211 \u222b\nTnTn\n\u2211 n \u2223\n2 \u20132020 2021 \u2013 2020 2021 \u20132 \u2013\n+^212_i\n==\u2260\u0338",
+  "mathScore": 16
+ },
+ {
+  "text": "7\u201357\u20135 2 \u2013\n=\u2260\u0338\n\u05de\u05d9\u05d5\u05dfgraph \u05ea\u05e8\u05d2\u05d9\u05dc value\nthe theStepthe\n+\u2264 \u2211 \u2211 \u2223",
+  "mathScore": 11
+ },
+ {
+  "text": "12+\nTnTn\n\u2260\u0338\n\u05ea\u05e8\u05d2\u05d9\u05dc \u05ea\u05e8\u05d2\u05d9\u05dc\u05de\u05d9\u05d6\u05d5\u05d2\u05de\u05d9\u05d5\u05df\n\u2260\u0338\n2 \u20132020 2021 \u2013 2020 2021 \u2013\nTn Tn TnTn",
+  "mathScore": 2
+ },
+ {
+  "text": "0 \u2211\nTnTnTn\n++=\u2211(\nsort \u2223 \u05e9\u05dc\u05d1Step \u05de\u05d9\u05d6\u05d5\u05d2\n( ( +\nn^i\u2211^2x^1\n\u05de\u05d9\u05d6\u05d5\u05d2 \u05ea\u05e8\u05d2\u05d9\u05dc \u05de\u05d9\u05d5\u05df \u05ea\u05e8\u05d2\u05d9\u05dc\u2223",
+  "mathScore": 17
+ },
+ {
+  "text": "\u05de\u05d9\u05d5\u05df \u05de\u05d9\u05d6\u05d5\u05d2 \u05de\u05d9\u05d5\u05df\u05ea\u05e8\u05d2\u05d9\u05dc\n\u221112x \u2223\nn))=\nStep tree graph tree\ngraphthe",
+  "mathScore": 5
+ },
+ {
+  "text": "value value\ntheStep\ntree \u05de\u05d9\u05d6\u05d5\u05d2sort \u05ea\u05e8\u05d2\u05d9\u05dcgraph \u05e9\u05dc\u05d1value \u05ea\u05e8\u05d2\u05d9\u05dc",
+  "mathScore": 0
+ },
+ {
+  "text": "\u05ea\u05e8\u05d2\u05d9\u05dc\u05e9\u05dc\u05d1 \u05ea\u05e8\u05d2\u05d9\u05dc\u05e9\u05dc\u05d1\nStepthesortthesort\n\u05de\u05d9\u05d6\u05d5\u05d2 value \u05e9\u05dc\u05d1 value\n7\u201352020 2021 \u2013 2020 2021 \u20132020 2021 \u2013 7\u20135\nvalue value \u2223\n\u2260==\nTnTn \u2223",
+  "mathScore": 3
+ },
+ {
+  "text": "=^i\u222b_2\n7\u201357\u20135 7\u20135 2 \u2013\u2223\n\u05ea\u05e8\u05d2\u05d9\u05dc \u05de\u05d9\u05d6\u05d5\u05d2 \u05de\u05d9\u05d5\u05df \u05e9\u05dc\u05d1 \u05e9\u05dc\u05d1\nStep value\nvalue \u05ea\u05e8\u05d2\u05d9\u05dc value \u05de\u05d9\u05d5\u05df sort \u05de\u05d9\u05d5\u05df graph \u05de\u05d9\u05d5\u05df\nStep \u05de\u05d9\u05d6\u05d5\u05d2 the \u05e9\u05dc\u05d1 Step \u05de\u05d9\u05d5\u05df",
+  "mathScore": 7
+ },
+ {
+  "text": "=x ++ =\n\u2211^2x_1+^i\u2264^1\u2211_2\n\u05de\u05d9\u05d6\u05d5\u05d2 \u05de\u05d9\u05d5\u05df\u05de\u05d9\u05d5\u05df\u05de\u05d9\u05d6\u05d5\u05d2\u2223\nsort \u05de\u05d9\u05d6\u05d5\u05d2graph \u05de\u05d9\u05d6\u05d5\u05d2graph \u05de\u05d9\u05d6\u05d5\u05d2\n2 \u20137\u20135 2020 2021 \u20132 \u2013\n+_212_i\n0 \u2211 + \u2223",
+  "mathScore": 22
+ },
+ {
+  "text": "sort graphthe\nthe \u05de\u05d9\u05d5\u05dfthe \u05ea\u05e8\u05d2\u05d9\u05dc\u2223",
+  "mathScore": 1
+ },
+ {
+  "text": "thevalue\n=_1(^2)^2\nsort \u05e9\u05dc\u05d1 tree \u05e9\u05dc\u05d1the \u05de\u05d9\u05d5\u05df\n2020 2021 \u20132020 2021 \u2013\n===\n\u05de\u05d9\u05d5\u05df \u05ea\u05e8\u05d2\u05d9\u05dc\u05e9\u05dc\u05d1",
+  "mathScore": 3
+ },
+ {
+  "text": "TnTn TnTn\nthevalue value\nTn TnTnTn\nsort tree sort tree\nx\u2264\u222b\nStepStep sort tree \u2223\nTn Tn Tn Tn \u2223",
+  "mathScore": 7
+ },
+ {
+  "text": "\u05de\u05d9\u05d5\u05df \u05de\u05d9\u05d5\u05df\u05de\u05d9\u05d5\u05df \u05de\u05d9\u05d6\u05d5\u05d2 \u05ea\u05e8\u05d2\u05d9\u05dc\u2223\nStep \u05ea\u05e8\u05d2\u05d9\u05dc tree \u05de\u05d9\u05d5\u05df graph \u05de\u05d9\u05d5\u05df tree \u05de\u05d9\u05d5\u05df\n\u05de\u05d9\u05d6\u05d5\u05d2 \u05de\u05d9\u05d6\u05d5\u05d2 \u05de\u05d9\u05d6\u05d5\u05d2\u05de\u05d9\u05d6\u05d5\u05d2\u05de\u05d9\u05d6\u05d5\u05d2\u2223\nTn Tn Tn\n\u2264^1\u222b^2\u222b^i\u2211^20^1 \u2223",
+  "mathScore": 21
+ },
+ {
+  "text": "\u05de\u05d9\u05d6\u05d5\u05d2 \u05de\u05d9\u05d5\u05df \u05ea\u05e8\u05d2\u05d9\u05dc \u05ea\u05e8\u05d2\u05d9\u05dc \u05e9\u05dc\u05d1\n\u2211_1\u2264^10_i\u222b^2\u222b_1\nn12 0\u222b",
+  "mathScore": 22
+ },
+ {
+  "text": "sort Step\nStep \u05e9\u05dc\u05d1value \u05ea\u05e8\u05d2\u05d9\u05dc the \u05ea\u05e8\u05d2\u05d9\u05dc sort \u05de\u05d9\u05d6\u05d5\u05d2",
+  "mathScore": 0
+ },
+ {
+  "text": "thetree\nStepgraphgraph sort graph",
+  "mathScore": 0
+ },
+ {
+  "text": "\u05e9\u05dc\u05d1 tree \u05e9\u05dc\u05d1 the\n\u05ea\u05e8\u05d2\u05d9\u05dcStep \u05de\u05d9\u05d5\u05dfgraph \u05de\u05d9\u05d6\u05d5\u05d2graph \u05de\u05d9\u05d6\u05d5\u05d2 tree \u05de\u05d9\u05d5\u05df sort",
+  "mathScore": 0
+ },
+ {
+  "text": "graph thesort Step\nTnTn TnTnTn\n\u2260\u0338\u2260\n2020 2021 \u2013 2 \u2013 7\u20135 2 \u2013\n\u222b \u2211\ntree thesortsort value",
+  "mathScore": 10
+ },
+ {
+  "text": "\u05e9\u05dc\u05d1the \u05e9\u05dc\u05d1 tree\u2223 \u05e9\u05dc\u05d1 the \u05de\u05d9\u05d6\u05d5\u05d2 value\n\u222b_1n_2",
+  "mathScore": 7
+ },
+ {
+  "text": "=\u2260\u0338\u0338\n\u2260\u2260\u0338\n=\u2260\u0338\u0338\n\nsortthe tree\nTnTn TnTnTn\n7\u201352 \u20132020 2021 \u2013",
+  "mathScore": 4
+ },
+ {
+  "text": "Tn TnTnTn\nvalue Step sortsort\n12 = ))\u222b\nthe the\nx 12\nn_1\u2264_i+_2\ngraph \u05ea\u05e8\u05d2\u05d9\u05dc Step \u05de\u05d9\u05d5\u05dfsort \u05e9\u05dc\u05d1",
+  "mathScore": 8
+ }
+]

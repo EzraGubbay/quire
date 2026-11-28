@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { aiConfigured } from '@/lib/ai/provider';
 import { apiError, projectFromSlug, readJson } from '@/lib/api';
+import { assertRouteCaller } from '@/lib/assert-caller';
 import { getThread } from '@/lib/chat';
 import { NDJSON_HEADERS } from '@/lib/chat-stream';
 import { startChatTurn } from '@/lib/chat-turn';
@@ -18,6 +19,8 @@ const schema = z.union([
  * {type:'delta', text} … {type:'done', message} or {type:'error', message, kind}.
  */
 export async function POST(req: Request, ctx: { params: Promise<{ slug: string; threadId: string }> }) {
+  const denied = await assertRouteCaller(req, 'user');
+  if (denied) return denied;
   const { slug, threadId } = await ctx.params;
   const project = await projectFromSlug(slug);
   if (!project) return apiError('project not found', 404);
