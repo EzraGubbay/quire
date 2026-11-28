@@ -172,13 +172,23 @@ export function paragraphText(p: XNode, onMath: () => void): string {
   return paragraphParts(p, onMath).text;
 }
 
-/** Paragraph direction: explicit a:pPr@rtl, else the first letter's script. */
-export function isRtl(p: XNode, text: string): boolean {
+/** True when the first letter of `text` is Hebrew or Arabic. */
+export function letterRtl(text: string): boolean {
+  const letter = /\p{L}/u.exec(text)?.[0];
+  return letter !== undefined && /[\p{Script=Hebrew}\p{Script=Arabic}]/u.test(letter);
+}
+
+/** An explicit a:pPr@rtl: true, false, or undefined when absent. */
+export function explicitRtl(p: XNode): boolean | undefined {
   const rtl = child(p, 'a:pPr')?.attrs.rtl;
   if (rtl === '1' || rtl === 'true') return true;
   if (rtl === '0' || rtl === 'false') return false;
-  const letter = /\p{L}/u.exec(text)?.[0];
-  return letter !== undefined && /[\p{Script=Hebrew}\p{Script=Arabic}]/u.test(letter);
+  return undefined;
+}
+
+/** Paragraph direction: explicit a:pPr@rtl, else the first letter's script. */
+export function isRtl(p: XNode, text: string): boolean {
+  return explicitRtl(p) ?? letterRtl(text);
 }
 
 const on = (v: string | undefined): boolean => v === '1' || v === 'true';

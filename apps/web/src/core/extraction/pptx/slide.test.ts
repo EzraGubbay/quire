@@ -256,6 +256,36 @@ describe('reading order', () => {
   });
 });
 
+describe('direction', () => {
+  const eq = () => math('x');
+  const heb = (t: string) => run(t, { lang: 'he-IL' });
+  const rowOf = (a: string[], b: string[]) =>
+    read([sp([para(a)], { box: bx(0, 0) }), sp([para(b)], { box: bx(3 * IN, 0) })]).text;
+
+  it('orders a row of Hebrew boxes right to left even when each starts with an equation', () => {
+    expect(rowOf([eq(), heb(' ראשון')], [eq(), heb(' שני')])).toBe('x שני\n\nx ראשון');
+  });
+
+  it('takes the direction from the first letters after an equation-only paragraph', () => {
+    const r = read([
+      sp([para([eq()]), para([heb('ראשון')])], { box: bx(0, 0) }),
+      sp([para([eq()]), para([heb('שני')])], { box: bx(3 * IN, 0) }),
+    ]);
+    expect(r.text).toBe('x\nשני\n\nx\nראשון');
+  });
+
+  it('ignores a leading footnote marker', () => {
+    const sup = (t: string) => run(t, { baseline: 30000 });
+    expect(rowOf([sup('2'), heb(' ראשון')], [sup('2'), heb(' שני')])).toBe('[2] שני\n\n[2] ראשון');
+  });
+
+  it('lets an explicit rtl="0" win over Hebrew text', () => {
+    const ltr = (t: string) => `<a:p><a:pPr rtl="0"/>${run(t)}</a:p>`;
+    const r = read([sp([ltr('אחד')], { box: bx(0, 0) }), sp([ltr('שתיים')], { box: bx(3 * IN, 0) })]);
+    expect(r.text).toBe('אחד\n\nשתיים');
+  });
+});
+
 describe('scripts', () => {
   const SUP = 30000;
   const SUB = -25000;
