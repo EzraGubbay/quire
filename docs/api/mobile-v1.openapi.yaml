@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Quire Mobile API
-  version: 1.2.0
+  version: 1.2.1
   description: |
     HTTP contract between the Quire web app (`apps/web`) and the native mobile clients.
 
@@ -12,12 +12,17 @@ info:
       retyped or made stricter.
     - Breaking changes ship as a new base path, `/api/mobile/v2`, with v1 kept running alongside it.
     - `GET /me` returns `apiVersion` (semver, `1.x.y`); additive releases bump the minor version.
+      Documentation-only corrections, with no wire change, bump the patch version.
+    - The full change policy is in `docs/api/CONTRACT.md`.
 
     ## Errors
     Every non-2xx response (and every `error` stream event) uses the envelope
     `{ "error": { "code": string, "message": string } }`. `code` is one of `unauthorized`, `not_found`,
     `invalid_request`, `rate_limited`, `ai_unavailable`, `internal`, `push_unavailable` (only `POST /push/test`
     returns it).
+
+    Responses without a body: 204, 304, 416, every `HEAD` response, and a bare 405 for a method that a
+    known path does not support.
 
     ## Authentication
     A per-device bearer token minted by exchanging a short-lived single-use pairing code (`POST /auth/pair`).
@@ -241,6 +246,12 @@ paths:
       description: |
         Supports `Range` (206 with `Content-Range`, 416 when unsatisfiable) and `If-None-Match` (304).
         Responses carry `Accept-Ranges: bytes`, a strong `ETag` and a `Content-Disposition` filename.
+
+        `If-Range` is honoured only for an exact strong-ETag match. A weak (`W/`), stale or HTTP-date validator
+        makes the server ignore `Range` and send the full 200. The server sends no `Last-Modified`, so resume a
+        download with the ETag.
+
+        `If-None-Match` is evaluated first and wins over `Range`. The ETag is opaque and may differ per `format`.
       operationId: getFileContent
       tags: [courses]
       parameters:
@@ -253,6 +264,12 @@ paths:
           required: false
           schema: { type: string }
           example: bytes=0-99
+        - name: If-Range
+          in: header
+          required: false
+          description: Strong ETag from an earlier response. Any other validator makes the server send the full 200.
+          schema: { type: string }
+          example: '"1a2b3c-18c4f0e2a10"'
         - name: If-None-Match
           in: header
           required: false
@@ -261,9 +278,16 @@ paths:
         '200':
           description: Full file body.
           headers:
-            ETag: { schema: { type: string }, description: Strong validator. }
+            ETag: { schema: { type: string }, description: Strong, opaque validator (may differ per `format`). }
             Accept-Ranges: { schema: { type: string, enum: [bytes] } }
-            Content-Disposition: { schema: { type: string } }
+            Content-Length: { schema: { type: integer } }
+            Cache-Control: { schema: { type: string }, example: 'private, no-cache' }
+            Content-Disposition:
+              description: |
+                RFC 6266. `filename` is an ASCII fallback in which non-ASCII characters and `\ / : * ? " < > | %`
+                become `_`. `filename*` is the exact UTF-8 name (RFC 5987); clients should prefer it.
+              schema: { type: string }
+              example: inline; filename="Lecture 3.pdf"; filename*=UTF-8''Lecture%203.pdf
           content:
             application/pdf:
               schema: { type: string, format: binary }
@@ -276,16 +300,75 @@ paths:
           description: Partial body for a satisfiable `Range`.
           headers:
             Content-Range: { schema: { type: string }, example: 'bytes 0-99/1048576' }
+            ETag: { schema: { type: string } }
+            Accept-Ranges: { schema: { type: string, enum: [bytes] } }
+            Content-Length: { schema: { type: integer } }
           content:
             application/pdf:
               schema: { type: string, format: binary }
         '304':
           description: 'If-None-Match matched the current ETag; empty body.'
+          headers:
+            ETag: { schema: { type: string } }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '416':
-          description: Range not satisfiable.
+          description: Range not satisfiable (including any range on an empty file); empty body.
+          headers:
+            Content-Range: { schema: { type: string }, example: 'bytes */1048576' }
         '500': { $ref: '#/components/responses/Internal' }
+    head:
+      summary: File headers without the body
+      description: |
+        Same status codes and headers as GET for the same request headers; never a body. Use it to read the size
+        (`Content-Length`) and the `ETag` before a ranged download.
+      operationId: headFileContent
+      tags: [courses]
+      parameters:
+        - name: format
+          in: query
+          required: false
+          schema: { type: string, enum: [pdf, original, markdown], default: pdf }
+        - name: Range
+          in: header
+          required: false
+          schema: { type: string }
+          example: bytes=0-99
+        - name: If-Range
+          in: header
+          required: false
+          schema: { type: string }
+        - name: If-None-Match
+          in: header
+          required: false
+          schema: { type: string }
+      responses:
+        '200':
+          description: Headers of the full file; no body.
+          headers:
+            ETag: { schema: { type: string } }
+            Accept-Ranges: { schema: { type: string, enum: [bytes] } }
+            Content-Length: { schema: { type: integer } }
+            Cache-Control: { schema: { type: string }, example: 'private, no-cache' }
+            Content-Disposition: { schema: { type: string }, description: Same as GET. }
+        '206':
+          description: Headers of the partial response; no body.
+          headers:
+            Content-Range: { schema: { type: string } }
+            ETag: { schema: { type: string } }
+            Accept-Ranges: { schema: { type: string, enum: [bytes] } }
+            Content-Length: { schema: { type: integer } }
+        '304':
+          description: If-None-Match matched; no body.
+          headers:
+            ETag: { schema: { type: string } }
+        '401': { description: Same condition as GET; no body. }
+        '404': { description: Same condition as GET; no body. }
+        '416':
+          description: Same condition as GET; no body.
+          headers:
+            Content-Range: { schema: { type: string } }
+        '500': { description: Same condition as GET; no body. }
 
   /courses/{course}/notes:
     parameters:
@@ -514,6 +597,18 @@ paths:
                         {"type":"user","message":{"id":"c1d2e3f4-0a1b-4c2d-8e3f-4a5b6c7d8e9f","role":"user","content":"What is convolution?","citations":[],"error":null,"createdAt":"2026-11-03T10:01:00Z"}}
                         {"type":"delta","text":"Convolution slides "}
                         {"type":"error","code":"ai_unavailable","message":"The AI service is currently unavailable","kind":"quota"}
+                error-budget:
+                  summary: AI budget exhausted after the user message was saved (terminal, not retryable)
+                  value: |
+                        {"type":"user","message":{"id":"c1d2e3f4-0a1b-4c2d-8e3f-4a5b6c7d8e9f","role":"user","content":"Summarise the whole course","citations":[],"error":null,"createdAt":"2026-11-03T10:01:00Z"}}
+                        {"type":"error","code":"rate_limited","message":"You have reached this month's AI budget","kind":"budget"}
+                markdown:
+                  summary: Answer with Markdown and a LaTeX block, streamed in two deltas
+                  value: |
+                        {"type":"user","message":{"id":"d2e3f4a5-1b2c-4d3e-9f4a-5b6c7d8e9f0a","role":"user","content":"Explain convolution with the formula","citations":[],"error":null,"createdAt":"2026-11-03T10:02:00Z"}}
+                        {"type":"delta","text":"## Convolution\n\nConvolution is defined as "}
+                        {"type":"delta","text":"$$ (f * g)(t) = \\int_{-\\infty}^{\\infty} f(\\tau)\\, g(t - \\tau)\\, d\\tau $$\n\n- It is commutative\n- See `conv()` [1]."}
+                        {"type":"done","message":{"id":"8b9c0d1e-2f3a-4b4c-9d5e-6f7a8b9c0d1e","role":"assistant","content":"## Convolution\n\nConvolution is defined as $$ (f * g)(t) = \\int_{-\\infty}^{\\infty} f(\\tau)\\, g(t - \\tau)\\, d\\tau $$\n\n- It is commutative\n- See `conv()` [1].","citations":[{"n":1,"kind":"document","id":"6f1c2a52-8b0e-4c6a-9d63-2a3a7c1d9e10","title":"Lecture 3 - Convolution","pageNo":7}],"error":null,"createdAt":"2026-11-03T10:02:05Z"}}
         '400': { $ref: '#/components/responses/InvalidRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
