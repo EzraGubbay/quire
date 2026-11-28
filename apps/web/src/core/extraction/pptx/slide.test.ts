@@ -334,6 +334,13 @@ describe('scripts', () => {
     expect(line(run('problem'), sub('2'), run(' is hard'))).toBe('problem_2 is hard');
   });
 
+  it('keeps a subscript and a superscript together as x_i^2', () => {
+    expect(line(run('x'), sub('i'), sup('2'))).toBe('x_i^2');
+    expect(line(run('σ'), sub('x'), sup('2'))).toBe('σ_x^2');
+    expect(line(run('CO'), sub('2'), sup('3'))).toBe('CO_2^3');
+    expect(line(run('Σ x'), sub('i'), sup('2'))).toBe('Σ x_i^2');
+  });
+
   it('never writes a bare caret for an unmarked script with no base', () => {
     expect(line(sup('n+1'), run(' items'))).toBe('n+1 items');
     expect(line(sub('i'), run(' items'))).toBe('i items');
@@ -378,6 +385,15 @@ describe('tables, frames and alternate content', () => {
       tr([tc(['']), tc([''])]),
     ];
     expect(read([tableFrame(rows, bx(0, 0))]).text).toBe('x | z\np |  | q\nx |  | z\none two | end');
+  });
+
+  it('S24b ignores stale text inside a vMerge continuation', () => {
+    const rows = [
+      tr([tc(['d']), tc(['e']), tc(['f'])]),
+      tr([tc(['d']), tc(['STALE'], ' vMerge="1"'), tc(['f'])]),
+      tr([tc(['g']), tc(['STALE'], ' hMerge="1" vMerge="1"'), tc(['h'])]),
+    ];
+    expect(read([tableFrame(rows, bx(0, 0))]).text).toBe('d | e | f\nd |  | f\ng | h');
   });
 
   it('S24a keeps columns aligned across a merged block', () => {

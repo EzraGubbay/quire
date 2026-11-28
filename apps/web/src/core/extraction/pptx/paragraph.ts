@@ -127,7 +127,7 @@ function render(raw: Seg[]): { text: string; plain: string } {
     } else if (!base) piece = core;
     else {
       piece = `${g.sh > 0 ? '^' : '_'}${group(core)}`;
-      slot = ALNUM_END.test(piece) && trail === '' && ALNUM_START.test(next);
+      slot = ALNUM_END.test(piece) && trail === '' && segs[i + 1]?.sh === 0 && ALNUM_START.test(next);
     }
     text += slot ? `${piece} ` : piece;
     text += trail;
@@ -200,6 +200,10 @@ export function tableText(tbl: XNode, onMath: () => void): string {
     const cells: string[] = [];
     for (const tc of children(tr, 'a:tc')) {
       if (on(tc.attrs.hMerge)) continue;
+      if (on(tc.attrs.vMerge)) {
+        cells.push('');
+        continue;
+      }
       const body = child(tc, 'a:txBody');
       const parts = body ? children(body, 'a:p').map((p) => paragraphText(p, onMath)) : [];
       cells.push(
