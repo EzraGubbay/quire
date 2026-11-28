@@ -111,7 +111,9 @@ describe('layout v1 golden', () => {
       const page = layoutPage(makePage(rand));
       return { text: page.text, mathScore: page.mathScore };
     });
-    await expect(ascii(JSON.stringify(out, null, 1))).toMatchFileSnapshot('./__golden__/pdf-layout-v1.json');
+    await expect(ascii(JSON.stringify(out, null, 1))).toMatchFileSnapshot(
+      './__golden__/pdf-layout-v1.golden.txt',
+    );
   });
 
   it('is deterministic', () => {
