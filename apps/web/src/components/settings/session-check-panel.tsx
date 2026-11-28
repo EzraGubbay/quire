@@ -7,8 +7,11 @@ import {
   type SessionIntegrityReport,
   type SessionRef,
 } from '@/core/sessions/integrity';
+import type { SessionRepairEntry } from '@/lib/session-repair';
 import { SESSION_LABEL } from '@/lib/sessions';
 import c from './session-check.module.css';
+import { type RepairSessionChoice, SessionRepairControl } from './session-repair-control';
+import { SessionRepairsList } from './session-repairs-list';
 import s from './settings.module.css';
 
 const GROUP_LABEL: Record<AnomalyKind, string> = {
@@ -21,8 +24,21 @@ const GROUP_LABEL: Record<AnomalyKind, string> = {
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-/** Read-only report of sessions and decks whose numbers, file names or titles disagree. S4.4 adds the actions. */
-export function SessionCheckPanel({ report, base }: { report: SessionIntegrityReport; base: string }) {
+/** Report of sessions and decks whose numbers, file names or titles disagree, with a previewed, undoable fix for each. */
+export function SessionCheckPanel({
+  report,
+  base,
+  slug,
+  repairs = [],
+  sessions = [],
+}: {
+  report: SessionIntegrityReport;
+  base: string;
+  slug: string;
+  repairs?: SessionRepairEntry[];
+  /** Every session of the course: the attach picker for decks without one. */
+  sessions?: RepairSessionChoice[];
+}) {
   const sessionHref = (r: SessionRef) =>
     `${base}/${r.kind === 'lecture' ? 'lectures' : 'recitations'}/${r.id}`;
   const sessionLink = (r: SessionRef) => <NextLink href={sessionHref(r)}>{r.displayTitle}</NextLink>;
@@ -107,8 +123,8 @@ export function SessionCheckPanel({ report, base }: { report: SessionIntegrityRe
     <section id="session-check" className={s.section} data-testid="session-check">
       <h2 className={s.h2}>Session check</h2>
       <p className={s.help}>
-        Read-only. Lists sessions and decks whose numbers, file names or titles disagree. Nothing here changes
-        your data.
+        Lists sessions and decks whose numbers, file names or titles disagree. Preview fix shows exactly what
+        will change before anything is written, and every fix can be undone.
       </p>
       {report.anomalies.length === 0 ? (
         <p className={s.help} data-testid="session-check-empty">
@@ -141,6 +157,17 @@ export function SessionCheckPanel({ report, base }: { report: SessionIntegrityRe
                       data-severity={a.severity}
                     >
                       {evidence(a)}
+                      <SessionRepairControl
+                        slug={slug}
+                        anomalyId={a.id}
+                        anomalyKind={a.kind}
+                        sessions={sessions}
+                        members={
+                          a.kind === 'duplicate_number'
+                            ? a.sessions.map((r) => ({ id: r.id, kind: r.kind, label: r.displayTitle }))
+                            : undefined
+                        }
+                      />
                     </li>
                   ))}
                 </ul>
@@ -149,6 +176,7 @@ export function SessionCheckPanel({ report, base }: { report: SessionIntegrityRe
           })}
         </>
       )}
+      <SessionRepairsList slug={slug} repairs={repairs} />
     </section>
   );
 }
