@@ -256,6 +256,74 @@ describe('reading order', () => {
   });
 });
 
+describe('scripts', () => {
+  const SUP = 30000;
+  const SUB = -25000;
+  const sup = (t: string) => run(t, { baseline: SUP });
+  const sub = (t: string) => run(t, { baseline: SUB });
+  const line = (...parts: string[]) => read([sp([para(parts)], { box: bx(0, 0) })]).text;
+
+  it('reads a leading footnote marker as [2], with or without a space', () => {
+    expect(line(sup('2'), run('Break the problem'))).toBe('[2] Break the problem');
+    expect(line(sup('2'), run(' Break the problem'))).toBe('[2] Break the problem');
+  });
+
+  it('reads symbol markers at the start', () => {
+    expect(line(sup('*'), run('Note'))).toBe('[*] Note');
+    expect(line(sup('†'), run('Note'))).toBe('[†] Note');
+  });
+
+  it('reads a marker after a word or punctuation as a footnote reference', () => {
+    expect(line(run('problem'), sup('2'), run(' is hard'))).toBe('problem[2] is hard');
+    expect(line(run('end.'), sup('3'))).toBe('end.[3]');
+    expect(line(run('בעיה'), sup('2'))).toBe('בעיה[2]');
+  });
+
+  it('reads exponents', () => {
+    expect(line(run('x'), sup('2'), run(' + y'), sup('2'))).toBe('x^2 + y^2');
+    expect(line(run('O(n'), sup('2'), run(')'))).toBe('O(n^2)');
+    expect(line(run('2'), sup('n+1'))).toBe('2^(n+1)');
+    expect(line(run('10'), sup('9'))).toBe('10^9');
+    expect(line(run('sec'), sup('2'), run('(x)'))).toBe('sec^2(x)');
+    expect(line(run('x'), sup('2'), run('y'))).toBe('x^2 y');
+    expect(line(run('2'), sup('1'), sup('0'))).toBe('2^10');
+  });
+
+  it('glues ordinals and trademark signs', () => {
+    expect(line(run('1'), sup('st'), run(' place'))).toBe('1st place');
+    expect(line(run('4'), sup('th'))).toBe('4th');
+    expect(line(run('Brand'), sup('TM'))).toBe('Brand™');
+    expect(line(run('Brand'), sup('SM'))).toBe('Brand℠');
+    expect(line(run('Brand'), sup('®'))).toBe('Brand®');
+  });
+
+  it('reads subscripts and never turns them into footnotes', () => {
+    expect(line(run('x'), sub('i'))).toBe('x_i');
+    expect(line(run('log'), sub('2'), run(' n'))).toBe('log_2 n');
+    expect(line(run('H'), sub('2'), run('O'))).toBe('H_2 O');
+    expect(line(run('problem'), sub('2'), run(' is hard'))).toBe('problem_2 is hard');
+  });
+
+  it('never writes a bare caret for an unmarked script with no base', () => {
+    expect(line(sup('n+1'), run(' items'))).toBe('n+1 items');
+    expect(line(sub('i'), run(' items'))).toBe('i items');
+  });
+
+  it('keeps whitespace-only script runs as normal text', () => {
+    expect(line(run('a'), sup(' '), run('b'))).toBe('a b');
+  });
+
+  it('accepts a strict percentage baseline', () => {
+    const strict = run('2', { baseline: '30%' });
+    expect(line(strict, run(' Break'))).toBe('[2] Break');
+  });
+
+  it('applies the rules inside table cells', () => {
+    const cell = `<a:tc><a:txBody><a:bodyPr/><a:lstStyle/>${para([run('x'), sup('2')])}</a:txBody></a:tc>`;
+    expect(read([tableFrame([tr([cell, tc(['b'])])], bx(0, 0))]).text).toBe('x^2 | b');
+  });
+});
+
 describe('tables, frames and alternate content', () => {
   it('S23 reads a table as pipe-separated rows', () => {
     const r = read([

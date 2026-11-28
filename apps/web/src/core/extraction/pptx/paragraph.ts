@@ -1,4 +1,4 @@
-import { linearizeOmml } from './omml';
+import { group, linearizeOmml } from './omml';
 import { child, children, type XNode } from './xml';
 
 /** Stands in for an equation that has no readable text. */
@@ -29,30 +29,110 @@ const tText = (n: XNode): string =>
     .map((c) => (c.name === '#text' ? (c.text ?? '') : ''))
     .join('');
 
-function runs(nodes: XNode[], onMath: () => void): string {
-  let out = '';
+/** A piece of paragraph text: `sh` is the baseline shift (1 superscript, -1 subscript, 0 normal). */
+interface Seg {
+  s: string;
+  sh: -1 | 0 | 1;
+  math?: true;
+}
+
+/** a:rPr@baseline is a number of thousandths of a percent or, in strict OOXML, a percentage such as "30%". */
+function shiftOf(n: XNode, text: string): -1 | 0 | 1 {
+  if (text.trim() === '') return 0;
+  const v = Number.parseFloat(child(n, 'a:rPr')?.attrs.baseline ?? '');
+  return v > 0 ? 1 : v < 0 ? -1 : 0;
+}
+
+function runs(nodes: XNode[], onMath: () => void, out: Seg[] = []): Seg[] {
   for (const n of nodes) {
     switch (n.name) {
-      case 'a:r':
-        out += tText(n);
+      case 'a:r': {
+        const s = tText(n);
+        out.push({ s, sh: shiftOf(n, s) });
         break;
+      }
       case 'a:br':
-        out += '\n';
+        out.push({ s: '\n', sh: 0 });
         break;
       case 'a:fld':
-        if ((n.attrs.type ?? '').toLowerCase() !== 'slidenum') out += tText(n);
+        if ((n.attrs.type ?? '').toLowerCase() !== 'slidenum') {
+          const s = tText(n);
+          out.push({ s, sh: shiftOf(n, s) });
+        }
         break;
       case 'a14:m':
       case 'm:oMathPara':
       case 'm:oMath':
-        out += mathText(n, onMath);
+        out.push({ s: mathText(n, onMath), sh: 0, math: true });
         break;
       case 'mc:AlternateContent':
-        out += runs(mcBranch(n), onMath);
+        runs(mcBranch(n), onMath, out);
         break;
     }
   }
   return out;
+}
+
+/** A footnote marker: a short number or list of them, a few symbols, or one lowercase letter. */
+const MARKER = /^(?:\p{N}{1,3}(?:[,–-]\p{N}{1,3})*|[*†‡§¶#]{1,3}|\p{Ll})$/u;
+const ORDINAL = new Set(['st', 'nd', 'rd', 'th', 'e', 'er', 're', 'ème', 'o', 'a', 'º', 'ª']);
+const TRADEMARK: Readonly<Record<string, string>> = { TM: '™', SM: '℠', '®': '®', '©': '©' };
+const NOTE_BASE = /(?:\p{L}{3,}|[.,;:!?"'”’»])$/u;
+const NOTE_NEXT = /^[\s.,;:!?)\]}"'”’»]/u;
+const ALNUM_START = /^[\p{L}\p{N}]/u;
+const ALNUM_END = /[\p{L}\p{N}]$/u;
+
+/** Joins adjacent same-shift runs, so a superscript "1" followed by "0" reads as one "10". */
+function merged(segs: Seg[]): Seg[] {
+  const out: Seg[] = [];
+  for (const g of segs) {
+    if (g.s === '') continue;
+    const last = out[out.length - 1];
+    if (last && !last.math && !g.math && last.sh === g.sh) last.s += g.s;
+    else out.push({ ...g });
+  }
+  return out;
+}
+
+/**
+ * Applies baseline shifts: a superscript with no text before it, or after a word or punctuation, is a footnote
+ * marker `[2]`; otherwise it is an exponent `x^2`, and a subscript is `x_i`. Ordinals and trademark signs are
+ * glued as plain text. `plain` is the unshifted, non-math text, for direction detection.
+ */
+function render(raw: Seg[]): { text: string; plain: string } {
+  const segs = merged(raw);
+  let text = '';
+  let plain = '';
+  segs.forEach((g, i) => {
+    if (g.sh === 0) {
+      text += g.s;
+      if (!g.math) plain += g.s;
+      return;
+    }
+    const lead = /^\s*/.exec(g.s)?.[0] ?? '';
+    const trail = /\s*$/.exec(g.s)?.[0] ?? '';
+    const core = g.s.trim();
+    text += lead;
+    const next = trail === '' ? (segs[i + 1]?.s ?? '') : trail;
+    const base = text !== '' && !/\s$/.test(text);
+    let piece: string;
+    let slot = false;
+    const glued =
+      g.sh > 0 && base ? (TRADEMARK[core] ?? (/\p{N}$/u.test(text) && ORDINAL.has(core) ? core : '')) : '';
+    if (glued !== '') piece = glued;
+    else if (g.sh > 0 && MARKER.test(core) && !base)
+      piece = next !== '' && !/^\s/.test(next) ? `[${core}] ` : `[${core}]`;
+    else if (g.sh > 0 && MARKER.test(core) && NOTE_BASE.test(text) && (next === '' || NOTE_NEXT.test(next))) {
+      piece = `[${core}]`;
+    } else if (!base) piece = core;
+    else {
+      piece = `${g.sh > 0 ? '^' : '_'}${group(core)}`;
+      slot = ALNUM_END.test(piece) && trail === '' && ALNUM_START.test(next);
+    }
+    text += slot ? `${piece} ` : piece;
+    text += trail;
+  });
+  return { text, plain };
 }
 
 /**
@@ -78,11 +158,18 @@ export function cleanText(s: string): string {
 }
 
 /**
- * One a:p as text. Runs are concatenated as-is in XML (logical) order: no separators, nothing reordered, and
- * no direction marks added, so Hebrew and English runs keep the order they were typed in.
+ * One a:p as text and its unshifted, non-math text. Runs are concatenated in XML (logical) order with no
+ * separators, nothing reordered and no direction marks added, so Hebrew and English runs keep the order they
+ * were typed in. Superscripts and subscripts follow the rules of `render`.
  */
+export function paragraphParts(p: XNode, onMath: () => void): { text: string; plain: string } {
+  const r = render(runs(p.children, onMath));
+  return { text: cleanText(r.text), plain: r.plain };
+}
+
+/** One a:p as text; see `paragraphParts`. */
 export function paragraphText(p: XNode, onMath: () => void): string {
-  return cleanText(runs(p.children, onMath));
+  return paragraphParts(p, onMath).text;
 }
 
 /** Paragraph direction: explicit a:pPr@rtl, else the first letter's script. */
