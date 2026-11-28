@@ -160,9 +160,16 @@ export const group = (
   `<a:off x="${g.off[0]}" y="${g.off[1]}"/><a:ext cx="${g.ext[0]}" cy="${g.ext[1]}"/>` +
   `<a:chOff x="${g.chOff[0]}" y="${g.chOff[1]}"/><a:chExt cx="${g.chExt[0]}" cy="${g.chExt[1]}"/></a:xfrm></p:grpSpPr>${shapes.join('')}</p:grpSp>`;
 
-export const pic = (box: TinyBox): string =>
-  `<p:pic><p:nvPicPr><p:cNvPr id="5" name="Picture"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="rIdImg"/></p:blipFill>` +
-  `<p:spPr>${xfrm(box)}</p:spPr></p:pic>`;
+/** A picture; without `box` it has no xfrm of its own, and `ph` makes it a placeholder picture. */
+export const pic = (box?: TinyBox, opts: { ph?: { type?: string; idx?: number } } = {}): string => {
+  const ph = opts.ph
+    ? `<p:ph${opts.ph.type ? ` type="${opts.ph.type}"` : ''}${opts.ph.idx !== undefined ? ` idx="${opts.ph.idx}"` : ''}/>`
+    : '';
+  return (
+    `<p:pic><p:nvPicPr><p:cNvPr id="5" name="Picture"/><p:cNvPicPr/><p:nvPr>${ph}</p:nvPr></p:nvPicPr><p:blipFill><a:blip r:embed="rIdImg"/></p:blipFill>` +
+    `<p:spPr>${box ? xfrm(box) : ''}</p:spPr></p:pic>`
+  );
+};
 
 export const graphicFrame = (uriSuffix: 'chart' | 'diagram', box: TinyBox): string =>
   `<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="6" name="Frame"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr>` +

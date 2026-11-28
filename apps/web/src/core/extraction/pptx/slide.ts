@@ -28,6 +28,10 @@ export const noFlags = (): SlideFlags => ({
   table: false,
 });
 
+/** A slide picture counts as a figure when it covers at least this fraction of the slide area... */
+export const MIN_FIGURE_AREA = 0.05;
+/** ...and each of its sides is at least this fraction of the slide side (icons, logos and thin banners are not). */
+export const MIN_FIGURE_SIDE = 0.1;
 /** An auxiliary part (chart, diagram data) larger than this is not parsed; its frame is still flagged. */
 export const MAX_AUX_PART_BYTES = 1024 * 1024;
 
@@ -153,6 +157,14 @@ function readAux<T>(
   }
 }
 
+/** True when a mapped picture box is figure-sized; a picture of unknown size counts as a figure. */
+function isFigure(box: Box | undefined, ctx: Ctx): boolean {
+  if (!box) return true;
+  const w = box.cx / ctx.cx;
+  const h = box.cy / ctx.cy;
+  return w * h >= MIN_FIGURE_AREA && w >= MIN_FIGURE_SIDE && h >= MIN_FIGURE_SIDE;
+}
+
 function bodyText(body: XNode, ctx: Ctx): { text: string; rtl: boolean } {
   const paras = children(body, 'a:p').map((p) => ({ p, ...paragraphParts(p, ctx.onMath) }));
   const lines = paras.filter((x) => x.text !== '');
@@ -171,7 +183,11 @@ function walk(nodes: XNode[], t: Tx, top: boolean, ctx: Ctx): Block[] {
     if (n.name === 'mc:AlternateContent') {
       out.push(...walk(mcBranch(n), t, top, ctx));
     } else if (n.name === 'p:pic') {
-      if (!isHidden(n)) ctx.flags.picture = true;
+      if (isHidden(n)) continue;
+      const ph = path(n, 'p:nvPicPr', 'p:nvPr', 'p:ph');
+      const own = rawBox(path(n, 'p:spPr', 'a:xfrm'));
+      const box = own ? mapBox(own, t) : top && ph ? ctx.inherit(ph) : undefined;
+      if (isFigure(box, ctx)) ctx.flags.picture = true;
     } else if (n.name === 'p:sp' && !isHidden(n)) {
       const ph = path(n, 'p:nvSpPr', 'p:nvPr', 'p:ph');
       const type = ph?.attrs.type;
