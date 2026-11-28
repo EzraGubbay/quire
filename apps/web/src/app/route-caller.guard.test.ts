@@ -5,7 +5,8 @@
 //   if (denied) return denied;
 // with the capability literal pinned per file. proxy.ts stays the first layer; this keeps a matcher change or a
 // moved route from exposing a handler. Handlers that authenticate another way are allowlisted with a reason.
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
@@ -27,7 +28,10 @@ const ALLOWED: Record<string, { methods: string[]; why: string }> = {
     methods: ['GET', 'POST'],
     why: 'Auth.js handlers: the sign-in flow itself, public in proxy.ts',
   },
-  'api/health/route.ts': { methods: ['GET'], why: 'liveness probe for the deploy, public, returns no data' },
+  'api/health/route.ts': {
+    methods: ['GET'],
+    why: 'liveness probe for the deploy, public, returns no course data',
+  },
   'api/upload-links/[token]/route.ts': {
     methods: ['PUT'],
     why: 'authorized solely by a single-use upload token; never reads cookies or the bearer',
@@ -62,6 +66,22 @@ function containsCall(node: ts.Node, callee: string): boolean {
     else ts.forEachChild(n, visit);
   };
   visit(node);
+  return found;
+}
+
+/** Any declaration (function, variable, parameter) named `name` anywhere under `node`. */
+function declaresName(node: ts.Node, name: string): boolean {
+  let found = false;
+  const visit = (n: ts.Node) => {
+    if (found) return;
+    if (
+      (ts.isFunctionDeclaration(n) && n.name?.text === name) ||
+      ((ts.isVariableDeclaration(n) || ts.isParameter(n)) && isIdent(n.name, name))
+    )
+      found = true;
+    else ts.forEachChild(n, visit);
+  };
+  ts.forEachChild(node, visit);
   return found;
 }
 
@@ -128,15 +148,19 @@ function checkRoute(rel: string, src: string): Result {
           if (isIdent(d.initializer)) resolve(d.name.text, d.initializer.text);
           else
             problems.push(`${d.name.text}: exported as a variable; use a function declaration or an alias`);
-        } else if (ts.isObjectBindingPattern(d.name)) {
+        } else if (ts.isObjectBindingPattern(d.name) && allowed.length > 0) {
           for (const el of d.name.elements)
             if (isIdent(el.name) && METHODS.has(el.name.text)) {
               if (allowed.includes(el.name.text)) allowedSeen.push(el.name.text);
               else
                 problems.push(`${el.name.text}: destructured export is only allowed for allowlisted routes`);
             }
+        } else if (!isIdent(d.name)) {
+          problems.push('exported destructuring hides handlers; use function declarations');
         }
       }
+    } else if (ts.isImportEqualsDeclaration(s) && isExported(s)) {
+      problems.push(`export import ${s.name.text} = ... hides handlers`);
     } else if (ts.isExportAssignment(s)) {
       problems.push('export default is not allowed in a route file');
     }
@@ -157,7 +181,9 @@ function checkRoute(rel: string, src: string): Result {
       if (containsCall(body, GUARD))
         problems.push(`${method}: allowlisted but calls ${GUARD}; remove it from ALLOWED`);
       const own = OWN_CHECK[rel];
-      if (own && !containsCall(body, own)) problems.push(`${method}: expected its own check ${own}(...)`);
+      const firstStmt = body.statements[0];
+      if (own && !(firstStmt && containsCall(firstStmt, own)))
+        problems.push(`${method}: its own check ${own}(...) must be the first statement`);
       continue;
     }
     handlers.push({ method, kind: 'guarded' });
@@ -165,6 +191,7 @@ function checkRoute(rel: string, src: string): Result {
       problems.push(`${method}: first parameter must be a plain identifier`);
       continue;
     }
+    if (declaresName(body, GUARD)) problems.push(`${method}: handler body declares its own ${GUARD}`);
     const p = guardProblem(body.statements, first.name.text, cap);
     if (p) problems.push(`${method}: ${p}`);
   }
@@ -200,6 +227,17 @@ function walk(dir: string, out: string[] = []): string[] {
   return out;
 }
 
+/** Next serves route.js/jsx/tsx/mjs too (default pageExtensions); the sweep only parses .ts, so none may exist. */
+const NON_TS_ROUTE = /^route\.(js|jsx|tsx|mjs|cjs|mts|cts)$/;
+function walkAny(dir: string, re: RegExp, out: string[] = []): string[] {
+  for (const e of readdirSync(dir)) {
+    const p = path.join(dir, e);
+    if (statSync(p).isDirectory()) walkAny(p, re, out);
+    else if (re.test(e)) out.push(p);
+  }
+  return out;
+}
+
 const rel = (f: string) => path.relative(APP, f).split(path.sep).join('/');
 /** Mobile v1 is enforced by api/mobile/v1/require-device.guard.test.ts. */
 const routeFiles = () =>
@@ -225,6 +263,25 @@ describe('route handler caller guard', () => {
       const hs = resultFor(f).handlers;
       expect(hs.map((h) => h.method).sort(), f).toEqual(['DELETE', 'GET', 'POST']);
       expect(hs.every((h) => h.kind === 'guarded')).toBe(true);
+    }
+  });
+
+  it('has no route file the sweep cannot parse (route.js, .tsx, .mjs, ...)', () => {
+    expect(walkAny(APP, NON_TS_ROUTE).map(rel)).toEqual([]);
+    expect(NON_TS_ROUTE.test('route.test.ts')).toBe(false);
+    expect(NON_TS_ROUTE.test('route.ts')).toBe(false);
+    for (const n of ['route.js', 'route.jsx', 'route.tsx', 'route.mjs'])
+      expect(NON_TS_ROUTE.test(n), n).toBe(true);
+  });
+
+  it('the non-.ts route detector finds a leaked route.js', () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'routes-'));
+    try {
+      mkdirSync(path.join(dir, 'api/zzleak'), { recursive: true });
+      writeFileSync(path.join(dir, 'api/zzleak/route.js'), 'export async function GET() {}');
+      expect(walkAny(dir, NON_TS_ROUTE).map((f) => path.relative(dir, f))).toEqual(['api/zzleak/route.js']);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
     }
   });
 
@@ -292,6 +349,16 @@ describe('route handler caller guard', () => {
       'HEAD alias of an unguarded function',
       `${IMPORT}async function GET(req: Request) { return new Response('x'); }\nexport const HEAD = GET;`,
     ],
+    [
+      'array destructured export',
+      `${IMPORT}export const [GET] = [async (req: Request) => new Response('x')];`,
+    ],
+    ['object destructured export in a non-allowlisted file', `${IMPORT}export const { GET } = handlers;`],
+    ['export import alias', `${IMPORT}export import GET = ns.handler;`],
+    [
+      'nested guard shadow in the handler body',
+      `${IMPORT}export async function GET(req: Request) {\n  function assertRouteCaller(_r: Request, _c: string) { return null; }\n  ${G}  return new Response('x');\n}`,
+    ],
     ['export default', `${ok}\nexport default async function handler() { return new Response('x'); }`],
     ['re-export from another module', "export { GET } from './other';"],
     ['export star', "export * from './other';"],
@@ -317,6 +384,15 @@ describe('route handler caller guard', () => {
 
   it('the checker pins the research-mcp capability for its file', () => {
     expect(checkRoute('research/mcp/route.ts', ok).problems.length).toBeGreaterThan(0);
+  });
+
+  it('the checker requires the pairing-codes own check to be the first statement', () => {
+    const late =
+      'export async function POST() {\n  const x = 1;\n  const login = await currentWebLogin();\n  return new Response(String(x + Number(login)));\n}';
+    const first =
+      'export async function POST() {\n  const login = await currentWebLogin();\n  return new Response(String(login));\n}';
+    expect(checkRoute('api/mobile/pairing-codes/route.ts', late).problems.length).toBeGreaterThan(0);
+    expect(checkRoute('api/mobile/pairing-codes/route.ts', first).problems).toEqual([]);
   });
 
   it('the checker rejects an allowlisted handler that also uses the guard', () => {
