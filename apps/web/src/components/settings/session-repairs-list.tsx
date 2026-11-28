@@ -1,5 +1,6 @@
-import { describeOp, summarizeOps } from '@/core/sessions/repair-describe';
+import { summarizeOps } from '@/core/sessions/repair-describe';
 import type { SessionRepairEntry } from '@/lib/session-repair';
+import { RepairOpText } from './repair-op-text';
 import c from './session-check.module.css';
 import { SessionUndoButton } from './session-undo-button';
 import s from './settings.module.css';
@@ -32,7 +33,9 @@ export function SessionRepairsList({ slug, repairs }: { slug: string; repairs: S
           <ul className={c.sub}>
             {r.ops.slice(0, SHOWN_STEPS).map((op, i) => (
               // biome-ignore lint/suspicious/noArrayIndexKey: ops are stored in order and never reordered
-              <li key={i}>{describeOp(op)}</li>
+              <li key={i}>
+                <RepairOpText op={op} />
+              </li>
             ))}
             {r.ops.length > SHOWN_STEPS && <li className={c.muted}>+{r.ops.length - SHOWN_STEPS} more</li>}
           </ul>

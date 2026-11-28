@@ -195,3 +195,43 @@ test('session repair: preview, apply, undo and a stale preview', async ({ page, 
   await page.goto(`/c/${slug}/lectures`);
   await expect(page.getByTestId('session-row')).toHaveCount(2);
 });
+
+test('session repair: attach an unnumbered deck through the picker, then undo', async ({ page }) => {
+  const slug = await createCourse(page, `E2E session attach ${Date.now()}`);
+  await addLecture(page, slug, '2');
+  // A deck dropped into Lecture 1, then unassigned: it is loose, and its title names Lecture 1.
+  await dropDeck(page, slug, samplePdf);
+  await page.goto(`/c/${slug}/lectures`);
+  await hydrated(page);
+  await page
+    .getByTestId('lectures-list')
+    .getByRole('button', { name: /^Move / })
+    .first()
+    .click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('radio', { name: 'Unassign' }).check();
+  await dialog.getByTestId('move-deck-go').click();
+  await expect(dialog).toBeHidden();
+
+  await page.goto(`/c/${slug}/settings`);
+  await hydrated(page);
+  const panel = page.getByTestId('session-check');
+  const deck = panel.locator('[data-testid="session-anomaly"][data-kind="unnumbered_deck"]');
+  await expect(deck).toHaveCount(1);
+  await deck.getByTestId('repair-open').click();
+  // The picker is offered even though a default plan exists, so a wrong default can be overridden.
+  await deck.getByTestId('repair-attach').selectOption({ label: 'Lecture 2' });
+  await expect(deck.getByTestId('repair-steps')).toContainText('to Lecture 2');
+  await deck.getByTestId('repair-apply').click();
+  await deck.getByTestId('repair-confirm').click();
+  await expect(panel.locator('[data-kind="unnumbered_deck"]')).toHaveCount(0);
+  await page.goto(`/c/${slug}/lectures`);
+  await expect(page.getByTestId('session-row').filter({ hasText: 'Lecture 2' })).toContainText('1 file');
+
+  await page.goto(`/c/${slug}/settings`);
+  await hydrated(page);
+  await panel.getByTestId('repair-undo').click();
+  await expect(panel.locator('[data-testid="session-anomaly"][data-kind="unnumbered_deck"]')).toHaveCount(1);
+  await page.goto(`/c/${slug}/lectures`);
+  await expect(page.getByTestId('session-row').filter({ hasText: 'Lecture 2' })).toContainText('no files');
+});

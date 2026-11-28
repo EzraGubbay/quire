@@ -2,32 +2,50 @@ import type { RepairOp, SessionPtr } from './repair-ops';
 
 /** Plain-language wording for repair operations and for the errors a repair can return. Pure and client-safe. */
 
-const at = (p: SessionPtr | null) => (p === null ? 'no session' : p.label);
+/** A sentence as parts: plain words, and user-supplied text (titles, file names) that a renderer must isolate. */
+export type OpPart = string | { text: string };
+
+const at = (p: SessionPtr | null): OpPart => (p === null ? 'no session' : { text: p.label });
 const isNew = (p: SessionPtr) => p.id === 'new:1';
 const noun = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const q = (text: string): OpPart[] => ["'", { text }, "'"];
 
-/** One sentence for one operation, e.g. "Move 'Lecture 3.pptx' from Lecture 2 to Lecture 3". */
-export function describeOp(op: RepairOp): string {
+/**
+ * One sentence for one operation as parts, e.g. "Move 'Lecture 3.pptx' from Lecture 2 to Lecture 3". Titles are
+ * separate parts so they can be rendered in a bidi isolate: a Hebrew title ending in "?" must not reorder the
+ * English around it.
+ */
+export function describeOpParts(op: RepairOp): OpPart[] {
   switch (op.op) {
     case 'moveDoc':
-      return `Move '${op.docName}' from ${at(op.from)} to ${at(op.to)}`;
+      return ['Move ', ...q(op.docName), ' from ', at(op.from), ' to ', at(op.to)];
     case 'moveNote':
       return op.to === null
-        ? `Unlink note '${op.noteTitle}' from ${at(op.from)} (it stays in Notes)`
-        : `Move note '${op.noteTitle}' from ${at(op.from)} to ${at(op.to)}`;
+        ? ['Unlink note ', ...q(op.noteTitle), ' from ', at(op.from), ' (it stays in Notes)']
+        : ['Move note ', ...q(op.noteTitle), ' from ', at(op.from), ' to ', at(op.to)];
     case 'retitleDoc':
-      return `Rename deck '${op.from}' to '${op.to}'`;
+      return ['Rename deck ', ...q(op.from), ' to ', ...q(op.to)];
     case 'createSession':
-      return `Create ${op.session.label}${isNew(op.session) ? ' (new)' : ''}`;
+      return ['Create ', { text: op.session.label }, isNew(op.session) ? ' (new)' : ''];
     case 'renumberSession':
-      return `Renumber ${op.session.label} from ${op.from} to ${op.to}`;
+      return ['Renumber ', { text: op.session.label }, ` from ${op.from} to ${op.to}`];
     case 'retitleSession':
-      return `Rename session '${op.from}' to '${op.to}' (${op.session.label})`;
+      return ['Rename session ', ...q(op.from), ' to ', ...q(op.to), ' (', { text: op.session.label }, ')'];
     case 'deleteSession':
-      return `Delete ${op.session.label} (now empty)`;
+      return ['Delete ', { text: op.session.label }, ' (now empty)'];
     case 'restoreSession':
-      return `Restore ${op.snapshot.kind} ${op.snapshot.number}${op.snapshot.title ? ` — ${op.snapshot.title}` : ''}`;
+      return [
+        `Restore ${op.snapshot.kind} ${op.snapshot.number}`,
+        ...(op.snapshot.title ? [' \u2014 ', { text: op.snapshot.title }] : []),
+      ];
   }
+}
+
+/** The same sentence as plain text. */
+export function describeOp(op: RepairOp): string {
+  return describeOpParts(op)
+    .map((p) => (typeof p === 'string' ? p : p.text))
+    .join('');
 }
 
 /** A short count line for a whole plan, e.g. "move 3 files, 1 note; delete 1 session". */
@@ -55,13 +73,18 @@ export function summarizeOps(ops: RepairOp[]): string {
   return out.length === 0 ? 'no changes' : out.join(', ');
 }
 
-/** Messages for the codes the repair actions return. An unknown code falls back to the server's own message. */
+const sentence = (m: string) => (/[.!?]\s*$/.test(m) ? m.trim() : `${m.trim()}.`);
+
+/**
+ * Messages for the codes the repair actions return. A conflict keeps the server's specific message (it names what
+ * changed) and says nothing was written. An unknown code falls back to the server's own message.
+ */
 export function describeRepairError(code: string | undefined, fallback: string): string {
   switch (code) {
     case 'stale_preview':
       return 'The data changed since the preview. Nothing was changed. Preview again to see the current plan.';
     case 'conflict':
-      return 'A row changed while the repair was running, so everything was rolled back. Preview again.';
+      return `${sentence(fallback)} Nothing was changed.`;
     case 'newer_repair':
       return 'A newer repair exists. Undo repairs newest first.';
     case 'already_undone':

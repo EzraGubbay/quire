@@ -46,8 +46,22 @@ const ok = {
   sessions: [],
 };
 
+const members = [
+  { id: 'a', kind: 'lecture', label: 'Lecture 1' },
+  { id: 'b', kind: 'lecture', label: 'Lecture 1 (dup)' },
+];
+const sessions = [...members, { id: 'c', kind: 'lecture', label: 'Lecture 2' }];
+
 const open = async () => {
-  render(<SessionRepairControl slug="x" anomalyId="duplicate_number:lecture:1" />);
+  render(
+    <SessionRepairControl
+      slug="x"
+      anomalyId="duplicate_number:lecture:1"
+      anomalyKind="duplicate_number"
+      sessions={sessions}
+      members={members}
+    />,
+  );
   fireEvent.click(screen.getByTestId('repair-open'));
   await screen.findByTestId('repair-preview');
 };
@@ -88,7 +102,7 @@ describe('SessionRepairControl', () => {
 
   it.each([
     ['stale_preview', /data changed since the preview/],
-    ['conflict', /rolled back/],
+    ['conflict', /raw\. Nothing was changed\./],
     ['internal', /Nothing was changed/],
   ])('shows a clear message for %s and offers Preview again', async (code, text) => {
     apply.mockResolvedValue({ error: 'raw', code });
@@ -98,5 +112,78 @@ describe('SessionRepairControl', () => {
     expect(await screen.findByTestId('repair-error')).toHaveTextContent(text);
     expect(refresh).not.toHaveBeenCalled();
     expect(screen.getByTestId('repair-repreview')).toBeInTheDocument();
+  });
+
+  it('sends keepId for a merge when another duplicate is chosen to survive', async () => {
+    await open();
+    fireEvent.change(screen.getByTestId('repair-member'), { target: { value: 'b' } });
+    await waitFor(() =>
+      expect(preview).toHaveBeenLastCalledWith('x', 'duplicate_number:lecture:1', {
+        kind: 'merge',
+        keepId: 'b',
+      }),
+    );
+  });
+
+  it('sends sessionId and number to renumber, and shows number_taken inline', async () => {
+    const renumberPlan = {
+      ...ok,
+      plan: { ...ok.plan, choice: { kind: 'renumber', sessionId: 'b', number: 3 } },
+    };
+    preview.mockResolvedValueOnce(ok).mockResolvedValueOnce(renumberPlan);
+    await open();
+    fireEvent.click(screen.getAllByTestId('repair-option')[1] as HTMLElement);
+    const input = (await screen.findByTestId('repair-number')) as HTMLInputElement;
+    await waitFor(() => expect(input.value).toBe('3'));
+    preview.mockResolvedValueOnce({ error: 'Lecture 2 is not available.', code: 'number_taken' });
+    fireEvent.change(input, { target: { value: '2' } });
+    fireEvent.blur(input);
+    await waitFor(() =>
+      expect(preview).toHaveBeenLastCalledWith('x', 'duplicate_number:lecture:1', {
+        kind: 'renumber',
+        sessionId: 'b',
+        number: 2,
+      }),
+    );
+    expect(await screen.findByTestId('repair-error')).toHaveTextContent('Lecture 2 is not available.');
+    // The inputs stay, so the owner can fix the number.
+    expect((screen.getByTestId('repair-number') as HTMLInputElement).value).toBe('2');
+    // Preview again keeps the choice instead of falling back to the default.
+    preview.mockResolvedValueOnce(renumberPlan);
+    fireEvent.click(screen.getByTestId('repair-repreview'));
+    await waitFor(() =>
+      expect(preview).toHaveBeenLastCalledWith('x', 'duplicate_number:lecture:1', {
+        kind: 'renumber',
+        sessionId: 'b',
+        number: 2,
+      }),
+    );
+  });
+
+  it('attaches a deck through the picker even when the default preview fails', async () => {
+    preview.mockResolvedValueOnce({
+      error: 'The file name has no number: pick a session.',
+      code: 'choice_not_available',
+    });
+    render(
+      <SessionRepairControl
+        slug="x"
+        anomalyId="unnumbered_deck:d1"
+        anomalyKind="unnumbered_deck"
+        sessions={sessions}
+      />,
+    );
+    fireEvent.click(screen.getByTestId('repair-open'));
+    expect(await screen.findByTestId('repair-error')).toHaveTextContent('pick a session');
+    preview.mockResolvedValueOnce({
+      ...ok,
+      plan: { ...ok.plan, choice: { kind: 'attach', sessionId: 'c' }, options: [ok.plan.options[0]] },
+    });
+    fireEvent.change(screen.getByTestId('repair-attach'), { target: { value: 'c' } });
+    await waitFor(() =>
+      expect(preview).toHaveBeenLastCalledWith('x', 'unnumbered_deck:d1', { kind: 'attach', sessionId: 'c' }),
+    );
+    expect(await screen.findByTestId('repair-steps')).toBeInTheDocument();
+    expect((screen.getByTestId('repair-attach') as HTMLSelectElement).value).toBe('c');
   });
 });

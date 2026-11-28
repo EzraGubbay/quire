@@ -10,7 +10,7 @@ import {
 import type { SessionRepairEntry } from '@/lib/session-repair';
 import { SESSION_LABEL } from '@/lib/sessions';
 import c from './session-check.module.css';
-import { SessionRepairControl } from './session-repair-control';
+import { type RepairSessionChoice, SessionRepairControl } from './session-repair-control';
 import { SessionRepairsList } from './session-repairs-list';
 import s from './settings.module.css';
 
@@ -30,11 +30,14 @@ export function SessionCheckPanel({
   base,
   slug,
   repairs = [],
+  sessions = [],
 }: {
   report: SessionIntegrityReport;
   base: string;
   slug: string;
   repairs?: SessionRepairEntry[];
+  /** Every session of the course: the attach picker for decks without one. */
+  sessions?: RepairSessionChoice[];
 }) {
   const sessionHref = (r: SessionRef) =>
     `${base}/${r.kind === 'lecture' ? 'lectures' : 'recitations'}/${r.id}`;
@@ -154,7 +157,17 @@ export function SessionCheckPanel({
                       data-severity={a.severity}
                     >
                       {evidence(a)}
-                      <SessionRepairControl slug={slug} anomalyId={a.id} />
+                      <SessionRepairControl
+                        slug={slug}
+                        anomalyId={a.id}
+                        anomalyKind={a.kind}
+                        sessions={sessions}
+                        members={
+                          a.kind === 'duplicate_number'
+                            ? a.sessions.map((r) => ({ id: r.id, kind: r.kind, label: r.displayTitle }))
+                            : undefined
+                        }
+                      />
                     </li>
                   ))}
                 </ul>

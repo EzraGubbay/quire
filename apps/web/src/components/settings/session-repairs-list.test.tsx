@@ -63,4 +63,12 @@ describe('SessionRepairsList', () => {
     expect(within(rows[2] as HTMLElement).getByTestId('repair-undone-badge')).toBeInTheDocument();
     expect(within(rows[0] as HTMLElement).getByText('+2 more')).toBeInTheDocument();
   });
+
+  it('renders titles in a bidi isolate', () => {
+    const he = 'מה השעה?';
+    const op: RepairOp = { op: 'moveDoc', docId: 'd', docName: he, from: P, to: P };
+    render(<SessionRepairsList slug="x" repairs={[entry('r1', { ops: [op], canUndo: true })]} />);
+    const isolate = screen.getByText(he);
+    expect(isolate.tagName).toBe('BDI');
+  });
 });

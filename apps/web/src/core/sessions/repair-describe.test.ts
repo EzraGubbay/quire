@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { describeOp, describeRepairError, summarizeOps } from './repair-describe';
+import { describeOp, describeOpParts, describeRepairError, summarizeOps } from './repair-describe';
 import type { RepairOp } from './repair-ops';
 
 const L1 = { id: 'a', kind: 'lecture', label: 'Lecture 1' } as const;
@@ -54,6 +54,17 @@ describe('describeRepairError', () => {
     for (const c of ['stale_preview', 'conflict', 'newer_repair', 'already_undone', 'not_found', 'internal'])
       expect(describeRepairError(c, 'raw')).not.toBe('raw');
     expect(describeRepairError('number_taken', 'raw')).toBe('raw');
+    expect(describeRepairError('conflict', 'Doc x moved.')).toBe('Doc x moved. Nothing was changed.');
+    expect(describeRepairError('conflict', 'Doc x moved')).toBe('Doc x moved. Nothing was changed.');
+    expect(describeRepairError('conflict', 'Doc x moved.')).not.toMatch(/Preview again/);
     expect(describeRepairError(undefined, 'raw')).toBe('raw');
+  });
+});
+
+describe('describeOpParts', () => {
+  it('keeps user text as separate parts', () => {
+    const parts = describeOpParts({ op: 'moveDoc', docId: 'd', docName: 'מה?', from: L1, to: L1b });
+    expect(parts).toContainEqual({ text: 'מה?' });
+    expect(parts).toContainEqual({ text: 'Lecture 1' });
   });
 });
