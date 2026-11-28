@@ -14,7 +14,7 @@ const h = vi.hoisted(() => ({
 
 vi.mock('@/lib/require-session', () => ({ requireSession: vi.fn(async () => ({})) }));
 vi.mock('@/lib/projects', () => ({
-  getProjectBySlug: vi.fn(async () => ({ id: 'p1', slug: 'algo' })),
+  getProjectBySlug: vi.fn(async () => ({ id: 'p1', slug: 'algo', kind: 'course' })),
   projectBase: () => '/c/algo',
 }));
 vi.mock('@/lib/documents', () => ({
@@ -43,7 +43,7 @@ vi.mock('@/lib/sessions', async (importOriginal) => ({
   attachDocumentToSession: h.attachDocumentToSession,
 }));
 
-const { dropSessionFilesAction, moveDeckToSessionAction } = await import('./sessions');
+const { createSessionAction, dropSessionFilesAction, moveDeckToSessionAction } = await import('./sessions');
 
 const lecture = (number: number) => ({ id: `s${number}`, kind: 'lecture', number, title: '' });
 const drop = (name: string, extra: Record<string, string> = {}) => {
@@ -137,5 +137,19 @@ describe('dropSessionFilesAction warnings', () => {
 
   it('still redirects a single clean drop', async () => {
     await expect(drop('sample.pdf')).rejects.toThrow('REDIRECT:/c/algo/lectures/new1');
+  });
+});
+
+describe('research projects have no sessions', () => {
+  it('createSessionAction and dropSessionFilesAction refuse them without creating anything', async () => {
+    const { getProjectBySlug } = await import('@/lib/projects');
+    vi.mocked(getProjectBySlug).mockResolvedValue({ id: 'p2', slug: 'paper', kind: 'research' } as never);
+    const fd = new FormData();
+    fd.set('slug', 'paper');
+    fd.set('kind', 'lecture');
+    expect(await createSessionAction({}, fd)).toEqual({ error: 'Sessions belong to courses.' });
+    expect(await drop('Lecture 3.pdf')).toEqual({ error: 'Sessions belong to courses.' });
+    expect(h.createSession).not.toHaveBeenCalled();
+    expect(h.createDeckDocument).not.toHaveBeenCalled();
   });
 });
