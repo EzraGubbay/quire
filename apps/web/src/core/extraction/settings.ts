@@ -28,9 +28,44 @@ export async function getExtractionMcpMode(db: ExtractionDb): Promise<Extraction
   return parseExtractionMcpMode((await readData(db)).data);
 }
 
-/** Keeps every other key, including siblings under `data.extraction`. RangeError on an unknown mode. */
-export async function setExtractionMcpMode(db: ExtractionDb, mode: ExtractionMcpMode): Promise<void> {
+export interface ExtractionMcpState {
+  mode: ExtractionMcpMode;
+  /** Login that last switched the mode, when recorded. */
+  changedBy?: string;
+  /** ISO timestamp of that switch, when recorded. */
+  changedAt?: string;
+}
+
+/** Pure: the mode plus who changed it and when, from a `settings.data` value. Malformed audit fields are dropped. */
+export function parseExtractionMcpState(data: unknown): ExtractionMcpState {
+  const ex = (data as Data | null | undefined)?.extraction;
+  const o = ex && typeof ex === 'object' ? (ex as { mcpChangedBy?: unknown; mcpChangedAt?: unknown }) : {};
+  const state: ExtractionMcpState = { mode: parseExtractionMcpMode(data) };
+  if (typeof o.mcpChangedBy === 'string' && o.mcpChangedBy) state.changedBy = o.mcpChangedBy;
+  if (typeof o.mcpChangedAt === 'string' && !Number.isNaN(Date.parse(o.mcpChangedAt)))
+    state.changedAt = o.mcpChangedAt;
+  return state;
+}
+
+export async function getExtractionMcpState(db: ExtractionDb): Promise<ExtractionMcpState> {
+  return parseExtractionMcpState((await readData(db)).data);
+}
+
+/**
+ * Keeps every other key, including siblings under `data.extraction`. RangeError on an unknown mode.
+ * System-wide: `opts.by` (the acting login) and `opts.at` are recorded as `mcpChangedBy` / `mcpChangedAt`.
+ */
+export async function setExtractionMcpMode(
+  db: ExtractionDb,
+  mode: ExtractionMcpMode,
+  opts: { by?: string; at?: Date } = {},
+): Promise<void> {
   if (!EXTRACTION_MCP_MODES.includes(mode))
     throw new RangeError(`unknown extraction.mcp mode: ${String(mode)}`);
-  await mergeSettingsKey(db, 'extraction', { mcp: mode });
+  const patch: Record<string, unknown> = { mcp: mode };
+  if (opts.by) {
+    patch.mcpChangedBy = opts.by;
+    patch.mcpChangedAt = (opts.at ?? new Date()).toISOString();
+  }
+  await mergeSettingsKey(db, 'extraction', patch);
 }

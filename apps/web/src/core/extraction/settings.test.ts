@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_EXTRACTION_MCP_MODE, parseExtractionMcpMode } from './settings';
+import { DEFAULT_EXTRACTION_MCP_MODE, parseExtractionMcpMode, parseExtractionMcpState } from './settings';
 
 describe('parseExtractionMcpMode', () => {
   it('defaults to legacy for anything but an exact v2', () => {
@@ -18,5 +18,29 @@ describe('parseExtractionMcpMode', () => {
 
   it('reads v2', () => {
     expect(parseExtractionMcpMode({ extraction: { mcp: 'v2' } })).toBe('v2');
+  });
+});
+
+describe('parseExtractionMcpState', () => {
+  it('reads mode, actor and time', () => {
+    const at = '2026-11-28T10:00:00.000Z';
+    expect(
+      parseExtractionMcpState({ extraction: { mcp: 'v2', mcpChangedBy: 'ezra', mcpChangedAt: at } }),
+    ).toEqual({ mode: 'v2', changedBy: 'ezra', changedAt: at });
+  });
+
+  it('defaults to legacy with no audit fields for missing or malformed data', () => {
+    for (const d of [
+      undefined,
+      {},
+      { extraction: { mcp: 'v2', mcpChangedBy: 5, mcpChangedAt: 'not a date' } },
+      { extraction: { mcpChangedBy: '', mcpChangedAt: 7 } },
+    ]) {
+      const st = parseExtractionMcpState(d);
+      expect(st.changedBy).toBeUndefined();
+      expect(st.changedAt).toBeUndefined();
+    }
+    expect(parseExtractionMcpState({}).mode).toBe('legacy');
+    expect(parseExtractionMcpState({ extraction: { mcp: 'v2', mcpChangedBy: 5 } }).mode).toBe('v2');
   });
 });

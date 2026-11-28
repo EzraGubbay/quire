@@ -8,7 +8,7 @@ import { eq } from 'drizzle-orm';
 import { afterAll, describe, expect, it } from 'vitest';
 import { db, getSql } from '@/db/client';
 import { settings } from '@/db/schema';
-import { getExtractionMcpMode, setExtractionMcpMode } from './settings';
+import { getExtractionMcpMode, getExtractionMcpState, setExtractionMcpMode } from './settings';
 import type { ExtractionDb } from './store';
 
 const run = process.env.QUIRE_DB_TESTS === '1' && !!process.env.DATABASE_URL;
@@ -72,5 +72,14 @@ describe.skipIf(!run)('extraction.mcp setting (integration)', () => {
     });
     expect(err).toBeInstanceOf(RangeError);
     expect(unchanged).toBe(true);
+  });
+
+  it('records who changed the mode and when', async () => {
+    let state: Awaited<ReturnType<typeof getExtractionMcpState>> | undefined;
+    await rolledBack(async (tx) => {
+      await setExtractionMcpMode(tx, 'v2', { by: 'ezra', at: new Date('2026-11-28T10:00:00Z') });
+      state = await getExtractionMcpState(tx);
+    });
+    expect(state).toEqual({ mode: 'v2', changedBy: 'ezra', changedAt: '2026-11-28T10:00:00.000Z' });
   });
 });
