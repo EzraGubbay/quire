@@ -1,6 +1,6 @@
 import { PptxError } from './errors';
 import { explicitRtl, KNOWN_MC, letterRtl, mcBranch, paragraphParts, tableText } from './paragraph';
-import { chartText } from './parts';
+import { chartText, diagramText } from './parts';
 import type { PptxPackage, Rel, SlideRef } from './presentation';
 import { child, children, path, type XNode } from './xml';
 
@@ -33,8 +33,11 @@ export const noFlags = (): SlideFlags => ({
 export const MIN_FIGURE_AREA = 0.05;
 /** ...and each of its sides is at least this fraction of the slide side (icons, logos and thin banners are not). */
 export const MIN_FIGURE_SIDE = 0.1;
-/** An auxiliary part (chart, diagram data) larger than this is not parsed; its frame is still flagged. */
+/** An auxiliary part (chart, diagram data, notes) larger than this is not parsed; its frame is still flagged. */
 export const MAX_AUX_PART_BYTES = 1024 * 1024;
+
+/** The `[diagram]` label is Latin whatever the nodes' language: direction comes from the nodes. */
+const DIAGRAM_LABEL = /^\[diagram\]/;
 
 /** Slide coordinates in EMU. */
 interface Box {
@@ -133,7 +136,7 @@ function groupLocal(x: XNode): Tx | undefined {
 }
 
 /**
- * Reads one related part (chart, diagram data) through `fn`. Gives undefined, and never throws, when the
+ * Reads one related part (chart, diagram data, notes) through `fn`. Gives undefined, and never throws, when the
  * relationship is missing, of another type or points at the slide itself, when the part is larger than
  * `MAX_AUX_PART_BYTES`, or when it is missing or malformed (a PptxError). The parsed part is always released.
  * The part's own relationships are never read. Anything that is not a PptxError is rethrown.
@@ -223,7 +226,12 @@ function walk(nodes: XNode[], t: Tx, top: boolean, ctx: Ctx): Block[] {
         ctx.flags.chart = true;
         const rid = (data && (child(data, 'c:chart') ?? child(data, 'cx:chart')))?.attrs['r:id'];
         add(ctx.aux(rid, /\/chart(Ex)?$/i, chartText) ?? '', mapBox(rawBox(child(n, 'p:xfrm')), t));
-      } else if (uri.endsWith('/diagram')) ctx.flags.smartArt = true;
+      } else if (uri.endsWith('/diagram')) {
+        ctx.flags.smartArt = true;
+        const rid = (data && child(data, 'dgm:relIds'))?.attrs['r:dm'];
+        const text = ctx.aux(rid, /\/diagramData$/, (r) => diagramText(r, ctx.onMath)) ?? '';
+        add(text, mapBox(rawBox(child(n, 'p:xfrm')), t), letterRtl(text.replace(DIAGRAM_LABEL, '')));
+      }
     } else if (n.name === 'p:grpSp' && !isHidden(n)) {
       const x = path(n, 'p:grpSpPr', 'a:xfrm');
       const local = x && groupLocal(x);

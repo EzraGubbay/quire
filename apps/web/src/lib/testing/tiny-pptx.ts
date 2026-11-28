@@ -175,6 +175,50 @@ export const graphicFrame = (uriSuffix: 'chart' | 'diagram', box: TinyBox): stri
   `<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="6" name="Frame"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr>` +
   `${xfrm(box, 'p:xfrm')}<a:graphic><a:graphicData uri="${NS_A}/${uriSuffix}"/></a:graphic></p:graphicFrame>`;
 
+const NS_DGM = 'http://schemas.openxmlformats.org/drawingml/2006/diagram';
+
+/** A SmartArt graphicFrame whose data model is the slide relationship `rid`. */
+export const diagramFrame = (rid: string, box: TinyBox): string =>
+  `<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="8" name="Diagram"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr>` +
+  `${xfrm(box, 'p:xfrm')}<a:graphic><a:graphicData uri="${NS_DGM}"><dgm:relIds xmlns:dgm="${NS_DGM}" r:dm="${rid}" r:lo="rIdLo" r:qs="rIdQs" r:cs="rIdCs"/></a:graphicData></a:graphic></p:graphicFrame>`;
+
+/** A SmartArt node: `parent` is another node's id (default: a child of the document point). */
+export interface TinyDiagramNode {
+  id: string;
+  text: string;
+  parent?: string;
+  /** Position among its siblings (srcOrd); default: the node's index. */
+  ord?: number;
+}
+
+/**
+ * A SmartArt data part. Besides the node points it writes the document point, a parTrans and a sibTrans point
+ * per node and one presOf connection, as PowerPoint does, so readers must filter them out.
+ */
+export const diagramData = (
+  nodes: TinyDiagramNode[],
+  opts: { cat?: string; loTypeId?: string } = {},
+): string => {
+  const pt = (n: TinyDiagramNode) =>
+    `<dgm:pt modelId="${n.id}"><dgm:prSet/><dgm:spPr/><dgm:t><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US"/><a:t>${escapeXml(n.text)}</a:t></a:r></a:p></dgm:t></dgm:pt>`;
+  const aux = nodes.flatMap((n) => [
+    `<dgm:pt modelId="${n.id}-par" type="parTrans" cxnId="${n.id}-c"><dgm:prSet/><dgm:spPr/><dgm:t><a:bodyPr/><a:p><a:endParaRPr lang="en-US"/></a:p></dgm:t></dgm:pt>`,
+    `<dgm:pt modelId="${n.id}-sib" type="sibTrans" cxnId="${n.id}-c"><dgm:prSet/><dgm:spPr/><dgm:t><a:bodyPr/><a:p><a:endParaRPr lang="en-US"/></a:p></dgm:t></dgm:pt>`,
+  ]);
+  const doc =
+    `<dgm:pt modelId="doc" type="doc"><dgm:prSet${opts.cat ? ` loCatId="${opts.cat}"` : ''}${opts.loTypeId ? ` loTypeId="${opts.loTypeId}"` : ''}/><dgm:spPr/>` +
+    `<dgm:t><a:bodyPr/><a:p><a:endParaRPr lang="en-US"/></a:p></dgm:t></dgm:pt>`;
+  const cxns = nodes.map(
+    (n, i) =>
+      `<dgm:cxn modelId="${n.id}-c" srcId="${n.parent ?? 'doc'}" destId="${n.id}" srcOrd="${n.ord ?? i}" destOrd="0" parTransId="${n.id}-par" sibTransId="${n.id}-sib"/>`,
+  );
+  const presOf = `<dgm:cxn modelId="presOf1" type="presOf" srcId="${nodes[0]?.id ?? 'doc'}" destId="pres1" srcOrd="0" destOrd="0"/>`;
+  return (
+    `${DECL}<dgm:dataModel xmlns:dgm="${NS_DGM}" xmlns:a="${NS_A}"><dgm:ptLst>${doc}${nodes.map(pt).join('')}${aux.join('')}</dgm:ptLst>` +
+    `<dgm:cxnLst>${cxns.join('')}${presOf}</dgm:cxnLst></dgm:dataModel>`
+  );
+};
+
 const NS_C = 'http://schemas.openxmlformats.org/drawingml/2006/chart';
 
 const NS_CX = 'http://schemas.microsoft.com/office/drawing/2014/chartex';

@@ -5,6 +5,8 @@ import {
   chartexXml,
   chartFrame,
   chartXml,
+  diagramData,
+  diagramFrame,
   fld,
   graphicFrame,
   group,
@@ -439,6 +441,64 @@ describe('tables, frames and alternate content', () => {
     expect(r.text).toBe('');
     expect(r.flags.chart).toBe(true);
     expect(r.flags.smartArt).toBe(true);
+  });
+
+  it('S26e reads SmartArt through its data relationship, in Hebrew too', () => {
+    const rels = [{ id: 'rId9', type: 'diagramData', target: '../diagrams/data1.xml' }];
+    const nodes = [
+      { id: 'a', text: '\u05D0' },
+      { id: 'b', text: '\u05D1' },
+    ];
+    const pkg = openPptx(
+      tinyPptx([{ shapes: [diagramFrame('rId9', bx(0, 0, 4 * IN, 3 * IN))], rels }], {
+        extra: { 'ppt/diagrams/data1.xml': diagramData(nodes, { cat: 'process' }) },
+      }),
+    );
+    const r = readSlide(pkg, pkg.slides[0] as SlideRef);
+    expect(r.text).toBe('[diagram] \u05D0 \u2192 \u05D1');
+    expect(r.flags.smartArt).toBe(true);
+  });
+
+  it('S26f keeps the SmartArt flag and never throws when the data part is unusable', () => {
+    const rels = [{ id: 'rId9', type: 'diagramData', target: '../diagrams/data1.xml' }];
+    const cases: Record<string, TinyPptxOptions['extra']> = {
+      'a missing part': {},
+      'a malformed part': { 'ppt/diagrams/data1.xml': '<dgm:dataModel><oops></dgm:dataModel>' },
+      'a wrong root': { 'ppt/diagrams/data1.xml': '<p:sld xmlns:p="u"/>' },
+    };
+    for (const [label, extra] of Object.entries(cases)) {
+      const pkg = openPptx(
+        tinyPptx(
+          [{ shapes: [diagramFrame('rId9', bx(0, 0)), sp([para('after')], { box: bx(0, IN) })], rels }],
+          {
+            extra,
+          },
+        ),
+      );
+      const r = readSlide(pkg, pkg.slides[0] as SlideRef);
+      expect([label, r.text, r.flags.smartArt]).toEqual([label, 'after', true]);
+    }
+  });
+
+  it('S26g reads a Hebrew diagram and Hebrew text in one row right to left', () => {
+    const rels = [{ id: 'rId9', type: 'diagramData', target: '../diagrams/data1.xml' }];
+    const pkg = openPptx(
+      tinyPptx(
+        [
+          {
+            shapes: [
+              diagramFrame('rId9', bx(0, 0, 4 * IN, IN)),
+              sp([para('\u05E9\u05DC\u05D5\u05DD', { rtl: true })], { box: bx(6 * IN, 0, 4 * IN, IN) }),
+            ],
+            rels,
+          },
+        ],
+        { extra: { 'ppt/diagrams/data1.xml': diagramData([{ id: 'a', text: '\u05D0' }], { cat: 'list' }) } },
+      ),
+    );
+    expect(readSlide(pkg, pkg.slides[0] as SlideRef).text).toBe(
+      '\u05E9\u05DC\u05D5\u05DD\n\n[diagram] \u05D0',
+    );
   });
 
   it('S26a reads a chart title and series names behind the frame', () => {
