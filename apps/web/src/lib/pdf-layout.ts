@@ -400,8 +400,20 @@ function hasBase(
 
 /** A superscript marker (a footnote number or sign) with nothing before it on the line. */
 const FOOTNOTE_MARK = /^[\p{Nd}*\u2020\u2021\u00A7]{1,3}$/u;
+/** Most letters of the line are right-to-left (a Latin word inside a Hebrew line does not make it left-to-right). */
+function rtlLineOf(line: Line): boolean {
+  let rtl = 0;
+  let other = 0;
+  for (const it of line.items) {
+    for (const c of it.str) {
+      if (RTL_LETTER.test(c)) rtl++;
+      else if (LETTER.test(c)) other++;
+    }
+  }
+  return rtl > other;
+}
 const atLineStart = (span: [number, number], line: Line): boolean =>
-  line.items.some((it) => it.rtl) ? span[1] >= line.maxX - 0.01 : span[0] <= line.minX + 0.01;
+  rtlLineOf(line) ? span[1] >= line.maxX - 0.01 : span[0] <= line.minX + 0.01;
 
 /** Items (in the order given) as tokens: plain items, `_x` / `^{…}` scripts and `a/b` stacked fractions. */
 function tokenize(ordered: Item[], line: Line, stats: Stats, rules: Rules = V1_RULES): Token[] {
@@ -453,7 +465,7 @@ function tokenize(ordered: Item[], line: Line, stats: Stats, rules: Rules = V1_R
         // No base to hang on: a footnote marker at the start of the line, otherwise plain text.
         const body = groupText(g);
         const marker = g.role === 'sup' && FOOTNOTE_MARK.test(body) && atLineStart(span, line);
-        const rtlLine = line.items.some((it) => it.rtl);
+        const rtlLine = rtlLineOf(line);
         push(marker ? `[${body}]` : body, g.space || (marker && rtlLine), [g]);
         if (marker) (tokens[tokens.length - 1] as Token).marker = true;
         forceSpace = marker && !rtlLine;
@@ -657,6 +669,8 @@ function layoutLine(line: Line, ctx: PageContext, stats: Stats, rules: Rules = V
     const tokens = tokenize(items, line, stats, rules);
     return [{ text: tokens.map((t) => (t.space ? ' ' : '') + t.text).join(''), r: false }];
   }
+  const boxes = rules.v2 ? splitBoxes(items) : [items];
+  if (boxes.length > 1) return layoutBoxes(boxes, ctx, stats, rules);
   return ctx.visualOrder
     ? layoutVisualLine(items, line, ctx, stats, rules)
     : layoutLogicalLine(items, line, ctx, stats, rules);
@@ -716,9 +730,9 @@ export function layoutPage(items: PdfTextItem[], opts: LayoutOptions = {}): Page
   return layoutLines(buildLines(items), V1_RULES);
 }
 
-function layoutLines(lines: Line[], rules: Rules): PageLayout {
+function layoutLines(lines: Line[], rules: Rules, stacked = 0): PageLayout {
   const ctx = pageContext(lines);
-  const stats: Stats = { scripts: 0, stacked: 0 };
+  const stats: Stats = { scripts: 0, stacked };
   const laid = lines.map((line) => layoutLine(line, ctx, stats, rules));
   // TeX stores bracket *shapes* (a "(" glyph closes a right-to-left parenthesis); Word stores the logical
   // character. Whichever reading balances more lines wins for the whole page.
@@ -740,7 +754,11 @@ function layoutLines(lines: Line[], rules: Rules): PageLayout {
 /** Layout v2: the v1 pipeline plus the repairs below (each one is opt-in through `version: 2`). */
 function layoutPageV2(items: PdfTextItem[]): PageLayout {
   const repaired = repairGlyphs(items);
-  return { ...layoutLines(buildLines(repaired.items), V2_RULES), unmapped: repaired.unmapped };
+  const fractions = stackFractions(repaired.items);
+  return {
+    ...layoutLines(rejoinSplits(buildLines(fractions.items)), V2_RULES, fractions.stacked),
+    unmapped: repaired.unmapped,
+  };
 }
 
 /**
@@ -752,6 +770,10 @@ const codeLines = new WeakMap<Line, boolean>();
 function isCodeLine(line: Line): boolean {
   const known = codeLines.get(line);
   if (known !== undefined) return known;
+  if (!line.items.some((it) => it.mono)) {
+    codeLines.set(line, false);
+    return false;
+  }
   let mono = 0;
   let monoLetters = 0;
   let all = 0;
@@ -796,6 +818,12 @@ const STACKABLE =
  */
 const duplicateDelimiter = (prev: Item, it: Item): boolean => {
   const dy = Math.abs(prev.y - it.y);
+  // Fake bold: the same text painted again a hair away.
+  const advance = it.width / Math.max(codePoints(it.str).length, 1);
+  const shadow = Math.min(0.1 * it.fontSize, 0.5 * advance || 0.1 * it.fontSize);
+  if (prev.str === it.str && Math.abs(prev.x - it.x) < shadow && dy < 0.25 * it.fontSize) {
+    return prev.str.trim() !== '';
+  }
   return (
     prev.str === it.str &&
     STACKABLE.test(it.str) &&
@@ -834,17 +862,53 @@ const SYMBOL_PIECES: Record<string, string> = {
   '\uF8EA': '\u2122',
 };
 const SYMBOL_PIECE = /[\uF8E5-\uF8FE]/;
+const NEEDS_REPAIR = /(?![\t\n])[\p{Cc}\uF8E5-\uF8FE]/u;
 const BOTTOM_PIECE = /[\uF8ED\uF8F8\uF8F0\uF8FB\uF8F3\uF8FE]/;
 const SYMBOL_PIECES_G = /[\uF8E5-\uF8FE]/g;
 
+const wordEdge = /[\p{L}\p{Nd}]/u;
+const isNarrowControl = (it: PdfTextItem): boolean =>
+  it.width > 0 && it.width < 0.4 * it.fontSize && it.str.replace(CONTROL, '') === '' && it.str !== '';
+
+/**
+ * Fonts that really draw a space as a glyph with no text mapping show up as the same narrow control-only item
+ * again and again between words. A control-only item counts as such a space glyph only when the same font and
+ * character recur at least three times with a letter or digit on both sides; one that does not (a lone `*` or
+ * `·` in a narrow font) is a missing glyph.
+ */
+function spaceGlyphKeys(items: PdfTextItem[]): Set<string> {
+  const counts = new Map<string, number>();
+  for (let i = 0; i < items.length; i++) {
+    const it = items[i] as PdfTextItem;
+    if (!isNarrowControl(it)) continue;
+    let before = i - 1;
+    while (before >= 0 && (items[before] as PdfTextItem).str.trim() === '') before--;
+    let after = i + 1;
+    while (after < items.length && (items[after] as PdfTextItem).str.trim() === '') after++;
+    const left = (items[before]?.str.trimEnd() ?? '').slice(-1);
+    const right = (items[after]?.str.trimStart() ?? '').slice(0, 1);
+    if (!wordEdge.test(left) || !wordEdge.test(right)) continue;
+    const key = `${it.fontName}|${it.str}`;
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return new Set([...counts].filter(([, n]) => n >= 3).map(([key]) => key));
+}
+
 function repairGlyphs(items: PdfTextItem[]): { items: PdfTextItem[]; unmapped: number } {
   let unmapped = 0;
+  let touched = false;
+  const spaces = items.some(isNarrowControl) ? spaceGlyphKeys(items) : new Set<string>();
   const out = items.map((it) => {
+    if (!NEEDS_REPAIR.test(it.str)) return it;
+    touched = true;
     const hasControl = HAS_CONTROL.test(it.str);
     const hasPiece = SYMBOL_PIECE.test(it.str);
     if (!hasControl && !hasPiece) return it;
-    // A zero-width control glyph is pdf.js's stand-in for a space-like glyph, not missing content.
-    if (hasControl && it.width === 0 && it.str.replace(CONTROL, '') === '') return { ...it, str: '' };
+    // A zero-width control glyph is pdf.js's stand-in for a space-like glyph, not missing content; so is a
+    // narrow one that recurs between words (see spaceGlyphKeys).
+    if (hasControl && it.str.replace(CONTROL, '') === '') {
+      if (it.width === 0 || spaces.has(`${it.fontName}|${it.str}`)) return { ...it, str: '' };
+    }
     let str = it.str.replace(CONTROL, () => {
       unmapped++;
       return UNMAPPED;
@@ -852,7 +916,7 @@ function repairGlyphs(items: PdfTextItem[]): { items: PdfTextItem[]; unmapped: n
     if (hasPiece) str = str.replace(SYMBOL_PIECES_G, (c) => SYMBOL_PIECES[c] ?? '');
     return { ...it, str };
   });
-  return { items: centrePieces(out, items), unmapped };
+  return touched ? { items: centrePieces(out, items), unmapped } : { items, unmapped };
 }
 
 /**
@@ -891,4 +955,316 @@ function centrePieces(repaired: PdfTextItem[], original: PdfTextItem[]): PdfText
   }
   flush();
   return out;
+}
+
+// ---- v2: rejoin a word split across the content order --------------------------------------------------------
+
+/** The character at the `side` edge of an item as it is drawn (a right-to-left string is logical: its first character is at the right). */
+function edgeChar(it: Item, side: 'left' | 'right'): string {
+  const chars = codePoints(it.str.trim());
+  return (side === 'right') === it.rtl ? (chars[0] ?? '') : (chars[chars.length - 1] ?? '');
+}
+
+const sameKind = (a: string, b: string): boolean =>
+  (LETTER.test(a) && LETTER.test(b)) || (DIGIT.test(a) && DIGIT.test(b));
+
+/**
+ * One visual line can reach the content stream in pieces with other lines painted in between ("1" of 10, then
+ * the next line, then "0"; "Lab" ... "el"). buildLines only merges consecutive fragments. Put such pieces back
+ * together when a later line sits on the baseline of an earlier one and touches one end of it, letter to
+ * letter or digit to digit. Two columns never qualify: their gap is far above a third of an em.
+ */
+function rejoinSplits(lines: Line[]): Line[] {
+  let current = lines;
+  // Baselines are bucketed in a fixed unit for the page (half the median font size) and searched one bucket
+  // either way, so lines of slightly different sizes still meet.
+  const sizes = lines.map((l) => l.fs).sort((a, b) => a - b);
+  const unit = 0.5 * (sizes[Math.floor(sizes.length / 2)] ?? 10);
+  for (let pass = 0; pass < 4; pass++) {
+    const out: Line[] = [];
+    // Earlier lines by baseline (in half-em steps), so the search stays close to linear.
+    const buckets = new Map<number, number[]>();
+    const keyOf = (l: Line) => Math.round(l.y / unit);
+    const register = (l: Line, at: number) => {
+      const k = keyOf(l);
+      const list = buckets.get(k);
+      if (list) list.push(at);
+      else buckets.set(k, [at]);
+    };
+    let merged = false;
+    for (const b of current) {
+      let joined = false;
+      for (let d = -1; d <= 1 && !joined; d++) {
+        for (const at of buckets.get(keyOf(b) + d) ?? []) {
+          const a = out[at] as Line;
+          const together = joinTouching(a, b);
+          if (!together) continue;
+          out[at] = together;
+          register(together, at);
+          joined = merged = true;
+          break;
+        }
+      }
+      if (!joined) {
+        out.push(b);
+        register(b, out.length - 1);
+      }
+    }
+    current = out;
+    if (!merged) break;
+  }
+  return current;
+}
+
+function joinTouching(a: Line, b: Line): Line | undefined {
+  const em = Math.max(a.fs, b.fs);
+  if (Math.abs(a.y - b.y) >= SAME_LINE * em || Math.abs(a.fs - b.fs) > 0.1 * em) return undefined;
+  const near = (gap: number) => gap >= -0.1 * em && gap < 0.3 * em;
+  const edge = (l: Line, side: 'left' | 'right'): Item =>
+    l.items.reduce((p, q) => (side === 'left' ? (q.x < p.x ? q : p) : q.right > p.right ? q : p));
+  const bOnRight = near(b.minX - a.maxX);
+  const bOnLeft = !bOnRight && near(a.minX - b.maxX);
+  if (!bOnRight && !bOnLeft) return undefined;
+  const [left, right] = bOnRight ? [a, b] : [b, a];
+  const l = edgeChar(edge(left, 'right'), 'right');
+  const r = edgeChar(edge(right, 'left'), 'left');
+  if (!sameKind(l, r)) return undefined;
+  // Right-to-left letters are read from the right: the leftmost piece comes last.
+  const logical = RTL_LETTER.test(l) && RTL_LETTER.test(r);
+  return lineOf(logical ? [...right.items, ...left.items] : [...left.items, ...right.items]);
+}
+
+// ---- v2: boxes on one baseline of a right-to-left line -------------------------------------------------------
+
+/**
+ * Cells and boxes that merely share a baseline (a table row, a caption box next to a Hebrew box) are not one
+ * run of text, but resolving them as one paragraph glues them in the wrong order. Cut a line at gaps of 1.5 em,
+ * or 0.8 em where the font size jumps by a quarter. Limits stay with the item above or below which they sit.
+ */
+function splitBoxes(items: Item[]): Item[][] {
+  const flow = items.filter((it) => !it.limit).sort((a, b) => a.x - b.x);
+  if (flow.length < 2) return [items];
+  const edges: { x0: number; x1: number }[] = [];
+  let reach = Number.NEGATIVE_INFINITY;
+  let prev: Item | undefined;
+  for (const it of flow) {
+    if (prev) {
+      const gap = it.x - reach;
+      const em = Math.max(prev.fontSize, it.fontSize);
+      const jump = Math.max(prev.fontSize, it.fontSize) / Math.min(prev.fontSize, it.fontSize);
+      if (gap >= 1.5 * em || (gap >= 0.8 * em && jump >= 1.25)) edges.push({ x0: it.x, x1: it.right });
+      else
+        (edges[edges.length - 1] as { x1: number }).x1 = Math.max(it.right, edges[edges.length - 1]?.x1 ?? 0);
+    } else {
+      edges.push({ x0: it.x, x1: it.right });
+    }
+    reach = Math.max(reach, it.right);
+    prev = it;
+  }
+  if (edges.length < 2) return [items];
+  const boxOf = (it: Item): number => {
+    const mid = (it.x + it.right) / 2;
+    let best = 0;
+    let bestDist = Number.POSITIVE_INFINITY;
+    edges.forEach((e, i) => {
+      const dist = mid < e.x0 ? e.x0 - mid : mid > e.x1 ? mid - e.x1 : 0;
+      if (dist < bestDist) {
+        best = i;
+        bestDist = dist;
+      }
+    });
+    return best;
+  };
+  const boxes: Item[][] = edges.map(() => []);
+  for (const it of items) (boxes[boxOf(it)] as Item[]).push(it);
+  return boxes.filter((b) => b.length > 0);
+}
+
+/** Each box is laid out on its own (so it gets its own base direction), then the boxes follow in reading order. */
+function layoutBoxes(boxes: Item[][], ctx: PageContext, stats: Stats, rules: Rules): Piece[] {
+  // A line that is mostly right-to-left reads right to left whatever the page is; otherwise the page decides.
+  const ordered = ctx.rtlDominant || rtlLineOf(lineOf(boxes.flat())) ? boxes.slice().reverse() : boxes;
+  const pieces: Piece[] = [];
+  for (const items of ordered) {
+    const line = lineOf(items);
+    if (pieces.length > 0) pieces.push({ text: ' ', r: false });
+    if (!items.some((it) => it.rtl)) {
+      const tokens = tokenize(items, line, stats, rules);
+      pieces.push({ text: tokens.map((t) => (t.space ? ' ' : '') + t.text).join(''), r: false });
+    } else if (ctx.visualOrder) {
+      pieces.push(...layoutVisualLine(items, line, ctx, stats, rules));
+    } else {
+      pieces.push(...layoutLogicalLine(items, line, ctx, stats, rules));
+    }
+  }
+  return pieces;
+}
+
+// ---- v2: full-size stacked fractions -------------------------------------------------------------------------
+
+const WHITESPACE = /\s/u;
+const OPENING_DELIMITER = /[([{|\u27E8\u2308\u230A]$/u;
+/** What may stand next to a fraction: an item that is just an arithmetic or relation sign (not a hyphen). */
+/** An operator at either end of an item's string (pdf.js may pad it with a space). */
+const FRACTION_EDGE =
+  /^\s*[=+\u2212\u00B7\u22C5\u00D7\u2217<>\u2264\u2265\u2248\u223C\u2260\u2208]|[=+\u2212\u00B7\u22C5\u00D7\u2217<>\u2264\u2265\u2248\u223C\u2260\u2208]\s*$/u;
+const FRACTION_OPERATOR = /^[=+\u2212\u00B7\u22C5\u00D7\u2217<>\u2264\u2265\u2248\u223C\u2260\u2208]$/u;
+
+/**
+ * Word, OMML and TeX displays set a fraction as two full-size items, numerator over denominator, centred on
+ * an operator's baseline. Nothing marks them as a fraction (they are not script size), and their distance equals
+ * a line gap, so they came out as separate lines. Rewrite such a pair, when an operator stands beside it at its
+ * middle height, as one item "a/b" on that baseline. Best effort: without an operator beside it (a table cell
+ * above another) nothing is rewritten. Items are bucketed by height, so the search stays close to linear.
+ */
+function stackFractions(items: PdfTextItem[]): { items: PdfTextItem[]; stacked: number } {
+  // Nothing to do without an operator item (checked on the raw strings, cheaply).
+  if (!items.some((it) => FRACTION_EDGE.test(it.str))) return { items, stacked: 0 };
+  const text = items.map((it) => it.str.trim());
+  const candidates = items.map((it, i) => {
+    const t = text[i] as string;
+    if (it.rtl || t.length < 1 || t.length > 8 || WHITESPACE.test(t)) return false;
+    // Equal-width code-like runs are not fractions.
+    return !(it.mono && it.width / (Math.max(codePoints(it.str).length, 1) * it.fontSize) >= 0.52);
+  });
+  const candidate = (i: number): boolean => candidates[i] as boolean;
+  // pdf.js appends the space it saw after an item to its string and width: measure the visible text only.
+  const widthOf = (i: number): number => {
+    const it = items[i] as PdfTextItem;
+    return it.str.length === 0 ? 0 : (it.width * (text[i] as string).length) / it.str.length;
+  };
+  const bucket = (y: number) => Math.floor(y / 2);
+  const byHeight = new Map<number, number[]>();
+  items.forEach((it, i) => {
+    const k = bucket(it.y);
+    const list = byHeight.get(k);
+    if (list) list.push(i);
+    else byHeight.set(k, [i]);
+  });
+  const itemsAt = (y: number, reach: number): number[] => {
+    const found: number[] = [];
+    for (let k = bucket(y - reach); k <= bucket(y + reach); k++) {
+      for (const i of byHeight.get(k) ?? [])
+        if (Math.abs((items[i] as PdfTextItem).y - y) <= reach) found.push(i);
+    }
+    return found;
+  };
+  // Another numerator-over-denominator column next to this one with no operator between them is a matrix.
+  const hasSiblingColumn = (a: number, b: number, x0: number, x1: number, mid: number): boolean => {
+    const top = items[a] as PdfTextItem;
+    const bottom = items[b] as PdfTextItem;
+    const reach = 1.5 * top.fontSize;
+    const beside = (y: number): number[] =>
+      itemsAt(y, 0.35 * top.fontSize).filter((j) => {
+        if (j === a || j === b || !candidate(j)) return false;
+        const it = items[j] as PdfTextItem;
+        const rightGap = it.x - x1;
+        const leftGap = x0 - (it.x + widthOf(j));
+        return (
+          (rightGap >= -0.1 * top.fontSize && rightGap <= reach) ||
+          (leftGap >= -0.1 * top.fontSize && leftGap <= reach)
+        );
+      });
+    for (const t of beside(top.y)) {
+      const tt = items[t] as PdfTextItem;
+      const tx1 = tt.x + widthOf(t);
+      const twin = beside(bottom.y).some((u) => {
+        const ut = items[u] as PdfTextItem;
+        return Math.min(tx1, ut.x + widthOf(u)) - Math.max(tt.x, ut.x) > 0;
+      });
+      if (!twin) continue;
+      const [lo, hi] = tt.x >= x1 - 0.1 * top.fontSize ? [x1, tt.x] : [tx1, x0];
+      const operatorBetween = itemsAt(mid, 0.35 * top.fontSize).some((i) => {
+        const it = items[i] as PdfTextItem;
+        return (
+          FRACTION_OPERATOR.test(text[i] as string) &&
+          it.x >= lo - 0.1 * top.fontSize &&
+          it.x <= hi + 0.1 * top.fontSize
+        );
+      });
+      if (!operatorBetween) return true;
+    }
+    return false;
+  };
+  const out = items.slice();
+  const used = new Set<number>();
+  let stacked = 0;
+  // Start from the operators (there are few): the pair must sit beside one, centred on its height.
+  for (let m = 0; m < items.length; m++) {
+    const anchor = items[m] as PdfTextItem;
+    if (!FRACTION_OPERATOR.test(text[m] as string)) continue;
+    const fs = anchor.fontSize;
+    const mLeft = anchor.x;
+    const mRight = anchor.x + widthOf(m);
+    // Candidates above and below the operator.
+    const beside = (lo: number, hi: number): number[] => {
+      const found: number[] = [];
+      for (let k = bucket(lo); k <= bucket(hi); k++) {
+        for (const i of byHeight.get(k) ?? []) {
+          if (i === m || used.has(i) || !candidate(i)) continue;
+          const it = items[i] as PdfTextItem;
+          if (it.x <= mRight + fs + 1 && it.x + widthOf(i) >= mLeft - fs - 1) found.push(i);
+        }
+      }
+      return found;
+    };
+    const tops = beside(anchor.y + 0.25 * fs, anchor.y + 1.3 * fs);
+    const bottoms = beside(anchor.y - 1.3 * fs, anchor.y - 0.25 * fs);
+    search: for (const a of tops) {
+      const top = items[a] as PdfTextItem;
+      if (top.fontSize < 0.8 * fs) continue;
+      const topW = widthOf(a);
+      // Cheap horizontal gate: within a em of the operator on either side.
+      if (top.x > mRight + fs + 1 || top.x + topW < mLeft - fs - 1) continue;
+      for (const b of bottoms) {
+        if (used.has(b)) continue;
+        const bottom = items[b] as PdfTextItem;
+        const bottomW = widthOf(b);
+        const dy = top.y - bottom.y;
+        if (dy < 0.6 * top.fontSize || dy > 1.8 * top.fontSize) continue;
+        if (Math.abs(top.fontSize - bottom.fontSize) > 0.15 * Math.max(top.fontSize, bottom.fontSize))
+          continue;
+        const overlap = Math.min(top.x + topW, bottom.x + bottomW) - Math.max(top.x, bottom.x);
+        if (overlap <= 0 || overlap < 0.5 * Math.min(topW, bottomW)) continue;
+        const mid = (top.y + bottom.y) / 2;
+        if (Math.abs(anchor.y - mid) > 0.35 * top.fontSize || top.fontSize < 0.8 * fs) continue;
+        const x0 = Math.min(top.x, bottom.x);
+        const x1 = Math.max(top.x + topW, bottom.x + bottomW);
+        const onLeft = mRight <= x0 + 0.1 * top.fontSize && x0 - mRight <= top.fontSize;
+        const onRight = mLeft >= x1 - 0.1 * top.fontSize && mLeft - x1 <= top.fontSize;
+        if (!onLeft && !onRight) continue;
+        // Not a fraction: a vector, matrix or cases bracket (an opening delimiter between the operator and
+        // the pair, or another column of the same shape next to it), or a list ending in a separator.
+        if (/[,;:]$/u.test(text[a] as string) || /[,;:]$/u.test(text[b] as string)) continue;
+        const [gapLo, gapHi] = onLeft
+          ? [mRight - 0.1 * fs, x0 + 0.1 * fs]
+          : [x1 - 0.1 * fs, mLeft + 0.1 * fs];
+        if (
+          itemsAt(mid, 0.6 * fs).some(
+            (i) =>
+              i !== a &&
+              i !== b &&
+              OPENING_DELIMITER.test(text[i] as string) &&
+              (items[i] as PdfTextItem).x >= gapLo &&
+              (items[i] as PdfTextItem).x <= gapHi,
+          )
+        )
+          continue;
+        if (hasSiblingColumn(a, b, x0, x1, mid)) continue;
+        out[a] = {
+          ...top,
+          str: `${fractionPart(text[a] as string)}/${fractionPart(text[b] as string)}`,
+          x: x0,
+          y: anchor.y,
+          width: x1 - x0,
+          fontSize: fs,
+        };
+        out[b] = { ...bottom, str: '' };
+        used.add(a).add(b);
+        stacked++;
+        continue search;
+      }
+    }
+  }
+  return { items: out, stacked };
 }
