@@ -158,6 +158,38 @@ const CASES: Case[] = [
     kind: 'needs-session',
   },
   { label: "GET / authMode ''", method: 'GET', path: '/', env: { authMode: '' }, kind: 'needs-session' },
+  // Exact lowercase 'none' only: any other spelling keeps auth on (a typo must never open the app).
+  {
+    label: "GET / authMode 'None'",
+    method: 'GET',
+    path: '/',
+    env: { authMode: 'None' },
+    kind: 'needs-session',
+  },
+  // Exact lowercase 'none' only: any other spelling keeps auth on (a typo must never open the app).
+  {
+    label: "GET / authMode 'NONE'",
+    method: 'GET',
+    path: '/',
+    env: { authMode: 'NONE' },
+    kind: 'needs-session',
+  },
+  // Exact lowercase 'none' only: any other spelling keeps auth on (a typo must never open the app).
+  {
+    label: "GET / authMode ' none'",
+    method: 'GET',
+    path: '/',
+    env: { authMode: ' none' },
+    kind: 'needs-session',
+  },
+  // Exact lowercase 'none' only: any other spelling keeps auth on (a typo must never open the app).
+  {
+    label: "GET / authMode 'none '",
+    method: 'GET',
+    path: '/',
+    env: { authMode: 'none ' },
+    kind: 'needs-session',
+  },
   // research key
   {
     label: 'POST /research/mcp RK',
