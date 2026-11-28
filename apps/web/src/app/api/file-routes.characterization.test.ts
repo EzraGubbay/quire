@@ -476,8 +476,12 @@ describe('mobile courses/[course]/files/[fileId]/content', () => {
     expect(ranged.headers.get('content-range')).toBe('bytes */0');
   });
 
-  it('KNOWN BUG: an emoji straddling the 80-unit truncation throws URIError (500); see #108', async () => {
-    await expect(callMobile('tEmoji')).rejects.toThrow(URIError);
+  it('fixed (#108): an emoji straddling the 80-unit cut is kept whole (200)', async () => {
+    const res = await callMobile('tEmoji');
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-disposition')).toBe(
+      `inline; filename*=UTF-8''${'A'.repeat(79)}%F0%9F%98%80.pdf`,
+    );
   });
 });
 
