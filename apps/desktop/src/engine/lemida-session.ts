@@ -13,7 +13,16 @@
 // honest desktop UA (the partition's UA is set to a plain Chrome string so no "Electron" token leaks).
 import { chmod, readFile, rename, stat, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { app, BrowserWindow, net, type Session, safeStorage, session, type WebContents } from 'electron';
+import {
+  app,
+  BrowserWindow,
+  net,
+  type Session,
+  safeStorage,
+  screen,
+  session,
+  type WebContents,
+} from 'electron';
 import { closeHelper, openHelper } from './credential-bar';
 import { collectActivity, type Download } from './downloads';
 import { NotEnrolled, SessionExpired } from './errors';
@@ -36,6 +45,7 @@ import {
   shouldWipeBeforeSignIn,
   toSetDetails,
 } from './session-policy';
+import { signInWindowOptions } from './sign-in-window';
 
 export type SessionStatus = 'valid' | 'expired' | 'unknown';
 
@@ -304,7 +314,7 @@ export type SignInOutcome = 'signed-in' | 'already-signed-in' | 'timeout' | 'clo
 // looked stuck) is a no-op rather than a second window on the same partition. `loginInFlight` is declared up
 // top so probe() can see it.
 export async function openLogin(
-  opts: { onHeartbeat?: () => void } = {},
+  opts: { onHeartbeat?: () => void; getParentWindow?: () => BrowserWindow | null } = {},
 ): Promise<{ status: SessionStatus; outcome: SignInOutcome }> {
   if (loginInFlight) return { status: 'unknown', outcome: 'busy' };
   loginInFlight = true;
@@ -340,9 +350,10 @@ export async function openLogin(
         undefined, // a failed or slow clean shouldn't block the sign-in attempt
       );
     }
+    // A child of the main Quire window, centred over it, so the sign-in shows on top of the app even in a
+    // fullscreen Space; a plain top-level window when there is no main window to attach to (sign-in-window.ts).
     const w = new BrowserWindow({
-      width: 1100,
-      height: 820,
+      ...signInWindowOptions(opts.getParentWindow?.(), (b) => screen.getDisplayMatching(b).workArea),
       title: 'Sign in to Lemida',
       webPreferences: { partition: PARTITION, contextIsolation: true, nodeIntegration: false },
     });

@@ -185,6 +185,7 @@ app.whenReady().then(() => {
     quireUrl: config.quireUrl,
     autoSyncMs: config.autoSyncMinutes * 60_000,
     emit: (status) => getMainWindow()?.webContents.send('lemida:status', status),
+    getMainWindow,
   });
   void engine.start();
 
