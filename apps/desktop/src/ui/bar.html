@@ -254,11 +254,24 @@
       };
       $("passkey-btn").onclick = async () => {
         $("passkey-btn").disabled = true;
+        passkeyRunning = true;
         toast("Finish signing in in the browser window", 0);
         const r = await bar.passkey().catch(() => ({ ok: false, reason: "failed" }));
+        passkeyRunning = false;
         $("passkey-btn").disabled = false;
         toast(r.ok ? "Signed in" : PASSKEY_ERRORS[r.reason] || "Passkey sign-in failed", 6000);
       };
+
+      // The login page went to Microsoft's own passkey step, which cannot work in that window. Stays up until
+      // the next message, unless a hand-off is already running.
+      let passkeyRunning = false;
+      bar.onPasskeyHint(() => {
+        if (passkeyRunning) return;
+        toast(
+          "Fingerprint / security key doesn't work in this window: use 'Sign in with passkey / Touch ID' above.",
+          0,
+        );
+      });
 
       refreshStatus();
       tickTotp();
