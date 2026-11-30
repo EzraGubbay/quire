@@ -9,6 +9,7 @@
 import path from 'node:path';
 import { BrowserWindow, type WebContents } from 'electron';
 import * as creds from './credentials';
+import { helperBounds } from './helper-bounds';
 
 const HELPER_WIDTH = 288;
 const HELPER_HEIGHT = 196;
@@ -31,13 +32,11 @@ const SELECTORS: Record<'username' | 'password' | 'totp', string[]> = {
 
 function placeHelper(parent: BrowserWindow): void {
   if (!helper || helper.isDestroyed() || parent.isDestroyed()) return;
-  const b = parent.getBounds();
-  helper.setBounds({
-    x: b.x + b.width - HELPER_WIDTH - MARGIN,
-    y: b.y + MARGIN,
-    width: HELPER_WIDTH,
-    height: HELPER_HEIGHT,
-  });
+  // Dock to the top-left of the content area, not of the frame: the frame's top-left is the title bar, where
+  // the panel would cover the window controls.
+  helper.setBounds(
+    helperBounds(parent.getContentBounds(), { width: HELPER_WIDTH, height: HELPER_HEIGHT }, MARGIN),
+  );
 }
 
 /** Open the helper panel docked to `parent` and point fills at `loginWC`. Idempotent per sign-in. */
