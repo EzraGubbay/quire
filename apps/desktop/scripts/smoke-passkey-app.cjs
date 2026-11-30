@@ -7,7 +7,7 @@
 // vault are never touched), a mock Keychain, and a stand-in server instead of Lemida / Microsoft / Quire. A browser
 // window opens briefly. Run: `pnpm --filter desktop smoke:passkey`.
 const assert = require('node:assert/strict');
-const { execFileSync } = require('node:child_process');
+const { execFileSync, spawn } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -30,6 +30,16 @@ async function until(what, fn, timeoutMs = 30_000) {
     await sleep(100);
   }
 }
+const profileDir = path.join(tmp, 'passkey-browser');
+const portFile = path.join(profileDir, 'DevToolsActivePort');
+/** PIDs of anything running on the hand-off profile (the directory name is unique to this run). */
+function runningOn(dir) {
+  try {
+    return execFileSync('pgrep', ['-f', '--', `--user-data-dir=${dir}`], { encoding: 'utf8' }).trim();
+  } catch {
+    return ''; // pgrep exits 1 when nothing matches
+  }
+}
 const windowTitled = (title) =>
   BrowserWindow.getAllWindows().find((w) => !w.isDestroyed() && w.getTitle() === title);
 
@@ -38,84 +48,124 @@ async function main() {
   process.env.QUIRE_URL = standIn.origin;
   process.env.LEMIDA_LOGIN_URL = standIn.loginUrl;
   process.env.LEMIDA_HOME_URL = standIn.homeUrl;
+  // A leftover from a run that died mid-sign-in: a (stand-in) browser on the app's profile, endpoint file and all.
+  fs.mkdirSync(profileDir, { recursive: true });
+  spawn(
+    path.join(__dirname, 'fake-cdp-browser.cjs'),
+    [`--user-data-dir=${profileDir}`, '--fake-scenario=guest'],
+    {
+      stdio: 'ignore',
+      detached: true,
+    },
+  ).unref();
+  await until('the leftover browser', () => fs.existsSync(portFile));
   require(path.join(__dirname, '..', 'dist', 'main.js')); // the real app
   await app.whenReady();
   assert.equal(app.getPath('userData'), tmp);
 
+  // 0. The browser a crashed earlier run left on the profile (planted before the app started) was swept away.
+  await until('the start-up sweep', () => !runningOn(profileDir) && !fs.existsSync(portFile));
+
   // 1. Open the sign-in window the way the user does: Lemida -> Sign in to Lemida…
+  const lemida = session.fromPartition('persist:lemida');
+  const sessionCookies = async () => (await lemida.cookies.get({})).filter((c) => c.name === SESSION_COOKIE);
   const item = await until('the Lemida menu', () =>
     Menu.getApplicationMenu()
       ?.items.find((i) => i.label === 'Lemida')
       ?.submenu?.items.find((i) => i.label.startsWith('Sign in to Lemida')),
   );
-  item.click();
-  const login = await until('the sign-in window', () => windowTitled('Sign in to Lemida'));
-  const helper = await until('the helper panel', () => windowTitled('Lemida sign-in helper'));
-  await until('the helper panel to load', () => !helper.webContents.isLoading());
+  async function openSignIn() {
+    item.click();
+    // The visible window on the Lemida partition (the probe's window is hidden; the page sets its own title).
+    const login = await until('the sign-in window', () =>
+      BrowserWindow.getAllWindows().find(
+        (w) => !w.isDestroyed() && w.isVisible() && w.webContents.session === lemida,
+      ),
+    );
+    const helper = await until('the helper panel', () => windowTitled('Lemida sign-in helper'));
+    await until('the helper panel to load', () => !helper.webContents.isLoading());
+    await until('the passkey button', () =>
+      helper.webContents.executeJavaScript(
+        `!!document.getElementById('passkey-btn') && typeof window.lemidaBar?.passkey === 'function'`,
+      ),
+    );
+    return { login, helper, panel: (js) => helper.webContents.executeJavaScript(js, true) };
+  }
+  let { login, helper, panel } = await openSignIn();
+  const toastSays = (re) => panel(`${re}.test(document.getElementById('toast').textContent)`);
 
   // 2. The button is there, enabled, and fits inside the panel.
-  const button = await until('the passkey button', () =>
-    helper.webContents.executeJavaScript(`(() => {
-      const b = document.getElementById('passkey-btn');
-      if (!b || typeof window.lemidaBar?.passkey !== 'function') return null;
-      const r = b.getBoundingClientRect();
-      return { text: b.textContent.trim(), disabled: b.disabled, bottom: r.bottom, height: r.height, panel: window.innerHeight };
-    })()`),
-  );
+  const button = await panel(`(() => {
+    const b = document.getElementById('passkey-btn');
+    const r = b.getBoundingClientRect();
+    return { text: b.textContent.trim(), disabled: b.disabled, bottom: r.bottom, height: r.height, panel: window.innerHeight };
+  })()`);
   assert.equal(button.text, 'Sign in with passkey / Touch ID');
   assert.equal(button.disabled, false);
   assert.ok(button.height > 0 && button.bottom <= button.panel, 'the button is visible inside the panel');
-  // The fullest the panel gets (saved credentials with a TOTP code, and a message showing) still fits.
-  const fullest = await helper.webContents.executeJavaScript(`(() => {
+
+  // 3. When the login page goes to Microsoft's own passkey step (which cannot work in this window), the panel
+  //    says so and points at the button. Then the fullest the panel gets (saved credentials with a TOTP code,
+  //    and that message, its longest) still fits without clipping.
+  assert.equal(await toastSays('/work in this window/'), false);
+  login.webContents.loadURL(`${standIn.origin}/common/fido/get?uiflavor=Web`).catch(() => {});
+  await until('the passkey-step hint', () => toastSays('/work in this window/'));
+  assert.equal(await toastSays(`/use 'Sign in with passkey \\/ Touch ID' above/`), true);
+  const fullest = await panel(`(() => {
     const shown = ['setup', 'ready', 'totp-box', 'code-actions'].map((id) => document.getElementById(id));
     const before = shown.map((el) => el.style.display);
-    const toast = document.getElementById('toast');
     ['none', 'flex', 'flex', 'flex'].forEach((d, i) => { shown[i].style.display = d; });
-    toast.textContent = 'Session not accepted; use the password';
-    const fits = document.querySelector('.card').scrollHeight <= window.innerHeight;
+    const card = document.querySelector('.card');
+    const fit = { needs: card.scrollHeight, has: card.clientHeight };
     shown.forEach((el, i) => { el.style.display = before[i]; });
-    toast.textContent = '';
-    return fits;
+    return fit;
   })()`);
-  assert.ok(fullest, 'the panel fits its tallest state');
+  assert.ok(
+    fullest.needs <= fullest.has,
+    `the panel fits its tallest state (${fullest.needs} of ${fullest.has}px)`,
+  );
 
-  // 3. First a site that refuses the carried-over session (it binds the session to the browser that signed in).
-  //    The failure has to be clean: the user is told, nothing stale is left behind, the window is back on the
-  //    login page for the password flow, and the app does not think it is signed in.
+  // 4. The sign-in window is closed while the carried-over session is still unconfirmed (the site below never
+  //    accepts it). The unconfirmed cookie must not stay in the app, and the browser must be gone.
   assert.equal(standIn.state.dashboardHits.length, 0, 'nobody is signed in yet');
-  const lemida = session.fromPartition('persist:lemida');
-  const panel = (js) => helper.webContents.executeJavaScript(js, true);
   standIn.state.bindToUserAgent = true;
   standIn.state.armed = true; // the stand-in signs in the next visitor to the login URL: the borrowed browser
   await panel(`document.getElementById('passkey-btn').click()`);
-  assert.equal(await panel(`document.getElementById('passkey-btn').disabled`), true, 'no double start');
   await until(
-    'the refusal to be reported',
-    () => panel(`/not accepted/.test(document.getElementById('toast').textContent)`),
+    'the session to be carried into the app',
+    async () => (await sessionCookies()).length === 1,
     90_000,
   );
+  login.close();
+  await until('the sign-in window to close', () => login.isDestroyed());
+  await until('the unconfirmed session to be removed', async () => (await sessionCookies()).length === 0);
+  assert.equal(runningOn(profileDir), '', 'the borrowed browser was closed');
+
+  // 5. Again, with the window left open. The failure has to be clean: the user is told, nothing stale is left
+  //    behind, the window is back on the login page for the password flow, and the app is not "signed in".
+  ({ login, helper, panel } = await openSignIn());
+  standIn.state.armed = true;
+  await panel(`document.getElementById('passkey-btn').click()`);
+  assert.equal(await panel(`document.getElementById('passkey-btn').disabled`), true, 'no double start');
+  await until('the refusal to be reported', () => toastSays('/not accepted/'), 90_000);
   assert.equal(await panel(`document.getElementById('passkey-btn').disabled`), false);
   assert.equal(login.isDestroyed(), false, 'the sign-in window stays open for the password flow');
   await until('the sign-in window to return to the login page', () =>
     login.webContents.getURL().startsWith(standIn.loginUrl),
   );
-  assert.deepEqual(
-    (await lemida.cookies.get({})).filter((c) => c.name === SESSION_COOKIE),
-    [],
-    'the refused session was removed',
-  );
+  assert.deepEqual(await sessionCookies(), [], 'the refused session was removed');
 
-  // 4. Now a site that accepts it. Press the button again.
+  // 6. Now a site that accepts it. Press the button again.
   standIn.state.bindToUserAgent = false;
   standIn.state.dashboardHits.length = 0;
   standIn.state.armed = true;
   await panel(`document.getElementById('passkey-btn').click()`);
 
-  // 5. The sign-in window closes by itself once the app recognises the carried-over session.
+  // 7. The sign-in window closes by itself once the app recognises the carried-over session.
   await until('the sign-in window to close', () => login.isDestroyed(), 90_000);
   assert.ok(helper.isDestroyed(), 'the helper panel closed with it');
 
-  // 6. The session is in the Lemida partition: the one cookie, host-only, HttpOnly, a session cookie.
+  // 8. The session is in the Lemida partition: the one cookie, host-only, HttpOnly, a session cookie.
   const jar = await lemida.cookies.get({});
   const moodle = jar.filter((c) => c.name === SESSION_COOKIE);
   assert.equal(moodle.length, 1, 'exactly one Moodle session cookie');
@@ -129,7 +179,7 @@ async function main() {
     'nothing else came over',
   );
 
-  // 7. Both the browser and the app's own window reached the dashboard with it (two different user agents).
+  // 9. Both the browser and the app's own window reached the dashboard with it (two different user agents).
   const agents = new Set(standIn.state.dashboardHits.map((h) => h.userAgent));
   assert.ok(agents.size >= 2, 'the browser and the embedded window both loaded the dashboard signed in');
   assert.ok(
@@ -137,30 +187,24 @@ async function main() {
     'the embedded window kept its plain desktop user agent',
   );
 
-  // 8. The engine reported the session as valid, the same as after a password sign-in.
+  // 10. The engine reported the session as valid, the same as after a password sign-in.
   const reported = await until('the engine to report the session', () =>
     standIn.state.api.find((c) => c.path === '/api/lemida/state' && /"sessionStatus":"valid"/.test(c.body)),
   );
   assert.ok(reported);
 
-  // 9. The session was saved for the next launch (encrypted, 0600), and the browser is gone.
+  // 11. The session was saved for the next launch (encrypted, 0600), and the browser is gone.
   const saved = path.join(tmp, 'lemida-cookies.enc');
   await until('the saved cookie file', () => fs.existsSync(saved));
   assert.equal(fs.statSync(saved).mode & 0o777, 0o600);
   assert.ok(!fs.readFileSync(saved).includes(standIn.state.session), 'the saved file is not plaintext');
-  const profileDir = path.join(tmp, 'passkey-browser');
   assert.equal(fs.statSync(profileDir).mode & 0o777, 0o700);
-  let running = '';
-  try {
-    running = execFileSync('pgrep', ['-f', profileDir], { encoding: 'utf8' });
-  } catch {
-    // pgrep exits 1 when nothing matches
-  }
-  assert.equal(running.trim(), '', 'the borrowed browser was closed');
+  assert.equal(runningOn(profileDir), '', 'the borrowed browser was closed');
+  assert.equal(fs.existsSync(portFile), false, 'no debugging endpoint is left behind');
 
   await standIn.close();
   console.log(
-    'smoke-passkey-app: OK (menu -> helper button -> browser hand-off: refused cleanly, then signed in)',
+    'smoke-passkey-app: OK (start-up sweep, passkey-step hint, closed unconfirmed, refused cleanly, signed in)',
   );
 }
 

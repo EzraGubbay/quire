@@ -61,6 +61,9 @@ access, and Electron has no screen for the phone (QR code) flow. So the button b
 3. Once Lemida shows you as signed in, the app copies the Moodle session cookie (only that cookie) into its own
    Lemida session, closes the browser, and finishes the sign-in as usual.
 
+If you click Microsoft's own fingerprint / security key option inside the sign-in window, the panel tells you it
+cannot work there and points at the button.
+
 The profile is kept between sign-ins, so the browser remembers a linked phone and any passkey you add to it.
 A passkey saved only in your everyday browser profile is not visible there: use your phone or iCloud Keychain,
 or add one more passkey to your account from this window. Delete the folder to reset it.
@@ -71,6 +74,10 @@ debugger is attached (`navigator.webdriver` is true): the app does not hide it, 
 anything for you. The browser is started through LaunchServices (`open -n`), so it is an ordinary Chrome with its
 own Bluetooth and passkey permissions. `LEMIDA_PASSKEY_BROWSER` (a path to a Chromium executable) overrides which
 browser is used.
+
+The browser never outlives the sign-in: it is closed when the sign-in ends or the sign-in window is closed; if the
+app itself crashes or is force-quit, a small watchdog closes it within a few seconds; and the app closes any
+leftover when it next starts.
 
 ```bash
 pnpm --filter desktop smoke:passkey   # local stand-in only; opens a browser window briefly
