@@ -38,7 +38,7 @@ import {
   parseMoodleCourse,
   type Resource,
 } from './moodle';
-import { signInInBrowser } from './passkey-browser';
+import { signInInBrowser, sweepPasskeyBrowser } from './passkey-browser';
 import { findBrowser } from './passkey-policy';
 import { type CourseStats, reconcileResources, type UploadOutcome } from './reconcile';
 import type { CourseRecords, FileRecord } from './seen';
@@ -362,6 +362,7 @@ export async function openLogin(
     });
     win = w;
     loginWindow = w; // lets signInWithPasskey() finish the sign-in in this window
+    loginWindowResult = undefined;
     const closedSignal = new AbortController();
     w.on('closed', () => closedSignal.abort());
     // Dock the credential helper to this window so the user can autofill username / password / TOTP. It targets
@@ -377,6 +378,7 @@ export async function openLogin(
       signal: closedSignal.signal,
       onTick: opts.onHeartbeat,
     });
+    loginWindowResult = outcome; // read by signInWithPasskey() when the window closes under it
     if (outcome === 'signed-in') {
       await saveCookies(); // persist the live session for probe/sync and the next launch
       return { status: 'valid', outcome: 'signed-in' };
@@ -400,6 +402,8 @@ export async function openLogin(
 
 /** The open sign-in window, while `openLogin` is waiting on it. */
 let loginWindow: BrowserWindow | undefined;
+/** How `openLogin`'s wait on that window ended (unset while it is still waiting). */
+let loginWindowResult: 'signed-in' | 'timeout' | 'closed' | undefined;
 let passkeyInFlight = false;
 
 export type PasskeyFailure =
@@ -414,6 +418,14 @@ export type PasskeyFailure =
 /** The profile the borrowed browser runs on: owned by this app, never the user's own browser profile. */
 function passkeyProfileDir(): string {
   return path.join(app.getPath('userData'), 'passkey-browser');
+}
+
+/**
+ * Once per app launch: close a hand-off browser that a previous run left behind (the app crashed or was
+ * force-quit mid-sign-in) and remove its debugging endpoint file. A no-op when there is nothing to clean.
+ */
+export function sweepPasskeyLeftovers(): Promise<void> {
+  return sweepPasskeyBrowser(passkeyProfileDir());
 }
 
 /**
@@ -462,7 +474,9 @@ export async function signInWithPasskey(): Promise<{
     }
 
     // Confirm with the same check the sign-in window uses. `openLogin` is polling this window too and closes it
-    // the moment it sees the session, so "closed" here means it got there first.
+    // the moment it sees the session, so "closed" here usually means it got there first (checked below).
+    const dropImported = () =>
+      Promise.all(result.cookies.map((c) => ses.cookies.remove(toSetDetails(c).url, c.name).catch(() => {})));
     w.loadURL(LEMIDA.homeUrl).catch(() => {});
     const confirmed = await waitForSignIn({
       check: async () => !w.isDestroyed() && (await isLoggedIn(w.webContents)) === true,
@@ -474,11 +488,19 @@ export async function signInWithPasskey(): Promise<{
     if (confirmed === 'timeout') {
       // The carried-over session was not accepted: drop it (a dead Moodle session left in the partition breaks the
       // next OAuth attempt) and put the window back on the login page for the password flow.
-      await Promise.all(
-        result.cookies.map((c) => ses.cookies.remove(toSetDetails(c).url, c.name).catch(() => {})),
-      );
+      await dropImported();
       if (!w.isDestroyed()) w.loadURL(LEMIDA.loginUrl).catch(() => {});
       return { ok: false, reason: 'not-confirmed', browser: browser.name };
+    }
+    if (confirmed === 'closed') {
+      // The window went away during the confirmation. Either `openLogin` saw the session and closed it (fine), or
+      // the user closed it / it timed out before anything confirmed the session: then the cookie is unconfirmed
+      // and must not stay. Give `openLogin` a moment to record which it was.
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      if (loginWindowResult !== 'signed-in') {
+        await dropImported();
+        return { ok: false, reason: 'closed', browser: browser.name };
+      }
     }
     return { ok: true, browser: browser.name };
   } catch (err) {

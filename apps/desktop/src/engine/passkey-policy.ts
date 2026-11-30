@@ -8,7 +8,7 @@
 // plus the relying party's associated-domains file (neither is possible for an unsigned app), and it has no UI
 // for the phone (QR + Bluetooth) flow. An installed Chrome or Brave can do all three.
 import path from 'node:path';
-import { isAuthWall } from './moodle';
+import { isAuthWall, LOGIN_SIGNALS_SCRIPT } from './moodle';
 import { isPersistable, type StoredCookie } from './session-policy';
 
 export interface BrowserChoice {
@@ -125,7 +125,32 @@ export function parseDevToolsActivePort(text: string): string | null {
  * profile directory: the browser this app launched and its helpers. Used to make sure it is gone afterwards.
  */
 export function profileProcessPattern(profileDir: string): string {
-  return `--user-data-dir=${profileDir.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}( |$)`;
+  return `(^| )--user-data-dir=${profileDir.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}( |$)`;
+}
+
+/**
+ * Shell for the watchdog that outlives the app: it waits for the app's process to disappear, then kills the
+ * browser on the profile and removes its endpoint file. Without it a crashed or force-quit app would leave a
+ * browser running with its debugging port open until the next launch. Every value reaches the script through
+ * the environment (`APP_PID`, `PATTERN`, `PORT_FILE`), never spliced into the text, and so never shows up in the
+ * watchdog's own command line (where the kill pattern could otherwise match it).
+ */
+export const WATCHDOG_SCRIPT =
+  'while kill -0 "$APP_PID" 2>/dev/null; do sleep 2; done; pkill -9 -f -- "$PATTERN"; rm -f "$PORT_FILE"';
+
+/** The environment for `WATCHDOG_SCRIPT`. `PATH` is passed through so `pkill` / `sleep` resolve. */
+export function watchdogEnv(
+  appPid: number,
+  profileDir: string,
+  portFile: string,
+  pathVar: string = process.env.PATH ?? '/usr/bin:/bin',
+): Record<string, string> {
+  return {
+    PATH: pathVar,
+    APP_PID: String(appPid),
+    PATTERN: profileProcessPattern(profileDir),
+    PORT_FILE: portFile,
+  };
 }
 
 /** The fields of CDP's `Target.TargetInfo` this module reads. */
@@ -140,20 +165,61 @@ export function pageTargets(targets: TargetInfo[]): TargetInfo[] {
   return targets.filter((t) => t.type === 'page');
 }
 
+/** Where Lemida lives, as the hand-off checks it: an exact scheme and an exact hostname. */
+export interface LemidaSite {
+  /** `https:` in production (the login URL's scheme). */
+  protocol: string;
+  hostname: string;
+}
+
+/** The site a login URL belongs to, or null if it is not a usable http(s) URL. */
+export function siteOf(loginUrl: string, hostname: string): LemidaSite | null {
+  try {
+    const { protocol } = new URL(loginUrl);
+    if (!hostname || (protocol !== 'https:' && protocol !== 'http:')) return null;
+    return { protocol, hostname };
+  } catch {
+    return null;
+  }
+}
+
+/** Is this URL on the Lemida site: same scheme, exactly the same hostname (no subdomain, no look-alike)? */
+export function onLemida(url: string, site: LemidaSite): boolean {
+  try {
+    const u = new URL(url);
+    return u.protocol === site.protocol && u.hostname === site.hostname;
+  } catch {
+    return false;
+  }
+}
+
 /**
- * Tabs that have come back to the Lemida host and are not on a login / bot-check page: the only pages worth
+ * Tabs that have come back to the Lemida site and are not on a login / bot-check page: the only pages worth
  * asking "is this signed in?". Microsoft's pages never match, so nothing is ever evaluated on them.
  */
-export function lemidaTabs(targets: TargetInfo[], host: string): TargetInfo[] {
-  if (!host) return [];
-  return pageTargets(targets).filter((t) => {
-    if (isAuthWall(t.url)) return false;
-    try {
-      return new URL(t.url).hostname === host;
-    } catch {
-      return false;
-    }
-  });
+export function lemidaTabs(targets: TargetInfo[], site: LemidaSite): TargetInfo[] {
+  return pageTargets(targets).filter((t) => !isAuthWall(t.url) && onLemida(t.url, site));
+}
+
+/**
+ * The signed-in check as it is sent to a tab: the shared `LOGIN_SIGNALS_SCRIPT`, behind a guard that makes it
+ * answer `null` unless the page it actually runs on is the Lemida site. The tab list is read a moment before the
+ * script runs, so a tab that navigated in between (to the identity provider, say) reads nothing.
+ */
+export function guardedSignalsScript(site: LemidaSite): string {
+  return `(location.protocol === ${JSON.stringify(site.protocol)} && location.hostname === ${JSON.stringify(site.hostname)}) ? ${LOGIN_SIGNALS_SCRIPT} : null`;
+}
+
+/**
+ * Is the sign-in window on Microsoft's passkey step (its `/fido/` pages)? Judged from the URL path alone. That
+ * step cannot work inside the app, so the helper panel points at its own passkey button instead.
+ */
+export function isPasskeyStep(url: string): boolean {
+  try {
+    return /\/fido\//i.test(new URL(url).pathname);
+  } catch {
+    return false;
+  }
 }
 
 /** The fields of CDP's `Network.Cookie` this module reads. */

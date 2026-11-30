@@ -12,13 +12,21 @@ const {
   launchCommand,
   parseDevToolsActivePort,
   profileProcessPattern,
+  WATCHDOG_SCRIPT,
+  watchdogEnv,
   pageTargets,
+  siteOf,
+  onLemida,
   lemidaTabs,
+  guardedSignalsScript,
+  isPasskeyStep,
   cdpSameSite,
   cdpToStoredCookie,
   cookiesToImport,
 } = require(path.join(__dirname, '..', 'dist', 'engine', 'passkey-policy.js'));
 const { toSetDetails } = require(path.join(__dirname, '..', 'dist', 'engine', 'session-policy.js'));
+const { decideLoggedIn } = require(path.join(__dirname, '..', 'dist', 'engine', 'moodle.js'));
+const vm = require('node:vm');
 
 const HOST = 'lemida.biu.ac.il';
 const HOME = '/Users/someone';
@@ -168,6 +176,28 @@ test('the process pattern matches this profile only', () => {
   assert.doesNotMatch(`chrome --user-data-dir=${dir}/Default`, re);
   assert.doesNotMatch(`chrome --user-data-dir=${dir.replace('desktop/', 'desktop.')}`, re);
   assert.match(`x --user-data-dir=/tmp/a+b(1)/p`, new RegExp(profileProcessPattern('/tmp/a+b(1)/p')));
+  // Anchored on both sides: the flag has to be a whole argument, not the tail of another one.
+  assert.doesNotMatch(`chrome --not--user-data-dir=${dir}`, re);
+  assert.doesNotMatch(`chrome --proxy=x--user-data-dir=${dir} --y`, re);
+  assert.match(`--user-data-dir=${dir}`, re);
+});
+
+test('the watchdog gets every value through its environment, never spliced into the script', () => {
+  const dir = "/tmp/it's a; rm -rf $HOME `x`/profile";
+  const env = watchdogEnv(4242, dir, `${dir}/DevToolsActivePort`, '/usr/bin:/bin');
+  assert.deepEqual(env, {
+    PATH: '/usr/bin:/bin',
+    APP_PID: '4242',
+    PATTERN: profileProcessPattern(dir),
+    PORT_FILE: `${dir}/DevToolsActivePort`,
+  });
+  assert.ok(!WATCHDOG_SCRIPT.includes('4242') && !WATCHDOG_SCRIPT.includes('/tmp/'));
+  // It waits on the app, then kills by the pattern and removes the endpoint file. Each use is quoted.
+  assert.match(WATCHDOG_SCRIPT, /kill -0 "\$APP_PID"/);
+  assert.match(WATCHDOG_SCRIPT, /pkill -9 -f -- "\$PATTERN"/);
+  assert.match(WATCHDOG_SCRIPT, /rm -f "\$PORT_FILE"/);
+  // Its own command line must not look like a browser on the profile, or it would kill itself.
+  assert.doesNotMatch(`/bin/sh -c ${WATCHDOG_SCRIPT}`, new RegExp(profileProcessPattern(dir)));
 });
 
 // --- success detection: which tabs are worth checking -----------------------------------------------
@@ -179,9 +209,22 @@ test('only tabs count as open pages', () => {
   assert.deepEqual(pageTargets([tab('https://a/sw.js', 'service_worker')]), []);
 });
 
+const SITE = { protocol: 'https:', hostname: HOST };
+
+test('the site is the login URL scheme plus the exact hostname', () => {
+  assert.deepEqual(siteOf(`https://${HOST}/auth/multioauth/login.php?userType=student`, HOST), SITE);
+  assert.deepEqual(siteOf('http://127.0.0.1:4100/login', '127.0.0.1'), {
+    protocol: 'http:',
+    hostname: '127.0.0.1',
+  });
+  assert.equal(siteOf('not a url', HOST), null);
+  assert.equal(siteOf('file:///etc/passwd', HOST), null);
+  assert.equal(siteOf(`https://${HOST}/`, ''), null);
+});
+
 test('a tab on the Lemida dashboard is a candidate', () => {
-  assert.equal(lemidaTabs([tab(`https://${HOST}/my/`)], HOST).length, 1);
-  assert.equal(lemidaTabs([tab(`https://${HOST}/course/view.php?id=7`)], HOST).length, 1);
+  assert.equal(lemidaTabs([tab(`https://${HOST}/my/`)], SITE).length, 1);
+  assert.equal(lemidaTabs([tab(`https://${HOST}/course/view.php?id=7`)], SITE).length, 1);
 });
 
 test('Microsoft, the Moodle login page and the bot check are never candidates', () => {
@@ -196,23 +239,92 @@ test('Microsoft, the Moodle login page and the bot check are never candidates', 
   ];
   // The multioauth start URL is on the host and not under /login/: it is checked, and judged by its DOM.
   assert.deepEqual(
-    lemidaTabs(targets, HOST).map((t) => t.url),
+    lemidaTabs(targets, SITE).map((t) => t.url),
     [`https://${HOST}/auth/multioauth/login.php?userType=student`],
   );
 });
 
-test('another host is not Lemida, even a look-alike or a parent domain', () => {
-  const targets = [
-    tab('https://lemida.biu.ac.il.example.com/my/'),
-    tab('https://biu.ac.il/my/'),
-    tab('https://other.biu.ac.il/my/'),
+test('another host is not Lemida: not a subdomain, a look-alike, a parent domain or a sibling', () => {
+  const others = [
+    `https://sub.${HOST}/my/`, // a subdomain
+    `https://x${HOST}/my/`, // the host name as a suffix
+    `https://${HOST}.example.com/my/`, // the host name as a prefix
+    `https://${HOST}x/my/`,
+    'https://biu.ac.il/my/', // the parent domain
+    'https://other.biu.ac.il/my/', // a sibling
+    `https://example.com/${HOST}/my/`, // only in the path
+    `https://example.com/my/?next=https://${HOST}/my/`, // only in the query
+    `https://${HOST}@example.com/my/`, // only as the user name
   ];
-  assert.deepEqual(lemidaTabs(targets, HOST), []);
+  for (const url of others) {
+    assert.equal(onLemida(url, SITE), false, url);
+    assert.deepEqual(lemidaTabs([tab(url)], SITE), [], url);
+  }
+  // Case and a trailing dot aside, the exact host is the only thing that matches.
+  assert.equal(onLemida(`https://${HOST.toUpperCase()}/my/`, SITE), true);
+  assert.equal(onLemida(`https://${HOST}:8443/my/`, SITE), true); // cookies are not scoped by port
 });
 
-test('a non-page target on the Lemida host is not a candidate, and an empty host matches nothing', () => {
-  assert.deepEqual(lemidaTabs([tab(`https://${HOST}/my/`, 'service_worker')], HOST), []);
-  assert.deepEqual(lemidaTabs([tab(`https://${HOST}/my/`)], ''), []);
+test('Lemida over another scheme is not the Lemida site', () => {
+  assert.equal(onLemida(`http://${HOST}/my/`, SITE), false);
+  assert.deepEqual(lemidaTabs([tab(`http://${HOST}/my/`)], SITE), []);
+  assert.equal(onLemida(`ftp://${HOST}/my/`, SITE), false);
+  // ...and the http stand-in used by the smokes only matches http.
+  const local = { protocol: 'http:', hostname: '127.0.0.1' };
+  assert.equal(onLemida('http://127.0.0.1:4100/my/', local), true);
+  assert.equal(onLemida('https://127.0.0.1:4100/my/', local), false);
+});
+
+test('a non-page target on the Lemida host is not a candidate', () => {
+  assert.deepEqual(lemidaTabs([tab(`https://${HOST}/my/`, 'service_worker')], SITE), []);
+});
+
+// The script that is actually sent to a tab, run against a stand-in page.
+function runOnPage(script, url, bodyClass = 'userloggedin') {
+  const u = new URL(url);
+  const document = { body: { className: bodyClass }, querySelector: () => null };
+  return vm.runInNewContext(script, { location: { protocol: u.protocol, hostname: u.hostname }, document });
+}
+
+test('the check sent to a tab answers only when it really runs on the Lemida site', () => {
+  const script = guardedSignalsScript(SITE);
+  const onLemidaPage = runOnPage(script, `https://${HOST}/my/`);
+  assert.equal(onLemidaPage.bodyClass, 'userloggedin');
+  assert.equal(decideLoggedIn(`https://${HOST}/my/`, onLemidaPage), true);
+  // A tab that has moved on since it was listed: null, although that page would "look signed in".
+  for (const url of [
+    'https://login.microsoftonline.com/common/login',
+    `https://sub.${HOST}/my/`,
+    `https://x${HOST}/my/`,
+    `https://${HOST}.example.com/my/`,
+    `http://${HOST}/my/`,
+  ]) {
+    assert.equal(runOnPage(script, url), null, url);
+  }
+});
+
+test('the guard is built from the site as data: a strange host name cannot become code', () => {
+  const script = guardedSignalsScript({ protocol: 'https:', hostname: '"; globalThis.pwned = 1; "' });
+  const context = { location: { protocol: 'https:', hostname: HOST }, document: { body: { className: '' } } };
+  assert.equal(vm.runInNewContext(script, context), null);
+  assert.equal('pwned' in context, false);
+});
+
+test('the passkey step is recognised from the URL path alone', () => {
+  assert.equal(isPasskeyStep('https://login.microsoft.com/common/fido/get?uiflavor=Web'), true);
+  assert.equal(
+    isPasskeyStep('https://login.microsoftonline.com/11111111-2222-3333-4444-555555555555/fido/get'),
+    true,
+  );
+  assert.equal(isPasskeyStep('https://login.microsoftonline.com/common/FIDO/get'), true);
+  assert.equal(isPasskeyStep('https://login.microsoftonline.com/common/oauth2/v2.0/authorize?x=1'), false);
+  assert.equal(isPasskeyStep('https://login.microsoftonline.com/common/login'), false);
+  // Only the path counts: not a query value, not a fragment, not a file called "fido".
+  assert.equal(isPasskeyStep('https://login.microsoftonline.com/common/login?next=/fido/get'), false);
+  assert.equal(isPasskeyStep('https://login.microsoftonline.com/common/login#/fido/'), false);
+  assert.equal(isPasskeyStep('https://example.com/fido'), false);
+  assert.equal(isPasskeyStep('not a url'), false);
+  assert.equal(isPasskeyStep(''), false);
 });
 
 // --- cookie mapping: CDP -> StoredCookie -> Electron cookies.set ------------------------------------

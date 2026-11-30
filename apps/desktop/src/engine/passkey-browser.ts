@@ -6,26 +6,34 @@
 //
 // Guardrails:
 // - The user does every sign-in step by hand. Nothing is typed, clicked or injected, and nothing is evaluated on
-//   Microsoft's pages: the one read-only script (`LOGIN_SIGNALS_SCRIPT`) runs only on a Lemida-host tab.
+//   Microsoft's pages: the one read-only script (`guardedSignalsScript`) is sent only to a tab listed on the
+//   Lemida site, and answers nothing if that tab has since gone elsewhere.
 // - CDP is reached on 127.0.0.1 only, on a port the OS picks, and only while the sign-in is in progress.
-// - Cookie values are never logged. Only the Moodle session cookie leaves the browser (see `cookiesToImport`).
-// - The browser is always closed when this returns, and it is killed if the app itself exits first.
+// - Cookie values are never logged. Only the Lemida site's cookies are ever requested from the browser, and of
+//   those only the Moodle session cookie is kept (see `cookiesToImport`).
+// - The browser is always closed when this returns. If the app dies first (crash, force-quit), a detached
+//   watchdog closes it within seconds, and `sweepPasskeyBrowser` at the next launch makes sure.
 import { execFile, execFileSync, spawn } from 'node:child_process';
 import { chmod, mkdir, readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
-import { decideLoggedIn, LOGIN_SIGNALS_SCRIPT, type LoginSignals } from './moodle';
+import { decideLoggedIn, type LoginSignals } from './moodle';
 import {
   type BrowserChoice,
   browserArgs,
   type CdpCookie,
   cookiesToImport,
+  guardedSignalsScript,
   type LaunchCommand,
+  type LemidaSite,
   launchCommand,
   lemidaTabs,
   pageTargets,
   parseDevToolsActivePort,
   profileProcessPattern,
+  siteOf,
   type TargetInfo,
+  WATCHDOG_SCRIPT,
+  watchdogEnv,
 } from './passkey-policy';
 import type { StoredCookie } from './session-policy';
 
@@ -50,6 +58,11 @@ export interface BrowserSignInOptions {
   startTimeoutMs?: number;
   /** How long a polite `Browser.close` gets before the process is killed. */
   closeGraceMs?: number;
+  /**
+   * After a hand-off that ended before the browser was ever reached (cancelled or failed during start-up): how
+   * long to keep killing a browser that the launcher is still bringing up.
+   */
+  lateStartMs?: number;
   /** Extra browser flags (tests pass `--headless=new`). */
   extraArgs?: string[];
   log?: (msg: string) => void;
@@ -175,6 +188,45 @@ function killProfileBrowser(profileDir: string): Promise<void> {
   });
 }
 
+function portFileOf(profileDir: string): string {
+  return path.join(profileDir, 'DevToolsActivePort');
+}
+
+/**
+ * Make sure nothing is left of an earlier hand-off: no browser on the profile, no endpoint file. Called at app
+ * start (a previous run may have crashed mid-sign-in) and before every launch. Never throws.
+ */
+export async function sweepPasskeyBrowser(profileDir: string): Promise<void> {
+  await killProfileBrowser(profileDir);
+  await rm(portFileOf(profileDir), { force: true }).catch(() => {});
+}
+
+/**
+ * Start the watchdog that cleans up if this process dies without doing so itself. It is detached and ignores
+ * its parent, so a SIGKILL of the app does not take it down. Returns a function that dismisses it.
+ */
+function startWatchdog(profileDir: string): () => void {
+  try {
+    const dog = spawn('/bin/sh', ['-c', WATCHDOG_SCRIPT], {
+      stdio: 'ignore',
+      detached: true,
+      env: watchdogEnv(process.pid, profileDir, portFileOf(profileDir)),
+    });
+    dog.once('error', () => {});
+    dog.unref();
+    return () => {
+      try {
+        // Its own process group (detached), so the `sleep` it is waiting on goes too.
+        if (dog.pid) process.kill(-dog.pid, 'SIGKILL');
+      } catch {
+        // already gone
+      }
+    };
+  } catch {
+    return () => {}; // no watchdog is not fatal: the exit hook and the start-up sweep still apply
+  }
+}
+
 /** Start the browser. Resolves to an error message, or null once it is on its way. */
 function launch(cmd: LaunchCommand): Promise<string | null> {
   return new Promise((resolve) => {
@@ -195,24 +247,38 @@ function launch(cmd: LaunchCommand): Promise<string | null> {
   });
 }
 
-/** Is this Lemida tab signed in? Attaches, runs the shared read-only check, detaches. Any failure is "not yet". */
-async function tabSignedIn(cdp: CdpSocket, tab: TargetInfo): Promise<boolean> {
+/**
+ * Check one Lemida tab. Signed in: the cookies that apply to that tab's (already verified) Lemida URL, read on
+ * the tab's own session so the rest of the browser's cookie jar is never requested. Otherwise, or on any
+ * failure, null ("not yet").
+ */
+async function signedInCookies(
+  cdp: CdpSocket,
+  tab: TargetInfo,
+  site: LemidaSite,
+): Promise<CdpCookie[] | null> {
   let sessionId: string | undefined;
   try {
     ({ sessionId } = await cdp.send<{ sessionId: string }>('Target.attachToTarget', {
       targetId: tab.targetId,
       flatten: true,
     }));
-    const evaluated = await cdp.send<{ result?: { value?: LoginSignals } }>(
+    const evaluated = await cdp.send<{ result?: { value?: LoginSignals | null } }>(
       'Runtime.evaluate',
-      { expression: LOGIN_SIGNALS_SCRIPT, returnByValue: true },
+      { expression: guardedSignalsScript(site), returnByValue: true },
       sessionId,
     );
     const signals = evaluated.result?.value;
-    if (!signals || typeof signals.bodyClass !== 'string') return false;
-    return decideLoggedIn(tab.url, signals);
+    if (!signals || typeof signals.bodyClass !== 'string') return null; // null: the tab had left Lemida
+    if (!decideLoggedIn(tab.url, signals)) return null;
+    const { cookies } = await cdp.send<{ cookies?: CdpCookie[] }>(
+      'Network.getCookies',
+      { urls: [tab.url] },
+      sessionId,
+    );
+    return cookies ?? [];
   } catch {
-    return false; // the tab navigated or closed mid-check
+    return null; // the tab navigated or closed mid-check
   } finally {
     if (sessionId) await cdp.send('Target.detachFromTarget', { sessionId }).catch(() => {});
   }
@@ -226,14 +292,16 @@ export async function signInInBrowser(o: BrowserSignInOptions): Promise<BrowserS
   const log = o.log ?? (() => {});
   const pollMs = o.pollMs ?? 1500;
   const closeGraceMs = o.closeGraceMs ?? 5000;
-  const portFile = path.join(o.profileDir, 'DevToolsActivePort');
+  const portFile = portFileOf(o.profileDir);
+  const site = siteOf(o.loginUrl, o.host);
+  if (!site) return { outcome: 'failed', error: 'the Lemida login URL is not usable' };
+  if (o.signal.aborted) return { outcome: 'closed' }; // cancelled before anything was started: start nothing
   try {
     await mkdir(o.profileDir, { recursive: true, mode: 0o700 });
     await chmod(o.profileDir, 0o700);
     // A browser left over on this profile (an earlier run that was cut short) would swallow the launch and keep
     // an old debugging port open. Nothing else can be running on this app-owned profile.
-    await killProfileBrowser(o.profileDir);
-    await rm(portFile, { force: true });
+    await sweepPasskeyBrowser(o.profileDir);
   } catch (err) {
     return { outcome: 'failed', error: (err as Error).message };
   }
@@ -257,14 +325,17 @@ export async function signInInBrowser(o: BrowserSignInOptions): Promise<BrowserS
     }
   };
   process.once('exit', killOnAppExit);
+  const dismissWatchdog = startWatchdog(o.profileDir); // before the browser, so there is no unguarded moment
 
   let cdp: CdpSocket | undefined;
+  let launched = false;
   const started = Date.now();
   try {
     const launchError = await launch(
       launchCommand(o.browser, browserArgs(o.profileDir, o.loginUrl, o.extraArgs)),
     );
     if (launchError) return { outcome: 'failed', error: launchError };
+    launched = true;
 
     // The browser writes its debugging endpoint into the profile once it is up.
     let endpoint: string | null = null;
@@ -301,13 +372,10 @@ export async function signInInBrowser(o: BrowserSignInOptions): Promise<BrowserS
         } else if (sawPage && ++emptyPolls >= 2) {
           return { outcome: 'closed' }; // macOS keeps the browser running after its last window closes
         }
-        for (const tab of lemidaTabs(targets, o.host)) {
-          if (!(await tabSignedIn(socket, tab))) continue;
-          const all = await socket
-            .send<{ cookies: CdpCookie[] }>('Storage.getCookies')
-            .then((r) => r.cookies ?? [])
-            .catch(() => [] as CdpCookie[]);
-          const cookies = cookiesToImport(all, o.host);
+        for (const tab of lemidaTabs(targets, site)) {
+          const siteCookies = await signedInCookies(socket, tab, site);
+          if (!siteCookies) continue;
+          const cookies = cookiesToImport(siteCookies, o.host);
           if (cookies.length > 0) {
             log(`passkey: signed in via ${o.browser.name} (${cookies.map((c) => c.name).join(', ')})`);
             return { outcome: 'signed-in', cookies };
@@ -325,9 +393,18 @@ export async function signInInBrowser(o: BrowserSignInOptions): Promise<BrowserS
     if (asked) void cdp?.send('Browser.close', {}, undefined, closeGraceMs).catch(() => {});
     const graceEnds = Date.now() + (asked ? closeGraceMs : Math.min(closeGraceMs, 1000));
     while (Date.now() < graceEnds && (await profileBrowserRunning(o.profileDir))) await sleep(100);
-    await killProfileBrowser(o.profileDir);
+    await sweepPasskeyBrowser(o.profileDir);
+    if (launched && !cdp) {
+      // The launcher had returned but the browser was never reached: it may still be coming up. Keep sweeping
+      // for a few seconds so a late starter does not stay behind with its debugging port open.
+      const lateEnds = Date.now() + (o.lateStartMs ?? 3000);
+      while (Date.now() < lateEnds) {
+        await sleep(250);
+        await sweepPasskeyBrowser(o.profileDir);
+      }
+    }
     cdp?.dispose();
-    await rm(portFile, { force: true }).catch(() => {});
+    dismissWatchdog();
     process.removeListener('exit', killOnAppExit);
   }
 }
