@@ -3,7 +3,7 @@
 // lemida-session.ts) and the `for(;;)` + sleep loop is re-homed onto a self-rescheduling timer so it
 // coexists with the Electron event loop and stops cleanly on quit.
 import path from 'node:path';
-import { app } from 'electron';
+import { app, type BrowserWindow } from 'electron';
 import {
   initSessionCookies,
   isSignInInProgress,
@@ -45,6 +45,8 @@ export interface EngineOptions {
   emit?: (status: LemidaStatus) => void;
   /** Interval between automatic syncs while signed in, in ms; 0/undefined disables. */
   autoSyncMs?: number;
+  /** The main Quire window, which the sign-in window opens on top of; none/undefined opens it on its own. */
+  getMainWindow?: () => BrowserWindow | null;
 }
 
 export class LemidaEngine {
@@ -61,6 +63,7 @@ export class LemidaEngine {
   private lastSyncEndedAt = 0;
   private lastAutoRequestAt = 0;
   private readonly autoSyncMs: number;
+  private readonly getMainWindow: (() => BrowserWindow | null) | undefined;
 
   constructor(opts: EngineOptions) {
     this.client = new QuireClient(opts.quireUrl);
@@ -70,6 +73,7 @@ export class LemidaEngine {
     );
     this.emit = opts.emit ?? (() => {});
     this.autoSyncMs = opts.autoSyncMs ?? 0;
+    this.getMainWindow = opts.getMainWindow;
   }
 
   async start(): Promise<void> {
@@ -236,7 +240,10 @@ export class LemidaEngine {
   ): Promise<void> {
     try {
       if (cmd.kind === 'open_login') {
-        const { status, outcome } = await openLogin({ onHeartbeat: () => this.heartbeat() });
+        const { status, outcome } = await openLogin({
+          onHeartbeat: () => this.heartbeat(),
+          getParentWindow: this.getMainWindow,
+        });
         if (outcome === 'busy') {
           // Another sign-in owns the window: leave the session status alone.
           await this.client.completeCommand(cmd.id, 'done', {
@@ -370,7 +377,10 @@ export class LemidaEngine {
   /** Entry point for the native menu / preload IPC: open the embedded sign-in window directly. */
   async signIn(): Promise<{ ok: boolean; reason?: string }> {
     try {
-      const { status, outcome } = await openLogin({ onHeartbeat: () => this.heartbeat() });
+      const { status, outcome } = await openLogin({
+        onHeartbeat: () => this.heartbeat(),
+        getParentWindow: this.getMainWindow,
+      });
       if (outcome !== 'busy') {
         await this.client.postState({ sessionStatus: status }).catch(() => {});
         this.pushStatus(status);

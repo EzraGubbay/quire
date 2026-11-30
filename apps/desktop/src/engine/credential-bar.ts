@@ -48,6 +48,9 @@ export function openHelper(parent: BrowserWindow, loginWC: WebContents): void {
     parent,
     frame: false,
     resizable: false,
+    // The login window can sit in the main window's fullscreen Space. A panel that is still fullscreenable is put
+    // into fullscreen by macOS when shown there; false marks it as an auxiliary window instead.
+    fullscreenable: false,
     alwaysOnTop: true,
     show: false,
     skipTaskbar: true,
