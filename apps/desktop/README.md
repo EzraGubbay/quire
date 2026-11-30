@@ -34,6 +34,7 @@ That folder (`app.getPath('userData')`) is shared by the installed app and `pnpm
 - `lemida-cookies.enc`: the Moodle session cookie, encrypted with the Keychain, mode 0600
 - `lemida-credentials.enc`: the Lemida credential vault (Keychain-encrypted)
 - `lemida-seen.json`: which Lemida files were already pulled
+- `passkey-browser/`: the browser profile used only by **Sign in with passkey / Touch ID** (see below), mode 0700
 
 To test against a throwaway profile (so your real Lemida session and cookie file are never touched), set
 `QUIRE_USER_DATA_DIR` to an empty folder:
@@ -44,6 +45,42 @@ QUIRE_USER_DATA_DIR=$(mktemp -d) pnpm --filter desktop dev
 
 ```bash
 QUIRE_URL=http://localhost:3000 pnpm --filter desktop dev   # point at a local stack instead
+```
+
+## Sign in to Lemida with a passkey
+
+The sign-in window's helper panel has a **Sign in with passkey / Touch ID** button, next to the password and
+TOTP autofill (which still works as before). Microsoft's own "Use your face, fingerprint, PIN, or security key
+instead" link cannot work inside the app: an unsigned Electron app has no Touch ID or iCloud Keychain passkey
+access, and Electron has no screen for the phone (QR code) flow. So the button borrows an installed browser:
+
+1. It opens Google Chrome (or Brave, if Chrome is missing) at the Lemida login page, on a profile that belongs
+   to this app (`passkey-browser/` above). Your own browser profile is never opened or read.
+2. You sign in there with whatever the browser offers: iCloud Keychain / Touch ID, a phone (QR code, needs
+   Bluetooth on both devices), or a security key.
+3. Once Lemida shows you as signed in, the app copies the Moodle session cookie (only that cookie) into its own
+   Lemida session, closes the browser, and finishes the sign-in as usual.
+
+If you click Microsoft's own fingerprint / security key option inside the sign-in window, the panel tells you it
+cannot work there and points at the button.
+
+The profile is kept between sign-ins, so the browser remembers a linked phone and any passkey you add to it.
+A passkey saved only in your everyday browser profile is not visible there: use your phone or iCloud Keychain,
+or add one more passkey to your account from this window. Delete the folder to reset it.
+
+While the browser is open the app talks to it over the DevTools protocol on a port bound to 127.0.0.1 (picked by
+the OS, closed with the browser, not reachable from the network or from a web page). The site can see that a
+debugger is attached (`navigator.webdriver` is true): the app does not hide it, and does not type or click
+anything for you. The browser is started through LaunchServices (`open -n`), so it is an ordinary Chrome with its
+own Bluetooth and passkey permissions. `LEMIDA_PASSKEY_BROWSER` (a path to a Chromium executable) overrides which
+browser is used.
+
+The browser never outlives the sign-in: it is closed when the sign-in ends or the sign-in window is closed; if the
+app itself crashes or is force-quit, a small watchdog closes it within a few seconds; and the app closes any
+leftover when it next starts.
+
+```bash
+pnpm --filter desktop smoke:passkey   # local stand-in only; opens a browser window briefly
 ```
 
 ## Package (unsigned)

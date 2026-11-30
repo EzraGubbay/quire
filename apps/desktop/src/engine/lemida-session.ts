@@ -11,7 +11,9 @@
 //
 // Guardrails preserved from the original: SessionExpired on any auth-wall / enrolment landing, and the
 // honest desktop UA (the partition's UA is set to a plain Chrome string so no "Electron" token leaks).
+import { existsSync } from 'node:fs';
 import { chmod, readFile, rename, stat, unlink, writeFile } from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import {
   app,
@@ -28,7 +30,16 @@ import { collectActivity, type Download } from './downloads';
 import { NotEnrolled, SessionExpired } from './errors';
 import { type RawResponse, redactUrl } from './fetch-outcome';
 import { waitForSignIn, withTimeout } from './lifecycle';
-import { decideLoggedIn, isAuthWall, type LoginSignals, parseMoodleCourse, type Resource } from './moodle';
+import {
+  decideLoggedIn,
+  isAuthWall,
+  LOGIN_SIGNALS_SCRIPT,
+  type LoginSignals,
+  parseMoodleCourse,
+  type Resource,
+} from './moodle';
+import { signInInBrowser, sweepPasskeyBrowser } from './passkey-browser';
+import { findBrowser } from './passkey-policy';
 import { type CourseStats, reconcileResources, type UploadOutcome } from './reconcile';
 import type { CourseRecords, FileRecord } from './seen';
 import {
@@ -263,15 +274,7 @@ async function isLoggedIn(wc: WebContents): Promise<boolean | null> {
     // executeJavaScript waits for the main frame to stop loading, so on a page that never finishes loading it
     // never settles (and `catch` can't help): cap it, and report a timeout as "could not tell" (null).
     const signals = await withTimeout(
-      wc.executeJavaScript(
-        `(() => ({
-        bodyClass: document.body ? document.body.className : '',
-        hasLogout: !!document.querySelector('a[href*="/login/logout.php"]'),
-        hasLogin: !!document.querySelector('a[href*="/login/index.php"]'),
-        hasAvatar: !!document.querySelector('.usermenu .userbutton, .userpicture, img.userpicture, [data-region="user-menu-toggle"]'),
-      }))()`,
-        true,
-      ) as Promise<LoginSignals | null>,
+      wc.executeJavaScript(LOGIN_SIGNALS_SCRIPT, true) as Promise<LoginSignals | null>,
       CHECK_TIMEOUT_MS,
       null,
     );
@@ -358,6 +361,8 @@ export async function openLogin(
       webPreferences: { partition: PARTITION, contextIsolation: true, nodeIntegration: false },
     });
     win = w;
+    loginWindow = w; // lets signInWithPasskey() finish the sign-in in this window
+    loginWindowResult = undefined;
     const closedSignal = new AbortController();
     w.on('closed', () => closedSignal.abort());
     // Dock the credential helper to this window so the user can autofill username / password / TOTP. It targets
@@ -373,6 +378,7 @@ export async function openLogin(
       signal: closedSignal.signal,
       onTick: opts.onHeartbeat,
     });
+    loginWindowResult = outcome; // read by signInWithPasskey() when the window closes under it
     if (outcome === 'signed-in') {
       await saveCookies(); // persist the live session for probe/sync and the next launch
       return { status: 'valid', outcome: 'signed-in' };
@@ -380,9 +386,129 @@ export async function openLogin(
     return { status: 'unknown', outcome };
   } finally {
     loginInFlight = false;
+    loginWindow = undefined;
     if (win) closeHelper();
     // destroy(), not close(): a Moodle page's beforeunload can block close() and leave the window hanging.
     if (win && !win.isDestroyed()) win.destroy();
+  }
+}
+
+// --- passkey sign-in (browser hand-off) -------------------------------------------------------------
+// Electron cannot service a passkey for this app (see passkey-policy.ts), so "Sign in with passkey / Touch ID" in
+// the helper panel borrows an installed Chrome / Brave: the user signs in there on a profile this app owns, the
+// Moodle session cookie is read back and set on the `persist:lemida` partition, and the open sign-in window is
+// then sent to the Lemida home page. From there the ordinary `openLogin` poll recognises the session, saves it
+// and closes the window, exactly as it does after a password sign-in.
+
+/** The open sign-in window, while `openLogin` is waiting on it. */
+let loginWindow: BrowserWindow | undefined;
+/** How `openLogin`'s wait on that window ended (unset while it is still waiting). */
+let loginWindowResult: 'signed-in' | 'timeout' | 'closed' | undefined;
+let passkeyInFlight = false;
+
+export type PasskeyFailure =
+  | 'no-sign-in-window'
+  | 'busy'
+  | 'no-browser'
+  | 'closed'
+  | 'timeout'
+  | 'failed'
+  | 'not-confirmed';
+
+/** The profile the borrowed browser runs on: owned by this app, never the user's own browser profile. */
+function passkeyProfileDir(): string {
+  return path.join(app.getPath('userData'), 'passkey-browser');
+}
+
+/**
+ * Once per app launch: close a hand-off browser that a previous run left behind (the app crashed or was
+ * force-quit mid-sign-in) and remove its debugging endpoint file. A no-op when there is nothing to clean.
+ */
+export function sweepPasskeyLeftovers(): Promise<void> {
+  return sweepPasskeyBrowser(passkeyProfileDir());
+}
+
+/**
+ * Sign in to Lemida with a passkey in an installed browser, then carry the session into the open sign-in window.
+ * Only valid while that window is open (it is the helper panel's button); closing the window cancels it.
+ */
+export async function signInWithPasskey(): Promise<{
+  ok: boolean;
+  reason?: PasskeyFailure;
+  browser?: string;
+}> {
+  const w = loginWindow;
+  if (!loginInFlight || !w || w.isDestroyed()) return { ok: false, reason: 'no-sign-in-window' };
+  if (passkeyInFlight) return { ok: false, reason: 'busy' };
+  const browser = findBrowser(existsSync, os.homedir(), process.env.LEMIDA_PASSKEY_BROWSER);
+  if (!browser) return { ok: false, reason: 'no-browser' };
+  passkeyInFlight = true;
+  const windowClosed = new AbortController();
+  const onClosed = () => windowClosed.abort();
+  w.once('closed', onClosed);
+  try {
+    const result = await signInInBrowser({
+      browser,
+      profileDir: passkeyProfileDir(),
+      loginUrl: LEMIDA.loginUrl,
+      host: LEMIDA_HOST,
+      deadlineMs: LOGIN_TIMEOUT_MS,
+      signal: windowClosed.signal,
+      log: (m) => console.log(`[lemida] ${m}`),
+    });
+    if (result.outcome !== 'signed-in') {
+      if (result.outcome === 'failed') console.error(`[lemida] passkey: ${result.error}`);
+      return { ok: false, reason: result.outcome, browser: browser.name };
+    }
+    if (w.isDestroyed()) return { ok: false, reason: 'closed', browser: browser.name };
+
+    // Replace whatever Moodle session cookie the sign-in window was holding (the signed-out one that carried its
+    // own OAuth state) with the signed-in one. Same host-only handling as the restore at launch.
+    const ses = lemidaSession();
+    const stale = (await ses.cookies.get({})).filter(
+      (c) => /^MoodleSession/.test(c.name) && (c.domain ?? '').replace(/^\./, '') === LEMIDA_HOST,
+    );
+    await Promise.all(stale.map((c) => ses.cookies.remove(cookieUrl(c), c.name).catch(() => {})));
+    for (const c of result.cookies) {
+      await ses.cookies.set(toSetDetails(c) as Electron.CookiesSetDetails);
+    }
+
+    // Confirm with the same check the sign-in window uses. `openLogin` is polling this window too and closes it
+    // the moment it sees the session, so "closed" here usually means it got there first (checked below).
+    const dropImported = () =>
+      Promise.all(result.cookies.map((c) => ses.cookies.remove(toSetDetails(c).url, c.name).catch(() => {})));
+    w.loadURL(LEMIDA.homeUrl).catch(() => {});
+    const confirmed = await waitForSignIn({
+      check: async () => !w.isDestroyed() && (await isLoggedIn(w.webContents)) === true,
+      intervalMs: 500,
+      checkTimeoutMs: CHECK_TIMEOUT_MS,
+      deadlineMs: 20_000,
+      signal: windowClosed.signal,
+    });
+    if (confirmed === 'timeout') {
+      // The carried-over session was not accepted: drop it (a dead Moodle session left in the partition breaks the
+      // next OAuth attempt) and put the window back on the login page for the password flow.
+      await dropImported();
+      if (!w.isDestroyed()) w.loadURL(LEMIDA.loginUrl).catch(() => {});
+      return { ok: false, reason: 'not-confirmed', browser: browser.name };
+    }
+    if (confirmed === 'closed') {
+      // The window went away during the confirmation. Either `openLogin` saw the session and closed it (fine), or
+      // the user closed it / it timed out before anything confirmed the session: then the cookie is unconfirmed
+      // and must not stay. Give `openLogin` a moment to record which it was.
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      if (loginWindowResult !== 'signed-in') {
+        await dropImported();
+        return { ok: false, reason: 'closed', browser: browser.name };
+      }
+    }
+    return { ok: true, browser: browser.name };
+  } catch (err) {
+    console.error(`[lemida] passkey: ${(err as Error).message}`);
+    return { ok: false, reason: 'failed', browser: browser.name };
+  } finally {
+    passkeyInFlight = false;
+    if (!w.isDestroyed()) w.removeListener('closed', onClosed);
   }
 }
 

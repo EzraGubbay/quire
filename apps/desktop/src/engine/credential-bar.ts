@@ -10,9 +10,10 @@ import path from 'node:path';
 import { BrowserWindow, type WebContents } from 'electron';
 import * as creds from './credentials';
 import { helperBounds } from './helper-bounds';
+import { isPasskeyStep } from './passkey-policy';
 
 const HELPER_WIDTH = 288;
-const HELPER_HEIGHT = 196;
+const HELPER_HEIGHT = 284; // fits the fullest state: credentials + TOTP, the passkey button, a 3-line message
 const MARGIN = 14;
 
 // The one login window a fill targets. Set while a sign-in is open, cleared when the helper closes, so a stray
@@ -70,6 +71,16 @@ export function openHelper(parent: BrowserWindow, loginWC: WebContents): void {
   parent.on('move', reposition);
   parent.on('resize', reposition);
   parent.once('closed', () => closeHelper());
+  // Microsoft's own passkey step cannot work in this window. When the login page goes there (judged from the URL
+  // alone; nothing is injected), point the user at the panel's passkey button instead of leaving them waiting.
+  const steer = (url: string) => {
+    if (isPasskeyStep(url) && helper && !helper.isDestroyed())
+      helper.webContents.send('lemida-bar:passkey-hint');
+  };
+  loginWC.on('did-navigate', (_e, url) => steer(url));
+  loginWC.on('did-navigate-in-page', (_e, url, isMainFrame) => {
+    if (isMainFrame) steer(url);
+  });
   helper.on('closed', () => {
     helper = null;
   });

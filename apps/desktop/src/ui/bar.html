@@ -64,6 +64,10 @@
       button:hover {
         border-color: var(--accent);
       }
+      button:disabled {
+        opacity: 0.55;
+        cursor: default;
+      }
       button.primary {
         background: var(--accent);
         border-color: var(--accent);
@@ -167,6 +171,15 @@
         <button type="button" class="link" id="edit-link">Edit credentials…</button>
       </div>
 
+      <!-- Always shown: works with or without saved credentials. Hands the sign-in to an installed browser. -->
+      <button
+        type="button"
+        id="passkey-btn"
+        title="Opens Chrome (or Brave) so you can sign in with a passkey, Touch ID, your phone or a security key"
+      >
+        Sign in with passkey / Touch ID
+      </button>
+
       <div id="toast"></div>
     </div>
 
@@ -177,12 +190,15 @@
       let toastTimer = null;
       let hasCreds = false;
 
-      function toast(msg) {
+      // `ms` of 0 keeps the message until the next toast.
+      function toast(msg, ms = 2200) {
         $("toast").textContent = msg;
         clearTimeout(toastTimer);
-        toastTimer = setTimeout(() => {
-          $("toast").textContent = "";
-        }, 2200);
+        if (ms > 0) {
+          toastTimer = setTimeout(() => {
+            $("toast").textContent = "";
+          }, ms);
+        }
       }
 
       async function refreshStatus() {
@@ -228,6 +244,34 @@
           toast("Code copied");
         }
       };
+
+      const PASSKEY_ERRORS = {
+        "no-browser": "Needs Google Chrome or Brave installed",
+        closed: "Browser closed before sign-in finished",
+        timeout: "Passkey sign-in timed out",
+        busy: "A passkey sign-in is already open",
+        "not-confirmed": "Session not accepted; use the password",
+      };
+      $("passkey-btn").onclick = async () => {
+        $("passkey-btn").disabled = true;
+        passkeyRunning = true;
+        toast("Finish signing in in the browser window", 0);
+        const r = await bar.passkey().catch(() => ({ ok: false, reason: "failed" }));
+        passkeyRunning = false;
+        $("passkey-btn").disabled = false;
+        toast(r.ok ? "Signed in" : PASSKEY_ERRORS[r.reason] || "Passkey sign-in failed", 6000);
+      };
+
+      // The login page went to Microsoft's own passkey step, which cannot work in that window. Stays up until
+      // the next message, unless a hand-off is already running.
+      let passkeyRunning = false;
+      bar.onPasskeyHint(() => {
+        if (passkeyRunning) return;
+        toast(
+          "Fingerprint / security key doesn't work in this window: use 'Sign in with passkey / Touch ID' above.",
+          0,
+        );
+      });
 
       refreshStatus();
       tickTotp();
