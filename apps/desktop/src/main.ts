@@ -16,6 +16,7 @@ import { loadConfig } from './config';
 import { fillStep } from './engine/credential-bar';
 import * as creds from './engine/credentials';
 import { LemidaEngine } from './engine/engine';
+import { signInWithPasskey } from './engine/lemida-session';
 
 let mainWindow: BrowserWindow | null = null;
 let credentialsWindow: BrowserWindow | null = null;
@@ -178,6 +179,9 @@ app.whenReady().then(() => {
     'lemida-fill',
     (_e: IpcMainInvokeEvent, { field }: { field: Parameters<typeof fillStep>[0] }) => fillStep(field),
   );
+  // The helper panel's "Sign in with passkey / Touch ID": hands the sign-in to an installed browser. Does nothing
+  // unless a sign-in window is open.
+  ipcMain.handle('lemida-passkey:start', () => signInWithPasskey());
 
   buildMenu();
   mainWindow = createWindow(config.quireUrl);

@@ -12,7 +12,7 @@ import * as creds from './credentials';
 import { helperBounds } from './helper-bounds';
 
 const HELPER_WIDTH = 288;
-const HELPER_HEIGHT = 196;
+const HELPER_HEIGHT = 260; // room for the passkey button under the autofill controls
 const MARGIN = 14;
 
 // The one login window a fill targets. Set while a sign-in is open, cleared when the helper closes, so a stray

@@ -8,6 +8,8 @@ export interface LemidaBarApi {
   currentTotp(): Promise<{ code: string; secondsRemaining: number } | null>;
   fill(field: 'auto' | 'username' | 'password' | 'totp'): Promise<{ filled: boolean; step?: string }>;
   openSettings(): Promise<void>;
+  /** Sign in with a passkey in an installed browser; resolves when that hand-off ends. */
+  passkey(): Promise<{ ok: boolean; reason?: string; browser?: string }>;
 }
 
 const api: LemidaBarApi = {
@@ -15,6 +17,7 @@ const api: LemidaBarApi = {
   currentTotp: () => ipcRenderer.invoke('lemida-creds:current-totp'),
   fill: (field) => ipcRenderer.invoke('lemida-fill', { field }),
   openSettings: () => ipcRenderer.invoke('lemida-creds:open-settings'),
+  passkey: () => ipcRenderer.invoke('lemida-passkey:start'),
 };
 
 contextBridge.exposeInMainWorld('lemidaBar', api);
