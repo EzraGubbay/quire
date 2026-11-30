@@ -45,10 +45,11 @@ test('normal main window: a child of it, centred over it, at the full sign-in si
   assert.deepEqual(centre(o), centre(main.getBounds()));
 });
 
-test('attached: never modal (a sheet), and not fullscreenable', () => {
+test('attached: never modal (a sheet), not fullscreenable, not minimizable', () => {
   const o = signInWindowOptions(fakeWindow({ x: 640, y: 290, width: 1280, height: 860 }), workAreaFor);
   assert.equal(o.modal, undefined);
   assert.equal(o.fullscreenable, false);
+  assert.equal(o.minimizable, false);
 });
 
 test('fullscreen main window: a child, centred on the display the window fills', () => {

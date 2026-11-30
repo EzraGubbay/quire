@@ -34,6 +34,8 @@ export type SignInWindowOptions<W> =
       parent: W;
       /** A child must not enter native fullscreen itself; this also lets it share a fullscreen window's Space. */
       fullscreenable: false;
+      /** A minimized child of a visible parent is unreliable in Electron on macOS; the window can still be closed. */
+      minimizable: false;
     });
 
 /** `value` moved into [`min`, `max`]; when the range is empty (`max` < `min`) the lower bound wins. */
@@ -62,6 +64,7 @@ export function signInWindowOptions<W extends WindowLike>(
   return {
     parent: main,
     fullscreenable: false,
+    minimizable: false,
     x: clamp(Math.round(over.x + (over.width - width) / 2), area.x, area.x + area.width - width),
     y: clamp(Math.round(over.y + (over.height - height) / 2), area.y, area.y + area.height - height),
     width,

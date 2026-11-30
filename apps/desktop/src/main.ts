@@ -51,6 +51,9 @@ function openCredentialsWindow(): void {
     title: 'Lemida credentials',
     resizable: false,
     minimizable: false,
+    // A child of the main window, which may be fullscreen: not fullscreenable, so macOS shows the dialog in that
+    // Space as an auxiliary window instead of putting it into fullscreen.
+    fullscreenable: false,
     parent: mainWindow ?? undefined,
     backgroundColor: '#1C1915',
     webPreferences: {
