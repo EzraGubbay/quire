@@ -120,3 +120,24 @@
     margin: 20px auto;
   }
 }
+.prose {
+  font: 400 15px / 1.55 var(--eg-font-body, var(--eg-font-ui));
+  overflow-wrap: anywhere;
+}
+.prose > :first-child {
+  margin-top: 0;
+}
+.prose > :last-child {
+  margin-bottom: 0;
+}
+.prose pre {
+  overflow-x: auto;
+}
+.where {
+  color: var(--eg-accent-text);
+  font: 500 12px / 1.5 var(--eg-font-ui);
+  white-space: nowrap;
+}
+span.where {
+  color: var(--eg-text-2);
+}
