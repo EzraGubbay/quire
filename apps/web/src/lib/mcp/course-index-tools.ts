@@ -31,7 +31,8 @@ export function putIndexDescription(): string {
     `with $math$. Max ${kb} of data per call (an MCP transport limit); split a large course into several ` +
     `indexes. Kinds: ${INDEX_KINDS.join(', ')}. Shapes: ` +
     `tree {units:[{unit,title,sub?,sections:[{title,items:[{type: ${TREE_ITEM_TYPES.join('|')},title,body,where?}]}]}]}; ` +
-    `relations {nodes:[{id,label,sub?,unit,x,y,w?,h?,body?,where?}],relations:[{id,type: ${RELATION_TYPES.join('|')},unit,nodes:[node ids],title,why,where?}]}; ` +
+    `relations {nodes:[{id,label,sub?,unit,x,y,w?,h?,body?,where?}],relations:[{id,type: ${RELATION_TYPES.join('|')},unit,nodes:[node ids],title,why,where?}]} ` +
+    '(node x,y = top-left corner of its box; default box 140 wide, 40 high or 52 with sub); ' +
     'graph {nodes:[{id,label,unit,x?,y?,body?,where?}],edges:[{from,to,unit,label,body?,where?}]}; ' +
     'cards {cards:[{unit,title,cue,body,fields?:[{name,value}],where?}]}; ' +
     'matrix {rows:[{id,label,unit,where?}],cols:[{id,label}],cells:[{row,col,value,note?}]}. ' +
