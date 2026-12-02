@@ -1,0 +1,33 @@
+{
+  "request": {
+    "method": "tools/call",
+    "name": "get_course_index",
+    "arguments": {
+      "course": "<slug:course>"
+    }
+  },
+  "response": {
+    "content": [
+      {
+        "type": "text",
+        "json": {
+          "course": {
+            "slug": "<slug:course>",
+            "name": "Golden Index Course <run>"
+          },
+          "indexes": [
+            {
+              "key": "alpha-map",
+              "kind": "relations",
+              "title": "Alpha map v2",
+              "draft": false,
+              "revision": 2,
+              "updatedAt": "<ts>"
+            }
+          ],
+          "next": "Pass key to read one."
+        }
+      }
+    ]
+  }
+}

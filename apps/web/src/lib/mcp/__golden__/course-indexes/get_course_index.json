@@ -1,0 +1,83 @@
+{
+  "request": {
+    "method": "tools/call",
+    "name": "get_course_index",
+    "arguments": {
+      "course": "<slug:course>",
+      "key": "alpha-map"
+    }
+  },
+  "response": {
+    "content": [
+      {
+        "type": "text",
+        "json": {
+          "course": {
+            "slug": "<slug:course>",
+            "name": "Golden Index Course <run>"
+          },
+          "key": "alpha-map",
+          "kind": "relations",
+          "title": "Alpha map v2",
+          "draft": false,
+          "revision": 2,
+          "updatedAt": "<ts>",
+          "beyondMarker": {
+            "lecture": 2,
+            "entries": 2
+          },
+          "data": {
+            "nodes": [
+              {
+                "x": 0,
+                "y": 0,
+                "id": "a",
+                "unit": 1,
+                "label": "Alpha"
+              },
+              {
+                "x": 120,
+                "y": 0,
+                "id": "b",
+                "unit": 2,
+                "label": "Beta"
+              },
+              {
+                "x": 240,
+                "y": 0,
+                "id": "c",
+                "body": "Introduced after the marker.",
+                "unit": 3,
+                "label": "Gamma"
+              }
+            ],
+            "relations": [
+              {
+                "id": "r1",
+                "why": "Alpha implies Beta.",
+                "type": "proved",
+                "unit": 2,
+                "nodes": [
+                  "a",
+                  "b"
+                ],
+                "title": "v2"
+              },
+              {
+                "id": "r2",
+                "why": "Not settled.",
+                "type": "open",
+                "unit": 3,
+                "nodes": [
+                  "b",
+                  "c"
+                ],
+                "title": "Beta and Gamma"
+              }
+            ]
+          }
+        }
+      }
+    ]
+  }
+}
