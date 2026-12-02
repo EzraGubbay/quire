@@ -32,6 +32,7 @@ export function ThreadView({
   onEnsureThread,
   resetKey,
   tutor = false,
+  initialDraft,
 }: {
   slug: string;
   /** Null until the first question creates the thread (see onEnsureThread). */
@@ -49,10 +50,12 @@ export function ThreadView({
   resetKey?: number;
   /** Homework tutor chat: different empty-state copy. */
   tutor?: boolean;
+  /** Pre-fills the composer once, when the view mounts. It is never sent by itself. */
+  initialDraft?: string;
 }) {
   const router = useRouter();
   const [messages, setMessages] = useState<Msg[]>(initial);
-  const [draft, setDraft] = useState('');
+  const [draft, setDraft] = useState(initialDraft ?? '');
   const [busy, setBusy] = useState(false);
   const abort = useRef<AbortController | null>(null);
   const bottom = useRef<HTMLDivElement>(null);

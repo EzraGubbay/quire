@@ -14,6 +14,8 @@ export interface AskDetail {
   mode?: ThreadMode;
   questionId?: string;
   questionLabel?: string;
+  /** Pre-fills the composer of a new chat; never sent automatically. */
+  draft?: string;
 }
 
 interface Scope {
@@ -22,6 +24,7 @@ interface Scope {
   mode: ThreadMode;
   questionId: string | null;
   questionLabel: string | null;
+  draft: string | null;
 }
 
 const EMPTY: Scope = {
@@ -30,6 +33,7 @@ const EMPTY: Scope = {
   mode: 'default',
   questionId: null,
   questionLabel: null,
+  draft: null,
 };
 
 /** App-bar "Ask" button plus the slide-over. Other components open it by dispatching `quire:ask` with an AskDetail. */
@@ -46,6 +50,7 @@ export function AskLauncher({ slug }: { slug: string }) {
         mode: d.mode ?? 'default',
         questionId: d.questionId ?? null,
         questionLabel: d.questionLabel ?? null,
+        draft: d.draft ?? null,
       });
       setContext(null);
       setOpen(true);
@@ -59,7 +64,7 @@ export function AskLauncher({ slug }: { slug: string }) {
       askContextAction(slug, scope.documentId, { mode: scope.mode, questionId: scope.questionId }).then(
         setContext,
       );
-  }, [open, slug, scope.documentId, scope.mode, scope.questionId]);
+  }, [open, slug, scope.documentId, scope.mode, scope.questionId, scope.draft]);
   return (
     <>
       <button
@@ -92,6 +97,7 @@ export function AskLauncher({ slug }: { slug: string }) {
           mode={scope.mode}
           questionId={scope.questionId}
           questionLabel={scope.questionLabel}
+          draft={scope.draft ?? undefined}
           context={context}
         />
       )}
