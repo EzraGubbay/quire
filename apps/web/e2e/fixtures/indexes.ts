@@ -12,7 +12,17 @@ export const treeIndex = {
         unit: 1,
         title: 'Unit Alpha',
         sections: [
-          { title: 'Basics', items: [{ type: 'definition', title: 'Alpha item', body: 'alpha body' }] },
+          {
+            title: 'Basics',
+            items: [
+              {
+                type: 'definition',
+                title: 'Alpha item',
+                body: 'alpha body',
+                where: { kind: 'lecture', number: 1 },
+              },
+            ],
+          },
         ],
       },
       {

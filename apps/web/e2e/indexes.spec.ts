@@ -89,3 +89,83 @@ test('indexes tab: empty state, MCP-seeded draft, and the learned-through gate k
   await page.goto(`/c/${slug}/indexes/Bad_Key`);
   await expect(page.getByText(/could not be found/)).toBeVisible();
 });
+
+test('tree view: recall hides answers until opened, the preference persists, narrowing, and where-links', async ({
+  page,
+}) => {
+  const slug = await createCourse(page, `E2E tree ${Date.now()}`);
+  await mcpCall(page.request, 'put_course_index', { course: slug, ...treeIndex });
+  await addLecture(page, slug, 'Alpha');
+
+  await page.goto(`/c/${slug}/indexes/lecture-tree`);
+  await hydrated(page);
+  await page.getByRole('button', { name: 'Expand all' }).click();
+
+  // Recall is on by default: no answer text anywhere on the page until the header is opened.
+  await expect(page.getByText('Alpha item')).toBeVisible();
+  await expect(page.getByText('alpha body')).toHaveCount(0);
+  // The rendered DOM, attributes included, has no copy either. (The RSC payload in <script> tags does carry it by
+  // design: recall mode is self-testing, the learned-through gate is the access boundary.)
+  const domHtml = await page.evaluate(() => {
+    const copy = document.body.cloneNode(true) as HTMLElement;
+    for (const el of copy.querySelectorAll('script')) el.remove();
+    return copy.innerHTML;
+  });
+  expect(domHtml).not.toContain('alpha body');
+  const head = page.getByRole('button', { name: /Alpha item/ });
+  await head.click();
+  await expect(page.getByText('alpha body')).toBeVisible();
+  await page.getByRole('button', { name: 'Hide all again' }).click();
+  await expect(page.getByText('alpha body')).toHaveCount(0);
+
+  // Turning recall off shows every answer, and the choice survives a reload.
+  await page.getByRole('button', { name: /Recall mode: on/ }).click();
+  await expect(page.getByText('alpha body')).toBeVisible();
+  await expect(page.getByText('beta body')).toBeVisible();
+  await page.reload();
+  await hydrated(page);
+  await page.getByRole('button', { name: 'Expand all' }).click();
+  await expect(page.getByRole('button', { name: /Recall mode: off/ })).toBeVisible();
+  await expect(page.getByText('alpha body')).toBeVisible();
+
+  // The viewer can narrow the view to an earlier lecture.
+  await expect(page.getByText('Unit Beta')).toHaveCount(1);
+  await page.getByLabel('Show through lecture').selectOption('1');
+  await expect(page.getByText('Unit Beta')).toHaveCount(0);
+  await expect(page.getByTestId('narrow-note')).toHaveText('Showing lectures up to 1');
+
+  // The where-link resolves to the lecture page.
+  await page.getByRole('link', { name: 'Lecture 1', exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/c/${slug}/lectures/[^/]+$`));
+});
+
+test.describe('phone', () => {
+  test.use({ viewport: { width: 428, height: 926 }, isMobile: true, hasTouch: true });
+
+  test('phone: Indexes from the More sheet, a single-column tree, and a tap reveals an answer', async ({
+    page,
+    context,
+    baseURL,
+  }) => {
+    await context.addCookies([
+      { name: 'quire.platform', value: 'phone', url: baseURL ?? 'http://localhost:3000' },
+    ]);
+    const slug = await createCourse(page, `E2E phone tree ${Date.now()}`);
+    await mcpCall(page.request, 'put_course_index', { course: slug, ...treeIndex });
+    await page.getByTestId('tab-bar').getByRole('button', { name: 'More' }).click();
+    await page.getByTestId('more-nav').getByRole('link', { name: 'Indexes' }).click();
+    await expect(page).toHaveURL(new RegExp(`/c/${slug}/indexes$`));
+    await hydrated(page);
+
+    // The latest unit is open; its answer is hidden until tapped.
+    await expect(page.getByText('gamma-hidden-body')).toHaveCount(0);
+    await page.getByRole('button', { name: /Gamma item/ }).tap();
+    await expect(page.getByText('gamma-hidden-body')).toBeVisible();
+
+    // Nothing makes the page scroll sideways.
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(overflow).toBeLessThanOrEqual(0);
+  });
+});
