@@ -175,7 +175,7 @@ The key is scoped to the thread; a blank or over-255-character value is `400`.
 | Still running | `429` `rate_limited`, `retryable: true`: send the same request again shortly |
 | Failed, aborted or lost, and the thread's last question | `200` live stream that answers the same question again; the `user` event carries the original message and the failed answer is dropped |
 | Failed, aborted or lost, but a later question exists | `400` `invalid_request`: ask again with a new key |
-| Any, but the `question` differs | `400` `invalid_request` |
+| Any, but the `question` differs | `400` `invalid_request` once the earlier turn has finished; `429` `rate_limited` while it is still running |
 
 Without a key every request is a new question. To retry a failed message when no key is known (for example after
 reloading history), send `{"retry": true}` instead of a question and no `Idempotency-Key`: the server asks the

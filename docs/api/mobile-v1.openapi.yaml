@@ -690,7 +690,7 @@ paths:
         | Still running | `429` `rate_limited`, `retryable: true`. Send the same request again shortly |
         | Failed, aborted or lost, and it is the thread's last question | `200` live stream that answers the same question again (the original `user` message, not a new one); the failed answer is dropped |
         | Failed, aborted or lost, but a later question exists | `400` `invalid_request`. Ask again with a new key |
-        | Any, but this request has a different `question` | `400` `invalid_request` (a key names one question; uploads differ and keep the original) |
+        | Any, but this request has a different `question` | `400` `invalid_request` once the earlier turn has finished, `429` `rate_limited` while it is still running (a key names one question; uploads differ and keep the original) |
 
         A blank `Idempotency-Key`, or one longer than 255 characters, is `400`. The header is optional: without it every
         request is a new question, as before.
