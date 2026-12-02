@@ -18,7 +18,7 @@ const idSchema = z.string().uuid();
 async function courseSession(slug: string, sessionId: string) {
   if (!idSchema.safeParse(sessionId).success) return { error: 'Session not found' } as const;
   const project = await getProjectBySlug(slug);
-  if (!project || project.kind !== 'course') return { error: 'Course not found' } as const;
+  if (project?.kind !== 'course') return { error: 'Course not found' } as const;
   const session = await getSession(project.id, sessionId);
   if (!session) return { error: 'Session not found' } as const;
   return { project, session } as const;
