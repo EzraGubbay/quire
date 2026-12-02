@@ -316,6 +316,7 @@ button.itemHead {
   transform-origin: 0 0;
 }
 .lines {
+  color: var(--eg-text-2);
   position: absolute;
   left: 0;
   top: 0;
@@ -341,6 +342,10 @@ button.itemHead {
 .lines path.lineSelected {
   stroke: var(--eg-accent);
   stroke-width: 4;
+}
+.lines path.arrowHead {
+  fill: currentColor;
+  stroke: none;
 }
 .mapNode {
   position: absolute;
@@ -394,6 +399,33 @@ button.itemHead {
 }
 .badgeButton[aria-pressed="true"] {
   border: 3px solid var(--eg-accent);
+}
+.edgeChip {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  max-width: 140px;
+  height: 22px;
+  padding: 0 6px;
+  border: 1px solid var(--eg-rule);
+  border-radius: 999px;
+  background: var(--eg-surface);
+  color: var(--eg-text);
+  font: 500 12px / 1 var(--eg-font-ui);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.edgeChip[aria-pressed="true"] {
+  border: 3px solid var(--eg-accent);
+}
+.edgeChip:focus-visible {
+  outline: var(--eg-focus-width, 2px) solid var(--eg-accent);
+  outline-offset: var(--eg-focus-offset, 1px);
 }
 .detail {
   display: grid;
