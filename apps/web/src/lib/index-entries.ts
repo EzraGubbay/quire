@@ -101,3 +101,34 @@ export function walkEntries(index: TypedIndex): IndexEntry[] {
 export function indexUnits(index: TypedIndex): number[] {
   return [...new Set(walkEntries(index).map((e) => e.unit))].sort((a, b) => a - b);
 }
+
+/** The session and document targets a where-taught link may point at, as resolved by the server. */
+export interface WhereTargets {
+  /** The course's base path, such as `/c/algo`. */
+  base: string;
+  /** Sessions in display order; the first match for a kind and number wins. */
+  sessions: Array<{ id: string; kind: IndexWhere['kind']; number: number }>;
+  /** Ids of documents that exist in this course. */
+  docIds: ReadonlySet<string>;
+}
+
+/** The text of a where link: `Lecture 3`, or `Lecture 3, p. 12` when the entry names a page. */
+export function whereLabel(where: IndexWhere): string {
+  const kind = where.kind === 'lecture' ? 'Lecture' : 'Recitation';
+  return where.page === undefined ? `${kind} ${where.number}` : `${kind} ${where.number}, p. ${where.page}`;
+}
+
+/**
+ * Where a where-link points, or undefined when its target does not exist (the label is then plain text). The file
+ * wins over the session. Ids come from the database lookups in `targets`, never from the stored text itself.
+ */
+export function whereHref(where: IndexWhere, targets: WhereTargets): string | undefined {
+  const { base, sessions, docIds } = targets;
+  if (where.fileId !== undefined && docIds.has(where.fileId)) {
+    const page = where.page === undefined ? '' : `?page=${where.page}`;
+    return `${base}/documents/${where.fileId}${page}`;
+  }
+  const session = sessions.find((x) => x.kind === where.kind && x.number === where.number);
+  if (!session) return undefined;
+  return `${base}/${where.kind === 'lecture' ? 'lectures' : 'recitations'}/${session.id}`;
+}
