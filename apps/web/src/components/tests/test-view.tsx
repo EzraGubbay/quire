@@ -1,7 +1,7 @@
 'use client';
 
 import { Button, Icon } from '@ezragubbay/folio';
-import type { TestResult } from '@quire/shared';
+import type { GradingStatus, TestResult } from '@quire/shared';
 import { ArrowLeft, Download, Eye, EyeOff, Printer, Trash2 } from 'lucide-react';
 import NextLink from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -13,6 +13,7 @@ import { PollWhile } from '@/components/ui/poll-while';
 import { Segmented } from '@/components/ui/segmented';
 import type { RereadItem, Test, TestQuestion } from '@/db/schema';
 import { testScore } from '@/lib/test-score';
+import { QuickTestAnswers } from './quick-test-answers';
 import { RereadList } from './reread-list';
 import s from './tests.module.css';
 
@@ -30,6 +31,9 @@ export function TestView({
   answerHtml,
   reread,
   rereadPending,
+  submission = null,
+  initialAnswers = {},
+  submittedHtml = {},
 }: {
   slug: string;
   test: Test;
@@ -40,6 +44,12 @@ export function TestView({
   reread: RereadItem[];
   /** Marked but the re-read list has not arrived yet. */
   rereadPending: boolean;
+  /** Quick tests only: the student's submission, null before the first autosave. */
+  submission?: { status: GradingStatus; error: string | null; overall: string | null } | null;
+  /** Quick tests only: saved answers by question id. */
+  initialAnswers?: Record<string, { answer: string; choice: string | null }>;
+  /** Quick tests only: the submitted answers, rendered, by question id. */
+  submittedHtml?: Record<string, string>;
 }) {
   const { base } = useProject();
   const router = useRouter();
@@ -47,6 +57,10 @@ export function TestView({
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const score = testScore(questions);
+  // A ready quick test is answered in the app and graded; it is not self-marked and its model answers stay hidden
+  // until it is submitted. A quick test already marked (before answering existed) keeps the self-marked view.
+  const answering = test.format === 'quick' && test.status === 'ready';
+  const grading = submission?.status === 'queued' || submission?.status === 'grading';
   const allMarked = questions.length > 0 && questions.every((q) => q.result);
   const toggle = (id: string) =>
     setRevealed((r) => {
@@ -57,7 +71,7 @@ export function TestView({
     });
   return (
     <div className={s.wrap} data-testid="test-view">
-      <PollWhile active={test.status === 'generating' || rereadPending} />
+      <PollWhile active={test.status === 'generating' || rereadPending || grading} />
       <div className={s.bar}>
         <NextLink href={`${base}/tests`} className={s.back}>
           <Icon icon={ArrowLeft} /> Tests
@@ -116,63 +130,76 @@ export function TestView({
           <p className={s.muted}>
             {test.status === 'ready'
               ? test.format === 'quick'
-                ? 'Answer each question from memory, then reveal the model answer and mark yourself.'
+                ? 'Answer from memory. Answers save as you type; submit when you are done.'
                 : 'Take the test on paper or in a pen app from the PDF. Then reveal each model answer and mark yourself.'
               : score
                 ? `Marked: ${score.got} / ${score.total} points.`
                 : 'Marked.'}
           </p>
-          <ol className={s.questions}>
-            {questions.map((q) => (
-              <li
-                key={q.id}
-                className={s.question}
-                data-result={q.result ?? undefined}
-                data-testid="test-question"
-                data-qtype={q.type ?? undefined}
-              >
-                <div className={s.qHead}>
-                  <span className={s.qNum}>Q{q.n}</span>
-                  <span className={s.hint}>
-                    {q.type ? `${q.type} · ` : ''}
-                    {q.points} pt{q.points === 1 ? '' : 's'}
-                    {q.concept ? ` · ${q.concept}` : ''}
-                  </span>
-                </div>
-                <MarkdownView html={html[q.id] ?? ''} />
-                {q.choices?.length ? (
-                  <p className={s.hint} data-testid="question-choices">
-                    Choose: {q.choices.join(' · ')}
-                  </p>
-                ) : null}
-                <div className={s.qActions}>
-                  <button type="button" className={s.chip} onClick={() => toggle(q.id)}>
-                    <Icon icon={revealed.has(q.id) ? EyeOff : Eye} />{' '}
-                    {revealed.has(q.id) ? 'Hide answer' : 'Reveal answer'}
-                  </button>
-                  <Segmented<TestResult | 'none'>
-                    aria-label={`Result for question ${q.n}`}
-                    size="sm"
-                    value={q.result ?? 'none'}
-                    options={[{ value: 'none', label: '—', disabled: true }, ...RESULTS]}
-                    onChange={(v) =>
-                      start(async () => {
-                        await markQuestionAction(slug, test.id, q.id, v === 'none' ? null : v);
-                        router.refresh();
-                      })
-                    }
-                  />
-                </div>
-                {revealed.has(q.id) && (
-                  <div className={s.answer} data-testid="model-answer">
-                    <span className={s.answerLabel}>Model answer</span>
-                    <MarkdownView html={answerHtml[q.id] ?? ''} />
+          {answering ? (
+            <QuickTestAnswers
+              slug={slug}
+              testId={test.id}
+              questions={questions}
+              html={html}
+              answerHtml={answerHtml}
+              initial={initialAnswers}
+              status={submission?.status ?? null}
+              submittedHtml={submittedHtml}
+            />
+          ) : (
+            <ol className={s.questions}>
+              {questions.map((q) => (
+                <li
+                  key={q.id}
+                  className={s.question}
+                  data-result={q.result ?? undefined}
+                  data-testid="test-question"
+                  data-qtype={q.type ?? undefined}
+                >
+                  <div className={s.qHead}>
+                    <span className={s.qNum}>Q{q.n}</span>
+                    <span className={s.hint}>
+                      {q.type ? `${q.type} · ` : ''}
+                      {q.points} pt{q.points === 1 ? '' : 's'}
+                      {q.concept ? ` · ${q.concept}` : ''}
+                    </span>
                   </div>
-                )}
-              </li>
-            ))}
-          </ol>
-          {test.status === 'ready' && (
+                  <MarkdownView html={html[q.id] ?? ''} />
+                  {q.choices?.length ? (
+                    <p className={s.hint} data-testid="question-choices">
+                      Choose: {q.choices.join(' · ')}
+                    </p>
+                  ) : null}
+                  <div className={s.qActions}>
+                    <button type="button" className={s.chip} onClick={() => toggle(q.id)}>
+                      <Icon icon={revealed.has(q.id) ? EyeOff : Eye} />{' '}
+                      {revealed.has(q.id) ? 'Hide answer' : 'Reveal answer'}
+                    </button>
+                    <Segmented<TestResult | 'none'>
+                      aria-label={`Result for question ${q.n}`}
+                      size="sm"
+                      value={q.result ?? 'none'}
+                      options={[{ value: 'none', label: '—', disabled: true }, ...RESULTS]}
+                      onChange={(v) =>
+                        start(async () => {
+                          await markQuestionAction(slug, test.id, q.id, v === 'none' ? null : v);
+                          router.refresh();
+                        })
+                      }
+                    />
+                  </div>
+                  {revealed.has(q.id) && (
+                    <div className={s.answer} data-testid="model-answer">
+                      <span className={s.answerLabel}>Model answer</span>
+                      <MarkdownView html={answerHtml[q.id] ?? ''} />
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ol>
+          )}
+          {test.status === 'ready' && !answering && (
             <div className={s.finish}>
               {error && <span className={s.error}>{error}</span>}
               <Button
