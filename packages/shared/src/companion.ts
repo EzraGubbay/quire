@@ -124,6 +124,77 @@ export const companionMarksSchema = z
   .max(MAX_MARKS)
   .refine((l) => new Set(l.map((m) => m.id)).size === l.length, 'mark ids must be unique');
 
+export const MAX_MARK_NOTE = 200;
+/** Seconds before a mark that opening the recording at it starts, because the confusing moment came just before the tap. */
+export const MARK_LEAD_IN = 10;
+
+const markId = z.uuid();
+/** One change to a session's marks. Unknown ids in note, cleared and delete are ignored, so a retried change is safe. */
+export const markOpSchema = z.discriminatedUnion('op', [
+  z
+    .object({ op: z.literal('add'), id: markId, t: seconds, note: z.string().max(MAX_MARK_NOTE).optional() })
+    .strict(),
+  z.object({ op: z.literal('note'), id: markId, note: z.string().max(MAX_MARK_NOTE) }).strict(),
+  z
+    .object({ op: z.literal('cleared'), ids: z.array(markId).min(1).max(MAX_MARKS), cleared: z.boolean() })
+    .strict(),
+  z.object({ op: z.literal('delete'), id: markId }).strict(),
+]);
+export type MarkOp = z.infer<typeof markOpSchema>;
+
+/** A v4 uuid; works on insecure origins (a LAN http: host) where `crypto.randomUUID` is missing. */
+export function newMarkId(): string {
+  const c = globalThis.crypto;
+  if (typeof c?.randomUUID === 'function') return c.randomUUID();
+  const b = c.getRandomValues(new Uint8Array(16));
+  b[6] = ((b[6] ?? 0) & 0x0f) | 0x40;
+  b[8] = ((b[8] ?? 0) & 0x3f) | 0x80;
+  const h = Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
+
+function inRange(total: number): number | null {
+  return Number.isSafeInteger(total) && total >= 0 && total <= MAX_RECORDING_SECONDS ? total : null;
+}
+
+/** "754", "754s" or "1h2m3s": a duration in seconds, as recording links write it. */
+function parseDuration(v: string): number | null {
+  const plain = /^(\d{1,7})s?$/.exec(v);
+  if (plain) return inRange(Number(plain[1]));
+  const m = /^(?:(\d{1,4})h)?(?:(\d{1,5})m)?(?:(\d{1,7})s)?$/.exec(v);
+  if (!m || (m[1] === undefined && m[2] === undefined && m[3] === undefined)) return null;
+  return inRange(Number(m[1] ?? 0) * 3600 + Number(m[2] ?? 0) * 60 + Number(m[3] ?? 0));
+}
+
+/**
+ * The inverse of `formatTime`, for a time the student types: "14:05", "1:02:03", "14.05", "14 05", "14" (minutes),
+ * "754s", "1h2m3s", or a recording link with t=, start= or #t=. Whole seconds, or null when it is not a valid time
+ * (negative, a seconds or minutes field of 60 or more after the leading field, over 12 h, junk, or a link without a
+ * time).
+ */
+export function parseTime(input: string): number | null {
+  const s = input.trim();
+  if (!s) return null;
+  if (/^https?:\/\//i.test(s)) {
+    let u: URL;
+    try {
+      u = new URL(s);
+    } catch {
+      return null;
+    }
+    const v = u.searchParams.get('t') ?? u.searchParams.get('start') ?? /^#t=(.+)$/.exec(u.hash)?.[1];
+    return v ? parseDuration(v) : null;
+  }
+  if (/^\d+(?:[:. ]\d+){0,2}$/.test(s)) {
+    const parts = s.split(/[:. ]/).map(Number);
+    if (parts.length > 1 && parts.slice(1).some((p) => p >= 60)) return null;
+    if (parts.length === 1) return inRange((parts[0] ?? 0) * 60);
+    if (parts.length === 2) return inRange((parts[0] ?? 0) * 60 + (parts[1] ?? 0));
+    return inRange((parts[0] ?? 0) * 3600 + (parts[1] ?? 0) * 60 + (parts[2] ?? 0));
+  }
+  return parseDuration(s);
+}
+
 const YOUTUBE_HOSTS = new Set(['youtube.com', 'www.youtube.com', 'm.youtube.com', 'youtu.be']);
 const VIMEO_HOSTS = new Set(['vimeo.com', 'www.vimeo.com', 'player.vimeo.com']);
 
