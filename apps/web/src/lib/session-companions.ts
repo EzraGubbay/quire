@@ -141,3 +141,21 @@ export async function documentTitles(projectId: string, ids: string[]): Promise<
     .where(and(eq(documents.projectId, projectId), inArray(documents.id, ids)));
   return new Map(rows.map((r) => [r.id, r.title]));
 }
+
+/** What the session page shows of a companion; plain data, safe to pass to a client component. */
+export interface CompanionView {
+  recordingUrl: string | null;
+  chapters: Chapter[];
+  /** fileId → title, only for documents of this course that still exist. */
+  refTitles: Record<string, string>;
+}
+
+/** The session's companion for display, or null when there is no row or nothing worth showing yet. */
+export async function companionView(projectId: string, sessionId: string): Promise<CompanionView | null> {
+  const row = await getCompanion(sessionId);
+  if (!row) return null;
+  const chapters = row.chapters as Chapter[];
+  const ids = [...new Set(chapters.flatMap((c) => (c.refs ?? []).map((r) => r.fileId)))];
+  const titles = await documentTitles(projectId, ids);
+  return { recordingUrl: row.recordingUrl, chapters, refTitles: Object.fromEntries(titles) };
+}
