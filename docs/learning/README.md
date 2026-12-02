@@ -50,7 +50,7 @@ Migrations are expand-only. Only one migration PR is open at a time across the w
 | L4 | 2 | Background grading job, feedback under each question, results feed the existing weak-concept loop | no |
 | L5 | 2 | MCP: `create_test`, `get_test_submission`, `post_test_feedback`; per-course grading mode | no |
 | L6 | 3 | `course_indexes` table, zod schemas per index kind, MCP `put_course_index` | yes |
-| L7 | 3 | Indexes tab: lecture tree and relation map views, learned-through gate, recall mode | no |
+| L7 (built) | 3 | Indexes tab: lecture tree and relation map views with a type-filtered relation list, learned-through gate, recall mode. Kinds without a view yet (the L8 kinds) show a plain outline. | no |
 | L8 | 3 | Graph (edges with labels), technique cards, and property-matrix views; in-app entry correction | no |
 | L9 | 4 | Recording link, chapter map and pre-questions on a session; MCP tools to attach them | yes |
 | L10 | 4 | "?" marks with timestamps during playback, and a batch-clear view afterwards | no |

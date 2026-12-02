@@ -1,6 +1,6 @@
 # Course indexes: spec
 
-Status: planned. Stories L6–L8.
+Status: L6 and L7 are built; L8 is planned.
 
 ## Problem
 
@@ -77,7 +77,7 @@ Text fields support Markdown and math, rendered with the existing renderer.
 ## Stories
 
 - **L6:** the migration, the zod schemas and the MCP put/get tools, with golden tests.
-- **L7:** the Indexes tab and route, `tree` and `relations` views, the learned-through gate and recall mode.
+- **L7 (built):** the Indexes tab and route, `tree` and `relations` views (the map plus a relation list with a type filter), the learned-through gate and recall mode. A kind without a view yet, such as the L8 kinds, falls back to a plain outline of its entries.
 - **L8:** the `graph`, `cards` and `matrix` views, and Edit in place (with an accept-draft action).
 
 ## Tests
