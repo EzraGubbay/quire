@@ -70,7 +70,7 @@ export interface TestEstimate {
 }
 
 /** Notes that cover the given sessions: synthesized where they exist, else raw. */
-async function notesForSessions(projectId: string, sessionIds: string[] | null) {
+export async function notesForSessions(projectId: string, sessionIds: string[] | null) {
   const rows = await db
     .select()
     .from(notes)
@@ -109,7 +109,7 @@ async function notesForSessions(projectId: string, sessionIds: string[] | null) 
   return { chosen: [...chosen, ...loose], coveredSessions: new Set(chosen.map((n) => n.sessionId)) };
 }
 
-async function slideText(projectId: string, sessionIds: string[]) {
+export async function slideText(projectId: string, sessionIds: string[]) {
   if (sessionIds.length === 0) return [];
   const docs = await db
     .select({ id: documents.id, title: documents.title, sessionId: documents.sessionId })

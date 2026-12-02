@@ -176,4 +176,5 @@ test('phone: course shell (tab bar, More sheet with the side switch), lecture re
   await expect(page.getByRole('heading', { name: 'Homework' })).toBeVisible();
   await page.goto(`/c/${slug}/tests`);
   await expect(page.getByRole('button', { name: 'Weekly test', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Quick test', exact: true })).toHaveCount(0);
 });

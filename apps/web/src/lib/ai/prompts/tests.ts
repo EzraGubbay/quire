@@ -1,5 +1,5 @@
 // Prompts for the self-tests and the post-marking re-read list. One-shot, JSON out.
-import type { CourseType } from '@quire/shared';
+import type { ClassifyFormat, CourseType } from '@quire/shared';
 
 export const WEEKLY_SYSTEM = `[task:test]
 You write a short self-test for a university student on the material of specific lectures or recitations.
@@ -52,4 +52,39 @@ export const TYPE_HINT: Record<CourseType, string> = {
     'This is a theoretical course: include precise definitions, proofs or proof sketches, and reductions.',
   mixed:
     'This course mixes theory and practice: include both proofs/definitions and concrete code or examples.',
+};
+
+export const QUICK_SYSTEM = `[task:quick-test]
+You write a five-question quick test that a university student answers from memory right after learning specific
+lectures or recitations. The student answers in free text, submits, and gets graded feedback later.
+
+Write exactly five questions, recall first:
+- Three recall questions ("type": "recall"): a precise definition, the statement of a theorem or claim, or the one key
+  move of a proof or algorithm. One short answer each; no sub-questions.
+- Two classify questions ("type": "classify") in the exam format given under "# Classify format". Each poses ONE new
+  claim or small problem that the material does not state verbatim (a converse, a dropped assumption, a nearby case,
+  a variation) and that the taught tools settle. Never reveal the answer in the prompt.
+
+Use only the material given below; it is exactly the sessions selected. Never rely on topics taught later in the
+course, even if you know the course. Earlier sessions may be named for contrast only; do not ask about their content.
+No multiple choice anywhere except the classify choice set.
+
+Model answers must be crisp and checkable. For a recall question: the exact statement. For a classify question: the
+correct choice first (when the format has choices), then the justification a grader would accept (the proof idea,
+the counterexample, or the reduction) in a few lines. For the design format, write the model answer under the
+headings **Idea**, **Algorithm**, **Correctness** and **Time**.
+
+Return ONLY a JSON object (no prose around it) of the form
+{"title": "short title", "questions": [{"type": "recall", "prompt": "question in Markdown with $math$", "modelAnswer": "...", "concept": "2-6 word concept label"}, {"type": "classify", "prompt": "the claim or problem in Markdown", "choices": ["..."], "modelAnswer": "...", "concept": "..."}]}
+For classify questions copy "choices" exactly from the classify format; omit "choices" for recall questions and for
+the design format. Slide text may be Hebrew: write in English, keeping a key Hebrew term in parentheses where it
+helps recognition.`;
+
+export const CLASSIFY_FORMAT_HINT: Record<ClassifyFormat, string> = {
+  'prove-refute-open':
+    'Each classify question states a claim. The student picks one of: Provable, Refutable, Equivalent to an open question; then justifies it in free text (a proof sketch, a counterexample, or a reduction to or from the open question).',
+  'true-false-reason':
+    'Each classify question states a claim. The student picks True or False and gives the reason (a short argument, or a counterexample).',
+  design:
+    'Each classify question is a small new problem solved by designing an algorithm. There are no choices; the student answers under the headings Idea, Algorithm, Correctness and Time.',
 };
