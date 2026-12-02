@@ -244,9 +244,65 @@ test('course lifecycle: create, archive with undo, lectures, notes, synthesis, h
     await expect(page.locator('[data-qtype="classify"]')).toHaveCount(2);
     // The e2e course is mixed, so the classify format is true/false.
     await expect(page.getByTestId('question-choices')).toHaveCount(2);
-    await expect(page.getByTestId('question-choices').first()).toContainText('True · False');
+    const verdict = page.getByTestId('question-choices').first();
+    await expect(verdict.getByRole('radio', { name: 'True' })).toBeVisible();
+    await expect(verdict.getByRole('radio', { name: 'False' })).toBeVisible();
     await page.goto(`/c/${slug}/tests`);
     await expect(page.getByTestId('tests-list')).toContainText('quick');
+  });
+
+  await test.step('tests: answer a quick test, submit, start the next one (AI_MOCK)', async () => {
+    await page.goto(`/c/${slug}/tests`);
+    await page
+      .getByRole('link', { name: /Mock quick test/ })
+      .first()
+      .click();
+    await expect(page).toHaveURL(new RegExp(`/c/${slug}/tests/[^/]+$`));
+    const firstTestUrl = page.url();
+    const questions = page.getByTestId('test-question');
+    await expect(questions).toHaveCount(5, { timeout: 30_000 });
+    // Nothing to self-mark or reveal before submitting.
+    await expect(page.getByRole('button', { name: 'Reveal answer' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Finish marking' })).toHaveCount(0);
+
+    await page.getByLabel('Answer to question 1').fill('Two threads race on shared state.');
+    await expect(questions.nth(0).locator('[data-status="saved"]')).toBeVisible({ timeout: 10_000 });
+    await questions.nth(3).getByRole('radio', { name: 'False' }).check();
+    await page.getByLabel('Answer to question 4').fill('A counterexample: two writers, no lock.');
+    await expect(questions.nth(3).locator('[data-status="saved"]')).toBeVisible({ timeout: 10_000 });
+
+    await page.reload();
+    await expect(page.getByLabel('Answer to question 1')).toHaveValue('Two threads race on shared state.');
+    await expect(questions.nth(3).getByRole('radio', { name: 'False' })).toBeChecked();
+    await expect(page.getByLabel('Answer to question 4')).toHaveValue(
+      'A counterexample: two writers, no lock.',
+    );
+
+    page.once('dialog', (d) => void d.accept());
+    await page.getByRole('button', { name: 'Submit answers' }).click();
+    await expect(page).toHaveURL(new RegExp(`/c/${slug}/tests$`), { timeout: 15_000 });
+    // L4's grader may already be running; either way the test is no longer waiting for the student.
+    await expect(page.getByTestId('test-meta').filter({ hasText: 'quick' }).first()).toHaveText(
+      /grading…|marked/,
+    );
+
+    // The next test starts straight away, while the first is still grading.
+    await page.getByRole('button', { name: 'Quick test', exact: true }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByTestId('test-estimate')).toContainText('about $', { timeout: 15_000 });
+    await dialog.getByRole('button', { name: 'Generate' }).click();
+    await expect(page).toHaveURL(new RegExp(`/c/${slug}/tests/[^/]+$`));
+    await expect(page.getByTestId('test-question')).toHaveCount(5, { timeout: 30_000 });
+    await expect(page.getByRole('textbox')).toHaveCount(5);
+
+    // The submitted test is read-only: no box, no Submit, and the answers are shown.
+    await page.goto(firstTestUrl);
+    await expect(page.getByRole('button', { name: 'Submit answers' })).toHaveCount(0);
+    await expect(page.getByRole('textbox')).toHaveCount(0);
+    await expect(page.getByTestId('submitted-answer')).toHaveCount(5);
+    await expect(page.getByTestId('submitted-answer').first()).toContainText(
+      'Two threads race on shared state.',
+    );
   });
 
   await test.step('lecture note: switch to a new note without deleting the existing one', async () => {
