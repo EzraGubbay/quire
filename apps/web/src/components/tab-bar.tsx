@@ -8,6 +8,7 @@ import {
   GraduationCap,
   Home,
   Library,
+  ListTree,
   MessageSquare,
   MoreHorizontal,
   NotebookPen,
@@ -56,6 +57,7 @@ const COURSE_MORE: Tab[] = [
   { id: 'recitations', label: 'Recitations', icon: Users, feature: 'sessions' },
   { id: 'homework', label: 'Homework', icon: ClipboardList, feature: 'homework' },
   { id: 'tests', label: 'Tests', icon: GraduationCap, feature: 'tests' },
+  { id: 'indexes', label: 'Indexes', icon: ListTree, feature: 'indexes' },
   { id: 'documents', label: 'Documents', icon: Library, feature: 'documents.list' },
   { id: 'settings', label: 'Course settings', icon: Settings, feature: 'settings.full' },
 ];

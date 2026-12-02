@@ -45,6 +45,8 @@ export const FEATURES = {
   tests: { phone: 'on', desktop: 'on' },
   /** Generating weekly / tri-weekly tests. */
   'tests.generate': { phone: 'off', desktop: 'on' },
+  /** Course indexes (tree, relation map, ...), read-only: phone-width views, so phone is on. Editing gets its own flag. */
+  indexes: { phone: 'on', desktop: 'on' },
   /** Lemida sync panel: agent status, course mapping, review queue (needs a wide canvas). */
   'lemida.sync': { phone: 'off', tablet: 'off', desktop: 'on' },
 } as const satisfies Record<string, Row>;
@@ -79,6 +81,7 @@ export const FEATURE_LABEL: Record<FeatureKey, string> = {
   homework: 'Homework',
   tests: 'Tests',
   'tests.generate': 'Generate tests',
+  indexes: 'Indexes',
   'lemida.sync': 'Lemida sync',
 };
 

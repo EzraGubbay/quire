@@ -41,3 +41,13 @@ describe('featureLevel', () => {
     expect(featureMatrix({}).chat.phone).toBe('on');
   });
 });
+
+describe('indexes feature', () => {
+  it('is on for phone, tablet and desktop, and an env override turns it off', () => {
+    for (const p of ['phone', 'tablet', 'desktop'] as const)
+      expect(featureLevel('indexes', p, {})).toBe('on');
+    expect(featureLevel('indexes', 'desktop', { indexes: { desktop: 'off' } })).toBe('off');
+    expect(featureLevel('indexes', 'tablet', { indexes: { desktop: 'off' } })).toBe('off');
+    expect(featureLevel('indexes', 'phone', { indexes: { phone: 'off' } })).toBe('off');
+  });
+});

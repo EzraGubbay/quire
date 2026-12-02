@@ -5,7 +5,7 @@ import type { ProjectKind } from '@quire/shared';
 import { Settings } from 'lucide-react';
 import NextLink from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { type ReactNode, useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { AskLauncher } from '@/components/chat/ask-launcher';
 import { LemidaStatusDot } from '@/components/lemida/status-dot';
 import { CommandPalette } from '@/components/palette/command-palette';
@@ -32,6 +32,7 @@ export const COURSE_TABS = [
   { id: 'recitations', label: 'Recitations' },
   { id: 'homework', label: 'Homework' },
   { id: 'tests', label: 'Tests' },
+  { id: 'indexes', label: 'Indexes' },
   { id: 'documents', label: 'Documents' },
   { id: 'notes', label: 'Notes' },
   { id: 'mindmap', label: 'Mind map' },
@@ -76,7 +77,13 @@ export function AppShell({ project, children }: AppShellProps) {
   const router = useRouter();
   const { platform, feature } = usePlatform();
   const base = project ? baseFor(project.kind, project.slug) : null;
-  const tabDefs = project ? TABS_BY_KIND[project.kind] : [];
+  // The Indexes tab is the only one filtered by its feature flag here; the other tabs keep their behaviour.
+  const indexesOn = feature('indexes') !== 'off';
+  const projectKind = project?.kind;
+  const tabDefs = useMemo(
+    () => (projectKind ? TABS_BY_KIND[projectKind].filter((t) => t.id !== 'indexes' || indexesOn) : []),
+    [projectKind, indexesOn],
+  );
   // Phone reader: document and lecture routes drop the app bar; the reader draws its own bottom bar.
   const immersive =
     platform === 'phone' &&
