@@ -128,7 +128,13 @@ export function SessionPage({
           </span>
         ))}
       </div>
-      <SessionCompanionPanel slug={slug} sessionId={session.id} companion={companion} />
+      <SessionCompanionPanel
+        slug={slug}
+        sessionId={session.id}
+        companion={companion}
+        deck={doc ? { id: doc.id, title: doc.title } : null}
+        heading={title}
+      />
       {moving && (
         <MoveDeckDialog
           slug={slug}
@@ -210,7 +216,13 @@ function NoDeck({
           <h1 className={s.title}>{title}</h1>
         </div>
       </div>
-      <SessionCompanionPanel slug={slug} sessionId={session.id} companion={companion} />
+      <SessionCompanionPanel
+        slug={slug}
+        sessionId={session.id}
+        companion={companion}
+        deck={null}
+        heading={title}
+      />
       <input
         ref={input}
         type="file"

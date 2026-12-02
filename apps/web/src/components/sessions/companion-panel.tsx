@@ -16,6 +16,7 @@ import type { CompanionView } from '@/lib/session-companions';
 import s from './companion.module.css';
 import { CompanionTimeline } from './companion-timeline';
 import { PreQuestions } from './pre-questions';
+import { ClearQuestions } from './questions';
 import { useMarks } from './use-marks';
 import { WatchClock } from './watch-clock';
 
@@ -98,15 +99,22 @@ export function SessionCompanionPanel({
   slug,
   sessionId,
   companion,
+  deck = null,
+  heading = 'this session',
 }: {
   slug: string;
   sessionId: string;
   companion: CompanionView | null;
+  /** The deck a chat about the marks is scoped to. */
+  deck?: { id: string; title: string } | null;
+  /** The session's name, for the message handed to a chat. */
+  heading?: string;
 }) {
-  const { base } = useProject();
+  const { base, name: courseName } = useProject();
   const [open, setOpen] = useState(false);
   const [preOpen, setPreOpen] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [qOpen, setQOpen] = useState(false);
   const marks = useMarks(slug, sessionId, companion?.marks ?? []);
   const chapters = companion?.chapters ?? [];
   const refTitles = companion?.refTitles ?? {};
@@ -117,7 +125,13 @@ export function SessionCompanionPanel({
   const answered = questions.filter((p) => p.answer).length;
   return (
     <section className={s.panel} data-testid="companion-panel" aria-label="Recording companion">
-      <WatchClock sessionId={sessionId} marks={marks} chapters={chapters} />
+      <WatchClock
+        sessionId={sessionId}
+        marks={marks}
+        chapters={chapters}
+        onOpenQuestions={() => setQOpen((o) => !o)}
+        questionsOpen={qOpen}
+      />
       <div className={s.bar}>
         {url && (
           <a
@@ -159,6 +173,16 @@ export function SessionCompanionPanel({
           </button>
         )}
       </div>
+      {qOpen && (
+        <ClearQuestions
+          marks={marks}
+          chapters={chapters}
+          url={url}
+          deck={deck}
+          heading={heading}
+          courseName={courseName}
+        />
+      )}
       {editing && (
         <LinkForm slug={slug} sessionId={sessionId} current={url} onDone={() => setEditing(false)} />
       )}
