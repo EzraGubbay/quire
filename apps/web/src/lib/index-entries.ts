@@ -41,6 +41,13 @@ export const treeUnitKey = (unit: number) => `u:${unit}`;
 export const treeItemKey = (unit: number, section: number, item: number) => `t:${unit}:${section}:${item}`;
 export const relNodeKey = (id: string) => `n:${id}`;
 export const relationKey = (id: string) => `r:${id}`;
+/** An edge key is built from its endpoints and unit, so it stays the same when other edges are gated away. */
+export const edgeKey = (from: string, to: string, unit: number, nth: number) =>
+  `e:${JSON.stringify([from, to, unit, nth])}`;
+export const cellKey = (row: string, col: string) => `x:${JSON.stringify([row, col])}`;
+export const colKey = (id: string) => `k:${id}`;
+/** `c:<unit>:<nth>`, with nth counted within the unit; all cards of a unit gate together. */
+export const cardKey = (unit: number, nth: number) => `c:${unit}:${nth}`;
 
 /** Every entry of the index in display order, with its title and unit. */
 export function walkEntries(index: TypedIndex): IndexEntry[] {
@@ -71,12 +78,13 @@ export function walkEntries(index: TypedIndex): IndexEntry[] {
     case 'graph': {
       for (const n of index.data.nodes)
         out.push({ key: `g:${n.id}`, unit: n.unit, title: n.label, where: n.where });
+      // nth counts within (from, to, unit): edges that share all three always gate together, so it is stable.
       const seen = new Map<string, number>();
       for (const e of index.data.edges) {
-        const base = `e:${e.from}:${e.to}`;
-        const nth = seen.get(base) ?? 0;
-        seen.set(base, nth + 1);
-        out.push({ key: `${base}:${nth}`, unit: e.unit, title: e.label, where: e.where });
+        const group = JSON.stringify([e.from, e.to, e.unit]);
+        const nth = seen.get(group) ?? 0;
+        seen.set(group, nth + 1);
+        out.push({ key: edgeKey(e.from, e.to, e.unit, nth), unit: e.unit, title: e.label, where: e.where });
       }
       break;
     }
@@ -85,13 +93,55 @@ export function walkEntries(index: TypedIndex): IndexEntry[] {
       for (const c of index.data.cards) {
         const nth = seen.get(c.unit) ?? 0;
         seen.set(c.unit, nth + 1);
-        out.push({ key: `c:${c.unit}:${nth}`, unit: c.unit, title: c.title, where: c.where });
+        out.push({ key: cardKey(c.unit, nth), unit: c.unit, title: c.title, where: c.where });
       }
       break;
     }
     case 'matrix':
       for (const r of index.data.rows)
         out.push({ key: `m:${r.id}`, unit: r.unit, title: r.label, where: r.where });
+      break;
+  }
+  return out;
+}
+
+/**
+ * Every Markdown field of the index with its entry key, empty fields skipped. Tree and relations keep the keys of
+ * `walkEntries`; the other kinds add a suffix or a key of their own (`#cue`, `#body`, `#f<i>` on a card; a cell's
+ * note; a graph node's and an edge's body). The keys are as stable under gating as the entry keys.
+ */
+export function walkMarkdown(index: TypedIndex): Array<{ key: string; md: string }> {
+  const out: Array<{ key: string; md: string }> = [];
+  const add = (key: string, md: string | undefined) => {
+    if (md) out.push({ key, md });
+  };
+  switch (index.kind) {
+    case 'tree':
+    case 'relations':
+      for (const e of walkEntries(index)) add(e.key, e.md);
+      break;
+    case 'graph': {
+      for (const n of index.data.nodes) add(`g:${n.id}`, n.body);
+      const keys = walkEntries(index).filter((e) => e.key.startsWith('e:'));
+      index.data.edges.forEach((e, i) => {
+        add(keys[i]?.key ?? '', e.body);
+      });
+      break;
+    }
+    case 'cards': {
+      const keys = walkEntries(index);
+      index.data.cards.forEach((c, i) => {
+        const base = keys[i]?.key ?? '';
+        add(`${base}#cue`, c.cue);
+        add(`${base}#body`, c.body);
+        (c.fields ?? []).forEach((f, fi) => {
+          add(`${base}#f${fi}`, f.value);
+        });
+      });
+      break;
+    }
+    case 'matrix':
+      for (const c of index.data.cells) add(cellKey(c.row, c.col), c.note);
       break;
   }
   return out;
