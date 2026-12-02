@@ -5,7 +5,8 @@
 // - Every write validates the data with the kind's schema in @quire/shared and stores `revision` + 1 on a replace.
 // - An AI write (`draft: true`) may replace an index without a revision only while it is still a draft. Once the
 //   student has accepted or edited it, a replace must pass the stored `revision`, so their corrections are never
-//   lost to a blind overwrite. In-app edits and accepts must therefore write `draft = false` and bump `revision`.
+//   lost to a blind overwrite. In-app edits and accepts must therefore write `draft = false` and bump `revision`:
+//   `editCourseIndex` and `acceptCourseIndex` below do, and `putCourseIndex` stays the AI/MCP whole-replace path.
 // - The learned-through gate is applied when indexes are read for display, never when they are stored: a whole
 //   course may be stored ahead of the marker.
 // - `actorLogin` is who last wrote the row (null for key callers and the system). It is per-row, not ownership:
@@ -149,5 +150,115 @@ export async function putCourseIndex(
       .returning();
     if (!replaced) throw new Error('course index vanished under its row lock');
     return { status: 'replaced', index: typed(replaced) };
+  });
+}
+
+/** What an edit callback decides: the new title and data, or a refusal the caller defined. */
+export type EditChange<R> = { ok: true; title: string; data: unknown } | { ok: false; refusal: R };
+
+export type EditIndexResult<R> =
+  | { status: 'saved' | 'unchanged'; index: CourseIndex }
+  | { status: 'invalid'; issues: IndexIssue[]; more: number }
+  | { status: 'refused'; refusal: R }
+  | { status: 'conflict'; reason: 'not-found' };
+
+/**
+ * Read-modify-write under the row lock, for in-app corrections. `change` sees the locked full row (ungated data)
+ * and returns the whole new title and data, so entries it does not touch are carried over as they are. The result
+ * is validated with the kind's schema. A save always writes `draft = false`, `revision + 1` and the actor, because
+ * an edit also accepts the index. Identical title and data on an index that is already accepted is `unchanged`
+ * (nothing written); on a draft it is saved, which accepts it. The kind never changes. `change` must not throw
+ * for expected outcomes: return a refusal instead.
+ */
+export async function editCourseIndex<R>(
+  db: Db,
+  projectId: string,
+  key: string,
+  change: (current: CourseIndex) => EditChange<R>,
+  actor: { login: string | null },
+): Promise<EditIndexResult<R>> {
+  return db.transaction(async (tx): Promise<EditIndexResult<R>> => {
+    const [row] = await tx
+      .select()
+      .from(courseIndexes)
+      .where(and(eq(courseIndexes.projectId, projectId), eq(courseIndexes.key, key)))
+      .for('update');
+    if (!row) return { status: 'conflict', reason: 'not-found' };
+
+    const changed = change(typed(row));
+    if (!changed.ok) return { status: 'refused', refusal: changed.refusal };
+
+    const title = indexTitleSchema.safeParse(changed.title);
+    if (!title.success)
+      return {
+        status: 'invalid',
+        issues: [{ path: 'title', message: title.error.issues[0]?.message ?? 'invalid title' }],
+        more: 0,
+      };
+    const parsed = parseIndexData(row.kind, changed.data);
+    if (!parsed.ok) return { status: 'invalid', issues: parsed.issues, more: parsed.more };
+
+    if (
+      !row.draft &&
+      row.title === title.data &&
+      isDeepStrictEqual(row.data, JSON.parse(JSON.stringify(parsed.data)))
+    )
+      return { status: 'unchanged', index: typed(row) };
+
+    const [saved] = await tx
+      .update(courseIndexes)
+      .set({
+        title: title.data,
+        data: parsed.data,
+        draft: false,
+        actorLogin: actor.login,
+        revision: sql`${courseIndexes.revision} + 1`,
+        updatedAt: sql`now()`,
+      })
+      .where(eq(courseIndexes.id, row.id))
+      .returning();
+    if (!saved) throw new Error('course index vanished under its row lock');
+    return { status: 'saved', index: typed(saved) };
+  });
+}
+
+export type AcceptIndexResult =
+  | { status: 'accepted' | 'unchanged'; index: CourseIndex }
+  | { status: 'conflict'; reason: 'not-found' | 'stale' };
+
+/**
+ * Accepts the draft the student reviewed. The revision must be the stored one (a newer AI draft is `stale`, so
+ * content the student has not seen is never accepted); the data is not touched. An index that is already accepted
+ * is `unchanged`, so a retry after a lost response is a no-op. An accept writes `draft = false`, `revision + 1`
+ * and the actor.
+ */
+export async function acceptCourseIndex(
+  db: Db,
+  projectId: string,
+  key: string,
+  revision: number,
+  actor: { login: string | null },
+): Promise<AcceptIndexResult> {
+  return db.transaction(async (tx): Promise<AcceptIndexResult> => {
+    const [row] = await tx
+      .select()
+      .from(courseIndexes)
+      .where(and(eq(courseIndexes.projectId, projectId), eq(courseIndexes.key, key)))
+      .for('update');
+    if (!row) return { status: 'conflict', reason: 'not-found' };
+    if (!row.draft) return { status: 'unchanged', index: typed(row) };
+    if (row.revision !== revision) return { status: 'conflict', reason: 'stale' };
+    const [accepted] = await tx
+      .update(courseIndexes)
+      .set({
+        draft: false,
+        actorLogin: actor.login,
+        revision: sql`${courseIndexes.revision} + 1`,
+        updatedAt: sql`now()`,
+      })
+      .where(eq(courseIndexes.id, row.id))
+      .returning();
+    if (!accepted) throw new Error('course index vanished under its row lock');
+    return { status: 'accepted', index: typed(accepted) };
   });
 }
