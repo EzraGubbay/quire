@@ -532,3 +532,149 @@ test.describe('phone', () => {
     expect(overflow).toBeLessThanOrEqual(0);
   });
 });
+
+/** The index as the assistant would read it back: draft flag, revision and the stored cards or cells. */
+async function readIndex(page: Page, slug: string, key: string) {
+  const r = await mcpCall(page.request, 'get_course_index', { course: slug, key });
+  return r.json as {
+    draft: boolean;
+    revision: number;
+    data: { cards?: Array<{ unit: number; title: string; body: string }>; cells?: Array<{ value: string }> };
+  };
+}
+
+test('correct entries in place: accept a draft, edit a card, delete a card, and hidden cards stay untouched', async ({
+  page,
+}) => {
+  const consoleErrors: string[] = [];
+  page.on('console', (m) => {
+    if (m.type() === 'error') consoleErrors.push(m.text());
+  });
+  const slug = await createCourse(page, `E2E edit ${Date.now()}`);
+  await mcpCall(page.request, 'put_course_index', { course: slug, ...cardsIndex });
+  await addLecture(page, slug, 'Alpha');
+  await addLecture(page, slug, 'Beta');
+  await markLearnedThrough(page, slug, 'Beta');
+
+  await page.goto(`/c/${slug}/indexes/techniques`);
+  await hydrated(page);
+  // Edit mode is off on every visit, and no edit button shows.
+  const toggle = page.getByTestId('edit-toggle');
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.getByRole('button', { name: 'Edit Alpha technique' })).toHaveCount(0);
+
+  // Accept the draft: the badge goes, and the assistant sees an accepted index at revision 2.
+  await page.getByRole('button', { name: 'Accept draft' }).click();
+  await expect(page.getByTestId('edit-status')).toHaveText('Accepted.');
+  await expect(page.getByTestId('draft-badge')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Accept draft' })).toHaveCount(0);
+  expect(await readIndex(page, slug, 'techniques')).toMatchObject({ draft: false, revision: 2 });
+
+  // Edit a card title.
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'Edit Alpha technique' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Title').fill('Alpha technique, corrected');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByTestId('edit-status')).toHaveText('Saved.');
+  await expect(page.getByRole('heading', { name: 'Alpha technique, corrected' })).toBeVisible();
+  const afterEdit = await readIndex(page, slug, 'techniques');
+  expect(afterEdit.revision).toBe(3);
+  expect(afterEdit.data.cards?.map((c) => c.title)).toEqual([
+    'Alpha technique, corrected',
+    'Beta technique',
+    HIDDEN_CARD_TITLE,
+  ]);
+  // The card the gate hides was carried over byte for byte.
+  expect(afterEdit.data.cards?.[2]).toEqual(cardsIndex.data.cards[2]);
+
+  // Delete a card after confirming.
+  await page.getByRole('button', { name: 'Edit Beta technique' }).click();
+  await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(dialog.getByTestId('delete-confirm')).toContainText('cannot be undone');
+  await dialog.getByTestId('delete-confirm').getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole('heading', { name: 'Beta technique' })).toHaveCount(0);
+  const afterDelete = await readIndex(page, slug, 'techniques');
+  expect(afterDelete.data.cards?.map((c) => c.title)).toEqual([
+    'Alpha technique, corrected',
+    HIDDEN_CARD_TITLE,
+  ]);
+
+  // The assistant may no longer replace the index blindly: the corrected text tells it to read first.
+  await expect(mcpCall(page.request, 'put_course_index', { course: slug, ...cardsIndex })).rejects.toThrow(
+    /corrections/,
+  );
+
+  // Hydration stayed clean through every state above.
+  expect(consoleErrors.filter((m) => /hydrat/i.test(m))).toEqual([]);
+});
+
+test('correct entries in place: a new draft arriving mid-edit shows the stale message, and Reload then Save succeeds', async ({
+  page,
+}) => {
+  const slug = await createCourse(page, `E2E stale ${Date.now()}`);
+  await mcpCall(page.request, 'put_course_index', { course: slug, ...cardsIndex });
+  await page.goto(`/c/${slug}/indexes/techniques`);
+  await hydrated(page);
+  await page.getByTestId('edit-toggle').click();
+  await page.getByRole('button', { name: 'Edit Alpha technique' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Title').fill('Alpha technique, mine');
+
+  // A new draft arrives from chat (revision 1 is the one the page read); only another card changes.
+  const redraft = {
+    ...cardsIndex.data,
+    cards: cardsIndex.data.cards.map((c) => (c.unit === 2 ? { ...c, body: 'beta-redrafted' } : c)),
+  };
+  await mcpCall(page.request, 'put_course_index', {
+    course: slug,
+    key: cardsIndex.key,
+    kind: cardsIndex.kind,
+    title: cardsIndex.title,
+    data: redraft,
+    revision: 1,
+  });
+
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog.getByTestId('editor-status')).toContainText('new draft');
+  await expect(dialog.getByLabel('Title')).toHaveValue('Alpha technique, mine');
+  await dialog.getByRole('button', { name: 'Reload' }).click();
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog).toBeHidden();
+  const stored = await readIndex(page, slug, 'techniques');
+  expect(stored.draft).toBe(false);
+  expect(stored.data.cards?.map((c) => c.title)[0]).toBe('Alpha technique, mine');
+  expect(stored.data.cards?.[1]?.body).toBe('beta-redrafted');
+});
+
+test.describe('phone editing', () => {
+  test('phone: a matrix cell is edited in a full-height sheet', async ({ page, context, baseURL }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await context.addCookies([
+      { name: 'quire.platform', value: 'phone', url: baseURL ?? 'http://localhost:3000' },
+    ]);
+    const slug = await createCourse(page, `E2E phone edit ${Date.now()}`);
+    await mcpCall(page.request, 'put_course_index', { course: slug, ...matrixIndex });
+    await page.goto(`/c/${slug}/indexes/properties`);
+    await hydrated(page);
+    await page.getByTestId('edit-toggle').click();
+    await page.getByRole('gridcell').first().click();
+    await page.getByRole('button', { name: /^Edit cell Alpha sort/ }).click();
+    const sheet = page.getByRole('dialog');
+    await expect(sheet).toBeVisible();
+    const value = sheet.getByLabel('Value');
+    expect(await value.evaluate((el) => getComputedStyle(el).fontSize)).toBe('16px');
+    await value.fill('alpha-time-corrected');
+    await sheet.getByRole('button', { name: 'Save' }).click();
+    await expect(page.getByTestId('edit-status')).toHaveText('Saved.');
+    const stored = await readIndex(page, slug, 'properties');
+    expect(stored.data.cells?.[0]?.value).toBe('alpha-time-corrected');
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(overflow).toBeLessThanOrEqual(0);
+  });
+});
