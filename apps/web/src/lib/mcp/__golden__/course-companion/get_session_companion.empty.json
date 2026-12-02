@@ -1,0 +1,37 @@
+{
+  "request": {
+    "method": "tools/call",
+    "name": "get_session_companion",
+    "arguments": {
+      "course": "<slug:course>",
+      "session": {
+        "kind": "lecture",
+        "number": 1
+      }
+    }
+  },
+  "response": {
+    "content": [
+      {
+        "type": "text",
+        "json": {
+          "course": {
+            "slug": "<slug:course>",
+            "name": "Companion Course <run>"
+          },
+          "session": {
+            "kind": "lecture",
+            "number": 1,
+            "title": "Recursion"
+          },
+          "recordingUrl": null,
+          "preQuestions": [],
+          "chapters": [],
+          "marks": [],
+          "updatedAt": null,
+          "next": "Nothing attached yet; draft one with put_session_companion."
+        }
+      }
+    ]
+  }
+}
