@@ -1,0 +1,84 @@
+{
+  "request": {
+    "method": "tools/call",
+    "name": "put_course_index",
+    "arguments": {
+      "course": "<slug:course>",
+      "key": "Bad Key",
+      "kind": "relations",
+      "title": "Alpha map",
+      "data": {
+        "nodes": [
+          {
+            "id": "a",
+            "label": "Alpha",
+            "unit": 1,
+            "x": 0,
+            "y": 0
+          },
+          {
+            "id": "b",
+            "label": "Beta",
+            "unit": 2,
+            "x": 120,
+            "y": 0
+          },
+          {
+            "id": "c",
+            "label": "Gamma",
+            "unit": 3,
+            "x": 240,
+            "y": 0,
+            "body": "Introduced after the marker."
+          }
+        ],
+        "relations": [
+          {
+            "id": "r1",
+            "type": "proved",
+            "unit": 2,
+            "nodes": [
+              "a",
+              "b"
+            ],
+            "title": "Alpha map",
+            "why": "Alpha implies Beta."
+          },
+          {
+            "id": "r2",
+            "type": "open",
+            "unit": 3,
+            "nodes": [
+              "b",
+              "c"
+            ],
+            "title": "Beta and Gamma",
+            "why": "Not settled."
+          }
+        ]
+      }
+    }
+  },
+  "response": {
+    "isError": true,
+    "content": [
+      {
+        "type": "text",
+        "lines": [
+          "MCP error -32602: Input validation error: Invalid arguments for tool put_course_index: [",
+          "  {",
+          "    \"origin\": \"string\",",
+          "    \"code\": \"invalid_format\",",
+          "    \"format\": \"regex\",",
+          "    \"pattern\": \"/^[a-z0-9][a-z0-9-]{0,63}$/\",",
+          "    \"path\": [",
+          "      \"key\"",
+          "    ],",
+          "    \"message\": \"lowercase letters, digits and dashes, up to 64\"",
+          "  }",
+          "]"
+        ]
+      }
+    ]
+  }
+}
