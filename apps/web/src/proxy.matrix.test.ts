@@ -47,6 +47,8 @@ const ROWS: Row[] = [
   { label: 'POST /api/mobile/pairing-codes', method: 'POST', path: '/api/mobile/pairing-codes' },
   { label: 'POST /mcp', method: 'POST', path: '/mcp' },
   { label: 'POST /research/mcp', method: 'POST', path: '/research/mcp' },
+  { label: 'PUT /research/mcp', method: 'PUT', path: '/research/mcp' },
+  { label: 'HEAD /research/mcp', method: 'HEAD', path: '/research/mcp' },
   { label: 'POST /research/mcp/x', method: 'POST', path: '/research/mcp/x' },
   { label: 'POST /research/mcpx', method: 'POST', path: '/research/mcpx' },
   { label: 'PUT /api/upload-links/<43>', method: 'PUT', path: `/api/upload-links/${TOKEN43}` },
@@ -133,6 +135,8 @@ POST /api/mobile/v1/auth/pair  | pass | pass   | pass     | pass   | pass      |
 POST /api/mobile/pairing-codes | 401  | pass   | 401      | pass   | 401       | 401    | pass      | 401
 POST /mcp                      | 401  | pass   | 401      | pass   | 401       | 401    | pass      | 401
 POST /research/mcp             | 401  | pass   | pass     | pass   | 401       | 401    | pass      | 401
+PUT /research/mcp              | 401  | pass   | 401      | pass   | 401       | 401    | pass      | 401
+HEAD /research/mcp             | 401  | pass   | 401      | pass   | 401       | 401    | pass      | 401
 POST /research/mcp/x           | 307  | pass   | 307      | pass   | 307       | 307    | pass      | 307
 POST /research/mcpx            | 307  | pass   | 307      | pass   | 307       | 307    | pass      | 307
 PUT /api/upload-links/<43>     | pass | pass   | pass     | pass   | pass      | pass   | pass      | 401
@@ -154,6 +158,8 @@ POST /api/mobile/v1/auth/pair  | pass | pass   | pass     | pass   | pass      |
 POST /api/mobile/pairing-codes | 503  | pass   | 503      | 503    | 503       | 503    | pass      | 503
 POST /mcp                      | 503  | pass   | 503      | 503    | 503       | 503    | pass      | 503
 POST /research/mcp             | 503  | pass   | pass     | 503    | 503       | 503    | pass      | 503
+PUT /research/mcp              | 503  | pass   | 503      | 503    | 503       | 503    | pass      | 503
+HEAD /research/mcp             | 503  | pass   | 503      | 503    | 503       | 503    | pass      | 503
 POST /research/mcp/x           | 503  | pass   | 503      | 503    | 503       | 503    | pass      | 503
 POST /research/mcpx            | 503  | pass   | 503      | 503    | 503       | 503    | pass      | 503
 PUT /api/upload-links/<43>     | pass | pass   | pass     | pass   | pass      | pass   | pass      | 503
@@ -175,6 +181,8 @@ POST /api/mobile/v1/auth/pair  | pass | pass   | pass     | pass   | pass      |
 POST /api/mobile/pairing-codes | pass | pass   | pass     | pass   | pass      | pass   | pass      | pass
 POST /mcp                      | pass | pass   | pass     | pass   | pass      | pass   | pass      | pass
 POST /research/mcp             | pass | pass   | pass     | pass   | pass      | pass   | pass      | pass
+PUT /research/mcp              | pass | pass   | pass     | pass   | pass      | pass   | pass      | pass
+HEAD /research/mcp             | pass | pass   | pass     | pass   | pass      | pass   | pass      | pass
 POST /research/mcp/x           | pass | pass   | pass     | pass   | pass      | pass   | pass      | pass
 POST /research/mcpx            | pass | pass   | pass     | pass   | pass      | pass   | pass      | pass
 PUT /api/upload-links/<43>     | pass | pass   | pass     | pass   | pass      | pass   | pass      | pass
@@ -291,6 +299,18 @@ const EDGES: Edge[] = [
     headers: bearer(RESEARCH),
   },
   {
+    label: 'PUT /research/mcp research key',
+    method: 'PUT',
+    path: '/research/mcp',
+    headers: bearer(RESEARCH),
+  },
+  {
+    label: 'OPTIONS /research/mcp research key',
+    method: 'OPTIONS',
+    path: '/research/mcp',
+    headers: bearer(RESEARCH),
+  },
+  {
     label: 'POST /api/projects/x/runs research key + jwt-ok',
     method: 'POST',
     path: '/api/projects/x/runs',
@@ -338,6 +358,8 @@ POST /mcp 'Bearer ' with QUIRE_API_KEY=''                     | 401
 POST /research/mcp/ research key (trailing slash)             | 307
 GET /research/mcp research key                                | pass
 DELETE /research/mcp research key                             | pass
+PUT /research/mcp research key                                | 401
+OPTIONS /research/mcp research key                            | 401
 POST /api/projects/x/runs research key + jwt-ok               | pass
 POST /research/mcp research key, QUIRE_RESEARCH_API_KEY unset | 401
 GET / jwt login 'OWNER' (allowed 'Owner')                     | pass

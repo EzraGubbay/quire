@@ -41,6 +41,17 @@ describe('/research/mcp route guard', () => {
     expect(res.status).toBe(200);
     expect(inner).toHaveBeenCalledTimes(1);
   });
+  it('github mode: the research key with a non-MCP method (PUT) -> 401 at the route layer', async () => {
+    // The route exports no PUT; calling the shared guard with a PUT request proves the rule applies at this layer.
+    const res = await POST(
+      new Request('http://x/research/mcp', {
+        method: 'PUT',
+        headers: { authorization: 'Bearer qk_r_research' },
+      }),
+    );
+    expect(res.status).toBe(401);
+    expect(inner).not.toHaveBeenCalled();
+  });
   it('unset research key -> 401 even for an empty bearer', async () => {
     delete process.env.QUIRE_RESEARCH_API_KEY;
     expect((await call('Bearer ')).status).toBe(401);

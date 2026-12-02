@@ -1,0 +1,32 @@
+{
+  "request": {
+    "method": "tools/call",
+    "name": "get_file",
+    "arguments": {
+      "course": "<slug:course>",
+      "fileId": "<id:v2-deck>"
+    }
+  },
+  "response": {
+    "content": [
+      {
+        "type": "text",
+        "lines": [
+          "# Lecture 3 deck",
+          "Course: Golden Course <run> · 3 pages · showing pages 1-3",
+          "",
+          "--- Page 1 ---",
+          "Legacy text one",
+          "",
+          "--- Page 2 ---",
+          "Legacy text two",
+          "",
+          "--- Page 3 ---",
+          "Legacy text three",
+          "",
+          "[Pages 1-3 have little or no text (figures, diagrams or scans). Call get_page_images with pages=\"1-3\" to see them.]"
+        ]
+      }
+    ]
+  }
+}
