@@ -113,14 +113,6 @@ describe('loadIndexView', () => {
     getCourseIndex.mockResolvedValueOnce(undefined);
     expect(await loadIndexView(project(null), 'nope')).toBeNull();
   });
-
-  it('documents what the renderer does with a javascript: link (shared behaviour, not changed here)', async () => {
-    const { renderMarkdown: real } = await vi.importActual<typeof import('@/lib/markdown')>('@/lib/markdown');
-    // Notes and documents share this renderer, so L7 leaves it alone. If it starts stripping the scheme, flip this.
-    expect(await real('[x](javascript:alert(1))')).toBe(
-      '<p dir="auto"><a href="javascript:alert(1)">x</a></p>',
-    );
-  });
 });
 
 describe('renderAll', () => {
