@@ -48,7 +48,7 @@ test('indexes tab: empty state, MCP-seeded draft, and the learned-through gate k
     page.getByRole('navigation', { name: 'Indexes' }).getByRole('link', { name: 'Lecture tree' }),
   ).toHaveAttribute('aria-current', 'page');
   await expect(page.getByTestId('draft-badge')).toContainText('Draft');
-  await expect(page.getByTestId('index-outline').getByText('Unit Gamma')).toHaveCount(1);
+  await expect(page.getByTestId('index-tree').getByText('Unit Gamma')).toHaveCount(1);
 
   // Two lectures, marker on lecture 2.
   await addLecture(page, slug, 'Alpha');
@@ -68,7 +68,7 @@ test('indexes tab: empty state, MCP-seeded draft, and the learned-through gate k
   // Unit Gamma is gone from the DOM and the note counts it.
   await page.goto(`/c/${slug}/indexes/lecture-tree`);
   await hydrated(page);
-  const outline = page.getByTestId('index-outline');
+  const outline = page.getByTestId('index-tree');
   await expect(outline.getByText('Unit Beta')).toHaveCount(1);
   await expect(outline.getByText('Unit Gamma')).toHaveCount(0);
   await expect(page.getByTestId('gate-note')).toContainText('1 entry from lectures after 2 is hidden');

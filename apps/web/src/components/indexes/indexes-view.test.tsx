@@ -82,12 +82,19 @@ describe('IndexesView', () => {
   });
 
   it('outlines only the titles it is given, with no body text, and titles carry dir=auto', () => {
-    const { container } = render(<IndexesView base="/c/algo" picker={picker} view={model()} />);
+    // Cards have no dedicated view yet, so they show the outline fallback.
+    const cards: TypedIndex = {
+      kind: 'cards',
+      data: { cards: [{ unit: 1, title: 'Alpha card', cue: 'secret-cue', body: 'secret-alpha-body' }] },
+    };
+    const { container } = render(
+      <IndexesView base="/c/algo" picker={picker} view={model({ index: cards, units: [1] })} />,
+    );
     const outline = screen.getByTestId('index-outline');
-    expect(within(outline).getByText('Unit Alpha').getAttribute('dir')).toBe('auto');
-    expect(within(outline).getByText('Alpha item').getAttribute('dir')).toBe('auto');
+    expect(within(outline).getByText('Alpha card').getAttribute('dir')).toBe('auto');
     expect(within(outline).queryByText('Unit Gamma')).toBeNull();
     expect(container.innerHTML).not.toContain('secret-alpha-body');
+    expect(container.innerHTML).not.toContain('secret-cue');
   });
 
   it('says so when every entry is past the marker', () => {
