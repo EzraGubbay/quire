@@ -12,7 +12,9 @@ import { useProject } from '@/components/project-context';
 import { EmptyState } from '@/components/ui/empty-state';
 import { useUploads } from '@/components/uploads/upload-provider';
 import type { Annotation, Document, Note, Session } from '@/db/schema';
+import type { CompanionView } from '@/lib/session-companions';
 import type { SessionWithDocuments } from '@/lib/sessions';
+import { SessionCompanionPanel } from './companion-panel';
 import { MoveDeckDialog } from './move-deck-dialog';
 import { SessionNotePane } from './session-note-pane';
 import s from './sessions.module.css';
@@ -34,6 +36,7 @@ export function SessionPage({
   lite,
   platform,
   canSynthesize,
+  companion,
 }: {
   slug: string;
   session: SessionWithDocuments;
@@ -51,6 +54,8 @@ export function SessionPage({
   lite: boolean;
   platform: 'phone' | 'tablet' | 'desktop';
   canSynthesize: boolean;
+  /** The recording companion; null when the session has none. */
+  companion: CompanionView | null;
 }) {
   const { base } = useProject();
   const router = useRouter();
@@ -63,7 +68,8 @@ export function SessionPage({
     if (!window.confirm(`Delete the deck “${d.title}”? The file is removed; your notes stay.`)) return;
     startDelete(() => deleteDeckAction(slug, d.id));
   };
-  if (!doc) return <NoDeck slug={slug} session={session} backHref={backHref} title={title} />;
+  if (!doc)
+    return <NoDeck slug={slug} session={session} backHref={backHref} title={title} companion={companion} />;
   const aside = split
     ? {
         label: 'Note',
@@ -122,6 +128,7 @@ export function SessionPage({
           </span>
         ))}
       </div>
+      <SessionCompanionPanel companion={companion} />
       {moving && (
         <MoveDeckDialog
           slug={slug}
@@ -169,11 +176,13 @@ function NoDeck({
   session,
   backHref,
   title,
+  companion,
 }: {
   slug: string;
   session: SessionWithDocuments;
   backHref: string;
   title: string;
+  companion: CompanionView | null;
 }) {
   const { enqueue } = useUploads();
   const input = useRef<HTMLInputElement>(null);
@@ -201,6 +210,7 @@ function NoDeck({
           <h1 className={s.title}>{title}</h1>
         </div>
       </div>
+      <SessionCompanionPanel companion={companion} />
       <input
         ref={input}
         type="file"
