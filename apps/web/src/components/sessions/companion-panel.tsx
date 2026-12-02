@@ -8,11 +8,14 @@ import {
   isHttpsUrl,
 } from '@quire/shared';
 import NextLink from 'next/link';
-import { useState } from 'react';
+import { useState, useTransition } from 'react';
+import { setRecordingUrlAction } from '@/app/actions/session-companions';
 import { useProject } from '@/components/project-context';
+import { Input } from '@/components/ui/field';
 import type { CompanionView } from '@/lib/session-companions';
 import s from './companion.module.css';
 import { CompanionTimeline } from './companion-timeline';
+import { PreQuestions } from './pre-questions';
 
 function hostOf(url: string): string {
   try {
@@ -22,19 +25,93 @@ function hostOf(url: string): string {
   }
 }
 
+/** The inline editor for the recording link: Save, Remove (when there is one) and Cancel. */
+function LinkForm({
+  slug,
+  sessionId,
+  current,
+  onDone,
+}: {
+  slug: string;
+  sessionId: string;
+  current: string | null;
+  onDone: () => void;
+}) {
+  const [value, setValue] = useState(current ?? '');
+  const [error, setError] = useState('');
+  const [pending, start] = useTransition();
+  const submit = (url: string) =>
+    start(async () => {
+      try {
+        const res = await setRecordingUrlAction(slug, sessionId, url);
+        if (res.error) setError(res.error);
+        else onDone();
+      } catch {
+        setError('Could not save the link.');
+      }
+    });
+  return (
+    <form
+      className={s.linkForm}
+      onSubmit={(e) => {
+        e.preventDefault();
+        submit(value);
+      }}
+    >
+      <Input
+        type="url"
+        dir="ltr"
+        aria-label="Recording link"
+        placeholder="https://"
+        value={value}
+        maxLength={2048}
+        onChange={(e) => setValue(e.target.value)}
+      />
+      <button type="submit" className={s.toggle} disabled={pending}>
+        Save
+      </button>
+      {current && (
+        <button type="button" className={s.toggle} disabled={pending} onClick={() => submit('')}>
+          Remove
+        </button>
+      )}
+      <button type="button" className={s.toggle} disabled={pending} onClick={onDone}>
+        Cancel
+      </button>
+      {error && (
+        <p role="alert" className={s.linkError}>
+          {error}
+        </p>
+      )}
+    </form>
+  );
+}
+
 /**
- * The recording companion on the session page: the recording link, the chapter timeline and the chapter list.
- * Every string here was written by an assistant or the student, so it is rendered as plain text only.
+ * The recording companion on the session page: the recording link (editable here), the chapter timeline and
+ * chapter list, and the pre-questions. Every string here was written by an assistant or the student, so it is
+ * rendered as plain text only.
  */
-export function SessionCompanionPanel({ companion }: { companion: CompanionView | null }) {
+export function SessionCompanionPanel({
+  slug,
+  sessionId,
+  companion,
+}: {
+  slug: string;
+  sessionId: string;
+  companion: CompanionView | null;
+}) {
   const { base } = useProject();
   const [open, setOpen] = useState(false);
-  if (!companion) return null;
-  const { chapters, refTitles } = companion;
+  const [preOpen, setPreOpen] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const chapters = companion?.chapters ?? [];
+  const refTitles = companion?.refTitles ?? {};
+  const questions = companion?.preQuestions ?? [];
   // The stored value was validated on write; check again here because it becomes a clickable href.
-  const url = companion.recordingUrl && isHttpsUrl(companion.recordingUrl) ? companion.recordingUrl : null;
-  if (!url && chapters.length === 0) return null;
+  const url = companion?.recordingUrl && isHttpsUrl(companion.recordingUrl) ? companion.recordingUrl : null;
   const host = url ? hostOf(url) : '';
+  const answered = questions.filter((p) => p.answer).length;
   return (
     <section className={s.panel} data-testid="companion-panel" aria-label="Recording companion">
       <div className={s.bar}>
@@ -49,7 +126,23 @@ export function SessionCompanionPanel({ companion }: { companion: CompanionView 
             Recording <span dir="ltr">{host}</span>
           </a>
         )}
+        {!editing && (
+          <button type="button" className={s.toggle} onClick={() => setEditing(true)}>
+            {url ? 'Edit link' : 'Add recording link'}
+          </button>
+        )}
         <CompanionTimeline chapters={chapters} url={url} />
+        {questions.length > 0 && (
+          <button
+            type="button"
+            className={s.toggle}
+            aria-expanded={preOpen}
+            aria-controls="companion-pre"
+            onClick={() => setPreOpen((o) => !o)}
+          >
+            Before you watch ({answered}/{questions.length})
+          </button>
+        )}
         {chapters.length > 0 && (
           <button
             type="button"
@@ -62,6 +155,14 @@ export function SessionCompanionPanel({ companion }: { companion: CompanionView 
           </button>
         )}
       </div>
+      {editing && (
+        <LinkForm slug={slug} sessionId={sessionId} current={url} onDone={() => setEditing(false)} />
+      )}
+      {preOpen && questions.length > 0 && (
+        <div id="companion-pre">
+          <PreQuestions slug={slug} sessionId={sessionId} questions={questions} />
+        </div>
+      )}
       {chapters.length > 0 && (
         <ul className={s.legend} aria-label="Chapter colours">
           {CHAPTER_LABELS.map((l) => (
