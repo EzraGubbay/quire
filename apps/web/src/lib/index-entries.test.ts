@@ -1,6 +1,6 @@
 import { gateIndex, type TypedIndex } from '@quire/shared';
 import { describe, expect, it } from 'vitest';
-import { indexUnits, walkEntries } from './index-entries';
+import { indexUnits, walkEntries, whereHref, whereLabel } from './index-entries';
 
 const item = (title: string, body: string) => ({ type: 'theorem' as const, title, body });
 const tree: TypedIndex = {
@@ -101,5 +101,48 @@ describe('indexUnits', () => {
     expect(indexUnits(tree)).toEqual([1, 2, 3]);
     expect(indexUnits(cards)).toEqual([1]);
     expect(indexUnits(gateIndex(tree, 2).index)).toEqual([1, 2]);
+  });
+});
+
+describe('where-taught links', () => {
+  const docA = '11111111-1111-4111-8111-111111111111';
+  const targets = {
+    base: '/c/algo',
+    sessions: [
+      { id: 'lec-3', kind: 'lecture' as const, number: 3 },
+      { id: 'lec-3-dup', kind: 'lecture' as const, number: 3 },
+      { id: 'rec-2', kind: 'recitation' as const, number: 2 },
+    ],
+    docIds: new Set([docA]),
+  };
+
+  it('links a file with a page to the document at that page', () => {
+    expect(whereHref({ kind: 'lecture', number: 3, fileId: docA, page: 12 }, targets)).toBe(
+      `/c/algo/documents/${docA}?page=12`,
+    );
+    expect(whereHref({ kind: 'lecture', number: 3, fileId: docA }, targets)).toBe(
+      `/c/algo/documents/${docA}`,
+    );
+  });
+
+  it('falls back to the session when the file does not exist', () => {
+    const missing = '22222222-2222-4222-8222-222222222222';
+    expect(whereHref({ kind: 'lecture', number: 3, fileId: missing, page: 4 }, targets)).toBe(
+      '/c/algo/lectures/lec-3',
+    );
+  });
+
+  it('gives no href when neither the file nor the session exists', () => {
+    expect(whereHref({ kind: 'lecture', number: 9 }, targets)).toBeUndefined();
+  });
+
+  it('links a recitation to the recitations route', () => {
+    expect(whereHref({ kind: 'recitation', number: 2 }, targets)).toBe('/c/algo/recitations/rec-2');
+  });
+
+  it('formats the label', () => {
+    expect(whereLabel({ kind: 'lecture', number: 3 })).toBe('Lecture 3');
+    expect(whereLabel({ kind: 'lecture', number: 3, fileId: docA, page: 12 })).toBe('Lecture 3, p. 12');
+    expect(whereLabel({ kind: 'recitation', number: 1 })).toBe('Recitation 1');
   });
 });

@@ -4,10 +4,39 @@ import type { Project } from '@/db/schema';
 
 const getCourseIndex = vi.fn();
 vi.mock('@/core/indexes/store', () => ({ getCourseIndex: (...a: unknown[]) => getCourseIndex(...a) }));
-vi.mock('@/db/client', () => ({ db: {} }));
+const docRows: Array<{ id: string }> = [];
+const whereArg = vi.fn();
+const selectDocs = vi.fn(() => ({
+  from: () => ({
+    where: (w: unknown) => {
+      whereArg(w);
+      return Promise.resolve(docRows);
+    },
+  }),
+}));
+vi.mock('@/db/client', () => ({ db: { select: () => selectDocs() } }));
+// Spies around the real operators, so the test can see which columns the documents query filters on.
+const ops = vi.hoisted(() => ({ eq: vi.fn(), inArray: vi.fn() }));
+vi.mock('drizzle-orm', async (orig) => {
+  const actual = await orig<typeof import('drizzle-orm')>();
+  return {
+    ...actual,
+    eq: (...a: Parameters<typeof actual.eq>) => {
+      ops.eq(...a);
+      return actual.eq(...a);
+    },
+    inArray: (...a: Parameters<typeof actual.inArray>) => {
+      ops.inArray(...a);
+      return actual.inArray(...a);
+    },
+  };
+});
+const listSessions = vi.fn(async () => [] as Array<{ id: string; kind: string; number: number }>);
+vi.mock('@/lib/sessions', () => ({ listSessions: () => listSessions() }));
 const renderMarkdown = vi.fn(async (md: string) => `<p>${md}</p>`);
 vi.mock('@/lib/markdown', () => ({ renderMarkdown: (md: string) => renderMarkdown(md) }));
 
+import { documents } from '@/db/schema';
 import { loadIndexView, renderAll } from './index-view';
 
 const data = {
@@ -66,6 +95,12 @@ beforeEach(() => {
   getCourseIndex.mockReset();
   getCourseIndex.mockImplementation(async () => row());
   renderMarkdown.mockClear();
+  docRows.length = 0;
+  whereArg.mockClear();
+  selectDocs.mockClear();
+  ops.eq.mockClear();
+  ops.inArray.mockClear();
+  listSessions.mockClear();
 });
 
 describe('loadIndexView', () => {
@@ -120,6 +155,61 @@ describe('loadIndexView', () => {
     expect(await real('[x](javascript:alert(1))')).toBe(
       '<p dir="auto"><a href="javascript:alert(1)">x</a></p>',
     );
+  });
+});
+
+describe('where-taught links', () => {
+  const docId = '11111111-1111-4111-8111-111111111111';
+  const withWhere = (where: unknown) => ({
+    ...row(),
+    data: {
+      units: [
+        {
+          unit: 1,
+          title: 'Unit Alpha',
+          sections: [{ title: 'S', items: [{ type: 'theorem', title: 'A', body: 'a', where }] }],
+        },
+        {
+          unit: 3,
+          title: 'Unit Gamma',
+          sections: [
+            {
+              title: 'S',
+              items: [{ type: 'note', title: 'G', body: 'g', where: { kind: 'lecture', number: 3 } }],
+            },
+          ],
+        },
+      ],
+    },
+  });
+
+  it('resolves hrefs for visible entries only and scopes the documents lookup to the project', async () => {
+    getCourseIndex.mockImplementation(async () =>
+      withWhere({ kind: 'lecture', number: 1, fileId: docId, page: 5 }),
+    );
+    docRows.push({ id: docId });
+    listSessions.mockResolvedValue([
+      { id: 'lec-1', kind: 'lecture', number: 1 },
+      { id: 'lec-3', kind: 'lecture', number: 3 },
+    ]);
+    const view = await loadIndexView(project(2), 'lecture-tree');
+    expect(view?.hrefs).toEqual({ 't:1:0:0': `/c/c/documents/${docId}?page=5` });
+    expect(JSON.stringify(view)).not.toContain('lec-3');
+    expect(ops.eq).toHaveBeenCalledWith(documents.projectId, 'proj-1');
+    expect(ops.inArray).toHaveBeenCalledWith(documents.id, [docId]);
+  });
+
+  it('falls back to the session link when the file is not in this project', async () => {
+    getCourseIndex.mockImplementation(async () => withWhere({ kind: 'lecture', number: 1, fileId: docId }));
+    listSessions.mockResolvedValue([{ id: 'lec-1', kind: 'lecture', number: 1 }]);
+    const view = await loadIndexView(project(2), 'lecture-tree');
+    expect(view?.hrefs).toEqual({ 't:1:0:0': '/c/c/lectures/lec-1' });
+  });
+
+  it('skips the documents query when no entry names a file', async () => {
+    getCourseIndex.mockImplementation(async () => withWhere({ kind: 'lecture', number: 1 }));
+    await loadIndexView(project(2), 'lecture-tree');
+    expect(selectDocs).not.toHaveBeenCalled();
   });
 });
 

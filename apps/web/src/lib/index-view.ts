@@ -2,12 +2,14 @@
 // component, so entries past the marker never reach the browser (not the DOM, not the RSC flight payload).
 // Only the explicit IndexViewModel leaves this module; database rows (ids, project id, actor) never do.
 import { gateIndex, type TypedIndex } from '@quire/shared';
+import { and, eq, inArray } from 'drizzle-orm';
 import { getCourseIndex } from '@/core/indexes/store';
 import { db } from '@/db/client';
-import type { Project } from '@/db/schema';
-import { type IndexViewModel, indexUnits, walkEntries } from '@/lib/index-entries';
+import { documents, type Project } from '@/db/schema';
+import { type IndexViewModel, indexUnits, walkEntries, whereHref } from '@/lib/index-entries';
 import { renderMarkdown } from '@/lib/markdown';
-import { projectMeta } from '@/lib/projects';
+import { projectBase, projectMeta } from '@/lib/projects';
+import { listSessions } from '@/lib/sessions';
 
 type Html = Record<string, string>;
 const CACHE_CAP = 32;
@@ -46,6 +48,29 @@ export async function renderAll(
   return html;
 }
 
+/** The where-link of every visible entry whose target exists. Documents are looked up inside this project only. */
+async function resolveHrefs(project: Project, index: TypedIndex): Promise<Record<string, string>> {
+  const entries = walkEntries(index).filter((e) => e.where);
+  if (entries.length === 0) return {};
+  const fileIds = [...new Set(entries.flatMap((e) => (e.where?.fileId ? [e.where.fileId] : [])))];
+  const [sessions, docs] = await Promise.all([
+    listSessions(project.id),
+    fileIds.length === 0
+      ? Promise.resolve([])
+      : db
+          .select({ id: documents.id })
+          .from(documents)
+          .where(and(eq(documents.projectId, project.id), inArray(documents.id, fileIds))),
+  ]);
+  const targets = { base: projectBase(project), sessions, docIds: new Set(docs.map((d) => d.id)) };
+  const hrefs: Record<string, string> = {};
+  for (const e of entries) {
+    const href = e.where ? whereHref(e.where, targets) : undefined;
+    if (href) hrefs[e.key] = href;
+  }
+  return hrefs;
+}
+
 /** The gated view model of one index, or null when the course has no index with that key. */
 export async function loadIndexView(project: Project, key: string): Promise<IndexViewModel | null> {
   const row = await getCourseIndex(db, project.id, key);
@@ -68,6 +93,6 @@ export async function loadIndexView(project: Project, key: string): Promise<Inde
     hidden,
     units: indexUnits(index),
     html,
-    hrefs: {},
+    hrefs: await resolveHrefs(project, index),
   };
 }
