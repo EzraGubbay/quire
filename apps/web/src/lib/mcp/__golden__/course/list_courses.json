@@ -12,7 +12,11 @@
         "code": "GC101",
         "semester": "2026A",
         "type": "mixed",
-        "fileCount": 8
+        "fileCount": 8,
+        "learnedThrough": {
+          "lecture": null,
+          "recitation": null
+        }
       }
     ]
   }

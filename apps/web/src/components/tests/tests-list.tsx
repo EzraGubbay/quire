@@ -1,7 +1,7 @@
 'use client';
 
 import { Button, Card, CardRow, Icon } from '@ezragubbay/folio';
-import { PRACTICE_EXAMS_REQUIRED } from '@quire/shared';
+import { type LearnedThrough, PRACTICE_EXAMS_REQUIRED } from '@quire/shared';
 import { GraduationCap, ListChecks, Sparkles } from 'lucide-react';
 import NextLink from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -21,6 +21,7 @@ export function TestsList({
   slug,
   tests,
   sessions,
+  learnedThrough,
   practiceExams,
   weeksSinceTriweekly,
   canGenerate,
@@ -28,6 +29,7 @@ export function TestsList({
   slug: string;
   tests: Test[];
   sessions: Session[];
+  learnedThrough: LearnedThrough;
   practiceExams: number;
   weeksSinceTriweekly: number | null;
   canGenerate: boolean;
@@ -144,6 +146,7 @@ export function TestsList({
         slug={slug}
         kind="weekly"
         sessions={sessions}
+        learnedThrough={learnedThrough}
         open={weeklyOpen}
         onClose={() => setWeeklyOpen(false)}
         onStarted={(id) => router.push(`${base}/tests/${id}`)}
@@ -152,6 +155,7 @@ export function TestsList({
         slug={slug}
         kind="triweekly"
         sessions={[]}
+        learnedThrough={learnedThrough}
         open={triOpen}
         onClose={() => setTriOpen(false)}
         onStarted={(id) => router.push(`${base}/tests/${id}`)}
@@ -164,6 +168,7 @@ function GenerateDialog({
   slug,
   kind,
   sessions,
+  learnedThrough,
   open,
   onClose,
   onStarted,
@@ -171,6 +176,7 @@ function GenerateDialog({
   slug: string;
   kind: 'weekly' | 'triweekly';
   sessions: Session[];
+  learnedThrough: LearnedThrough;
   open: boolean;
   onClose: () => void;
   onStarted: (id: string) => void;
@@ -180,13 +186,23 @@ function GenerateDialog({
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const ids = [...picked];
+  const { lecture: lectureMark, recitation: recitationMark } = learnedThrough;
   useEffect(() => {
     if (!open) return;
     setError(null);
-    // Default: the most recent lecture.
+    // With a learned-through marker: every session learned so far (only for kinds that have a marker).
+    // Without one: the most recent lecture.
+    if (lectureMark !== null || recitationMark !== null) {
+      const learned = sessions.filter((x) => {
+        const through = x.kind === 'lecture' ? lectureMark : recitationMark;
+        return through !== null && x.number <= through;
+      });
+      setPicked(new Set(learned.map((x) => x.id)));
+      return;
+    }
     const latest = [...sessions].filter((x) => x.kind === 'lecture').sort((a, b) => b.number - a.number)[0];
     setPicked(new Set(latest ? [latest.id] : []));
-  }, [open, sessions]);
+  }, [open, sessions, lectureMark, recitationMark]);
   useEffect(() => {
     if (!open) return;
     if (kind === 'weekly' && ids.length === 0) {

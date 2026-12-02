@@ -1,9 +1,10 @@
-import type { SessionKind } from '@quire/shared';
+import type { LearnedThrough, SessionKind } from '@quire/shared';
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import { checkAttach } from '@/core/sessions/attach';
 import { parseSessionName } from '@/core/sessions/naming';
 import { db } from '@/db/client';
 import { type Document, documents, type Session, sessions } from '@/db/schema';
+import { getProjectById, projectMeta } from '@/lib/projects';
 
 export interface SessionWithDocuments extends Session {
   documents: Document[];
@@ -74,6 +75,20 @@ export async function latestSession(
     .orderBy(desc(sessions.number), desc(sessions.createdAt))
     .limit(1);
   return row;
+}
+
+/** Whether a session counts as learned under the marker. An unset marker for its kind means every session does. */
+export const isLearned = (s: Pick<Session, 'kind' | 'number'>, marker: LearnedThrough): boolean => {
+  const through = marker[s.kind];
+  return through === null || s.number <= through;
+};
+
+/** The sessions the student has learned: number <= marker per kind; an unset marker means all of that kind. */
+export async function learnedSessions(projectId: string): Promise<Session[]> {
+  const project = await getProjectById(projectId);
+  if (!project) return [];
+  const marker = projectMeta(project).learnedThrough;
+  return (await listSessions(projectId)).filter((s) => isLearned(s, marker));
 }
 
 export async function nextNumber(projectId: string, kind: SessionKind): Promise<number> {

@@ -114,12 +114,23 @@ export const courseLinkSchema = z.object({
 });
 export type CourseLink = z.infer<typeof courseLinkSchema>;
 
+/**
+ * How far the student has learned, per session kind. A null marker means "not set": nothing is gated for that
+ * kind. Written only by setLearnedThroughAction, never by the course-details form.
+ */
+export const learnedThroughSchema = z.object({
+  lecture: z.number().int().min(0).max(999).nullable().default(null),
+  recitation: z.number().int().min(0).max(999).nullable().default(null),
+});
+export type LearnedThrough = z.infer<typeof learnedThroughSchema>;
+
 /** Course details stored in projects.meta; absent for research projects. */
 export const projectMetaSchema = z.object({
   type: z.enum(COURSE_TYPES).default('mixed'),
   code: z.string().trim().max(40).default(''),
   semester: z.string().trim().max(40).default(''),
   links: z.array(courseLinkSchema).default([]),
+  learnedThrough: learnedThroughSchema.default({ lecture: null, recitation: null }),
 });
 export type ProjectMeta = z.infer<typeof projectMetaSchema>;
 

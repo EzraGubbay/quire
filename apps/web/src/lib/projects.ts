@@ -5,6 +5,7 @@ import {
   type ProjectMeta,
   type ProjectStatus,
   projectMetaSchema,
+  type SessionKind,
   slugify,
 } from '@quire/shared';
 import { and, desc, eq, sql } from 'drizzle-orm';
@@ -107,6 +108,7 @@ export async function createCourse(input: CourseCreate): Promise<Project> {
     code: input.code,
     semester: input.semester,
     links: input.links,
+    learnedThrough: { lecture: null, recitation: null },
   };
   const [row] = await db
     .insert(projects)
@@ -133,6 +135,14 @@ export async function updateProject(
       updatedAt: new Date(),
     })
     .where(eq(projects.id, id));
+}
+
+/** Sets one kind of the learned-through marker, leaving every other meta field untouched. */
+export async function setLearnedThrough(id: string, kind: SessionKind, number: number | null): Promise<void> {
+  const current = await getProjectById(id);
+  if (!current) return;
+  const learnedThrough = { ...projectMeta(current).learnedThrough, [kind]: number };
+  await updateProject(id, { meta: { learnedThrough } });
 }
 
 /** Base path for a slug; falls back to /p when the project is unknown (link still fails gracefully). */

@@ -51,6 +51,17 @@ export function CourseOverview({
             .join(' · ')}
         </p>
         {project.description && <p className={s.desc}>{project.description}</p>}
+        {(meta.learnedThrough.lecture !== null || meta.learnedThrough.recitation !== null) && (
+          <p className={s.meta} data-testid="learned-through">
+            Learned through{' '}
+            {[
+              meta.learnedThrough.lecture !== null ? `lecture ${meta.learnedThrough.lecture}` : null,
+              meta.learnedThrough.recitation !== null ? `recitation ${meta.learnedThrough.recitation}` : null,
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </p>
+        )}
         {meta.links.length > 0 && (
           <p className={s.links}>
             {meta.links.map((l) => (

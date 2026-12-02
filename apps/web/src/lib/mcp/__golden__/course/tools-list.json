@@ -5,7 +5,7 @@
   "response": [
     {
       "name": "list_courses",
-      "description": "List all Quire courses. Each has a stable slug (use it as the course id elsewhere), name, code, semester, and file count.",
+      "description": "List all Quire courses. Each has a stable slug (use it as the course id elsewhere), name, code, semester, file count, and learnedThrough ({lecture, recitation}: the last lecture and recitation the student has learned, null when unset).",
       "inputSchema": {
         "type": "object",
         "properties": {},

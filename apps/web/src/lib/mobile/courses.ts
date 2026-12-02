@@ -76,7 +76,9 @@ async function courseProject(course: string) {
   return p && p.kind === 'course' ? p : null;
 }
 
-export const loadCourses = (): Promise<CourseSummary[]> => listCourses();
+// The mobile contract has no learnedThrough field (additive changes need a version bump), so drop the MCP-only one.
+export const loadCourses = async (): Promise<CourseSummary[]> =>
+  (await listCourses()).map(({ learnedThrough: _learnedThrough, ...summary }) => summary);
 
 export async function loadCourseDetail(course: string): Promise<CourseDetail | null> {
   const p = await courseProject(course);

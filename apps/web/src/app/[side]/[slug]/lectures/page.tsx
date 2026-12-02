@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation';
 import { SessionsList } from '@/components/sessions/sessions-list';
 import { currentFeature } from '@/lib/platform-server';
-import { getProjectBySlug, requireKind } from '@/lib/projects';
+import { getProjectBySlug, projectMeta, requireKind } from '@/lib/projects';
 import { listSessions, listSessionsWithDocuments } from '@/lib/sessions';
 
 export const dynamic = 'force-dynamic';
@@ -22,6 +22,7 @@ export default async function LecturesPage({ params }: { params: Promise<{ slug:
       kind="lecture"
       sessions={sessions}
       allSessions={allSessions}
+      learnedThrough={projectMeta(project).learnedThrough}
       lite={level.level === 'lite'}
     />
   );
