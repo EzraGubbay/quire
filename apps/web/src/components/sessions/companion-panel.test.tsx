@@ -10,6 +10,7 @@ const setUrl = vi.fn();
 vi.mock('@/app/actions/session-companions', () => ({
   setRecordingUrlAction: (...a: unknown[]) => setUrl(...a),
   savePreQuestionAnswerAction: vi.fn(),
+  changeMarkAction: vi.fn(),
 }));
 vi.mock('next/link', () => ({
   default: ({ href, children, ...rest }: { href: string; children: ReactNode }) => (
@@ -26,6 +27,7 @@ const ids = { slug: 'demo', sessionId: 'sess-1' };
 const view = (over: Partial<CompanionView> = {}): CompanionView => ({
   recordingUrl: 'https://video.example.com/l1',
   preQuestions: [],
+  marks: [],
   refTitles: { [DOC]: 'Week one slides' },
   chapters: [
     { start: 0, end: 300, label: 'recap', action: 'skip', summary: 'Last week in brief' },

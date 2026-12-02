@@ -16,6 +16,8 @@ import type { CompanionView } from '@/lib/session-companions';
 import s from './companion.module.css';
 import { CompanionTimeline } from './companion-timeline';
 import { PreQuestions } from './pre-questions';
+import { useMarks } from './use-marks';
+import { WatchClock } from './watch-clock';
 
 function hostOf(url: string): string {
   try {
@@ -105,6 +107,7 @@ export function SessionCompanionPanel({
   const [open, setOpen] = useState(false);
   const [preOpen, setPreOpen] = useState(false);
   const [editing, setEditing] = useState(false);
+  const marks = useMarks(slug, sessionId, companion?.marks ?? []);
   const chapters = companion?.chapters ?? [];
   const refTitles = companion?.refTitles ?? {};
   const questions = companion?.preQuestions ?? [];
@@ -114,6 +117,7 @@ export function SessionCompanionPanel({
   const answered = questions.filter((p) => p.answer).length;
   return (
     <section className={s.panel} data-testid="companion-panel" aria-label="Recording companion">
+      <WatchClock sessionId={sessionId} marks={marks} />
       <div className={s.bar}>
         {url && (
           <a
