@@ -46,6 +46,7 @@ const model: IndexViewModel = {
   key: 'lecture-tree',
   title: 'Lecture tree',
   draft: false,
+  revision: 1,
   index,
   marker: null,
   hidden: 0,

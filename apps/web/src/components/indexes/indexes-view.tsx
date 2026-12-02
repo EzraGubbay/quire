@@ -164,6 +164,9 @@ export function IndexesView({
   view: IndexViewModel | null;
   /** Room for the editing controls later. */
   actions?: ReactNode;
+  /** The course slug and whether in-place editing is on; unused until the editor lands. */
+  slug?: string;
+  canEdit?: boolean;
 }) {
   if (!view)
     return (
