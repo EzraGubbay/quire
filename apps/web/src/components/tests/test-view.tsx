@@ -6,7 +6,12 @@ import { ArrowLeft, Download, Eye, EyeOff, Printer, Trash2 } from 'lucide-react'
 import NextLink from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
-import { deleteTestAction, finishMarkingAction, markQuestionAction } from '@/app/actions/tests';
+import {
+  deleteTestAction,
+  finishMarkingAction,
+  markQuestionAction,
+  retryGradingAction,
+} from '@/app/actions/tests';
 import { MarkdownView } from '@/components/documents/markdown-view';
 import { useProject } from '@/components/project-context';
 import { PollWhile } from '@/components/ui/poll-while';
@@ -64,6 +69,7 @@ export function TestView({
     test.format === 'quick' &&
     (test.status === 'ready' || (submission !== null && submission.status !== 'draft'));
   const grading = submission?.status === 'queued' || submission?.status === 'grading';
+  const gradingFailed = submission?.status === 'failed';
   const allMarked = questions.length > 0 && questions.every((q) => q.result);
   const toggle = (id: string) =>
     setRevealed((r) => {
@@ -128,6 +134,28 @@ export function TestView({
           </div>
         </div>
       )}
+      {gradingFailed && (
+        <div className={s.failed} role="alert" data-testid="grading-failed">
+          <strong>Grading failed.</strong> {submission?.error}
+          <div>
+            <Button
+              variant="primary"
+              size="sm"
+              disabled={pending}
+              onClick={() =>
+                start(async () => {
+                  const res = await retryGradingAction(slug, test.id);
+                  if (res.error) setError(res.error);
+                  else router.refresh();
+                })
+              }
+            >
+              Retry grading
+            </Button>
+            {error && <span className={s.error}> {error}</span>}
+          </div>
+        </div>
+      )}
       {(test.status === 'ready' || test.status === 'marked') && (
         <>
           <p className={s.muted}>
@@ -149,6 +177,7 @@ export function TestView({
               initial={initialAnswers}
               status={submission?.status ?? null}
               submittedHtml={submittedHtml}
+              error={submission?.error}
             />
           ) : (
             <ol className={s.questions}>

@@ -8,6 +8,7 @@ import { after } from 'next/server';
 import { z } from 'zod';
 import { db } from '@/db/client';
 import { rereadItems, testQuestions, tests } from '@/db/schema';
+import { retryGrading } from '@/lib/ai/grading';
 import { BudgetError } from '@/lib/ai/ledger';
 import { estimateQuickTest, runQuickTestGeneration, startQuickTest } from '@/lib/ai/quick-tests';
 import { estimateTest, runReread, runTestGeneration, startTest, type TestEstimate } from '@/lib/ai/tests';
@@ -169,6 +170,21 @@ export async function submitQuickTestAction(
     await submitQuickTest({ projectId: project.id, testId, login, answers: parsed.data });
   } catch (err) {
     return { error: err instanceof SubmissionError ? err.message : 'Could not submit.' };
+  }
+  const base = projectBase(project);
+  revalidatePath(`${base}/tests`);
+  revalidatePath(`${base}/tests/${testId}`);
+  return { ok: true };
+}
+
+/** Re-queue a failed grading; the submitted answers are untouched. */
+export async function retryGradingAction(slug: string, testId: string): Promise<ActionState> {
+  const login = await requireSession();
+  const project = await projectOr404(slug);
+  try {
+    await retryGrading(project.id, testId, login);
+  } catch (err) {
+    return { error: err instanceof SubmissionError ? err.message : 'Could not retry.' };
   }
   const base = projectBase(project);
   revalidatePath(`${base}/tests`);
