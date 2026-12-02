@@ -12,6 +12,20 @@ export type ChapterLabel = (typeof CHAPTER_LABELS)[number];
 export const CHAPTER_ACTIONS = ['skip', '2x', '1.5x', 'try-first'] as const;
 export type ChapterAction = (typeof CHAPTER_ACTIONS)[number];
 
+/** Plain-language names for the chapter labels and actions, used by every reader (screen text and aria-labels). */
+export const CHAPTER_LABEL_TEXT: Record<ChapterLabel, string> = {
+  recap: 'recap',
+  'new-idea': 'new idea',
+  proof: 'proof',
+  'recitation-problem': 'recitation problem',
+};
+export const CHAPTER_ACTION_TEXT: Record<ChapterAction, string> = {
+  skip: 'skip',
+  '2x': 'watch at 2x',
+  '1.5x': 'watch at 1.5x',
+  'try-first': 'try first',
+};
+
 const seconds = z.number().int().min(0).max(MAX_RECORDING_SECONDS);
 
 /** "4:05", or "1:02:03" from an hour on. Non-finite or negative input shows as 0:00. */
@@ -109,3 +123,33 @@ export const companionMarksSchema = z
   .array(companionMarkSchema)
   .max(MAX_MARKS)
   .refine((l) => new Set(l.map((m) => m.id)).size === l.length, 'mark ids must be unique');
+
+const YOUTUBE_HOSTS = new Set(['youtube.com', 'www.youtube.com', 'm.youtube.com', 'youtu.be']);
+const VIMEO_HOSTS = new Set(['vimeo.com', 'www.vimeo.com', 'player.vimeo.com']);
+
+/**
+ * The recording link opened at `seconds`, for the hosts whose deep-link form is known (YouTube, Vimeo, Panopto);
+ * `null` for any other host or a link that is not https, so the caller falls back to copying the time.
+ */
+export function recordingUrlAt(url: string, seconds: number): string | null {
+  if (!isHttpsUrl(url)) return null;
+  const t = Math.max(0, Math.floor(Number.isFinite(seconds) ? seconds : 0));
+  const u = new URL(url);
+  const host = u.hostname.toLowerCase();
+  if (YOUTUBE_HOSTS.has(host)) {
+    u.searchParams.set('t', String(t));
+    return u.href;
+  }
+  if (VIMEO_HOSTS.has(host)) {
+    u.hash = `t=${t}s`;
+    return u.href;
+  }
+  if (
+    (host.endsWith('.panopto.com') || host.endsWith('.panopto.eu')) &&
+    u.pathname.toLowerCase().endsWith('/viewer.aspx')
+  ) {
+    u.searchParams.set('start', String(t));
+    return u.href;
+  }
+  return null;
+}
