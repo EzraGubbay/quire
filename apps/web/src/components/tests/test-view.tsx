@@ -58,8 +58,11 @@ export function TestView({
   const [pending, start] = useTransition();
   const score = testScore(questions);
   // A ready quick test is answered in the app and graded; it is not self-marked and its model answers stay hidden
-  // until it is submitted. A quick test already marked (before answering existed) keeps the self-marked view.
-  const answering = test.format === 'quick' && test.status === 'ready';
+  // until it is submitted. Once graded it is marked, but stays in this read-only view. A quick test marked before
+  // answering existed (no submission) keeps the self-marked view.
+  const answering =
+    test.format === 'quick' &&
+    (test.status === 'ready' || (submission !== null && submission.status !== 'draft'));
   const grading = submission?.status === 'queued' || submission?.status === 'grading';
   const allMarked = questions.length > 0 && questions.every((q) => q.result);
   const toggle = (id: string) =>
