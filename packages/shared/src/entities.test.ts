@@ -1,4 +1,12 @@
-import { CLASSIFY_CHOICES, classifyFormatOf, gradingModeOf, projectMetaSchema, slugify } from './entities';
+import {
+  CLASSIFY_CHOICES,
+  classifyFormatOf,
+  gradingModeOf,
+  projectMetaSchema,
+  slugify,
+  VERDICT_RESULT,
+  VERDICTS,
+} from './entities';
 
 describe('slugify', () => {
   it('lowercases and hyphenates', () => {
@@ -52,5 +60,14 @@ describe('quick-test course settings', () => {
   it('has no choices for the design format', () => {
     expect(CLASSIFY_CHOICES.design).toBeNull();
     expect(CLASSIFY_CHOICES['true-false-reason']).toEqual(['True', 'False']);
+  });
+});
+
+describe('VERDICT_RESULT', () => {
+  it('maps each verdict onto the self-marking scale', () => {
+    expect(VERDICT_RESULT).toEqual({ correct: 'pass', partial: 'partial', incorrect: 'fail' });
+  });
+  it('covers every verdict', () => {
+    expect(Object.keys(VERDICT_RESULT).sort()).toEqual([...VERDICTS].sort());
   });
 });
