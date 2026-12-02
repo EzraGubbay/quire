@@ -6,13 +6,19 @@ import { ArrowLeft, Download, Eye, EyeOff, Printer, Trash2 } from 'lucide-react'
 import NextLink from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
-import { deleteTestAction, finishMarkingAction, markQuestionAction } from '@/app/actions/tests';
+import {
+  deleteTestAction,
+  finishMarkingAction,
+  markQuestionAction,
+  retryGradingAction,
+} from '@/app/actions/tests';
 import { MarkdownView } from '@/components/documents/markdown-view';
 import { useProject } from '@/components/project-context';
 import { PollWhile } from '@/components/ui/poll-while';
 import { Segmented } from '@/components/ui/segmented';
 import type { RereadItem, Test, TestQuestion } from '@/db/schema';
 import { testScore } from '@/lib/test-score';
+import { QuestionFeedback, type QuestionFeedbackData } from './question-feedback';
 import { QuickTestAnswers } from './quick-test-answers';
 import { RereadList } from './reread-list';
 import s from './tests.module.css';
@@ -34,6 +40,8 @@ export function TestView({
   submission = null,
   initialAnswers = {},
   submittedHtml = {},
+  feedback = {},
+  overallHtml = '',
 }: {
   slug: string;
   test: Test;
@@ -50,6 +58,10 @@ export function TestView({
   initialAnswers?: Record<string, { answer: string; choice: string | null }>;
   /** Quick tests only: the submitted answers, rendered, by question id. */
   submittedHtml?: Record<string, string>;
+  /** Quick tests only: the grader's feedback by question id, once graded. */
+  feedback?: Record<string, QuestionFeedbackData>;
+  /** Quick tests only: the grader's overall line, rendered. */
+  overallHtml?: string;
 }) {
   const { base } = useProject();
   const router = useRouter();
@@ -58,12 +70,15 @@ export function TestView({
   const [pending, start] = useTransition();
   const score = testScore(questions);
   // A ready quick test is answered in the app and graded; it is not self-marked and its model answers stay hidden
-  // until it is submitted. Once graded it is marked, but stays in this read-only view. A quick test marked before
-  // answering existed (no submission) keeps the self-marked view.
+  // until it is submitted. Once graded it is marked, but stays in this read-only view with the feedback. A quick test
+  // marked before answering existed (no submission) keeps the self-marked view.
   const answering =
     test.format === 'quick' &&
     (test.status === 'ready' || (submission !== null && submission.status !== 'draft'));
+  const graded = test.format === 'quick' && submission?.status === 'done';
+  const gradedScore = Object.values(feedback).reduce((n, f) => n + f.score, 0);
   const grading = submission?.status === 'queued' || submission?.status === 'grading';
+  const gradingFailed = submission?.status === 'failed';
   const allMarked = questions.length > 0 && questions.every((q) => q.result);
   const toggle = (id: string) =>
     setRevealed((r) => {
@@ -128,17 +143,46 @@ export function TestView({
           </div>
         </div>
       )}
+      {gradingFailed && (
+        <div className={s.failed} role="alert" data-testid="grading-failed">
+          <strong>Grading failed.</strong> {submission?.error}
+          <div>
+            <Button
+              variant="primary"
+              size="sm"
+              disabled={pending}
+              onClick={() =>
+                start(async () => {
+                  const res = await retryGradingAction(slug, test.id);
+                  if (res.error) setError(res.error);
+                  else router.refresh();
+                })
+              }
+            >
+              Retry grading
+            </Button>
+            {error && <span className={s.error}> {error}</span>}
+          </div>
+        </div>
+      )}
       {(test.status === 'ready' || test.status === 'marked') && (
         <>
-          <p className={s.muted}>
+          <p className={s.muted} data-testid={test.status === 'marked' && graded ? 'quick-score' : undefined}>
             {test.status === 'ready'
               ? test.format === 'quick'
                 ? 'Answer from memory. Answers save as you type; submit when you are done.'
                 : 'Take the test on paper or in a pen app from the PDF. Then reveal each model answer and mark yourself.'
-              : score
-                ? `Marked: ${score.got} / ${score.total} points.`
-                : 'Marked.'}
+              : graded
+                ? `Graded: ${gradedScore} / ${5 * questions.length}.`
+                : score
+                  ? `Marked: ${score.got} / ${score.total} points.`
+                  : 'Marked.'}
           </p>
+          {graded && overallHtml && (
+            <div data-testid="grading-overall">
+              <MarkdownView html={overallHtml} />
+            </div>
+          )}
           {answering ? (
             <QuickTestAnswers
               slug={slug}
@@ -149,6 +193,11 @@ export function TestView({
               initial={initialAnswers}
               status={submission?.status ?? null}
               submittedHtml={submittedHtml}
+              error={submission?.error}
+              below={(q) => {
+                const f = feedback[q.id];
+                return f ? <QuestionFeedback {...f} /> : null;
+              }}
             />
           ) : (
             <ol className={s.questions}>
