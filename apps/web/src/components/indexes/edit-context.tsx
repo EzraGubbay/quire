@@ -9,16 +9,40 @@ interface EditState {
   /** The polite status line in the header ("Accepted.", "Saved.", a conflict message). */
   status: string;
   setStatus: (text: string) => void;
+  /** The entry key being edited (`title` for the index title), or null when no editor is open. */
+  target: string | null;
+  openEditor: (key: string) => void;
+  closeEditor: () => void;
 }
 
 // Outside a provider (editing not available) the views see edit mode off and render no edit buttons.
-const OFF: EditState = { editing: false, setEditing: () => {}, status: '', setStatus: () => {} };
+const OFF: EditState = {
+  editing: false,
+  setEditing: () => {},
+  status: '',
+  setStatus: () => {},
+  target: null,
+  openEditor: () => {},
+  closeEditor: () => {},
+};
 const EditContext = createContext<EditState>(OFF);
 
 export function EditProvider({ children }: { children: ReactNode }) {
   const [editing, setEditing] = useState(false);
   const [status, setStatus] = useState('');
-  const value = useMemo<EditState>(() => ({ editing, setEditing, status, setStatus }), [editing, status]);
+  const [target, setTarget] = useState<string | null>(null);
+  const value = useMemo<EditState>(
+    () => ({
+      editing,
+      setEditing,
+      status,
+      setStatus,
+      target,
+      openEditor: setTarget,
+      closeEditor: () => setTarget(null),
+    }),
+    [editing, status, target],
+  );
   return <EditContext.Provider value={value}>{children}</EditContext.Provider>;
 }
 

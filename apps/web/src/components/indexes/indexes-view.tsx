@@ -9,6 +9,7 @@ import { type IndexViewModel, indexUnits, walkEntries } from '@/lib/index-entrie
 import { CardsView } from './cards-view';
 import { IndexEditBar } from './edit-bar';
 import { EditProvider } from './edit-context';
+import { EntryEditorHost } from './entry-editor';
 import { GraphView } from './index-graph-view';
 import s from './indexes.module.css';
 import { MatrixView } from './matrix-view';
@@ -218,6 +219,7 @@ export function IndexesView({
       <RecallProvider key={view.key}>
         <IndexBody view={view} />
       </RecallProvider>
+      {editable && <EntryEditorHost view={view} slug={slug} />}
     </div>
   );
   // Keyed by index so edit mode starts off again after moving to another index.
