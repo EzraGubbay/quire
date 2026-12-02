@@ -112,3 +112,28 @@ export const graphIndex = {
     ],
   },
 } as const;
+
+// A matrix with enough columns to scroll sideways on a phone. The unit-3 row is the one the gate hides at marker 2.
+export const HIDDEN_ROW_LABEL = 'Gamma sort';
+export const HIDDEN_ROW_VALUE = 'gamma-row-hidden-value';
+const MATRIX_COLS = ['Time', 'Space', 'Stable', 'In place', 'Adaptive', 'Online', 'Parallel', 'Cache use'];
+export const matrixIndex = {
+  key: 'properties',
+  kind: 'matrix',
+  title: 'Properties',
+  data: {
+    rows: [
+      { id: 'alpha', label: 'Alpha sort', unit: 1 },
+      { id: 'beta', label: 'Beta sort', unit: 2 },
+      { id: 'gamma', label: HIDDEN_ROW_LABEL, unit: 3 },
+    ],
+    cols: MATRIX_COLS.map((label, i) => ({ id: `c${i}`, label })),
+    cells: [
+      { row: 'alpha', col: 'c0', value: 'alpha-time-value', note: 'alpha-time-note' },
+      { row: 'alpha', col: 'c1', value: 'alpha-space-value' },
+      { row: 'beta', col: 'c0', value: 'beta-time-value' },
+      { row: 'beta', col: 'c2', value: 'beta-stable-value' },
+      { row: 'gamma', col: 'c0', value: HIDDEN_ROW_VALUE },
+    ],
+  },
+} as const;

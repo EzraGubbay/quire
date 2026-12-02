@@ -9,6 +9,7 @@ import { type IndexViewModel, indexUnits, walkEntries } from '@/lib/index-entrie
 import { CardsView } from './cards-view';
 import { GraphView } from './index-graph-view';
 import s from './indexes.module.css';
+import { MatrixView } from './matrix-view';
 import { RecallProvider, useRecall } from './recall';
 import { RelationsView } from './relations-view';
 import { TreeView } from './tree-view';
@@ -50,6 +51,7 @@ const KIND_VIEWS: Partial<Record<IndexViewModel['index']['kind'], ComponentType<
   relations: RelationsView,
   graph: GraphView,
   cards: CardsView,
+  matrix: MatrixView,
 };
 
 function GateNote({ view, base }: { view: IndexViewModel; base: string }) {

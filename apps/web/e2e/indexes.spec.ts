@@ -7,7 +7,10 @@ import {
   HIDDEN_CARD_TITLE,
   HIDDEN_EDGE_BODY,
   HIDDEN_EDGE_LABEL,
+  HIDDEN_ROW_LABEL,
+  HIDDEN_ROW_VALUE,
   HIDDEN_WHY,
+  matrixIndex,
   relationsIndex,
   treeIndex,
 } from './fixtures/indexes';
@@ -361,6 +364,50 @@ test('cards view: the gate keeps later cards off the page, the move is revealed 
   await expect(cards.getByRole('heading', { name: 'Beta technique' })).toBeVisible();
 });
 
+test('matrix view: the gate keeps later rows off the page, cells are revealed by keyboard, Show row reveals one row', async ({
+  page,
+}) => {
+  const slug = await createCourse(page, `E2E matrix ${Date.now()}`);
+  await mcpCall(page.request, 'put_course_index', { course: slug, ...matrixIndex });
+  await addLecture(page, slug, 'Alpha');
+  await addLecture(page, slug, 'Beta');
+  await markLearnedThrough(page, slug, 'Beta');
+
+  await page.goto(`/c/${slug}/indexes/properties`);
+  await hydrated(page);
+  const matrix = page.getByTestId('index-matrix');
+  await expect(matrix.getByRole('rowheader', { name: /Alpha sort/ })).toBeVisible();
+  await expect(matrix.getByRole('rowheader', { name: /Beta sort/ })).toBeVisible();
+
+  // The unit-3 row and its cells are in neither the DOM nor the raw response.
+  await expect(page.getByText(HIDDEN_ROW_LABEL)).toHaveCount(0);
+  const raw = await (await page.request.get(`/c/${slug}/indexes/properties`)).text();
+  expect(raw).toContain('Alpha sort');
+  for (const leak of [HIDDEN_ROW_LABEL, HIDDEN_ROW_VALUE]) expect(raw).not.toContain(leak);
+
+  // Recall on: no cell value is in the DOM. Keyboard: Enter reveals and selects, arrows move the one tab stop.
+  await expect(page.getByText('alpha-time-value')).toHaveCount(0);
+  const first = matrix.getByRole('gridcell').first();
+  await first.focus();
+  await page.keyboard.press('Enter');
+  await expect(first).toContainText('alpha-time-value');
+  await expect(page.getByTestId('matrix-detail')).toContainText('alpha-time-note');
+  await page.keyboard.press('ArrowRight');
+  await expect(matrix.getByRole('gridcell').nth(1)).toBeFocused();
+  await page.keyboard.press('Space');
+  await expect(matrix.getByRole('gridcell').nth(1)).toContainText('alpha-space-value');
+  await expect(matrix.locator('td[tabindex="0"]')).toHaveCount(1);
+  await expect(page.getByText('beta-time-value')).toHaveCount(0);
+
+  // A cell with no value reads "No value".
+  await expect(matrix.getByRole('gridcell').nth(2).getByText('No value')).toBeAttached();
+
+  // Show row reveals Beta's cells and nothing else.
+  await matrix.getByRole('button', { name: 'Show row Beta sort' }).click();
+  await expect(page.getByText('beta-time-value')).toBeVisible();
+  await expect(page.getByText('beta-stable-value')).toBeVisible();
+});
+
 test.describe('phone', () => {
   test.use({ viewport: { width: 428, height: 926 }, isMobile: true, hasTouch: true });
 
@@ -445,6 +492,40 @@ test.describe('phone', () => {
     );
     expect(boxes.length).toBe(3);
     expect(new Set(boxes.map((b) => Math.round(b.x))).size).toBe(1);
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(overflow).toBeLessThanOrEqual(0);
+  });
+  test('phone: the matrix scrolls sideways with its first column and header held in place', async ({
+    page,
+    context,
+    baseURL,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await context.addCookies([
+      { name: 'quire.platform', value: 'phone', url: baseURL ?? 'http://localhost:3000' },
+    ]);
+    const slug = await createCourse(page, `E2E phone matrix ${Date.now()}`);
+    await mcpCall(page.request, 'put_course_index', { course: slug, ...matrixIndex });
+    await page.goto(`/c/${slug}/indexes/properties`);
+    await hydrated(page);
+    const wrap = page.getByRole('region', { name: /matrix/i });
+    const scrolls = await wrap.evaluate((el) => el.scrollWidth > el.clientWidth);
+    expect(scrolls).toBe(true);
+    const rowHead = page.getByRole('rowheader', { name: /Alpha sort/ });
+    const colHead = page.getByRole('columnheader', { name: 'Time', exact: true });
+    expect(await rowHead.evaluate((el) => getComputedStyle(el).position)).toBe('sticky');
+    expect(await colHead.evaluate((el) => getComputedStyle(el).position)).toBe('sticky');
+
+    const before = await rowHead.boundingBox();
+    await wrap.evaluate((el) => {
+      el.scrollLeft = el.scrollWidth;
+    });
+    await expect.poll(() => wrap.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
+    const after = await rowHead.boundingBox();
+    expect(before && after && Math.round(after.x) === Math.round(before.x)).toBe(true);
+
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     );

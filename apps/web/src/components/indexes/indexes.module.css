@@ -530,3 +530,100 @@ button.itemHead {
 .cardField dd {
   margin: 0;
 }
+/* A grid item sizes to its content by default; without this the table would widen the page instead of scrolling. */
+.matrixRoot {
+  min-width: 0;
+}
+.matrixWrap {
+  /* Contains the absolutely positioned screen-reader text, which would otherwise widen the page. */
+  position: relative;
+  overflow: auto;
+  max-height: 70vh;
+  border: 1px solid var(--eg-rule-2);
+  border-radius: var(--eg-radius-control);
+  background: var(--eg-surface);
+  /* Keep a focused cell clear of the sticky header row and first column. */
+  scroll-padding-inline-start: 9rem;
+  scroll-padding-top: 3rem;
+  /* A shadow on the inline-end edge hints that there are more columns. */
+  box-shadow: inset -10px 0 8px -8px rgb(0 0 0 / 0.15);
+}
+:global([dir="rtl"]) .matrixWrap {
+  box-shadow: inset 10px 0 8px -8px rgb(0 0 0 / 0.15);
+}
+.matrix {
+  border-collapse: separate;
+  border-spacing: 0;
+  min-width: 100%;
+  font: 400 14px / 1.4 var(--eg-font-ui);
+}
+.matrix th,
+.matrix td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--eg-rule-2);
+  border-inline-end: 1px solid var(--eg-rule-2);
+  text-align: start;
+  vertical-align: top;
+}
+.matrix thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  min-width: 6rem;
+  background: var(--eg-surface-2);
+  font-weight: 600;
+}
+.matrix tbody th[scope="row"] {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 1;
+  min-width: 8rem;
+  max-width: 40vw;
+  background: var(--eg-surface-2);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.matrix thead th.matrixCorner {
+  inset-inline-start: 0;
+  z-index: 3;
+  min-width: 8rem;
+  max-width: 40vw;
+}
+.matrixRowHead {
+  display: table-cell;
+}
+.matrixRowLabel {
+  display: block;
+}
+.matrixRowHead .control {
+  margin-top: 4px;
+}
+.matrixCell {
+  min-width: 6rem;
+  cursor: pointer;
+}
+.matrixCell[data-state="closed"] {
+  color: var(--eg-text-2);
+}
+.matrixCell[aria-selected="true"] {
+  background: var(--eg-accent-soft);
+}
+.matrixCell:focus-visible {
+  outline: var(--eg-focus-width, 2px) solid var(--eg-accent);
+  outline-offset: -2px;
+}
+.matrixDetail {
+  margin-top: 12px;
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.matrixDetailHead {
+  margin: 0;
+  font: 600 14px / 1.4 var(--eg-font-ui);
+}
+@media (max-width: 819px) {
+  .matrixWrap {
+    max-height: 60vh;
+  }
+}
