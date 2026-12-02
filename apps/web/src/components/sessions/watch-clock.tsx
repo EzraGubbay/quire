@@ -18,10 +18,15 @@ export function WatchClock({
   sessionId,
   marks,
   chapters,
+  onOpenQuestions,
+  questionsOpen = false,
 }: {
   sessionId: string;
   marks: ReturnType<typeof useMarks>;
   chapters: readonly Chapter[];
+  /** Makes the open count a button that shows or hides Clear questions. */
+  onOpenQuestions?: () => void;
+  questionsOpen?: boolean;
 }) {
   const { toast } = useToast();
   const clock = useRecordingClock(sessionId);
@@ -109,9 +114,22 @@ export function WatchClock({
       >
         ?
       </button>
-      <span className={s.count} data-testid="open-count">
-        Questions ({open} open)
-      </span>
+      {onOpenQuestions ? (
+        <button
+          type="button"
+          className={s.ctl}
+          data-testid="open-count"
+          aria-expanded={questionsOpen}
+          aria-controls="companion-questions"
+          onClick={onOpenQuestions}
+        >
+          Questions ({open} open)
+        </button>
+      ) : (
+        <span className={s.count} data-testid="open-count">
+          Questions ({open} open)
+        </span>
+      )}
       {chapter && (
         <p className={s.hint} data-testid="chapter-hint">
           <span>

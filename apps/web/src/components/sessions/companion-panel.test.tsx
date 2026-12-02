@@ -195,4 +195,13 @@ describe('SessionCompanionPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Before you watch (1/3)' }));
     expect(screen.getAllByRole('textbox', { name: /Your answer to/ })).toHaveLength(3);
   });
+
+  it('opens Clear questions from the open-questions count', () => {
+    const c = view({ marks: [{ id: '123e4567-e89b-42d3-a456-426614174009', t: 5, cleared: false }] });
+    render(<SessionCompanionPanel {...ids} companion={c} />);
+    expect(screen.queryByTestId('clear-questions')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Questions (1 open)' }));
+    expect(screen.getByTestId('clear-questions')).toBeTruthy();
+    expect(screen.getAllByTestId('question-row')).toHaveLength(1);
+  });
 });
