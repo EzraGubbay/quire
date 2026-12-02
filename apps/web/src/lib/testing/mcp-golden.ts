@@ -154,7 +154,7 @@ export interface GoldenDir {
  * Golden and dump directories for a test file in lib/mcp. Built with path.join, never `new URL(template,
  * import.meta.url)`: under jsdom Vite rewrites that into `<dir>/undefined`.
  */
-export function goldenDirs(metaUrl: string, server: 'course' | 'research'): GoldenDir {
+export function goldenDirs(metaUrl: string, server: 'course' | 'course-v2' | 'research'): GoldenDir {
   const here = path.dirname(fileURLToPath(metaUrl));
   return {
     dir: pathToFileURL(path.join(here, '__golden__', server) + path.sep),
@@ -167,7 +167,7 @@ export function goldenDirs(metaUrl: string, server: 'course' | 'research'): Gold
 /** Goldens are only ever read, written or deleted in an absolute `.../__golden__/<server>` directory. */
 export function assertGoldenDir(dir: URL): void {
   const p = dir.protocol === 'file:' ? fileURLToPath(dir) : '';
-  if (!path.isAbsolute(p) || !/[\\/]__golden__[\\/](course|research)[\\/]?$/.test(p)) {
+  if (!path.isAbsolute(p) || !/[\\/]__golden__[\\/](course|course-v2|research)[\\/]?$/.test(p)) {
     throw new Error(`refusing to use ${dir.href} as a golden directory`);
   }
 }
