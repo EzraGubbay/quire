@@ -144,11 +144,13 @@ test.describe
         semester: string;
         type: string;
         fileCount: number;
+        semesterKey: { year: number; term: string; sortKey: number } | null;
       }>;
       const ours = courses.find((c) => c.slug === seeded.slug);
       expect(ours, 'the seeded course is listed').toBeTruthy();
       expect(ours?.name).toBe(seeded.name);
       expect(ours?.fileCount).toBeGreaterThanOrEqual(2);
+      expect(ours?.semesterKey).toEqual({ year: 2027, term: 'a', sortKey: 20271 });
     });
 
     test('QMOB-E1-S4 · GET /courses/{course} returns the summary with counts; unknown → 404', async ({
@@ -200,8 +202,12 @@ test.describe
         hasOriginal: boolean;
         hasMarkdown: boolean;
         updatedAt: string;
+        order: number;
       }>;
       expect(files.length).toBeGreaterThanOrEqual(2);
+      expect(files.map((f) => f.order)).toEqual(files.map((_, i) => i));
+      const times = files.map((f) => Date.parse(f.updatedAt));
+      for (let i = 1; i < times.length; i++) expect(times[i]).toBeLessThanOrEqual(times[i - 1] as number);
       const lecture = files.find((f) => f.type === 'lecture' && f.hasPdf);
       expect(lecture, 'a labelled lecture file with a PDF').toBeTruthy();
       expect(lecture?.sizeBytes).toBeGreaterThan(0);

@@ -70,7 +70,7 @@ Adding a value to a request-side enum only widens what the server accepts, but i
 rule simple.
 
 Open string sets, for which clients must tolerate unknown values: the stream `error.kind` (today `budget`,
-`quota`, `rate_limit`, `auth`, `other`), `Citation.kind` and the push `type`. `budget` is the system-wide
+`quota`, `rate_limit`, `auth`, `other`), `Citation.kind`, `SemesterKey.term` and the push `type`. `budget` is the system-wide
 monthly AI budget, shared by all users; `quota` and `auth` describe the server's AI provider account. A future
 per-user budget would be a new `kind` value, never a new error code.
 

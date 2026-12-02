@@ -12,6 +12,20 @@
     "hasPdf": true,
     "hasOriginal": true,
     "hasMarkdown": false,
-    "updatedAt": "2026-11-02T09:30:00Z"
+    "updatedAt": "2026-11-02T09:30:00Z",
+    "order": 0
+  },
+  {
+    "fileId": "9a3b7e21-4c58-4d0f-b6a2-8e1d5c7f0a34",
+    "title": "Homework 2",
+    "type": "homework",
+    "folder": "Homework",
+    "pageCount": 4,
+    "sizeBytes": 204800,
+    "hasPdf": true,
+    "hasOriginal": false,
+    "hasMarkdown": false,
+    "updatedAt": "2026-11-01T09:30:00Z",
+    "order": 1
   }
 ]

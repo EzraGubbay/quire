@@ -16,6 +16,7 @@ import {
   PostMessageRequest,
   PostMessageRetryRequest,
   responseSchemas,
+  SemesterKey,
 } from './schema';
 
 const SPEC_PATH = fileURLToPath(new URL('../../../../../docs/api/mobile-v1.openapi.yaml', import.meta.url));
@@ -402,6 +403,16 @@ describe('contract enums are frozen (docs/api/CONTRACT.md)', () => {
       'utf8',
     );
     for (const label of new Set(Object.values(ENUM_LABELS))) expect(doc, label).toContain(`\`${label}\``);
+  });
+
+  it('SemesterKey.term stays an open string, not an enum', () => {
+    expect(spec.components.schemas.SemesterKey.properties.term.enum).toBeUndefined();
+    expect(SemesterKey.safeParse({ year: 2027, term: 'trimester', sortKey: 20275 }).success).toBe(true);
+    const doc = readFileSync(
+      fileURLToPath(new URL('../../../../../docs/api/CONTRACT.md', import.meta.url)),
+      'utf8',
+    );
+    expect(doc).toContain('`SemesterKey.term`');
   });
 
   it('error responses use the default status of their code', () => {

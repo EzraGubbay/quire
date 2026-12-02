@@ -6,6 +6,35 @@
     "code": "044130",
     "semester": "Winter 2026",
     "type": "lecture",
-    "fileCount": 12
+    "fileCount": 12,
+    "semesterKey": {
+      "year": 2026,
+      "term": "winter",
+      "sortKey": 20261
+    }
+  },
+  {
+    "slug": "embedded-systems",
+    "id": "7d9f1c04-35b2-4e0a-a1c8-5e2b9a6d3f11",
+    "name": "Embedded Systems",
+    "code": "044200",
+    "semester": "2027 A",
+    "type": "lecture",
+    "fileCount": 7,
+    "semesterKey": {
+      "year": 2027,
+      "term": "a",
+      "sortKey": 20271
+    }
+  },
+  {
+    "slug": "reading-group",
+    "id": "2c8a5e19-60d4-4b7f-8e33-1f0a7b9c4d22",
+    "name": "Reading Group",
+    "code": "",
+    "semester": "",
+    "type": "lecture",
+    "fileCount": 0,
+    "semesterKey": null
   }
 ]
