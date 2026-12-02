@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { HIDDEN_BODY, treeIndex } from './fixtures/indexes';
+import { HIDDEN_BODY, HIDDEN_WHY, relationsIndex, treeIndex } from './fixtures/indexes';
 import { mcpCall } from './fixtures/mcp';
 
 /** React is live (clicks before hydration are dropped, noticeably on a dev server). */
@@ -139,6 +139,70 @@ test('tree view: recall hides answers until opened, the preference persists, nar
   await expect(page).toHaveURL(new RegExp(`/c/${slug}/lectures/[^/]+$`));
 });
 
+async function markLearnedThrough(page: Page, slug: string, title: string) {
+  await page.goto(`/c/${slug}/lectures`);
+  await hydrated(page);
+  const mark = page
+    .getByTestId('session-row')
+    .filter({ hasText: title })
+    .getByRole('button', { name: 'Learned up to here' });
+  await mark.click();
+  await expect(mark).toHaveAttribute('aria-pressed', 'true');
+}
+
+test('relation map: gate keeps later nodes and relations off the page, keyboard opens details, recall hides why, zoom', async ({
+  page,
+}) => {
+  const slug = await createCourse(page, `E2E relation map ${Date.now()}`);
+  await mcpCall(page.request, 'put_course_index', { course: slug, ...relationsIndex });
+  await addLecture(page, slug, 'Alpha');
+  await addLecture(page, slug, 'Beta');
+  await markLearnedThrough(page, slug, 'Beta');
+
+  await page.goto(`/c/${slug}/indexes/result-map`);
+  await hydrated(page);
+  const map = page.getByRole('group', { name: 'Relation map, 2 nodes, 1 relations' });
+  await expect(map).toBeVisible();
+  await expect(map.getByRole('button', { name: /Node Alpha/ })).toBeVisible();
+  await expect(map.getByRole('button', { name: /Node Beta/ })).toBeVisible();
+
+  // Node C, relation r2 and its why are absent from the DOM and from the raw response.
+  await expect(page.getByText('Node Gamma')).toHaveCount(0);
+  await expect(page.getByText('Beta versus Gamma')).toHaveCount(0);
+  const raw = await (await page.request.get(`/c/${slug}/indexes/result-map`)).text();
+  expect(raw).toContain('Node Alpha');
+  expect(raw).not.toContain('Node Gamma');
+  expect(raw).not.toContain('Beta versus Gamma');
+  expect(raw).not.toContain(HIDDEN_WHY);
+
+  // Keyboard: focus the first node, ArrowRight moves to the next, Enter opens its details with r1 listed.
+  await map.getByRole('button', { name: /Node Alpha/ }).focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(map.getByRole('button', { name: /Node Beta/ })).toBeFocused();
+  await page.keyboard.press('Enter');
+  const detail = page.getByTestId('relation-detail');
+  await expect(detail.getByRole('heading', { name: 'Node Beta' })).toBeVisible();
+  await expect(detail.getByRole('button', { name: /Alpha reaches Beta/ })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(detail.getByText(/Select a node or a relation/)).toBeVisible();
+
+  // The badge opens the relation; its why stays out of the DOM until "Show why".
+  await map.getByRole('button', { name: 'Proved relation: Alpha reaches Beta' }).click();
+  await expect(detail.getByRole('heading', { name: 'Alpha reaches Beta' })).toBeVisible();
+  await expect(detail.getByText('Proved', { exact: true })).toBeVisible();
+  await expect(page.getByText('proved-relation-why')).toHaveCount(0);
+  await detail.getByRole('button', { name: 'Show why' }).click();
+  await expect(page.getByText('proved-relation-why')).toBeVisible();
+
+  // Zoom in changes the percentage.
+  const level = page.getByTestId('zoom-level');
+  const before = Number.parseInt((await level.textContent()) ?? '', 10);
+  await page.getByRole('button', { name: 'Zoom in' }).click();
+  await expect
+    .poll(async () => Number.parseInt((await level.textContent()) ?? '', 10))
+    .toBeGreaterThan(before);
+});
+
 test.describe('phone', () => {
   test.use({ viewport: { width: 428, height: 926 }, isMobile: true, hasTouch: true });
 
@@ -163,6 +227,24 @@ test.describe('phone', () => {
     await expect(page.getByText('gamma-hidden-body')).toBeVisible();
 
     // Nothing makes the page scroll sideways.
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(overflow).toBeLessThanOrEqual(0);
+  });
+  test('phone: the relation map and its detail panel are stacked', async ({ page, context, baseURL }) => {
+    await context.addCookies([
+      { name: 'quire.platform', value: 'phone', url: baseURL ?? 'http://localhost:3000' },
+    ]);
+    const slug = await createCourse(page, `E2E phone map ${Date.now()}`);
+    await mcpCall(page.request, 'put_course_index', { course: slug, ...relationsIndex });
+    await page.goto(`/c/${slug}/indexes/result-map`);
+    await hydrated(page);
+    const canvas = page.getByRole('group', { name: /Relation map/ });
+    const detail = page.getByTestId('relation-detail');
+    await expect(canvas).toBeVisible();
+    const [c, d] = [await canvas.boundingBox(), await detail.boundingBox()];
+    expect(c && d && d.y >= c.y + c.height - 1).toBe(true);
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     );
