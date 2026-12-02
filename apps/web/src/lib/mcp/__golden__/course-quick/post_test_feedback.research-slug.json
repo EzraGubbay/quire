@@ -1,0 +1,36 @@
+{
+  "request": {
+    "method": "tools/call",
+    "name": "post_test_feedback",
+    "arguments": {
+      "course": "<slug:research>",
+      "testId": "<id:quick-test>",
+      "overall": "Good grasp of the basics.",
+      "feedback": [
+        {
+          "n": 1,
+          "verdict": "partial",
+          "score": 3,
+          "comment": "Comment on question 1.",
+          "fix": "Mention the name."
+        },
+        {
+          "n": 2,
+          "verdict": "correct",
+          "score": 5,
+          "comment": "Comment on question 2.",
+          "fix": ""
+        }
+      ]
+    }
+  },
+  "response": {
+    "isError": true,
+    "content": [
+      {
+        "type": "text",
+        "text": "No course found for \"<slug:research>\". Call list_courses for the valid slugs."
+      }
+    ]
+  }
+}

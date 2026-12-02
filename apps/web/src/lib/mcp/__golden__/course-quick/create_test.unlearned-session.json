@@ -1,0 +1,40 @@
+{
+  "request": {
+    "method": "tools/call",
+    "name": "create_test",
+    "arguments": {
+      "course": "<slug:course>",
+      "title": "Too early",
+      "sessionNumbers": [
+        2
+      ],
+      "questions": [
+        {
+          "type": "recall",
+          "prompt": "State the definition of a synthetic widget.",
+          "modelAnswer": "A widget is a synthetic object with a name.",
+          "concept": "widget"
+        },
+        {
+          "type": "classify",
+          "prompt": "Every widget has a name.",
+          "choices": [
+            "Yes",
+            "No"
+          ],
+          "modelAnswer": "True: the definition requires a name.",
+          "concept": "widget"
+        }
+      ]
+    }
+  },
+  "response": {
+    "isError": true,
+    "content": [
+      {
+        "type": "text",
+        "text": "Lecture 2 is past the learned-through marker (lecture 1); only learned sessions can go into a quick test."
+      }
+    ]
+  }
+}

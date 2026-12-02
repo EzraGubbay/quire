@@ -1,0 +1,29 @@
+{
+  "request": {
+    "method": "tools/call",
+    "name": "post_test_feedback",
+    "arguments": {
+      "course": "<slug:course>",
+      "testId": "<id:quick-test>",
+      "overall": "Partial.",
+      "feedback": [
+        {
+          "n": 1,
+          "verdict": "partial",
+          "score": 3,
+          "comment": "Comment on question 1.",
+          "fix": "Mention the name."
+        }
+      ]
+    }
+  },
+  "response": {
+    "isError": true,
+    "content": [
+      {
+        "type": "text",
+        "text": "Feedback must have exactly one entry per question (1-2). Missing: 2."
+      }
+    ]
+  }
+}
