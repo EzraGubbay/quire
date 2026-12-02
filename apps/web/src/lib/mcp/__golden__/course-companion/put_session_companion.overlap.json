@@ -1,0 +1,38 @@
+{
+  "request": {
+    "method": "tools/call",
+    "name": "put_session_companion",
+    "arguments": {
+      "course": "<slug:course>",
+      "session": {
+        "kind": "lecture",
+        "number": 1
+      },
+      "chapters": [
+        {
+          "start": 0,
+          "end": 800,
+          "label": "recap",
+          "action": "skip",
+          "summary": "One"
+        },
+        {
+          "start": 750,
+          "end": 900,
+          "label": "proof",
+          "action": "skip",
+          "summary": "Two"
+        }
+      ]
+    }
+  },
+  "response": {
+    "isError": true,
+    "content": [
+      {
+        "type": "text",
+        "text": "chapter at 12:30 starts before the previous chapter ends (13:20); chapters must not overlap"
+      }
+    ]
+  }
+}
