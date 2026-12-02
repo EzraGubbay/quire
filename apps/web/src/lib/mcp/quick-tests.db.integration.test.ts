@@ -8,12 +8,15 @@ import { CLASSIFY_CHOICES } from '@quire/shared';
 import { asc, eq, like, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { db, getSql } from '@/db/client';
-import { projects, sessions, testQuestions, testSubmissions, tests } from '@/db/schema';
+import { projects, sessions, testAnswers, testQuestions, testSubmissions, tests } from '@/db/schema';
 import { saveDraftAnswer } from '@/lib/test-submissions';
 
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
+vi.mock('next/server', () => ({ after: (fn: () => void) => fn() }));
+vi.mock('@/lib/ai/tests', () => ({ runReread: vi.fn(async () => {}) }));
 
-const { createQuickTest, getTestSubmission } = await import('./quick-tests');
+const { createQuickTest, getTestSubmission, postTestFeedback } = await import('./quick-tests');
+const { runReread } = await import('@/lib/ai/tests');
 const { submitQuickTest } = await import('@/lib/test-submissions');
 
 const run = process.env.QUIRE_DB_TESTS === '1' && !!process.env.DATABASE_URL;
@@ -309,5 +312,145 @@ describe.skipIf(!run)('get_test_submission data function (integration)', () => {
 
   it('refuses a research slug like a missing course', async () => {
     await expect(getTestSubmission({ course: research.slug })).rejects.toThrow('No course found');
+  });
+});
+
+describe.skipIf(!run)('post_test_feedback data function (integration)', () => {
+  let course: Awaited<ReturnType<typeof seedProject>>;
+  let research: Awaited<ReturnType<typeof seedProject>>;
+
+  beforeAll(async () => {
+    course = await seedProject('post-chat', 'course', { type: 'mixed', gradingMode: 'chat' });
+    research = await seedProject('post-research', 'research');
+  });
+
+  async function waitingTest(title: string) {
+    const t = await createQuickTest({ course: course.slug, title, questions: [recall, classify] });
+    const qs = await db
+      .select()
+      .from(testQuestions)
+      .where(eq(testQuestions.testId, t.testId))
+      .orderBy(asc(testQuestions.n));
+    await submitQuickTest({
+      projectId: course.id,
+      testId: t.testId,
+      login,
+      answers: qs.map((q) => ({
+        questionId: q.id,
+        answer: `answer ${q.n}`,
+        choice: q.type === 'classify' ? 'True' : null,
+      })),
+    });
+    return { testId: t.testId, qs };
+  }
+  const feedback = [
+    { n: 1, verdict: 'correct' as const, score: 5, comment: 'Well done.', fix: '' },
+    { n: 2, verdict: 'partial' as const, score: 2, comment: 'Justify the choice.', fix: 'Cite the lemma.' },
+  ];
+  const answersOf = async (testId: string) =>
+    db
+      .select({
+        n: testQuestions.n,
+        verdict: testAnswers.verdict,
+        score: testAnswers.score,
+        comment: testAnswers.comment,
+        fix: testAnswers.fix,
+        result: testQuestions.result,
+      })
+      .from(testAnswers)
+      .innerJoin(testQuestions, eq(testQuestions.id, testAnswers.questionId))
+      .where(eq(testQuestions.testId, testId))
+      .orderBy(asc(testQuestions.n));
+  const submissionOf = async (testId: string) =>
+    (await db.select().from(testSubmissions).where(eq(testSubmissions.testId, testId)))[0]!;
+
+  it('lands the feedback like in-app grading and schedules the re-read once', async () => {
+    const { testId } = await waitingTest('Post ok');
+    vi.mocked(runReread).mockClear();
+    const res = await postTestFeedback({ course: course.slug, testId, overall: 'Solid start.', feedback });
+    expect(res).toMatchObject({
+      gradingStatus: 'done',
+      score: 7,
+      max: 10,
+      results: [
+        { n: 1, verdict: 'correct', score: 5, result: 'pass' },
+        { n: 2, verdict: 'partial', score: 2, result: 'partial' },
+      ],
+    });
+    expect(await answersOf(testId)).toEqual([
+      { n: 1, verdict: 'correct', score: 5, comment: 'Well done.', fix: '', result: 'pass' },
+      {
+        n: 2,
+        verdict: 'partial',
+        score: 2,
+        comment: 'Justify the choice.',
+        fix: 'Cite the lemma.',
+        result: 'partial',
+      },
+    ]);
+    const sub = await submissionOf(testId);
+    expect(sub).toMatchObject({ gradingStatus: 'done', overall: 'Solid start.' });
+    expect(sub.gradedAt).toBeInstanceOf(Date);
+    const [t] = await db.select().from(tests).where(eq(tests.id, testId));
+    expect(t?.status).toBe('marked');
+    expect(t?.markedAt).toBeInstanceOf(Date);
+    expect(runReread).toHaveBeenCalledTimes(1);
+    expect(runReread).toHaveBeenCalledWith(course.id, testId);
+  });
+
+  it('writes nothing when the feedback does not cover every question', async () => {
+    const { testId } = await waitingTest('Post mismatch');
+    vi.mocked(runReread).mockClear();
+    await expect(
+      postTestFeedback({ course: course.slug, testId, overall: '', feedback: [feedback[0]!] }),
+    ).rejects.toThrow('Missing: 2.');
+    expect((await submissionOf(testId)).gradingStatus).toBe('chat');
+    expect((await answersOf(testId)).every((a) => a.verdict === null && a.result === null)).toBe(true);
+    expect(runReread).not.toHaveBeenCalled();
+  });
+
+  it('refuses a second post and keeps the first grading time', async () => {
+    const { testId } = await waitingTest('Post twice');
+    await postTestFeedback({ course: course.slug, testId, overall: 'First.', feedback });
+    const gradedAt = (await submissionOf(testId)).gradedAt;
+    await expect(
+      postTestFeedback({ course: course.slug, testId, overall: 'Second.', feedback }),
+    ).rejects.toThrow('already graded');
+    const sub = await submissionOf(testId);
+    expect(sub.gradedAt).toEqual(gradedAt);
+    expect(sub.overall).toBe('First.');
+  });
+
+  it('lets exactly one of two concurrent posts succeed', async () => {
+    const { testId } = await waitingTest('Post race');
+    const results = await Promise.allSettled([
+      postTestFeedback({ course: course.slug, testId, overall: 'A', feedback }),
+      postTestFeedback({ course: course.slug, testId, overall: 'B', feedback }),
+    ]);
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    const lost = results.find((r) => r.status === 'rejected') as PromiseRejectedResult;
+    expect(String(lost.reason)).toMatch(/already graded/);
+  });
+
+  it('refuses a queued submission without writing', async () => {
+    const t = await createQuickTest({
+      course: course.slug,
+      title: 'Post queued',
+      questions: [recall, classify],
+    });
+    await db
+      .insert(testSubmissions)
+      .values({ testId: t.testId, submittedAt: new Date(), gradingStatus: 'queued' });
+    await expect(
+      postTestFeedback({ course: course.slug, testId: t.testId, overall: '', feedback }),
+    ).rejects.toThrow(/graded in Quire/);
+    expect((await submissionOf(t.testId)).gradingStatus).toBe('queued');
+    expect(await answersOf(t.testId)).toEqual([]);
+  });
+
+  it('refuses a research slug before any test lookup', async () => {
+    await expect(
+      postTestFeedback({ course: research.slug, testId: randomUUID(), overall: '', feedback }),
+    ).rejects.toThrow('No course found');
   });
 });

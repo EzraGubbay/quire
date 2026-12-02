@@ -9,13 +9,18 @@ import {
   classifyFormatOf,
   gradingModeOf,
   type LearnedThrough,
+  VERDICT_RESULT,
+  type Verdict,
 } from '@quire/shared';
 import { and, desc, eq } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
+import { after } from 'next/server';
 import { db } from '@/db/client';
 import type { Project, Session, Test, TestAnswer, TestQuestion, TestSubmission } from '@/db/schema';
 import { testQuestions, testSubmissions, tests } from '@/db/schema';
+import { applyGradeFeedback, gradeOutputSchema } from '@/lib/ai/grading';
 import { type QuickTestOutput, quickQuestionRows, quickQuestionSchema } from '@/lib/ai/quick-tests';
+import { runReread } from '@/lib/ai/tests';
 import { projectBase, projectMeta } from '@/lib/projects';
 import { isLearned, listSessions } from '@/lib/sessions';
 import { getSubmission } from '@/lib/test-submissions';
@@ -258,5 +263,101 @@ export async function getTestSubmission(args: { course: string; testId?: string 
     })),
     othersWaiting,
     next: `Grade every question, then call post_test_feedback with exactly one entry per n (1-${test.questions.length}).`,
+  };
+}
+
+export interface FeedbackIn {
+  n: number;
+  verdict: Verdict;
+  score: number;
+  comment: string;
+  fix?: string;
+}
+
+/** Requires exactly one feedback entry per question number: none missing, none doubled, none unknown. */
+export function checkFeedbackNumbers(questions: { n: number }[], feedback: { n: number }[]): void {
+  const known = new Set(questions.map((q) => q.n));
+  const seen = new Set<number>();
+  const duplicate = new Set<number>();
+  const unknown = new Set<number>();
+  for (const f of feedback) {
+    if (!known.has(f.n)) unknown.add(f.n);
+    else if (seen.has(f.n)) duplicate.add(f.n);
+    seen.add(f.n);
+  }
+  const missing = [...known].filter((n) => !seen.has(n));
+  if (missing.length === 0 && duplicate.size === 0 && unknown.size === 0) return;
+  const list = (label: string, ns: Iterable<number>) => {
+    const sorted = [...ns].sort((a, b) => a - b);
+    return sorted.length > 0 ? ` ${label}: ${sorted.join(', ')}.` : '';
+  };
+  throw new QuickTestToolError(
+    `Feedback must have exactly one entry per question (1-${Math.max(0, ...known)}).` +
+      list('Missing', missing) +
+      list('Unknown', unknown) +
+      list('Duplicate', duplicate),
+  );
+}
+
+/** The re-read makes a model call, so it runs after the response (the MCP route has a 60 s limit). */
+function scheduleReread(projectId: string, testId: string): void {
+  const go = () =>
+    runReread(projectId, testId).catch((err: unknown) =>
+      console.warn('[mcp tests] re-read failed:', (err as Error)?.name ?? 'error'),
+    );
+  try {
+    after(go);
+  } catch {
+    // No request scope (the in-memory MCP harness): fire and forget.
+    void go();
+  }
+}
+
+export async function postTestFeedback(args: {
+  course: string;
+  testId: string;
+  overall: string;
+  feedback: FeedbackIn[];
+}) {
+  const project = await courseOr(args.course);
+  const test = await loadSubmitted(project, args.testId);
+  assertWaitingForChat(test.id, test.sub.submission.gradingStatus);
+  checkFeedbackNumbers(test.questions, args.feedback);
+  const out = gradeOutputSchema.parse({
+    overall: args.overall,
+    feedback: args.feedback.map((f) => ({ ...f, fix: f.fix ?? '' })),
+  });
+  const ok = await applyGradeFeedback({
+    submissionId: test.sub.submission.id,
+    testId: test.id,
+    questions: test.questions,
+    out,
+    from: ['chat'],
+  });
+  if (!ok) {
+    // Lost a race or the submission changed since the pre-check: say which.
+    const now = await getSubmission(test.id);
+    assertWaitingForChat(test.id, now?.submission.gradingStatus ?? 'draft');
+    throw new QuickTestToolError(`Test ${test.id} is not waiting for chat grading.`);
+  }
+  scheduleReread(project.id, test.id);
+  const base = projectBase(project);
+  try {
+    revalidatePath(`${base}/tests/${test.id}`);
+    revalidatePath(`${base}/tests`);
+    revalidatePath(`${base}/overview`);
+  } catch {
+    // Outside a request scope: the pages revalidate on next visit.
+  }
+  return {
+    course: { slug: project.slug, name: project.name },
+    testId: test.id,
+    gradingStatus: 'done' as const,
+    score: out.feedback.reduce((sum, f) => sum + f.score, 0),
+    max: 5 * test.questions.length,
+    results: [...out.feedback]
+      .sort((a, b) => a.n - b.n)
+      .map((f) => ({ n: f.n, verdict: f.verdict, score: f.score, result: VERDICT_RESULT[f.verdict] })),
+    next: 'The feedback is on the test page in Quire; the re-read list updates in the background.',
   };
 }

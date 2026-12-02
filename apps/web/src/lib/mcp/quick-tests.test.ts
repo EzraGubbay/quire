@@ -10,9 +10,16 @@ vi.mock('@/lib/sessions', () => ({
     m[s.kind] === null || s.number <= (m[s.kind] as number),
   listSessions: vi.fn(),
 }));
+vi.mock('@/lib/ai/grading', () => ({ applyGradeFeedback: vi.fn(), gradeOutputSchema: { parse: vi.fn() } }));
+vi.mock('@/lib/ai/tests', () => ({ runReread: vi.fn() }));
+vi.mock('next/server', () => ({ after: vi.fn() }));
+vi.mock('@/lib/test-submissions', () => ({ getSubmission: vi.fn() }));
+vi.mock('@/lib/tests', () => ({ getTest: vi.fn() }));
 vi.mock('./courses', () => ({ resolveCourse: vi.fn() }));
 
-const { prepareQuestions, QuickTestToolError, sessionsFromNumbers } = await import('./quick-tests');
+const { checkFeedbackNumbers, prepareQuestions, QuickTestToolError, sessionsFromNumbers } = await import(
+  './quick-tests'
+);
 const { quickQuestionRows } = await import('@/lib/ai/quick-tests');
 
 const sess = (kind: 'lecture' | 'recitation', number: number, id = `${kind}-${number}`) =>
@@ -87,5 +94,56 @@ describe('prepareQuestions', () => {
 
   it('rejects an empty prompt', () => {
     expect(() => prepareQuestions([{ ...recall, prompt: '   ' }], 'design')).toThrow();
+  });
+});
+
+describe('checkFeedbackNumbers', () => {
+  const qs = [1, 2, 3, 4, 5].map((n) => ({ n }));
+
+  it('accepts exactly one entry per question, in any order', () => {
+    expect(() =>
+      checkFeedbackNumbers(
+        qs,
+        [5, 3, 1, 2, 4].map((n) => ({ n })),
+      ),
+    ).not.toThrow();
+  });
+
+  it('names the missing numbers', () => {
+    expect(() =>
+      checkFeedbackNumbers(
+        qs,
+        [1, 2, 3, 5].map((n) => ({ n })),
+      ),
+    ).toThrow('Feedback must have exactly one entry per question (1-5). Missing: 4.');
+  });
+
+  it('names an unknown number', () => {
+    expect(() =>
+      checkFeedbackNumbers(
+        qs,
+        [1, 2, 3, 4, 5, 7].map((n) => ({ n })),
+      ),
+    ).toThrow('Feedback must have exactly one entry per question (1-5). Unknown: 7.');
+  });
+
+  it('names a duplicate', () => {
+    expect(() =>
+      checkFeedbackNumbers(
+        qs,
+        [1, 2, 2, 3, 4, 5].map((n) => ({ n })),
+      ),
+    ).toThrow('Feedback must have exactly one entry per question (1-5). Duplicate: 2.');
+  });
+
+  it('reports every problem in one message', () => {
+    expect(() =>
+      checkFeedbackNumbers(
+        qs,
+        [1, 2, 2, 3, 5, 7].map((n) => ({ n })),
+      ),
+    ).toThrow(
+      'Feedback must have exactly one entry per question (1-5). Missing: 4. Unknown: 7. Duplicate: 2.',
+    );
   });
 });
