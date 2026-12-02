@@ -144,8 +144,40 @@ describe('no tool accepts file bytes', () => {
     const banned = /base64|bytes|^data$|^file$|^blob$/i;
     for (const t of tools) {
       for (const field of Object.keys(t.inputSchema.properties ?? {})) {
+        // put_course_index.data is structured JSON for a course index, not file bytes.
+        if (t.name === 'put_course_index' && field === 'data') continue;
         expect(field, `${t.name}.${field}`).not.toMatch(banned);
       }
     }
+  });
+});
+
+describe('course index tools', () => {
+  it('lists put as a destructive, idempotent write and get as read-only', async () => {
+    const byName = new Map((await (await connect()).listTools()).tools.map((t) => [t.name, t]));
+    const put = byName.get('put_course_index');
+    expect(put?.description).toMatch(/^WRITES to Quire/);
+    expect(put?.annotations).toMatchObject({
+      readOnlyHint: false,
+      destructiveHint: true,
+      idempotentHint: true,
+      openWorldHint: false,
+    });
+    expect(byName.get('get_course_index')?.annotations?.readOnlyHint).toBe(true);
+  });
+
+  it('keeps get and hides put when MCP_WRITE_ENABLED=false', async () => {
+    process.env.MCP_WRITE_ENABLED = 'false';
+    const names = (await (await connect()).listTools()).tools.map((t) => t.name);
+    expect(names).toContain('get_course_index');
+    expect(names).not.toContain('put_course_index');
+  });
+
+  it('rejects a malformed key at the SDK boundary as an isError result', async () => {
+    const res = await (await connect()).callTool({
+      name: 'get_course_index',
+      arguments: { course: 'c1', key: 'Bad Key' },
+    });
+    expect(res.isError).toBe(true);
   });
 });
