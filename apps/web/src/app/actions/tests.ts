@@ -5,6 +5,7 @@ import { and, eq } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { after } from 'next/server';
+import { z } from 'zod';
 import { db } from '@/db/client';
 import { rereadItems, testQuestions, tests } from '@/db/schema';
 import { BudgetError } from '@/lib/ai/ledger';
@@ -12,6 +13,13 @@ import { estimateTest, runReread, runTestGeneration, startTest, type TestEstimat
 import { removeStoredFile } from '@/lib/files';
 import { getProjectBySlug, projectBase } from '@/lib/projects';
 import { requireSession } from '@/lib/require-session';
+import {
+  type AnswerInput,
+  answerInput,
+  SubmissionError,
+  saveDraftAnswer,
+  submitQuickTest,
+} from '@/lib/test-submissions';
 import { getTest } from '@/lib/tests';
 
 export interface ActionState {
@@ -104,4 +112,43 @@ export async function deleteTestAction(slug: string, testId: string): Promise<vo
   await removeStoredFile(t.pdfPath);
   revalidatePath(`${projectBase(project)}/tests`);
   redirect(`${projectBase(project)}/tests`);
+}
+
+/** Autosave one answer of a quick test. Deliberately no revalidatePath: it would refresh the page under the cursor. */
+export async function saveQuickAnswerAction(
+  slug: string,
+  testId: string,
+  answer: AnswerInput,
+): Promise<ActionState> {
+  const login = await requireSession();
+  const parsed = answerInput.safeParse(answer);
+  if (!parsed.success) return { error: 'Invalid answer.' };
+  const project = await projectOr404(slug);
+  try {
+    await saveDraftAnswer({ projectId: project.id, testId, login, answer: parsed.data });
+    return { ok: true };
+  } catch (err) {
+    return { error: err instanceof SubmissionError ? err.message : 'Could not save.' };
+  }
+}
+
+/** Submit a quick test once: freezes the answers and queues grading (in-app) or hands over to chat. */
+export async function submitQuickTestAction(
+  slug: string,
+  testId: string,
+  answers: AnswerInput[],
+): Promise<ActionState> {
+  const login = await requireSession();
+  const parsed = z.array(answerInput).max(20).safeParse(answers);
+  if (!parsed.success) return { error: 'Invalid answers.' };
+  const project = await projectOr404(slug);
+  try {
+    await submitQuickTest({ projectId: project.id, testId, login, answers: parsed.data });
+  } catch (err) {
+    return { error: err instanceof SubmissionError ? err.message : 'Could not submit.' };
+  }
+  const base = projectBase(project);
+  revalidatePath(`${base}/tests`);
+  revalidatePath(`${base}/tests/${testId}`);
+  return { ok: true };
 }
