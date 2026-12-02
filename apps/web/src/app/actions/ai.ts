@@ -35,6 +35,8 @@ export async function saveAiSettingsAction(_prev: ActionState, formData: FormDat
       synthesis: String(formData.get('synthesis') ?? '').trim() || 'gpt-5.6-terra',
       testWeekly: String(formData.get('testWeekly') ?? '').trim() || 'gpt-5.6-terra',
       testTriweekly: String(formData.get('testTriweekly') ?? '').trim() || 'gpt-5.6-sol',
+      // Blank clears the key (the shallow merge keeps an explicit undefined), so grading falls back to testWeekly.
+      testGrade: String(formData.get('testGrade') ?? '').trim() || undefined,
     },
     failoverModel: String(formData.get('failoverModel') ?? '').trim() || 'gpt-5.6-terra',
     monthlyCapUsd: Number.isFinite(cap) && cap >= 0 ? cap : 25,

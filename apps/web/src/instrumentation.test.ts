@@ -9,6 +9,9 @@ vi.mock('./lib/mobile/push/scheduler', () => ({ startPushLoop }));
 vi.mock('./core/jobs/worker', () => ({ startJobWorker }));
 vi.mock('./lib/ai/synthesis', () => ({ failStaleGenerating: async () => 0 }));
 vi.mock('./lib/ai/tests', () => ({ failStaleTests: async () => 0 }));
+const registerGradeTestJob = vi.fn();
+const failStaleGrading = vi.fn(async () => 0);
+vi.mock('./lib/ai/grading', () => ({ registerGradeTestJob, failStaleGrading }));
 const pruneEmptyThreads = vi.fn(async () => 0);
 vi.mock('./lib/chat', () => ({ pruneEmptyThreads }));
 
@@ -19,6 +22,9 @@ beforeEach(() => {
   startPushLoop.mockClear();
   startJobWorker.mockReset();
   startJobWorker.mockReturnValue(true);
+  registerGradeTestJob.mockClear();
+  failStaleGrading.mockReset();
+  failStaleGrading.mockResolvedValue(0);
   pruneEmptyThreads.mockReset();
   pruneEmptyThreads.mockResolvedValue(0);
   vi.stubEnv('NEXT_RUNTIME', 'nodejs');
@@ -76,6 +82,36 @@ describe('register', () => {
     });
     await expect(register()).resolves.toBeUndefined();
     expect(startPushLoop).toHaveBeenCalledOnce();
+  });
+
+  it('registers the grade-test handler before the worker starts, also under SKIP_MIGRATIONS=1', async () => {
+    vi.stubEnv('SKIP_MIGRATIONS', '1');
+    await register();
+    expect(registerGradeTestJob).toHaveBeenCalledOnce();
+    expect(registerGradeTestJob.mock.invocationCallOrder[0]).toBeLessThan(
+      startJobWorker.mock.invocationCallOrder[0] as number,
+    );
+  });
+
+  it('fails orphaned gradings after migrations, and not under SKIP_MIGRATIONS=1', async () => {
+    vi.stubEnv('SKIP_MIGRATIONS', '');
+    await register();
+    expect(failStaleGrading).toHaveBeenCalledOnce();
+    expect(runMigrations.mock.invocationCallOrder[0]).toBeLessThan(
+      failStaleGrading.mock.invocationCallOrder[0] as number,
+    );
+    failStaleGrading.mockClear();
+    vi.stubEnv('SKIP_MIGRATIONS', '1');
+    await register();
+    expect(failStaleGrading).not.toHaveBeenCalled();
+  });
+
+  it('still boots when the grading cleanup fails', async () => {
+    vi.stubEnv('SKIP_MIGRATIONS', '');
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    failStaleGrading.mockRejectedValue(new Error('db down'));
+    await expect(register()).resolves.toBeUndefined();
+    expect(startJobWorker).toHaveBeenCalledOnce();
   });
 
   it('does nothing on the edge runtime', async () => {
