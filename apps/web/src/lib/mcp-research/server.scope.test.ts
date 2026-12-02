@@ -175,3 +175,10 @@ describe('sanity: research projects work through the same tools', () => {
     expect(r.content[0]?.text).toContain('# T');
   });
 });
+
+describe('the research server does not register the course index tools', () => {
+  it('has neither put_course_index nor get_course_index', () => {
+    expect(tools.has('put_course_index')).toBe(false);
+    expect(tools.has('get_course_index')).toBe(false);
+  });
+});

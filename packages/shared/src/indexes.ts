@@ -311,3 +311,64 @@ export function parseIndexData(
   }
   return { ok: true, data: r.data as IndexData };
 }
+
+/** The lecture the view shows through: the marker, narrowed (never widened) by a viewer choice. null = everything. */
+export function shownThrough(marker: number | null, viewer?: number | null): number | null {
+  if (viewer === undefined || viewer === null) return marker;
+  if (marker === null) return viewer;
+  return Math.min(marker, viewer);
+}
+
+/**
+ * Drops entries whose `unit` is later than `through`. `hidden` counts top-level entries: tree units, relations
+ * nodes and relations, graph nodes and edges, cards, matrix rows. A relation or edge is also dropped when any
+ * node it names is hidden; a cell is dropped with its row; columns are never hidden. `through = null` returns
+ * the index unchanged.
+ */
+export function gateIndex(index: TypedIndex, through: number | null): { index: TypedIndex; hidden: number } {
+  if (through === null) return { index, hidden: 0 };
+  const shown = (e: { unit: number }) => e.unit <= through;
+  switch (index.kind) {
+    case 'tree': {
+      const units = index.data.units.filter(shown);
+      return {
+        index: { kind: 'tree', data: { ...index.data, units } },
+        hidden: index.data.units.length - units.length,
+      };
+    }
+    case 'relations': {
+      const nodes = index.data.nodes.filter(shown);
+      const ids = new Set(nodes.map((n) => n.id));
+      const relations = index.data.relations.filter((r) => shown(r) && r.nodes.every((n) => ids.has(n)));
+      return {
+        index: { kind: 'relations', data: { nodes, relations } },
+        hidden: index.data.nodes.length - nodes.length + (index.data.relations.length - relations.length),
+      };
+    }
+    case 'graph': {
+      const nodes = index.data.nodes.filter(shown);
+      const ids = new Set(nodes.map((n) => n.id));
+      const edges = index.data.edges.filter((e) => shown(e) && ids.has(e.from) && ids.has(e.to));
+      return {
+        index: { kind: 'graph', data: { nodes, edges } },
+        hidden: index.data.nodes.length - nodes.length + (index.data.edges.length - edges.length),
+      };
+    }
+    case 'cards': {
+      const cards = index.data.cards.filter(shown);
+      return {
+        index: { kind: 'cards', data: { cards } },
+        hidden: index.data.cards.length - cards.length,
+      };
+    }
+    case 'matrix': {
+      const rows = index.data.rows.filter(shown);
+      const ids = new Set(rows.map((r) => r.id));
+      const cells = index.data.cells.filter((c) => ids.has(c.row));
+      return {
+        index: { kind: 'matrix', data: { ...index.data, rows, cells } },
+        hidden: index.data.rows.length - rows.length,
+      };
+    }
+  }
+}
