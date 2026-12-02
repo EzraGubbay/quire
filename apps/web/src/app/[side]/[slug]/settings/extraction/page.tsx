@@ -59,8 +59,8 @@ export default async function ExtractionPreviewPage({
       {back}
       <h1 className={s.title}>Extraction preview</h1>
       <p className={s.help}>
-        New text extraction runs in the background and is not used by Claude yet. Open a deck to compare it,
-        page by page, with the text Claude is served today.
+        New text extraction runs in the background. Claude reads it only when Text for Claude in Settings is
+        set to New extraction. Open a deck to compare it, page by page, with the legacy text.
       </p>
       <ExtractionTable docs={docs} base={base} />
     </div>

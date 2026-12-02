@@ -2,6 +2,7 @@ import NextLink from 'next/link';
 import { AppShell } from '@/components/app-shell';
 import { AiPanel } from '@/components/settings/ai-panel';
 import { DebugPanel } from '@/components/settings/debug-panel';
+import { ExtractionModePanel } from '@/components/settings/extraction-mode-panel';
 import { ExtractionSummary } from '@/components/settings/extraction-summary';
 import { FeaturesPanel } from '@/components/settings/features-panel';
 import { MacrosPanel } from '@/components/settings/macros-panel';
@@ -10,6 +11,8 @@ import { SessionCheckSummary } from '@/components/settings/session-check-summary
 import s from '@/components/settings/settings.module.css';
 import { SpendPanel } from '@/components/settings/spend-panel';
 import { ThemePanel } from '@/components/settings/theme-panel';
+import { getExtractionMcpState } from '@/core/extraction/settings';
+import { db } from '@/db/client';
 import { spendSummary } from '@/lib/ai/ledger';
 import { aiConfigured } from '@/lib/ai/provider';
 import { getAiSettings } from '@/lib/ai/settings';
@@ -23,13 +26,14 @@ import { type CourseIntegritySummary, courseIntegritySummaries } from '@/lib/ses
 export const dynamic = 'force-dynamic';
 
 export default async function SettingsPage() {
-  const [macros, ai, summary, full, flags, debug] = await Promise.all([
+  const [macros, ai, summary, full, flags, debug, mcpState] = await Promise.all([
     listMacros(null),
     getAiSettings(),
     spendSummary(),
     currentFeature('settings.full'),
     currentFeature('settings.flags'),
     getDebugSetting(),
+    getExtractionMcpState(db),
   ]);
   const login = await currentWebLogin();
   const devices = login ? await listDevices(login) : [];
@@ -57,6 +61,7 @@ export default async function SettingsPage() {
         )}
         {!lite && <MacrosPanel scope="global" macros={macros} />}
         {!lite && <SessionCheckSummary courses={integrity} />}
+        <ExtractionModePanel state={mcpState} />
         {extraction && <ExtractionSummary counts={extraction} />}
         <MobileDevicesPanel devices={devices} />
         <DebugPanel serverOn={debug} sessions={sessions} logs={logs} full={!lite} />

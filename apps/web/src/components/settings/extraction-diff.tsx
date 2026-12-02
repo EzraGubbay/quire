@@ -102,7 +102,15 @@ function Column({
   );
 }
 
-/** Current (v1, what Claude is served today) next to new (v2) text for each page, optionally only differing pages. */
+/** What Claude would read for this file in each Text for Claude mode (see the Settings switch). */
+export function claudeSourceLine(diff: ExtractionDiff): string {
+  const v2 = diff.claudeSource
+    ? `the ${diff.claudeSource.extractor} v${diff.claudeSource.version} extraction`
+    : 'the legacy text (no current v2 extraction)';
+  return `Claude reads: with Legacy, the legacy text; with New extraction, ${v2}.`;
+}
+
+/** Current (v1, the legacy text) next to new (v2) text for each page, optionally only differing pages. */
 export function ExtractionDiffView({
   diff,
   base,
@@ -118,7 +126,7 @@ export function ExtractionDiffView({
   const href = `${base}/settings/extraction?doc=${doc.id}`;
   const v1Label =
     diff.v1Source === 'baseline'
-      ? 'v1 (served to Claude today)'
+      ? 'v1 (legacy text)'
       : diff.v1Source === 'stored'
         ? 'v1 (stored page text \u2014 may differ from what Claude gets)'
         : 'v1 (none)';
@@ -128,6 +136,9 @@ export function ExtractionDiffView({
         <h2 className={s.h2}>{doc.title}</h2>
         <p className={s.help} data-testid="extraction-doc-status" data-state={doc.status.state}>
           <StatusCell doc={doc} />
+        </p>
+        <p className={s.help} data-testid="extraction-claude-source">
+          {claudeSourceLine(diff)}
         </p>
         <div className={c.toolbar}>
           <span data-testid="extraction-differing">

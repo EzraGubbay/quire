@@ -19,7 +19,8 @@ export function ExtractionPanel({
     <section id="extraction" className={s.section} data-testid="extraction-panel">
       <h2 className={s.h2}>Extraction (preview)</h2>
       <p className={s.help}>
-        New text extraction runs in the background and is not used by Claude yet. Compare it here.
+        New text extraction runs in the background. Claude reads it only when Text for Claude in Settings is
+        set to New extraction. Compare it here.
       </p>
       {shown.length === 0 ? (
         <p className={s.help} data-testid="extraction-empty">

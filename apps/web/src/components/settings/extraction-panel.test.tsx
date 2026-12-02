@@ -38,7 +38,9 @@ describe('ExtractionPanel', () => {
   it('says what the feature is and links to the preview', () => {
     render(<ExtractionPanel slug="algo" base="/c/algo" overview={overview({ done: 2 })} />);
     expect(screen.getByRole('heading', { name: 'Extraction (preview)' })).toBeTruthy();
-    expect(screen.getByText(/not used by Claude yet/)).toBeTruthy();
+    expect(
+      screen.getByText(/Claude reads it only when Text for Claude in Settings is set to New extraction/),
+    ).toBeTruthy();
     expect(screen.getByTestId('extraction-open').getAttribute('href')).toBe('/c/algo/settings/extraction');
   });
 

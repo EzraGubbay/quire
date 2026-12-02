@@ -35,7 +35,10 @@ describe.skipIf(!run)('committed settings writes (serial)', () => {
     try {
       for (let i = 0; i < 30; i++) {
         const mode = i % 2 ? 'v2' : 'legacy';
-        await Promise.all([setExtractionMcpMode(db, mode), mergeSettingsKey(db, probe, { n: i })]);
+        await Promise.all([
+          setExtractionMcpMode(db, mode, { by: 'user-a' }),
+          mergeSettingsKey(db, probe, { n: i }),
+        ]);
         const data = ((await readRow())?.data as Data | undefined) ?? {};
         expect(await getExtractionMcpMode(db)).toBe(mode);
         expect(data[probe]).toEqual({ n: i });
