@@ -2,6 +2,10 @@ import type { TypedIndex } from '@quire/shared';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Project } from '@/db/schema';
 
+vi.mock('@/lib/graph-layout', async (orig) => {
+  const actual = await orig<typeof import('./graph-layout')>();
+  return { ...actual, layoutGraph: vi.fn(actual.layoutGraph) };
+});
 const getCourseIndex = vi.fn();
 vi.mock('@/core/indexes/store', () => ({ getCourseIndex: (...a: unknown[]) => getCourseIndex(...a) }));
 const docRows: Array<{ id: string }> = [];
@@ -37,6 +41,7 @@ const renderMarkdown = vi.fn(async (md: string) => `<p>${md}</p>`);
 vi.mock('@/lib/markdown', () => ({ renderMarkdown: (md: string) => renderMarkdown(md) }));
 
 import { documents } from '@/db/schema';
+import * as graphLayout from './graph-layout';
 import { loadIndexView, renderAll } from './index-view';
 
 const data = {
@@ -181,6 +186,69 @@ describe('duplicate pair edges', () => {
     expect(text).not.toContain('hidden-edge-body');
     expect(text).not.toContain('late edge');
     expect(Object.values(view?.html ?? {})).toEqual(['<p>visible-edge-body</p>']);
+  });
+});
+
+describe('graph positions', () => {
+  const graphData = () => ({
+    nodes: [
+      { id: 'a', label: 'Alpha', unit: 1 },
+      { id: 'b', label: 'Beta', unit: 2, x: 400, y: 80 },
+      { id: 'c', label: 'Gamma', unit: 3 },
+    ],
+    edges: [
+      { from: 'a', to: 'b', unit: 2, label: 'ab' },
+      { from: 'b', to: 'c', unit: 3, label: 'bc' },
+    ],
+  });
+  const useGraph = (data: unknown) =>
+    getCourseIndex.mockImplementation(async () => ({ ...row(), key: 'flow', kind: 'graph', data }));
+  const nodesOf = (v: Awaited<ReturnType<typeof loadIndexView>>) =>
+    v?.index.kind === 'graph' ? v.index.data.nodes : [];
+
+  beforeEach(() => {
+    vi.mocked(graphLayout.layoutGraph).mockClear();
+  });
+
+  it('positions every visible node, pins stored coordinates and omits hidden nodes', async () => {
+    useGraph(graphData());
+    const nodes = nodesOf(await loadIndexView(project(2), 'flow'));
+    expect(nodes.map((n) => n.id)).toEqual(['a', 'b']);
+    for (const n of nodes) {
+      expect(Number.isInteger(n.x)).toBe(true);
+      expect(Number.isInteger(n.y)).toBe(true);
+    }
+    expect(nodes[1]).toMatchObject({ x: 400, y: 80 });
+  });
+
+  it('gives the same positions whatever the marker', async () => {
+    useGraph(graphData());
+    const narrow = nodesOf(await loadIndexView(project(2), 'flow'));
+    const wide = nodesOf(await loadIndexView(project(null), 'flow'));
+    expect(wide.slice(0, 2)).toEqual(narrow);
+  });
+
+  it('runs the layout once per id and revision', async () => {
+    useGraph(graphData());
+    await loadIndexView(project(2), 'flow');
+    await loadIndexView(project(null), 'flow');
+    expect(graphLayout.layoutGraph).toHaveBeenCalledTimes(1);
+    revision = 2;
+    await loadIndexView(project(2), 'flow');
+    expect(graphLayout.layoutGraph).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not mutate the stored row', async () => {
+    const data = graphData();
+    const snapshot = structuredClone(data);
+    useGraph(data);
+    await loadIndexView(project(null), 'flow');
+    expect(data).toEqual(snapshot);
+  });
+
+  it('does not lay out other kinds', async () => {
+    await loadIndexView(project(2), 'lecture-tree');
+    expect(graphLayout.layoutGraph).not.toHaveBeenCalled();
   });
 });
 
