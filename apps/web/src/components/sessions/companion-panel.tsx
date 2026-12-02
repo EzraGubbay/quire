@@ -117,7 +117,7 @@ export function SessionCompanionPanel({
   const answered = questions.filter((p) => p.answer).length;
   return (
     <section className={s.panel} data-testid="companion-panel" aria-label="Recording companion">
-      <WatchClock sessionId={sessionId} marks={marks} />
+      <WatchClock sessionId={sessionId} marks={marks} chapters={chapters} />
       <div className={s.bar}>
         {url && (
           <a
