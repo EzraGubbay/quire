@@ -8,6 +8,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { type IndexViewModel, indexUnits, walkEntries } from '@/lib/index-entries';
 import { CardsView } from './cards-view';
 import { IndexEditBar } from './edit-bar';
+import { EditEntryButton } from './edit-button';
 import { EditProvider } from './edit-context';
 import { EntryEditorHost } from './entry-editor';
 import { GraphView } from './index-graph-view';
@@ -209,6 +210,7 @@ export function IndexesView({
         <h2 className={s.indexTitle} dir="auto">
           {view.title}
         </h2>
+        {editable && <EditEntryButton entryKey="title" label="index title" />}
         {view.draft && (
           <span className={s.draft} data-testid="draft-badge">
             <Pencil size={12} aria-hidden="true" /> Draft

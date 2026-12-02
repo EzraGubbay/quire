@@ -736,3 +736,20 @@ button.itemHead {
   flex-wrap: wrap;
   gap: 8px;
 }
+
+.editButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border: 1px solid var(--eg-accent);
+  border-radius: var(--eg-radius-control);
+  background: var(--eg-surface);
+  color: var(--eg-accent-text);
+  font: 500 12px / 1.4 var(--eg-font-ui);
+  cursor: pointer;
+}
+.editButton:focus-visible {
+  outline: var(--eg-focus-width, 2px) solid var(--eg-accent);
+  outline-offset: var(--eg-focus-offset, 1px);
+}

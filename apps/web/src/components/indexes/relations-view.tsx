@@ -3,6 +3,7 @@
 import { ArrowRight, Check, CircleHelp, Maximize2, ZoomIn, ZoomOut } from 'lucide-react';
 import { type KeyboardEvent, type ReactNode, useId, useMemo, useRef, useState } from 'react';
 import { relationKey, relNodeKey } from '@/lib/index-entries';
+import { EditEntryButton } from './edit-button';
 import { EntryHtml, IndexText, UnitBadge, WhereLink } from './index-text';
 import s from './indexes.module.css';
 import type { ViewProps } from './indexes-view';
@@ -80,6 +81,7 @@ function DetailPanel({
         <div className={s.detailMeta}>
           <UnitBadge unit={node.unit} />
           {node.where && <WhereLink where={node.where} href={view.hrefs[key]} />}
+          <EditEntryButton entryKey={key} label={node.label} />
         </div>
         {node.body && (
           <Reveal entryKey={key} contentId={bodyId} label="Show details" buttonClassName={s.control}>
@@ -118,6 +120,7 @@ function DetailPanel({
           <TypeChip type={relation.type} />
           <UnitBadge unit={relation.unit} />
           {relation.where && <WhereLink where={relation.where} href={view.hrefs[key]} />}
+          <EditEntryButton entryKey={key} label={relation.title} />
         </div>
         <Reveal entryKey={key} contentId={bodyId} label="Show why" buttonClassName={s.control}>
           {() => (html !== undefined ? <EntryHtml html={html} /> : <p>{relation.why}</p>)}

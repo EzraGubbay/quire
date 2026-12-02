@@ -4,6 +4,7 @@ import { Maximize2, ZoomIn, ZoomOut } from 'lucide-react';
 import { type KeyboardEvent, type ReactNode, useId, useMemo, useRef, useState } from 'react';
 import { edgeKey } from '@/lib/index-entries';
 import { EdgeList } from './edge-list';
+import { EditEntryButton } from './edit-button';
 import { edgeShapes } from './graph-geometry';
 import { EntryHtml, IndexText, UnitBadge, WhereLink } from './index-text';
 import s from './indexes.module.css';
@@ -83,6 +84,7 @@ function GraphDetail({
         <div className={s.detailMeta}>
           <UnitBadge unit={node.unit} />
           {node.where && <WhereLink where={node.where} href={view.hrefs[key]} />}
+          <EditEntryButton entryKey={key} label={node.label} />
         </div>
         {node.body && (
           <Reveal entryKey={key} contentId={bodyId} label="Show note" buttonClassName={s.control}>
@@ -107,6 +109,7 @@ function GraphDetail({
         <div className={s.detailMeta}>
           <UnitBadge unit={edge.unit} />
           {edge.where && <WhereLink where={edge.where} href={view.hrefs[id]} />}
+          <EditEntryButton entryKey={id} label={`connection ${from} to ${to}`} />
         </div>
         <Reveal entryKey={id} contentId={bodyId} label="Show idea" buttonClassName={s.control}>
           {() => (
