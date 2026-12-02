@@ -45,6 +45,33 @@ export type TestStatus = (typeof TEST_STATUSES)[number];
 export const TEST_RESULTS = ['pass', 'partial', 'fail'] as const;
 export type TestResult = (typeof TEST_RESULTS)[number];
 
+/** How a test is taken. A column (tests.format), not a test_kind value: Android has no unknown-enum fallback. */
+export const TEST_FORMATS = ['paper', 'quick'] as const;
+export type TestFormat = (typeof TEST_FORMATS)[number];
+export const QUESTION_TYPES = ['recall', 'classify'] as const;
+export type QuestionType = (typeof QUESTION_TYPES)[number];
+export const CLASSIFY_FORMATS = ['prove-refute-open', 'true-false-reason', 'design'] as const;
+export type ClassifyFormat = (typeof CLASSIFY_FORMATS)[number];
+export const GRADING_MODES = ['in-app', 'chat'] as const;
+export type GradingMode = (typeof GRADING_MODES)[number];
+export const GRADING_STATUSES = ['draft', 'queued', 'grading', 'done', 'failed', 'chat'] as const;
+export type GradingStatus = (typeof GRADING_STATUSES)[number];
+export const VERDICTS = ['correct', 'partial', 'incorrect'] as const;
+export type Verdict = (typeof VERDICTS)[number];
+
+/** Default classify format per course type (quick-tests spec). */
+export const DEFAULT_CLASSIFY_FORMAT: Record<CourseType, ClassifyFormat> = {
+  theoretical: 'prove-refute-open',
+  mixed: 'true-false-reason',
+  practical: 'design',
+};
+/** The fixed choice set of a classify question; null = no choices (answer under Idea/Algorithm/Correctness/Time). */
+export const CLASSIFY_CHOICES: Record<ClassifyFormat, readonly string[] | null> = {
+  'prove-refute-open': ['Provable', 'Refutable', 'Equivalent to an open question'],
+  'true-false-reason': ['True', 'False'],
+  design: null,
+};
+
 /** Chat thread modes: tutor modes are used by homework question chats. */
 export const THREAD_MODES = ['default', 'tutor-hint', 'tutor-full'] as const;
 export type ThreadMode = (typeof THREAD_MODES)[number];
@@ -131,8 +158,16 @@ export const projectMetaSchema = z.object({
   semester: z.string().trim().max(40).default(''),
   links: z.array(courseLinkSchema).default([]),
   learnedThrough: learnedThroughSchema.default({ lecture: null, recitation: null }),
+  /** Overrides DEFAULT_CLASSIFY_FORMAT[type]; absent = follow the course type. Deliberately no default, so a course-details save keeps the stored value. */
+  classifyFormat: z.enum(CLASSIFY_FORMATS).optional(),
+  /** Where quick tests are graded; absent = 'in-app'. Deliberately no default, for the same reason. */
+  gradingMode: z.enum(GRADING_MODES).optional(),
 });
 export type ProjectMeta = z.infer<typeof projectMetaSchema>;
+
+export const classifyFormatOf = (m: Pick<ProjectMeta, 'type' | 'classifyFormat'>): ClassifyFormat =>
+  m.classifyFormat ?? DEFAULT_CLASSIFY_FORMAT[m.type];
+export const gradingModeOf = (m: Pick<ProjectMeta, 'gradingMode'>): GradingMode => m.gradingMode ?? 'in-app';
 
 export const courseCreateSchema = projectCreateSchema.extend({
   type: z.enum(COURSE_TYPES).default('mixed'),
