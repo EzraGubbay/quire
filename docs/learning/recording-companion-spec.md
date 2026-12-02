@@ -24,8 +24,8 @@ A chapter map, a few pre-questions and a question queue that doesn't interrupt p
   - optional page references into the course summary or the deck.
 
   It renders as a horizontal timeline, coloured by label. Clicking a segment opens the recording at that time when the host supports a time parameter (`t=`). Otherwise it copies the timestamp.
-- **"?" marks (L10):** a "?" button records the current time (entered by hand, or taken from a running stopwatch started at "Play"), plus an optional few words. Marks queue up without leaving the page.
-- **Clear questions:** after the recording, this view lists the marks with their timestamps and chapter segment, and opens the course chat with all of them in one message.
+- **"?" marks (L10):** the watch strip holds a stopwatch the student starts when the recording starts, with a speed (1x to 2x) that it follows, so the clock matches the video when it is watched faster. A "?" button stores a mark at the clock's time in one tap, with an optional few words added afterwards. The time can be corrected by typing it as `14:05`, `1:02:03` or `754s`, or by pasting a recording link that carries a time. While the clock runs, the chapter it is in is shown with its suggested action. Each mark has an `id` made on the device, so a retried tap never makes a second mark. All changes go through one action with four operations: add, set the note, set cleared (for one mark or several), and delete.
+- **Clear questions:** the open-questions count on the watch strip opens a view of the marks by chapter, with marks outside the chapter map last. A mark's time opens the recording 10 seconds earlier, because the confusing moment came just before the tap. A mark can be annotated, ticked as cleared, or deleted (with Undo, which restores the same mark). "Ask in chat" opens the Ask panel on a new chat, scoped to the session's deck when it has one, with the open marks written into the question box. It never sends by itself: the student can add context first, and sending is what spends AI budget. The message never includes the recording link, and it is capped at 8,000 characters, the chat limit; when marks do not fit it ends with "(and N more marks not included)". "Copy" puts the same text on the clipboard. Marks are not cleared by the hand-off.
 
 ### Authoring
 The chapter map and the pre-questions are drafted by a chat assistant from the transcript and the matching summary pages. They arrive through two MCP tools:
@@ -50,7 +50,7 @@ The learned-through marker does not apply to pre-questions: by design they cover
 - `recording_url`
 - `pre_questions`: jsonb `[{q, prediction: boolean, answer?}]`
 - `chapters`: jsonb `[{start, end, label, action, summary, refs?}]`
-- `marks`: jsonb `[{t, note?, cleared: boolean}]`
+- `marks`: jsonb `[{id, t, note?, cleared: boolean}]`, sorted by `t`, at most 200 per session. `id` is a UUID made on the client.
 - `actor_login`
 - `updated_at`
 
