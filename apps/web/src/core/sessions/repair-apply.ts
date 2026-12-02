@@ -183,7 +183,8 @@ async function exec(tx: Tx, ctx: Ctx, op: RepairOp, index: number): Promise<Repa
         WHERE id = ${op.session.id}::uuid AND project_id = ${p}::uuid AND kind = ${op.session.kind}::session_kind
           AND number = ${op.number} AND title = ${op.title}
           AND NOT EXISTS (SELECT 1 FROM documents WHERE session_id = ${op.session.id}::uuid)
-          AND NOT EXISTS (SELECT 1 FROM notes WHERE session_id = ${op.session.id}::uuid)${untouched(ctx)}
+          AND NOT EXISTS (SELECT 1 FROM notes WHERE session_id = ${op.session.id}::uuid)
+          AND NOT EXISTS (SELECT 1 FROM session_companions WHERE session_id = ${op.session.id}::uuid)${untouched(ctx)}
         RETURNING id, kind, number, title, date::text AS date, created_at::text AS created_at, updated_at::text AS updated_at`);
       const row = rows[0];
       if (!row) return miss(`${op.session.label} is no longer empty, or was edited.`);
