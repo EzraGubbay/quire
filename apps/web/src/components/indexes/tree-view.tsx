@@ -1,7 +1,8 @@
 'use client';
 
 import { type KeyboardEvent, useId, useRef, useState } from 'react';
-import { treeItemKey } from '@/lib/index-entries';
+import { treeItemKey, treeUnitKey } from '@/lib/index-entries';
+import { EditEntryButton } from './edit-button';
 import { EntryHtml, IndexText, WhereLink } from './index-text';
 import s from './indexes.module.css';
 import type { ViewProps } from './indexes-view';
@@ -44,6 +45,7 @@ function TreeItem({
           <div className={s.itemHead}>{head}</div>
         )}
         {item.where && <WhereLink where={item.where} href={href} />}
+        <EditEntryButton entryKey={entryKey} label={item.title} />
       </div>
       <div id={contentId} className={s.itemBody}>
         {shown && hasBody ? html !== undefined ? <EntryHtml html={html} /> : <p>{item.body}</p> : null}
@@ -120,6 +122,7 @@ export function TreeView({ view }: ViewProps) {
             </span>
             <IndexText text={u.title} className={s.unitTitle} />
             {u.sub && <IndexText text={u.sub} className={s.unitSub} />}
+            <EditEntryButton entryKey={treeUnitKey(u.unit)} label={`unit ${u.title}`} />
           </summary>
           {u.sections.map((sec, si) => (
             // Sections have no id, and a unit's sections never reorder within one render of the gated model.
