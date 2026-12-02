@@ -1,4 +1,4 @@
-import { attachWarning, parseSessionFilename, sessionFromFileName } from './sessions';
+import { attachWarning, isLearned, parseSessionFilename, sessionFromFileName } from './sessions';
 
 describe('parseSessionFilename', () => {
   it('parses the PP lecture decks', () => {
@@ -135,5 +135,33 @@ describe('attachWarning', () => {
   it('returns undefined when the name agrees or has no number', () => {
     expect(attachWarning({ kind: 'lecture', number: 3 }, 'Lecture 3.pdf')).toBeUndefined();
     expect(attachWarning({ kind: 'lecture', number: 3 }, 'sample.pdf')).toBeUndefined();
+  });
+});
+
+describe('isLearned', () => {
+  const none = { lecture: null, recitation: null };
+  it('treats every session as learned when the marker is unset', () => {
+    expect(isLearned({ kind: 'lecture', number: 99 }, none)).toBe(true);
+    expect(isLearned({ kind: 'recitation', number: 1 }, none)).toBe(true);
+  });
+  it('includes the marked number and everything before it, excludes later ones', () => {
+    const m = { lecture: 3, recitation: null };
+    expect(isLearned({ kind: 'lecture', number: 2 }, m)).toBe(true);
+    expect(isLearned({ kind: 'lecture', number: 3 }, m)).toBe(true);
+    expect(isLearned({ kind: 'lecture', number: 4 }, m)).toBe(false);
+  });
+  it('gates each kind independently', () => {
+    const m = { lecture: 1, recitation: 5 };
+    expect(isLearned({ kind: 'recitation', number: 5 }, m)).toBe(true);
+    expect(isLearned({ kind: 'recitation', number: 6 }, m)).toBe(false);
+    expect(isLearned({ kind: 'lecture', number: 2 }, m)).toBe(false);
+  });
+  it('a marker of 0 means nothing is learned yet', () => {
+    const m = { lecture: 0, recitation: null };
+    expect(isLearned({ kind: 'lecture', number: 0 }, m)).toBe(true);
+    expect(isLearned({ kind: 'lecture', number: 1 }, m)).toBe(false);
+  });
+  it('a marker above the latest session learns them all', () => {
+    expect(isLearned({ kind: 'lecture', number: 10 }, { lecture: 50, recitation: null })).toBe(true);
   });
 });
