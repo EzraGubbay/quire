@@ -88,10 +88,14 @@ describe('IndexesView', () => {
   });
 
   it('outlines only the titles it is given, with no body text, and titles carry dir=auto', () => {
-    // Cards have no dedicated view yet, so they show the outline fallback.
+    // Matrices have no dedicated view yet, so they show the outline fallback.
     const cards: TypedIndex = {
-      kind: 'cards',
-      data: { cards: [{ unit: 1, title: 'Alpha card', cue: 'secret-cue', body: 'secret-alpha-body' }] },
+      kind: 'matrix',
+      data: {
+        rows: [{ id: 'r', label: 'Alpha card', unit: 1 }],
+        cols: [{ id: 'c', label: 'Col' }],
+        cells: [{ row: 'r', col: 'c', value: 'secret-alpha-body', note: 'secret-cue' }],
+      },
     };
     const { container } = render(
       <IndexesView base="/c/algo" picker={picker} view={model({ index: cards, units: [1] })} />,
