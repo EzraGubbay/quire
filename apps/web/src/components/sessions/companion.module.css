@@ -1,0 +1,146 @@
+.panel {
+  display: grid;
+  gap: 6px;
+  padding: 6px 16px;
+  flex-shrink: 0;
+}
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 36px;
+  flex-wrap: wrap;
+}
+.recording {
+  font: 600 13px / 1 var(--eg-font-ui);
+  color: var(--eg-accent-text);
+  text-decoration: underline;
+  white-space: nowrap;
+}
+.toggle {
+  appearance: none;
+  border: 1px solid var(--eg-rule);
+  background: none;
+  color: var(--eg-text-2);
+  font: 500 12px / 1 var(--eg-font-ui);
+  padding: 6px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.toggle[aria-expanded="true"] {
+  background: var(--eg-accent-soft);
+  color: var(--eg-accent-text);
+  border-color: var(--eg-accent);
+}
+.timeline {
+  display: flex;
+  flex: 1 1 240px;
+  min-width: 160px;
+  height: 22px;
+  gap: 2px;
+  direction: ltr;
+}
+.gap {
+  flex-basis: 0;
+  min-width: 0;
+}
+.segment {
+  flex-basis: 0;
+  min-width: 6px;
+  display: block;
+  appearance: none;
+  border: 0;
+  padding: 4px 0;
+  background: none;
+  cursor: pointer;
+}
+.segmentMark,
+.swatch {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--eg-rule-2);
+}
+.swatch {
+  display: inline-block;
+  width: 14px;
+  height: 10px;
+  vertical-align: middle;
+}
+.segmentMark[data-label="recap"],
+.swatch[data-label="recap"] {
+  background: var(--eg-rule-2);
+}
+.segmentMark[data-label="new-idea"],
+.swatch[data-label="new-idea"] {
+  background: var(--eg-accent);
+}
+.segmentMark[data-label="proof"],
+.swatch[data-label="proof"] {
+  background: color-mix(in srgb, var(--eg-accent) 55%, var(--eg-text));
+}
+.segmentMark[data-label="recitation-problem"],
+.swatch[data-label="recitation-problem"] {
+  background: repeating-linear-gradient(45deg, var(--eg-accent-soft) 0 4px, var(--eg-accent) 4px 6px);
+}
+.segment:focus-visible,
+.recording:focus-visible,
+.toggle:focus-visible {
+  outline: 2px solid var(--eg-accent);
+  outline-offset: 2px;
+}
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font: 400 12px / 1.2 var(--eg-font-ui);
+  color: var(--eg-text-2);
+}
+/* In the phone reader the page never scrolls: cap the list and let it scroll itself. */
+.chapters {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 40vh;
+  overflow-y: auto;
+}
+.chapter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  font: 400 13px / 1.4 var(--eg-font-ui);
+}
+.times {
+  font-variant-numeric: tabular-nums;
+  color: var(--eg-text-2);
+}
+.chip {
+  font: 500 11px / 1 var(--eg-font-ui);
+  padding: 3px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--eg-rule);
+  color: var(--eg-text-2);
+}
+.summary {
+  flex: 1 1 200px;
+  color: var(--eg-text);
+}
+.ref {
+  font: 500 12px / 1.3 var(--eg-font-ui);
+  color: var(--eg-accent-text);
+}
+@media (max-width: 640px) {
+  .panel {
+    padding: 6px 12px;
+  }
+  .timeline {
+    flex-basis: 100%;
+    order: 2;
+  }
+}

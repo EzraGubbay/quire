@@ -5,6 +5,7 @@ import { mergedMacros } from '@/lib/macros';
 import { linkTargets, sessionNote } from '@/lib/notes';
 import { currentFeature } from '@/lib/platform-server';
 import { getProjectBySlug, requireKind } from '@/lib/projects';
+import { companionView } from '@/lib/session-companions';
 import { getSession, listSessions } from '@/lib/sessions';
 
 /** Shared by the lecture and recitation detail routes. */
@@ -29,7 +30,7 @@ export async function SessionRoute({
     withFile[0] ??
     session.documents[0] ??
     null;
-  const [annotations, note, targets, macroRows, split, viewer, annotate, synth, allSessions] =
+  const [annotations, note, targets, macroRows, split, viewer, annotate, synth, allSessions, companion] =
     await Promise.all([
       doc ? listAnnotations(project.id, doc.id) : Promise.resolve([]),
       sessionNote(project.id, session.id),
@@ -40,6 +41,7 @@ export async function SessionRoute({
       currentFeature('documents.annotate'),
       currentFeature('notes.synthesize'),
       listSessions(project.id),
+      companionView(project.id, session.id),
     ]);
   return (
     <SessionPage
@@ -56,6 +58,7 @@ export async function SessionRoute({
       lite={viewer.level === 'lite'}
       platform={viewer.platform}
       canSynthesize={synth.level !== 'off'}
+      companion={companion}
     />
   );
 }
