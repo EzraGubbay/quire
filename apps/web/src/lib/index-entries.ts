@@ -7,12 +7,14 @@ export type IndexWhere = z.infer<typeof indexWhereSchema>;
 
 /**
  * Everything the browser gets for one index. It is built after the learned-through gate, so entries past the marker
- * are absent from `index`, `html` and `hrefs`. Row fields (id, projectId, actorLogin, createdAt) never appear here.
+ * are absent from `index`, `html` and `hrefs`. Row fields (id, projectId, actorLogin, createdAt) never appear here; `revision` is the one counter that does.
  */
 export interface IndexViewModel {
   key: string;
   title: string;
   draft: boolean;
+  /** The stored revision, a plain counter. Edits send it back so a draft that changed meanwhile is not accepted unseen. */
+  revision: number;
   /** Gated by the course marker. */
   index: TypedIndex;
   /** The course's learned-through lecture; null means everything is shown. */

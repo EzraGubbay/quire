@@ -87,6 +87,7 @@ export async function loadIndexView(project: Project, key: string): Promise<Inde
     key: row.key,
     title: row.title,
     draft: row.draft,
+    revision: row.revision,
     index,
     marker,
     hidden,

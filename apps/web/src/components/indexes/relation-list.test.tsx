@@ -37,6 +37,7 @@ const model: IndexViewModel = {
   key: 'map',
   title: 'Map',
   draft: false,
+  revision: 1,
   index,
   marker: null,
   hidden: 0,

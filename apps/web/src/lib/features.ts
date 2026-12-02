@@ -47,6 +47,12 @@ export const FEATURES = {
   'tests.generate': { phone: 'off', desktop: 'on' },
   /** Course indexes (tree, relation map, ...), read-only: phone-width views, so phone is on. Editing gets its own flag. */
   indexes: { phone: 'on', desktop: 'on' },
+  /**
+   * Correct an index entry or accept a draft in place. On for phone as well, against the rule above: corrections
+   * are short-form (a wrong unit, a typo, a bad cell), the editor is a plain form with no canvas or dragging, and the
+   * phone is where indexes are studied and so where mistakes are noticed. The server action checks this flag too.
+   */
+  'indexes.edit': { phone: 'on', desktop: 'on' },
   /** Lemida sync panel: agent status, course mapping, review queue (needs a wide canvas). */
   'lemida.sync': { phone: 'off', tablet: 'off', desktop: 'on' },
 } as const satisfies Record<string, Row>;
@@ -82,6 +88,7 @@ export const FEATURE_LABEL: Record<FeatureKey, string> = {
   tests: 'Tests',
   'tests.generate': 'Generate tests',
   indexes: 'Indexes',
+  'indexes.edit': 'Edit indexes in place',
   'lemida.sync': 'Lemida sync',
 };
 
