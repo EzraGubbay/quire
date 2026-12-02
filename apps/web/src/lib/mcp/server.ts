@@ -1,8 +1,11 @@
 // Registers the Quire MCP server's tools and resources on an SDK McpServer. Auth-agnostic: the route wraps
-// this (bearer today, OAuth later) without touching anything here. Four read tools plus additive write
-// tools (upload_markdown, create_upload_link, get_upload_status; off with MCP_WRITE_ENABLED=false) — nothing edits or deletes.
+// this (bearer today, OAuth later) without touching anything here. Five read tools (get_session_companion among
+// them) plus write tools (upload_markdown, create_upload_link, get_upload_status, put_session_companion; off with
+// MCP_WRITE_ENABLED=false). The uploads only add; put_session_companion replaces the stored link, questions and
+// chapter map of one session.
 import { type McpServer, ResourceTemplate } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
+import { registerCompanionReadTools, registerCompanionWriteTools } from './companion-tools';
 import { MAX_IMAGES_PER_CALL, TEXT_BUDGET } from './content';
 import { type FileFormat, listAllFileResources, listCourseFiles, listCourses } from './courses';
 import { driveConfig } from './drive/config';
@@ -100,6 +103,8 @@ function registerWriteTools(server: McpServer): void {
     async ({ uploadId }) => text(uploadStatusTool({ uploadId }, COURSE_SCOPE)),
   );
 
+  registerCompanionWriteTools(server);
+
   const drive = driveConfig();
   if (drive.enabled) registerDriveTools(server, drive);
 }
@@ -163,6 +168,8 @@ export function registerQuireMcp(server: McpServer): void {
     READ_ONLY,
     async ({ course, fileId, pages }) => imagesToolResult(course, fileId, pages, COURSE_SCOPE),
   );
+
+  registerCompanionReadTools(server);
 
   if (mcpWriteEnabled()) registerWriteTools(server);
 

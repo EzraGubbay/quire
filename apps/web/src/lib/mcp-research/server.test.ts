@@ -62,7 +62,14 @@ describe('registerQuireResearchMcp', () => {
   });
   it('never registers course or Drive tools', () => {
     const names = register().map((t) => t.name);
-    for (const n of ['list_courses', 'list_course_files', 'import_from_drive', 'drive_inbox_status']) {
+    for (const n of [
+      'list_courses',
+      'list_course_files',
+      'import_from_drive',
+      'drive_inbox_status',
+      'put_session_companion',
+      'get_session_companion',
+    ]) {
       expect(names).not.toContain(n);
     }
   });
