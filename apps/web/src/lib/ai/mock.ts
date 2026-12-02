@@ -72,6 +72,46 @@ const MOCK_TEST = JSON.stringify({
   ],
 });
 
+const MOCK_QUICK_TEST = JSON.stringify({
+  title: 'Mock quick test',
+  questions: [
+    {
+      type: 'recall',
+      prompt: 'Define a **race condition**.',
+      modelAnswer:
+        'Two threads access shared state without synchronisation and the result depends on timing.',
+      concept: 'race conditions',
+    },
+    {
+      type: 'recall',
+      prompt: 'State the condition under which a reduction can be parallelised.',
+      modelAnswer: 'The operator must be associative.',
+      concept: 'reductions',
+    },
+    {
+      type: 'recall',
+      prompt: 'What is the key move in the proof that a parallel prefix sum is correct?',
+      modelAnswer: 'Associativity lets partial sums be regrouped without changing the result.',
+      concept: 'prefix sums',
+    },
+    {
+      type: 'classify',
+      prompt: 'Claim: every associative operator is commutative.',
+      choices: ['True', 'False'],
+      modelAnswer: 'False. String concatenation is associative but not commutative.',
+      concept: 'associativity',
+    },
+    {
+      type: 'classify',
+      prompt:
+        'Claim: a reduction over a non-associative operator can still be parallelised by splitting in halves.',
+      choices: ['True', 'False'],
+      modelAnswer: 'False. Regrouping changes the result, so the halves cannot be combined freely.',
+      concept: 'reductions',
+    },
+  ],
+});
+
 /** Points at the first note and heading listed in the prompt's index, so the e2e re-read list has one real target. */
 function mockReread(prompt: string): string {
   const note = prompt.match(/note "[^"]*" id=([0-9a-f-]{36})/);
@@ -117,6 +157,7 @@ export function mockChat(
   let text: string;
   if (task === 'synthesis') text = MOCK_SYNTHESIS;
   else if (task === 'test') text = MOCK_TEST;
+  else if (task === 'quick-test') text = MOCK_QUICK_TEST;
   else if (task === 'reread') text = mockReread(last);
   else if (opts.json) text = '{}';
   else {
