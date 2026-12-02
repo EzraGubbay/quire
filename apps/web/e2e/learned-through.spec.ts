@@ -51,7 +51,7 @@ test('learned-through marker: dims later rows, shows on the overview, preselects
   // The weekly test dialog pre-selects lectures 1-2 only.
   await page.goto(`/c/${slug}/tests`);
   await hydrated(page);
-  await page.getByRole('button', { name: 'Weekly test' }).click();
+  await page.getByRole('button', { name: 'Weekly test', exact: true }).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByRole('checkbox', { name: /Lecture 1/ })).toBeChecked();
   await expect(dialog.getByRole('checkbox', { name: /Lecture 2/ })).toBeChecked();
