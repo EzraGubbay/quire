@@ -89,3 +89,32 @@ describe('quick-test grading failure', () => {
     expect(screen.queryByTestId('grading-failed')).toBeNull();
   });
 });
+
+describe('quick-test graded view', () => {
+  const marked = { ...test, status: 'marked' } as unknown as Test;
+  const feedback = { q1: { verdict: 'partial' as const, score: 3, commentHtml: 'close', fixHtml: 'add it' } };
+
+  it('stays read-only with feedback under the question, the score and the overall line', () => {
+    render(
+      <TestView
+        slug="x"
+        test={marked}
+        questions={questions}
+        html={{ q1: 'body' }}
+        answerHtml={{ q1: 'model' }}
+        reread={[]}
+        rereadPending={false}
+        submission={{ status: 'done', error: null, overall: 'ok' }}
+        initialAnswers={{ q1: { answer: 'a', choice: null } }}
+        submittedHtml={{ q1: 'a' }}
+        feedback={feedback}
+        overallHtml="Statements are right."
+      />,
+    );
+    expect(screen.getByTestId('quick-score')).toHaveTextContent('Graded: 3 / 5.');
+    expect(screen.getByTestId('grading-overall')).toHaveTextContent('Statements are right.');
+    expect(screen.getByTestId('question-feedback')).toHaveAttribute('data-verdict', 'partial');
+    expect(screen.queryByRole('button', { name: 'Finish marking' })).toBeNull();
+    expect(screen.queryByTestId('grading-failed')).toBeNull();
+  });
+});
