@@ -6,6 +6,11 @@
   "semester": "Winter 2026",
   "type": "lecture",
   "fileCount": 12,
+  "semesterKey": {
+    "year": 2026,
+    "term": "winter",
+    "sortKey": 20261
+  },
   "counts": {
     "sessions": {
       "lecture": 13,

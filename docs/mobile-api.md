@@ -77,6 +77,14 @@ Paths are relative to `/api/mobile/v1`. `{course}` is a course slug or UUID.
 | DELETE | `/push/registration` | Delete this device's push registration | 204 |
 | POST | `/push/test` | Send a test notification to this device, synchronously | 200 |
 
+### Ordering (from 1.6.0)
+
+- Courses: group or sort by `semesterKey.sortKey`, descending (higher is more recent). A null `semesterKey` sorts
+  last; break ties by the `semester` label. `semesterKey.term` is an open string, so tolerate values you do not know.
+- Files: sort by `order`, ascending. This is the web and desktop order, most recently updated first.
+- Older servers omit both fields, so clients fall back to their own ordering.
+- `semester` stays the raw label, for display.
+
 ### File content
 
 ```sh
@@ -167,7 +175,7 @@ The key is scoped to the thread; a blank or over-255-character value is `400`.
 | Still running | `429` `rate_limited`, `retryable: true`: send the same request again shortly |
 | Failed, aborted or lost, and the thread's last question | `200` live stream that answers the same question again; the `user` event carries the original message and the failed answer is dropped |
 | Failed, aborted or lost, but a later question exists | `400` `invalid_request`: ask again with a new key |
-| Any, but the `question` differs | `400` `invalid_request` |
+| Any, but the `question` differs | `400` `invalid_request` once the earlier turn has finished; `429` `rate_limited` while it is still running |
 
 Without a key every request is a new question. To retry a failed message when no key is known (for example after
 reloading history), send `{"retry": true}` instead of a question and no `Idempotency-Key`: the server asks the

@@ -32,8 +32,8 @@ export interface CourseListItem extends CourseSummary {
   learnedThrough: { lecture: number | null; recitation: number | null };
 }
 
-/** The MCP wire shape: the catalog file without its mobile-only `updatedAt`. */
-export type CourseFile = Omit<CatalogFile, 'updatedAt'>;
+/** The MCP wire shape: the catalog file without its mobile-only `updatedAt` and `order`. */
+export type CourseFile = Omit<CatalogFile, 'updatedAt' | 'order'>;
 
 export { type FileType, type LabelContext, labelDocument } from '@/core/catalog/course-files';
 

@@ -75,7 +75,7 @@ describe('labelDocument', () => {
 describe('buildCourseFiles', () => {
   const ctx = buildLabelContext(empty);
   const uri = (id: string) => `quire://course/c/file/${id}`;
-  it('emits keys in the MCP order with updatedAt last', () => {
+  it('emits keys in the MCP order with the mobile-only updatedAt and order last', () => {
     const [f] = buildCourseFiles({ docs: [doc()], ctx, resourceUri: uri });
     expect(Object.keys(f as object)).toEqual([
       'fileId',
@@ -91,6 +91,7 @@ describe('buildCourseFiles', () => {
       'hasMarkdown',
       'resourceUri',
       'updatedAt',
+      'order',
     ]);
   });
   it('derives the representation flags', () => {
@@ -114,6 +115,22 @@ describe('buildCourseFiles', () => {
     expect(files.map((f) => f.fileId)).toEqual(['z', 'a']);
     expect(files[0]?.resourceUri).toBe('quire://course/c/file/z');
     expect(files[0]?.updatedAt).toBe(at);
+  });
+  it('numbers files by their position in the given list, not by title or date', () => {
+    const files = buildCourseFiles({
+      docs: [
+        doc({ id: 'z', title: 'Zeta', updatedAt: new Date('2026-11-03T00:00:00Z') }),
+        doc({ id: 'a', title: 'Alpha', updatedAt: new Date('2026-11-05T00:00:00Z') }),
+        doc({ id: 'm', title: 'Mu', updatedAt: new Date('2026-11-01T00:00:00Z') }),
+      ],
+      ctx,
+      resourceUri: uri,
+    });
+    expect(files.map((f) => [f.fileId, f.order])).toEqual([
+      ['z', 0],
+      ['a', 1],
+      ['m', 2],
+    ]);
   });
 });
 

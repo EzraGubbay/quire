@@ -20,7 +20,7 @@ const other = {
   name: 'Other',
   kind: 'course',
   status: 'active',
-  meta: { code: 'C2' },
+  meta: { code: 'C2', semester: '2027 A' },
 };
 const research = { id: RESEARCH_ID, slug: 'kairos', name: 'KAIROS', kind: 'research', meta: {} };
 const archived = { id: ARCHIVED_ID, slug: 'old', name: 'Old', kind: 'course', status: 'archived', meta: {} };
@@ -35,7 +35,7 @@ vi.mock('@/lib/projects', () => ({
   listProjects,
   projectMeta: (p: { meta: Record<string, string> }) => ({
     code: p.meta.code ?? '',
-    semester: 'Winter',
+    semester: (p.meta as Record<string, string>).semester ?? 'Winter',
     type: 'lecture',
   }),
 }));
@@ -104,8 +104,8 @@ vi.mock('@/lib/lemida/files', () => ({
 vi.mock('@/lib/notes', () => ({ listNotes: vi.fn(async () => [{ id: 'n1' }, { id: 'n2' }]) }));
 vi.mock('@/lib/files', () => ({ readStoredFile: vi.fn(), filePath: vi.fn() }));
 
-const { listCourseFiles } = await import('@/lib/mcp/courses');
-const { loadCourseDetail, loadCourseFiles } = await import('./courses');
+const { listCourseFiles, listCourses } = await import('@/lib/mcp/courses');
+const { loadCourseDetail, loadCourseFiles, loadCourses } = await import('./courses');
 
 beforeEach(() => vi.clearAllMocks());
 
@@ -117,13 +117,19 @@ describe('course-file loaders (characterization)', () => {
   });
   it('mobile loadCourseFiles JSON', async () => {
     expect(JSON.stringify(await loadCourseFiles('parallel'))).toBe(
-      '[{"fileId":"d1","title":"Slides 1","type":"lecture","session":{"number":1,"title":"lecture 1 - Intro"},"pageCount":10,"sizeBytes":1000,"hasPdf":true,"hasOriginal":false,"hasMarkdown":false,"updatedAt":"2026-11-05T10:00:00.000Z"},{"fileId":"d2","title":"Notes","type":"other","pageCount":null,"sizeBytes":null,"hasPdf":false,"hasOriginal":false,"hasMarkdown":true,"updatedAt":"2026-11-04T10:00:00.000Z"},{"fileId":"d3","title":"Sheet 1","type":"homework","folder":"Homework","pageCount":10,"sizeBytes":1000,"hasPdf":true,"hasOriginal":false,"hasMarkdown":false,"updatedAt":"2026-11-03T10:00:00.000Z"},{"fileId":"d4","title":"Deck","type":"other","pageCount":10,"sizeBytes":1000,"hasPdf":false,"hasOriginal":true,"hasMarkdown":false,"updatedAt":"2026-11-02T10:00:00.000Z"},{"fileId":"d5","title":"Labelled","type":"book","pageCount":10,"sizeBytes":1000,"hasPdf":true,"hasOriginal":false,"hasMarkdown":false,"updatedAt":"2026-11-01T10:00:00.000Z"}]',
+      '[{"fileId":"d1","title":"Slides 1","type":"lecture","session":{"number":1,"title":"lecture 1 - Intro"},"pageCount":10,"sizeBytes":1000,"hasPdf":true,"hasOriginal":false,"hasMarkdown":false,"updatedAt":"2026-11-05T10:00:00.000Z","order":0},{"fileId":"d2","title":"Notes","type":"other","pageCount":null,"sizeBytes":null,"hasPdf":false,"hasOriginal":false,"hasMarkdown":true,"updatedAt":"2026-11-04T10:00:00.000Z","order":1},{"fileId":"d3","title":"Sheet 1","type":"homework","folder":"Homework","pageCount":10,"sizeBytes":1000,"hasPdf":true,"hasOriginal":false,"hasMarkdown":false,"updatedAt":"2026-11-03T10:00:00.000Z","order":2},{"fileId":"d4","title":"Deck","type":"other","pageCount":10,"sizeBytes":1000,"hasPdf":false,"hasOriginal":true,"hasMarkdown":false,"updatedAt":"2026-11-02T10:00:00.000Z","order":3},{"fileId":"d5","title":"Labelled","type":"book","pageCount":10,"sizeBytes":1000,"hasPdf":true,"hasOriginal":false,"hasMarkdown":false,"updatedAt":"2026-11-01T10:00:00.000Z","order":4}]',
     );
   });
   it('mobile loadCourseDetail JSON', async () => {
     expect(JSON.stringify(await loadCourseDetail('parallel'))).toBe(
-      '{"slug":"parallel","id":"22222222-2222-4222-8222-222222222222","name":"Parallel","code":"C1","semester":"Winter","type":"lecture","fileCount":5,"counts":{"sessions":{"lecture":1},"files":{"lecture":1,"other":2,"homework":1,"book":1},"notes":2}}',
+      '{"slug":"parallel","id":"22222222-2222-4222-8222-222222222222","name":"Parallel","code":"C1","semester":"Winter","type":"lecture","fileCount":5,"semesterKey":null,"counts":{"sessions":{"lecture":1},"files":{"lecture":1,"other":2,"homework":1,"book":1},"notes":2}}',
     );
+  });
+  it('mobile loadCourses adds semesterKey while the MCP list stays unchanged', async () => {
+    expect(JSON.stringify(await loadCourses())).toBe(
+      '[{"slug":"parallel","id":"22222222-2222-4222-8222-222222222222","name":"Parallel","code":"C1","semester":"Winter","type":"lecture","fileCount":5,"semesterKey":null},{"slug":"other","id":"33333333-3333-4333-8333-333333333333","name":"Other","code":"C2","semester":"2027 A","type":"lecture","fileCount":5,"semesterKey":{"year":2027,"term":"a","sortKey":20271}}]',
+    );
+    expect(JSON.stringify(await listCourses())).not.toContain('semesterKey');
   });
   it('a research project resolves to null', async () => {
     expect(await loadCourseFiles('kairos')).toBeNull();
