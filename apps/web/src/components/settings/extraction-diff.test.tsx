@@ -52,6 +52,7 @@ describe('ExtractionDiffView', () => {
     doc: doc('a', { state: 'done', version: 1 }),
     v1Source: 'baseline',
     v2Version: 1,
+    claudeSource: { extractor: 'pptx-v1', version: 1 },
     pages: comparePages({
       pageCount: 3,
       v1: new Map([
@@ -85,7 +86,13 @@ describe('ExtractionDiffView', () => {
     const { unmount } = render(<ExtractionDiffView diff={diff} base={base} onlyDiff={false} />);
     expect(screen.getAllByText('v2 (pptx-v1 v1)', { selector: 'h4' })).toHaveLength(3);
     unmount();
-    render(<ExtractionDiffView diff={{ ...diff, v2Extractor: 'pdf-v2' }} base={base} onlyDiff={false} />);
+    render(
+      <ExtractionDiffView
+        diff={{ ...diff, v2Extractor: 'pdf-v2', claudeSource: { extractor: 'pdf-v2', version: 1 } }}
+        base={base}
+        onlyDiff={false}
+      />,
+    );
     expect(screen.getAllByText('v2 (pdf-v2 v1)', { selector: 'h4' })).toHaveLength(3);
   });
 
@@ -95,17 +102,25 @@ describe('ExtractionDiffView', () => {
       'Claude reads: with Legacy, the legacy text; with New extraction, the pptx-v1 v1 extraction.',
     );
     unmount();
-    const pdf: ExtractionDiff = { ...diff, v2Extractor: 'pdf-v2' };
+    const pdf: ExtractionDiff = {
+      ...diff,
+      v2Extractor: 'pdf-v2',
+      claudeSource: { extractor: 'pdf-v2', version: 1 },
+    };
     const r = render(<ExtractionDiffView diff={pdf} base={base} onlyDiff={false} />);
     expect(screen.getByTestId('extraction-claude-source').textContent).toMatch(/the pdf-v2 v1 extraction/);
     r.unmount();
-    const stale: ExtractionDiff = { ...diff, doc: doc('a', { state: 'stale', version: 1 }) };
+    const stale: ExtractionDiff = {
+      ...diff,
+      doc: doc('a', { state: 'stale', version: 1 }),
+      claudeSource: null,
+    };
     const r2 = render(<ExtractionDiffView diff={stale} base={base} onlyDiff={false} />);
     expect(screen.getByTestId('extraction-claude-source').textContent).toBe(
       'Claude reads: with Legacy, the legacy text; with New extraction, the legacy text (no current v2 extraction).',
     );
     r2.unmount();
-    const none: ExtractionDiff = { ...diff, v2Version: undefined };
+    const none: ExtractionDiff = { ...diff, v2Version: undefined, claudeSource: null };
     render(<ExtractionDiffView diff={none} base={base} onlyDiff={false} />);
     expect(screen.getByTestId('extraction-claude-source').textContent).toMatch(
       /the legacy text \(no current/,

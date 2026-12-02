@@ -102,6 +102,24 @@ describe.runIf(run)('extraction preview loaders (db)', () => {
     expect((await loadExtractionOverview(projectId)).docs[0]?.status.version).toBe(PPTX_READER_VERSION + 1);
   });
 
+  it("names the extraction Claude would be served with the reader's own rule, null when it would not serve one", async () => {
+    const projectId = await newProject();
+    const doc = await newDoc(projectId, { contentHash: 'h1' });
+    const pages = [1, 2].map((pageNo) => ({ pageNo, text: `slide ${pageNo}`, flags }));
+    await writeExtraction(db, doc.id, 'pptx-v1', PPTX_READER_VERSION, pages, { sourceHash: 'h1' });
+    expect((await loadExtractionDiff(projectId, doc.id))?.claudeSource).toEqual({
+      extractor: 'pptx-v1',
+      version: PPTX_READER_VERSION,
+    });
+    // The source changed since extraction: the reader would not serve it.
+    await db.update(documents).set({ contentHash: 'h2' }).where(eq(documents.id, doc.id));
+    expect((await loadExtractionDiff(projectId, doc.id))?.claudeSource).toBeNull();
+    // Rows from an older reader version are never served.
+    const old = await newDoc(projectId, { title: 'Old', contentHash: 'h1' });
+    await writeExtraction(db, old.id, 'pptx-v1', PPTX_READER_VERSION - 1, pages, { sourceHash: 'h1' });
+    expect((await loadExtractionDiff(projectId, old.id))?.claudeSource).toBeNull();
+  });
+
   it('marks a PDF-only deck done from its pdf-v2 rows, with no source-changed marker, and diffs against them', async () => {
     const projectId = await newProject();
     const plain = await newDoc(projectId, { originalPath: null, contentHash: 'pdf-hash' });

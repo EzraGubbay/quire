@@ -104,10 +104,9 @@ function Column({
 
 /** What Claude would read for this file in each Text for Claude mode (see the Settings switch). */
 export function claudeSourceLine(diff: ExtractionDiff): string {
-  const v2 =
-    diff.v2Version !== undefined && diff.doc.status.state === 'done'
-      ? `the ${diff.v2Extractor ?? 'pptx-v1'} v${diff.v2Version} extraction`
-      : 'the legacy text (no current v2 extraction)';
+  const v2 = diff.claudeSource
+    ? `the ${diff.claudeSource.extractor} v${diff.claudeSource.version} extraction`
+    : 'the legacy text (no current v2 extraction)';
   return `Claude reads: with Legacy, the legacy text; with New extraction, ${v2}.`;
 }
 

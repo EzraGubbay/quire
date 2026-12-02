@@ -1,5 +1,6 @@
 // Read-only loaders for the extraction preview (course Settings and `settings/extraction`). Nothing here writes.
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
+import { pickV2Source } from '@/core/content/page-text';
 import {
   type ComparableSide,
   type ComparedPage,
@@ -155,6 +156,11 @@ export interface ExtractionDiff {
   /** The extractor being compared (pptx-v1 or pdf-v2) and its version, when there are rows. */
   v2Extractor?: Extractor;
   v2Version?: number;
+  /**
+   * The extraction Claude is served when "Text for Claude" is set to the new extraction, chosen by the same
+   * function the reader uses (current version, fresh source, matching page count); null means the legacy text.
+   */
+  claudeSource: { extractor: Extractor; version: number } | null;
   pages: ComparedPage[];
 }
 
@@ -182,9 +188,17 @@ export async function loadExtractionDiff(
   }
   const v2Extractor = doc.extractor ?? PPTX_EXTRACTOR;
   const v2 = await readExtraction(db, docId, v2Extractor);
+  const [row] = await db.select().from(documents).where(eq(documents.id, docId));
+  const picked = row
+    ? await pickV2Source(row, {
+        readExtraction: (id, extractor, version) => readExtraction(db, id, extractor, version),
+        log: (message) => console.warn(message),
+      })
+    : undefined;
   const diff: ExtractionDiff = {
     doc,
     v1Source,
+    claudeSource: picked ? { extractor: picked.extractor, version: picked.version } : null,
     pages: comparePages({ pageCount: doc.pageCount, v1, v2: v2?.pages ?? [] }),
   };
   if (v2) {
