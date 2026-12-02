@@ -132,6 +132,34 @@ export async function putCompanion(
   });
 }
 
+/**
+ * Saves the student's answer to one pre-question, under the row lock. `q` is the question text the student saw: when
+ * the questions changed since (the text at `index` differs, or the index is gone), nothing is written and this
+ * returns false. An empty answer clears it. Never creates the row and never touches the other fields.
+ */
+export async function setPreQuestionAnswer(
+  sessionId: string,
+  index: number,
+  q: string,
+  answer: string,
+  actor: string | null,
+): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    const row = await lockRow(tx, sessionId, { create: false });
+    if (!row) return false;
+    const list = row.preQuestions as PreQuestion[];
+    const current = list[index];
+    if (!current || current.q !== q.trim()) return false;
+    const { answer: _old, ...rest } = current;
+    const next = list.map((p, i) => (i === index ? (answer.trim() ? { ...rest, answer } : rest) : p));
+    await tx
+      .update(sessionCompanions)
+      .set({ preQuestions: next, actorLogin: actor, updatedAt: new Date() })
+      .where(eq(sessionCompanions.sessionId, sessionId));
+    return true;
+  });
+}
+
 /** id → title for the given ids that are documents of this project. */
 export async function documentTitles(projectId: string, ids: string[]): Promise<Map<string, string>> {
   if (ids.length === 0) return new Map();
@@ -146,6 +174,7 @@ export async function documentTitles(projectId: string, ids: string[]): Promise<
 export interface CompanionView {
   recordingUrl: string | null;
   chapters: Chapter[];
+  preQuestions: PreQuestion[];
   /** fileId → title, only for documents of this course that still exist. */
   refTitles: Record<string, string>;
 }
@@ -157,5 +186,10 @@ export async function companionView(projectId: string, sessionId: string): Promi
   const chapters = row.chapters as Chapter[];
   const ids = [...new Set(chapters.flatMap((c) => (c.refs ?? []).map((r) => r.fileId)))];
   const titles = await documentTitles(projectId, ids);
-  return { recordingUrl: row.recordingUrl, chapters, refTitles: Object.fromEntries(titles) };
+  return {
+    recordingUrl: row.recordingUrl,
+    chapters,
+    preQuestions: row.preQuestions as PreQuestion[],
+    refTitles: Object.fromEntries(titles),
+  };
 }
