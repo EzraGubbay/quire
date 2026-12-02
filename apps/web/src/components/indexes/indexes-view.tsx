@@ -8,6 +8,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { type IndexViewModel, indexUnits, walkEntries } from '@/lib/index-entries';
 import s from './indexes.module.css';
 import { RecallProvider, useRecall } from './recall';
+import { RelationsView } from './relations-view';
 import { TreeView } from './tree-view';
 
 export interface IndexPickerItem {
@@ -44,6 +45,7 @@ export function EntryOutline({ view }: ViewProps) {
 /** Per-kind views. A kind without an entry falls back to the outline. */
 const KIND_VIEWS: Partial<Record<IndexViewModel['index']['kind'], ComponentType<ViewProps>>> = {
   tree: TreeView,
+  relations: RelationsView,
 };
 
 function GateNote({ view, base }: { view: IndexViewModel; base: string }) {
