@@ -8,11 +8,13 @@ import { CLASSIFY_CHOICES } from '@quire/shared';
 import { asc, eq, like, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { db, getSql } from '@/db/client';
-import { projects, sessions, testQuestions, tests } from '@/db/schema';
+import { projects, sessions, testQuestions, testSubmissions, tests } from '@/db/schema';
+import { saveDraftAnswer } from '@/lib/test-submissions';
 
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
 
-const { createQuickTest } = await import('./quick-tests');
+const { createQuickTest, getTestSubmission } = await import('./quick-tests');
+const { submitQuickTest } = await import('@/lib/test-submissions');
 
 const run = process.env.QUIRE_DB_TESTS === '1' && !!process.env.DATABASE_URL;
 const RUN = randomUUID().slice(0, 8);
@@ -35,6 +37,12 @@ async function seedSession(projectId: string, kind: 'lecture' | 'recitation', nu
 const testCount = async (projectId: string) =>
   (await db.select({ n: sql<number>`count(*)::int` }).from(tests).where(eq(tests.projectId, projectId)))[0]!
     .n;
+
+// Projects cascade to tests, questions, submissions and answers. Chat-mode submits enqueue no job.
+afterAll(async () => {
+  await db.delete(projects).where(like(projects.slug, `l5a-${RUN}-%`));
+  await getSql().end({ timeout: 5 });
+});
 
 const recall = {
   type: 'recall' as const,
@@ -66,10 +74,6 @@ describe.skipIf(!run)('create_test data function (integration)', () => {
     lec1 = await seedSession(inApp.id, 'lecture', 1);
     await seedSession(inApp.id, 'lecture', 2);
     rec1 = await seedSession(inApp.id, 'recitation', 1);
-  });
-  afterAll(async () => {
-    await db.delete(projects).where(like(projects.slug, `l5a-${RUN}-%`));
-    await getSql().end({ timeout: 5 });
   });
 
   it('creates a ready quick test with numbered questions and the course grading mode', async () => {
@@ -157,5 +161,153 @@ describe.skipIf(!run)('create_test data function (integration)', () => {
       'No course found',
     );
     expect(await testCount(research.id)).toBe(before);
+  });
+});
+
+const login = `user-a-${RUN}`;
+
+describe.skipIf(!run)('get_test_submission data function (integration)', () => {
+  let course: Awaited<ReturnType<typeof seedProject>>;
+  let otherCourse: Awaited<ReturnType<typeof seedProject>>;
+  let research: Awaited<ReturnType<typeof seedProject>>;
+
+  beforeAll(async () => {
+    course = await seedProject('get-chat', 'course', { type: 'mixed', gradingMode: 'chat' });
+    otherCourse = await seedProject('get-other', 'course', { type: 'mixed', gradingMode: 'chat' });
+    research = await seedProject('get-research', 'research');
+  });
+
+  const makeTest = (slug: string, title: string) =>
+    createQuickTest({ course: slug, title, questions: [recall, classify] });
+
+  async function submit(testId: string, projectId: string, answers: string[]) {
+    const qs = await db
+      .select()
+      .from(testQuestions)
+      .where(eq(testQuestions.testId, testId))
+      .orderBy(asc(testQuestions.n));
+    await submitQuickTest({
+      projectId,
+      testId,
+      login,
+      answers: qs.map((q, i) => ({
+        questionId: q.id,
+        answer: answers[i] ?? '',
+        choice: q.type === 'classify' ? 'True' : null,
+      })),
+    });
+  }
+
+  it('errors when nothing waits for chat grading', async () => {
+    await expect(getTestSubmission({ course: course.slug })).rejects.toThrow(/Nothing to grade/);
+  });
+
+  it('errors for a draft that was autosaved but not submitted', async () => {
+    const t = await makeTest(course.slug, 'Draft');
+    const [q] = await db
+      .select()
+      .from(testQuestions)
+      .where(eq(testQuestions.testId, t.testId))
+      .orderBy(asc(testQuestions.n));
+    await saveDraftAnswer({
+      projectId: course.id,
+      testId: t.testId,
+      login,
+      answer: { questionId: q!.id, answer: 'half done', choice: null },
+    });
+    await expect(getTestSubmission({ course: course.slug, testId: t.testId })).rejects.toThrow(
+      'has not been submitted yet',
+    );
+    await expect(getTestSubmission({ course: course.slug })).rejects.toThrow(/Nothing to grade/);
+  });
+
+  it('returns prompts, choices, model answers and the student answers of a chat submission', async () => {
+    const t = await makeTest(course.slug, 'Chat one');
+    await submit(t.testId, course.id, ['my recall answer', 'because of the lemma']);
+    const res = await getTestSubmission({ course: course.slug, testId: t.testId });
+    expect(res).toMatchObject({
+      testId: t.testId,
+      title: 'Chat one',
+      gradingStatus: 'chat',
+      othersWaiting: [],
+    });
+    expect(res.questions).toEqual([
+      {
+        n: 1,
+        type: 'recall',
+        prompt: 'Define the thing',
+        choices: null,
+        modelAnswer: 'It is the thing',
+        concept: 'thing',
+        answer: 'my recall answer',
+        choice: null,
+      },
+      {
+        n: 2,
+        type: 'classify',
+        prompt: 'A claim',
+        choices: [...(CLASSIFY_CHOICES['true-false-reason'] ?? [])],
+        modelAnswer: 'True, by the lemma',
+        concept: '',
+        answer: 'because of the lemma',
+        choice: 'True',
+      },
+    ]);
+  });
+
+  it('returns the latest chat submission with the earlier one in othersWaiting', async () => {
+    const own = await seedProject('get-two', 'course', { type: 'mixed', gradingMode: 'chat' });
+    const first = await makeTest(own.slug, 'First');
+    const second = await makeTest(own.slug, 'Second');
+    await submit(first.testId, own.id, ['a', 'b']);
+    await submit(second.testId, own.id, ['c', 'd']);
+    // Make the order independent of clock resolution.
+    await db
+      .update(testSubmissions)
+      .set({ submittedAt: new Date(Date.now() - 60_000) })
+      .where(eq(testSubmissions.testId, first.testId));
+    const res = await getTestSubmission({ course: own.slug });
+    expect(res.testId).toBe(second.testId);
+    expect(res.othersWaiting.map((o) => ({ testId: o.testId, title: o.title }))).toEqual([
+      { testId: first.testId, title: 'First' },
+    ]);
+  });
+
+  it('refuses in-app statuses without taking them over', async () => {
+    for (const status of ['queued', 'grading', 'failed'] as const) {
+      const t = await makeTest(course.slug, `Status ${status}`);
+      await db
+        .insert(testSubmissions)
+        .values({ testId: t.testId, submittedAt: new Date(), gradingStatus: status });
+      await expect(getTestSubmission({ course: course.slug, testId: t.testId })).rejects.toThrow(
+        status === 'failed' ? /use Retry/ : /graded in Quire/,
+      );
+    }
+  });
+
+  it('refuses a done submission as already graded', async () => {
+    const t = await makeTest(course.slug, 'Done');
+    await db
+      .insert(testSubmissions)
+      .values({ testId: t.testId, submittedAt: new Date(), gradingStatus: 'done' });
+    await expect(getTestSubmission({ course: course.slug, testId: t.testId })).rejects.toThrow(
+      'already graded',
+    );
+  });
+
+  it('refuses a paper test and a test of another course', async () => {
+    const [paper] = await db
+      .insert(tests)
+      .values({ projectId: course.id, kind: 'weekly', status: 'ready', title: 'Paper', format: 'paper' })
+      .returning();
+    await expect(getTestSubmission({ course: course.slug, testId: paper!.id })).rejects.toThrow('paper test');
+    const foreign = await makeTest(otherCourse.slug, 'Foreign');
+    await expect(getTestSubmission({ course: course.slug, testId: foreign.testId })).rejects.toThrow(
+      `No test ${foreign.testId} in course "${course.slug}".`,
+    );
+  });
+
+  it('refuses a research slug like a missing course', async () => {
+    await expect(getTestSubmission({ course: research.slug })).rejects.toThrow('No course found');
   });
 });

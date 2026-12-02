@@ -10,13 +10,16 @@ import {
   gradingModeOf,
   type LearnedThrough,
 } from '@quire/shared';
+import { and, desc, eq } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
 import { db } from '@/db/client';
-import type { Project, Session } from '@/db/schema';
-import { testQuestions, tests } from '@/db/schema';
+import type { Project, Session, Test, TestAnswer, TestQuestion, TestSubmission } from '@/db/schema';
+import { testQuestions, testSubmissions, tests } from '@/db/schema';
 import { type QuickTestOutput, quickQuestionRows, quickQuestionSchema } from '@/lib/ai/quick-tests';
 import { projectBase, projectMeta } from '@/lib/projects';
 import { isLearned, listSessions } from '@/lib/sessions';
+import { getSubmission } from '@/lib/test-submissions';
+import { getTest } from '@/lib/tests';
 import { resolveCourse } from './courses';
 
 /** A failure whose message is written for the model. Anything else is an internal error: log it, show a generic text. */
@@ -163,5 +166,97 @@ export async function createQuickTest(args: CreateTestArgs) {
       (gradingMode === 'chat'
         ? 'After they submit, call get_test_submission {course, testId}, then post_test_feedback.'
         : 'Quire grades it after they submit.'),
+  };
+}
+
+type LoadedTest = Test & { questions: TestQuestion[] };
+type LoadedSubmission = { submission: TestSubmission; answers: TestAnswer[] };
+
+/** A quick test of this course with its submission, or a refusal naming what is wrong. */
+async function loadSubmitted(
+  project: Project,
+  testId: string,
+): Promise<LoadedTest & { sub: LoadedSubmission }> {
+  const test = await getTest(project.id, testId);
+  if (!test) throw new QuickTestToolError(`No test ${testId} in course "${project.slug}".`);
+  if (test.format !== 'quick') {
+    throw new QuickTestToolError(
+      `Test ${testId} is a paper test; only quick tests are graded through these tools.`,
+    );
+  }
+  const sub = await getSubmission(testId);
+  if (!sub?.submission.submittedAt) {
+    throw new QuickTestToolError(`Test ${testId} has not been submitted yet.`);
+  }
+  return { ...test, sub };
+}
+
+/** Throws unless the submission waits for chat grading; in-app submissions are never taken over. */
+function assertWaitingForChat(testId: string, status: TestSubmission['gradingStatus']): void {
+  if (status === 'chat') return;
+  if (status === 'done') {
+    throw new QuickTestToolError(`Test ${testId} is already graded; feedback can be posted once.`);
+  }
+  if (status === 'failed') {
+    throw new QuickTestToolError(`Test ${testId}: grading in Quire failed; use Retry on the test page.`);
+  }
+  if (status === 'draft') throw new QuickTestToolError(`Test ${testId} has not been submitted yet.`);
+  throw new QuickTestToolError(
+    `This test is graded in Quire (status: ${status}); its feedback appears there.`,
+  );
+}
+
+const sessionRefs = (all: Session[], ids: string[]): SessionRef[] =>
+  all.filter((s) => ids.includes(s.id)).map(sessionRef);
+
+export async function getTestSubmission(args: { course: string; testId?: string }) {
+  const project = await courseOr(args.course);
+  let testId = args.testId;
+  let othersWaiting: { testId: string; title: string; submittedAt: Date | null }[] = [];
+  if (!testId) {
+    const waiting = await db
+      .select({ testId: tests.id, title: tests.title, submittedAt: testSubmissions.submittedAt })
+      .from(testSubmissions)
+      .innerJoin(tests, eq(tests.id, testSubmissions.testId))
+      .where(
+        and(
+          eq(tests.projectId, project.id),
+          eq(tests.format, 'quick'),
+          eq(testSubmissions.gradingStatus, 'chat'),
+        ),
+      )
+      .orderBy(desc(testSubmissions.submittedAt), desc(testSubmissions.id))
+      .limit(11);
+    const [latest, ...rest] = waiting;
+    if (!latest) {
+      throw new QuickTestToolError(
+        `Nothing to grade: course "${project.slug}" has no submitted quick test waiting for chat grading. Courses set to "Grading: in Quire" are graded automatically.`,
+      );
+    }
+    testId = latest.testId;
+    othersWaiting = rest;
+  }
+  const test = await loadSubmitted(project, testId);
+  assertWaitingForChat(test.id, test.sub.submission.gradingStatus);
+  const byQuestion = new Map(test.sub.answers.map((a) => [a.questionId, a]));
+  return {
+    course: { slug: project.slug, name: project.name },
+    testId: test.id,
+    title: test.title,
+    submittedAt: test.sub.submission.submittedAt,
+    gradingStatus: 'chat' as const,
+    sessions: sessionRefs(await listSessions(project.id), test.sessionIds),
+    questions: test.questions.map((q) => ({
+      n: q.n,
+      type: q.type,
+      prompt: q.body,
+      choices: q.choices,
+      modelAnswer: q.modelAnswer,
+      concept: q.concept,
+      answer: byQuestion.get(q.id)?.answer ?? '',
+      choice: byQuestion.get(q.id)?.choice ?? null,
+    })),
+    othersWaiting,
+    next: `Grade every question, then call post_test_feedback with exactly one entry per n (1-${test.questions.length}).`,
   };
 }
