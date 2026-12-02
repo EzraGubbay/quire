@@ -158,6 +158,38 @@ const CASES: Case[] = [
     kind: 'needs-session',
   },
   { label: "GET / authMode ''", method: 'GET', path: '/', env: { authMode: '' }, kind: 'needs-session' },
+  // Exact lowercase 'none' only: any other spelling keeps auth on (a typo must never open the app).
+  {
+    label: "GET / authMode 'None'",
+    method: 'GET',
+    path: '/',
+    env: { authMode: 'None' },
+    kind: 'needs-session',
+  },
+  // Exact lowercase 'none' only: any other spelling keeps auth on (a typo must never open the app).
+  {
+    label: "GET / authMode 'NONE'",
+    method: 'GET',
+    path: '/',
+    env: { authMode: 'NONE' },
+    kind: 'needs-session',
+  },
+  // Exact lowercase 'none' only: any other spelling keeps auth on (a typo must never open the app).
+  {
+    label: "GET / authMode ' none'",
+    method: 'GET',
+    path: '/',
+    env: { authMode: ' none' },
+    kind: 'needs-session',
+  },
+  // Exact lowercase 'none' only: any other spelling keeps auth on (a typo must never open the app).
+  {
+    label: "GET / authMode 'none '",
+    method: 'GET',
+    path: '/',
+    env: { authMode: 'none ' },
+    kind: 'needs-session',
+  },
   // research key
   {
     label: 'POST /research/mcp RK',
@@ -180,13 +212,20 @@ const CASES: Case[] = [
     headers: B(RK),
     kind: 'research-key',
   },
-  // No method filter today: the route itself answers 405.
+  // The research key opens only the MCP methods (GET, POST, DELETE).
   {
     label: 'PUT /research/mcp RK',
     method: 'PUT',
     path: '/research/mcp',
     headers: B(RK),
-    kind: 'research-key',
+    kind: 'needs-session',
+  },
+  {
+    label: 'HEAD /research/mcp RK',
+    method: 'HEAD',
+    path: '/research/mcp',
+    headers: B(RK),
+    kind: 'needs-session',
   },
   {
     label: 'POST /research/mcp RK [next-action]',
