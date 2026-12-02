@@ -322,6 +322,40 @@ function rehypeDirAuto() {
   };
 }
 
+/**
+ * Link and image targets come from AI output, MCP uploads and chat, all of which untrusted course material can steer,
+ * and the HTML is injected into the page. Allow-list the scheme: `href` may be http(s), mailto, or scheme-less (relative
+ * and fragment); `src` may be http(s), `data:image/*`, or scheme-less. Anything else (`javascript:`, `vbscript:`,
+ * `data:text/html`, ...) loses the attribute, so the element renders as plain text or an inert image.
+ * Entities are already decoded by the parser; browsers also ignore leading control characters and spaces and strip tabs
+ * and newlines inside a URL, so the same is done here before reading the scheme.
+ */
+const HREF_SCHEMES = new Set(['http', 'https', 'mailto']);
+const SRC_SCHEMES = new Set(['http', 'https']);
+
+// biome-ignore lint/suspicious/noControlCharactersInRegex: mirrors the URL parser's whitespace stripping
+const URL_STRIP = /[\u0000-\u0020]+/g;
+
+function isSafeUrl(value: string, schemes: Set<string>, allowDataImage: boolean): boolean {
+  const url = value.replace(URL_STRIP, '');
+  const m = /^([a-z][a-z0-9+.-]*):/i.exec(url);
+  if (!m) return true; // relative, fragment or protocol-relative: no scheme to abuse
+  const scheme = (m[1] ?? '').toLowerCase();
+  if (schemes.has(scheme)) return true;
+  return allowDataImage && scheme === 'data' && /^data:image\//i.test(url);
+}
+
+function rehypeSafeUrls() {
+  return (tree: HastRoot) => {
+    visit(tree, 'element', (node) => {
+      const props = node.properties;
+      if (!props) return;
+      if (typeof props.href === 'string' && !isSafeUrl(props.href, HREF_SCHEMES, false)) delete props.href;
+      if (typeof props.src === 'string' && !isSafeUrl(props.src, SRC_SCHEMES, true)) delete props.src;
+    });
+  };
+}
+
 const processor = unified()
   .use(remarkParse)
   .use(remarkGfm)
@@ -332,6 +366,7 @@ const processor = unified()
   .use(remarkBreaks)
   .use(remarkHighlight)
   .use(remarkRehype)
+  .use(rehypeSafeUrls)
   .use(rehypeSlug)
   .use(rehypeMathDelimiters)
   .use(rehypeBlocks)
