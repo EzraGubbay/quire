@@ -4,6 +4,8 @@ import {
   DOCUMENT_KINDS,
   ENTITY_KINDS,
   FOLDER_SCOPES,
+  type GradingMode,
+  type GradingStatus,
   LEMIDA_COMMAND_KINDS,
   LEMIDA_COMMAND_STATUSES,
   LEMIDA_FILE_STATUSES,
@@ -14,6 +16,7 @@ import {
   PROJECT_STATUSES,
   type ProjectMeta,
   QUESTION_STATUSES,
+  type QuestionType,
   READING_STATUSES,
   RUN_STATUSES,
   SESSION_KINDS,
@@ -21,11 +24,14 @@ import {
   TEST_KINDS,
   TEST_RESULTS,
   TEST_STATUSES,
+  type TestFormat,
+  type Verdict,
 } from '@quire/shared';
 import { relations, sql } from 'drizzle-orm';
 import {
   type AnyPgColumn,
   boolean,
+  check,
   customType,
   date,
   index,
@@ -35,6 +41,7 @@ import {
   pgTable,
   primaryKey,
   real,
+  smallint,
   text,
   timestamp,
   uniqueIndex,
@@ -628,6 +635,10 @@ export const tests = pgTable(
     pdfPath: text('pdf_path'),
     model: text('model'),
     error: text('error'),
+    /** 'paper' (weekly/tri-weekly, answered on paper) or 'quick' (answered in the app). Not a test_kind value. */
+    format: text('format').$type<TestFormat>().notNull().default('paper'),
+    /** Quick tests only: copied from the course when the test is created ('in-app' | 'chat'); null for paper. */
+    gradingMode: text('grading_mode').$type<GradingMode>(),
     markedAt: timestamp('marked_at', { withTimezone: true }),
     ...timestamps,
   },
@@ -648,6 +659,10 @@ export const testQuestions = pgTable(
     concept: text('concept').notNull().default(''),
     points: real('points').notNull().default(1),
     result: testResult('result'),
+    /** Quick tests only: 'recall' | 'classify'; null for paper questions. */
+    type: text('type').$type<QuestionType>(),
+    /** Classify choice set (display labels, in order); null when the question has no choices. */
+    choices: jsonb('choices').$type<string[]>(),
   },
   (t) => [index('test_questions_idx').on(t.testId, t.n)],
 );
@@ -671,6 +686,65 @@ export const rereadItems = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index('reread_items_idx').on(t.testId)],
+);
+
+/**
+ * One submission per quick test. `submitted_at` is null while the student is still answering
+ * (autosave writes test_answers against the draft row); a set `submitted_at` freezes the answers.
+ * `actor_login` is who submitted (null for the system); per-user, not a global setting.
+ */
+export const testSubmissions = pgTable(
+  'test_submissions',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    testId: uuid('test_id')
+      .notNull()
+      .references(() => tests.id, { onDelete: 'cascade' }),
+    submittedAt: timestamp('submitted_at', { withTimezone: true }),
+    actorLogin: text('actor_login'),
+    gradingStatus: text('grading_status').$type<GradingStatus>().notNull().default('draft'),
+    overall: text('overall'),
+    error: text('error'),
+    gradedAt: timestamp('graded_at', { withTimezone: true }),
+    ...timestamps,
+  },
+  (t) => [
+    uniqueIndex('test_submissions_test_uq').on(t.testId),
+    check(
+      'test_submissions_status_ck',
+      sql`"grading_status" in ('draft', 'queued', 'grading', 'done', 'failed', 'chat')`,
+    ),
+  ],
+);
+
+/** One answer per question of a submission; the grading fields are filled when the submission is graded. */
+export const testAnswers = pgTable(
+  'test_answers',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    submissionId: uuid('submission_id')
+      .notNull()
+      .references(() => testSubmissions.id, { onDelete: 'cascade' }),
+    questionId: uuid('question_id')
+      .notNull()
+      .references(() => testQuestions.id, { onDelete: 'cascade' }),
+    answer: text('answer').notNull().default(''),
+    choice: text('choice'),
+    verdict: text('verdict').$type<Verdict>(),
+    score: smallint('score'),
+    comment: text('comment'),
+    fix: text('fix'),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('test_answers_submission_question_uq').on(t.submissionId, t.questionId),
+    index('test_answers_question_idx').on(t.questionId),
+    check(
+      'test_answers_verdict_ck',
+      sql`"verdict" is null or "verdict" in ('correct', 'partial', 'incorrect')`,
+    ),
+    check('test_answers_score_ck', sql`"score" is null or "score" between 0 and 5`),
+  ],
 );
 
 /** A Quire course linked to one Lemida (Moodle) course, with its per-course sync state. */
@@ -836,6 +910,8 @@ export type AssignmentFile = typeof assignmentFiles.$inferSelect;
 export type Test = typeof tests.$inferSelect;
 export type TestQuestion = typeof testQuestions.$inferSelect;
 export type RereadItem = typeof rereadItems.$inferSelect;
+export type TestSubmission = typeof testSubmissions.$inferSelect;
+export type TestAnswer = typeof testAnswers.$inferSelect;
 export type LemidaCourse = typeof lemidaCourses.$inferSelect;
 export type NewLemidaCourse = typeof lemidaCourses.$inferInsert;
 export type LemidaFile = typeof lemidaFiles.$inferSelect;
