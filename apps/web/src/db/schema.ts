@@ -6,6 +6,8 @@ import {
   FOLDER_SCOPES,
   type GradingMode,
   type GradingStatus,
+  type IndexData,
+  type IndexKind,
   LEMIDA_COMMAND_KINDS,
   LEMIDA_COMMAND_STATUSES,
   LEMIDA_FILE_STATUSES,
@@ -858,6 +860,39 @@ export const mindMapNodes = pgTable(
     index('mind_map_nodes_parent_idx').on(t.parentId),
   ],
 );
+
+/**
+ * A course index: structured, exam-shaped data (tree, relations, graph, cards or matrix) shown in the course's
+ * Indexes tab. `key` is unique per course; `data` is validated by the kind's schema in @quire/shared before every
+ * write. `draft` is true until the student accepts or edits it; every write bumps `revision` (the put guard).
+ * `actor_login` is who last wrote it (null for MCP key callers and the system); per-row, not a global setting.
+ */
+export const courseIndexes = pgTable(
+  'course_indexes',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    key: text('key').notNull(),
+    kind: text('kind').$type<IndexKind>().notNull(),
+    title: text('title').notNull(),
+    data: jsonb('data').$type<IndexData>().notNull(),
+    draft: boolean('draft').notNull().default(true),
+    revision: integer('revision').notNull().default(1),
+    actorLogin: text('actor_login'),
+    ...timestamps,
+  },
+  (t) => [
+    uniqueIndex('course_indexes_project_key_uq').on(t.projectId, t.key),
+    check('course_indexes_kind_ck', sql`"kind" in ('tree', 'relations', 'graph', 'cards', 'matrix')`),
+    check('course_indexes_key_ck', sql`"key" ~ '^[a-z0-9][a-z0-9-]{0,63}$'`),
+    check('course_indexes_title_ck', sql`char_length("title") between 1 and 200`),
+    check('course_indexes_revision_ck', sql`"revision" >= 1`),
+    check('course_indexes_data_ck', sql`jsonb_typeof("data") = 'object'`),
+  ],
+);
+export type CourseIndexRow = typeof courseIndexes.$inferSelect;
 
 export const projectRelations = relations(projects, ({ many }) => ({
   folders: many(folders),
