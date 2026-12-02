@@ -27,6 +27,11 @@ export interface CourseSummary {
   fileCount: number;
 }
 
+/** A `list_courses` entry: the summary plus how far the student has learned (null = marker unset). */
+export interface CourseListItem extends CourseSummary {
+  learnedThrough: { lecture: number | null; recitation: number | null };
+}
+
 /** The MCP wire shape: the catalog file without its mobile-only `updatedAt`. */
 export type CourseFile = Omit<CatalogFile, 'updatedAt'>;
 
@@ -52,9 +57,14 @@ export function courseSummary(p: Project, fileCount: number): CourseSummary {
 }
 
 /** All courses with cheap per-course file counts. */
-export async function listCourses(): Promise<CourseSummary[]> {
+export async function listCourses(): Promise<CourseListItem[]> {
   const courses = await listProjects({ kind: 'course' });
-  return Promise.all(courses.map(async (p) => courseSummary(p, await countDocuments(p.id))));
+  return Promise.all(
+    courses.map(async (p) => ({
+      ...courseSummary(p, await countDocuments(p.id)),
+      learnedThrough: projectMeta(p).learnedThrough,
+    })),
+  );
 }
 
 export const courseResourceUri = (slug: string, docId: string): string =>

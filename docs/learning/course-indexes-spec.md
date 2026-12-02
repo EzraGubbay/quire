@@ -1,0 +1,75 @@
+# Course indexes: spec
+
+Status: planned. Stories L6–L8.
+
+## Problem
+
+Exam questions are retrieved through structure. Which classes relate and how, which problems reduce to which, which proof move fits which cue, which algorithm has which property. A course summary is ordered by lecture, so that structure exists only in the student's head. Plain Markdown lists of it were tried and rejected: they are hard to scan and cannot hide what has not been learned yet.
+
+## Behaviour
+
+- Each course gets an **Indexes** tab, behind the feature flag `indexes`. The tab holds any number of indexes. Each index has a **kind**, and the kind picks its view:
+
+  | Kind | View | Example use |
+  |---|---|---|
+  | `tree` | Collapsible outline: unit → section → item (definition, theorem, example, technique) with content | Lecture-by-lecture storage index |
+  | `relations` | Positioned nodes plus typed relations (proved / open / conditional), filterable by type | Complexity-class map; inclusion and separation results |
+  | `graph` | Nodes plus directed edges, each edge labelled with the idea | Reduction graph with the gadget on each arrow |
+  | `cards` | Cards with a title, a cue ("when to try it") and the move | Proof-technique catalogue; design-pattern catalogue in Idea–Algorithm–Correctness–Time form |
+  | `matrix` | Rows × columns, each cell a short value and a note | Algorithm × property table (complete, optimal, time, space) |
+
+- **Every entry carries a `unit` number**, the lecture it was introduced in. When the course's learned-through marker is set, entries with a later unit are hidden. A viewer-only "show up to lecture N" selector can narrow the view further, never widen it.
+- **Recall mode** hides each entry's content until it is clicked. A later story adds "quiz me" mode, which hides one node and asks for it.
+- Every entry can point to where it was taught: a session, and optionally a document page. The link opens that page.
+- **Corrections in place:** an Edit toggle lets the student change an entry's fields or delete it. Drafts from AI are marked "draft" until the student accepts or edits them.
+
+## Authoring
+
+- **MCP `put_course_index {course, key, kind, title, data}`** creates or replaces the index with that key. The data is validated against the kind's zod schema, and the call returns the validation errors on failure. A chat assistant drafts indexes this way from course material.
+- **MCP `get_course_index {course, key}`** returns the current data, including the student's corrections, so a redraft can preserve them.
+- An in-app "Draft from material" action is out of scope for now. Drafting happens in chat, where the material is already open.
+
+## Data (expand-only)
+
+**`course_indexes`:**
+- `id`, `project_id`
+- `key`: unique per project
+- `kind`: text check
+- `title`
+- `data` (jsonb)
+- `draft`: boolean
+- `actor_login`
+- `created_at`, `updated_at`
+
+The data schemas are zod schemas in `packages/shared`, one per kind:
+- `tree`: `units[{unit, title, sub?, sections[{title, items[{type, title, body}]}]}]`
+- `relations`: `nodes[{id, label, sub?, unit, x, y, w?, h?, body?}]` and `relations[{id, type: proved|open|conditional, unit, nodes[], title, why, where?}]`
+- `graph`: `nodes[{id, label, unit, body?}]` and `edges[{from, to, unit, label, body?}]`
+- `cards`: `cards[{unit, title, cue, body, where?, fields?: Record<string,string>}]`
+- `matrix`: `rows[{id, label, unit}]`, `cols[{id, label}]`, `cells[{row, col, value, note?}]`
+
+Text fields support Markdown and math, rendered with the existing renderer.
+
+## Views
+
+- These are client components under `components/indexes/`.
+- `tree` and `cards` are plain HTML.
+- `relations` and `graph` use SVG with the mind map's pan and zoom pattern. Node positions come from the data; when positions are missing, `graph` lays nodes out with d3-force, which is already a dependency.
+- `matrix` is an HTML table with sticky headers.
+- The views work at phone width: they collapse to a single column, and the SVG views pan.
+
+## Stories
+
+- **L6:** the migration, the zod schemas and the MCP put/get tools, with golden tests.
+- **L7:** the Indexes tab and route, `tree` and `relations` views, the learned-through gate and recall mode.
+- **L8:** the `graph`, `cards` and `matrix` views, and Edit in place (with an accept-draft action).
+
+## Tests
+
+- **Unit:** schema validation per kind; the gating filter.
+- **Component:** each view renders a synthetic index; recall mode hides and reveals content.
+- **e2e:** put an index through the MCP route, open the tab, see later units hidden after setting the marker.
+
+## Out of scope
+
+Deriving indexes from the mind map or the notes graph; collaboration; export.

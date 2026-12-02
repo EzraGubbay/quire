@@ -1,18 +1,13 @@
 import NextAuth, { type NextAuthConfig } from 'next-auth';
 import GitHub from 'next-auth/providers/github';
+import { isAllowedLogin } from '@/lib/allowed-login';
 
 export const AUTH_MODE = (process.env.AUTH_MODE ?? 'none') as 'none' | 'github';
 export const ALLOWED_GITHUB_LOGIN = process.env.ALLOWED_GITHUB_LOGIN ?? '';
 export const githubConfigured = Boolean(process.env.AUTH_GITHUB_ID && process.env.AUTH_GITHUB_SECRET);
 
-/** True when a GitHub login may use this app: exactly one account, compared case-insensitively. */
-export function isAllowedLogin(login: unknown): boolean {
-  return (
-    typeof login === 'string' &&
-    login.length > 0 &&
-    login.toLowerCase() === ALLOWED_GITHUB_LOGIN.toLowerCase()
-  );
-}
+// Moved to @/lib/allowed-login (S2.3c); re-exported so any old import of it from here keeps working.
+export { isAllowedLogin };
 
 const config: NextAuthConfig = {
   trustHost: true,
@@ -20,7 +15,7 @@ const config: NextAuthConfig = {
   providers: [GitHub],
   callbacks: {
     signIn({ profile }) {
-      return isAllowedLogin(profile?.login);
+      return isAllowedLogin(profile?.login, ALLOWED_GITHUB_LOGIN);
     },
     jwt({ token, profile }) {
       if (profile?.login) token.login = profile.login;

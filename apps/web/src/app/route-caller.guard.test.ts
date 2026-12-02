@@ -111,6 +111,19 @@ function guardProblem(stmts: readonly ts.Statement[], reqName: string, cap: stri
   return null;
 }
 
+/** True when the statement is `const x = await <own>(...)` or `await <own>(...)`: a top-level, unconditional call. */
+function ownCheckIsFirstUnconditional(stmt: ts.Statement | undefined, own: string): boolean {
+  let e: ts.Expression | undefined;
+  if (stmt && ts.isVariableStatement(stmt)) {
+    const decls = stmt.declarationList.declarations;
+    e = decls.length === 1 ? decls[0]?.initializer : undefined;
+  } else if (stmt && ts.isExpressionStatement(stmt)) {
+    e = stmt.expression;
+  }
+  while (e && (ts.isAwaitExpression(e) || ts.isParenthesizedExpression(e))) e = e.expression;
+  return !!e && ts.isCallExpression(e) && isIdent(e.expression, own);
+}
+
 function checkRoute(rel: string, src: string): Result {
   const sf = parse(rel, src);
   const problems: string[] = [];
@@ -149,12 +162,20 @@ function checkRoute(rel: string, src: string): Result {
           else
             problems.push(`${d.name.text}: exported as a variable; use a function declaration or an alias`);
         } else if (ts.isObjectBindingPattern(d.name) && allowed.length > 0) {
-          for (const el of d.name.elements)
-            if (isIdent(el.name) && METHODS.has(el.name.text)) {
-              if (allowed.includes(el.name.text)) allowedSeen.push(el.name.text);
-              else
-                problems.push(`${el.name.text}: destructured export is only allowed for allowlisted routes`);
-            }
+          // Allowlisted files may destructure, but only exactly the listed identifiers: plain `{ GET, POST }`,
+          // with no rename, default, rest or nested pattern that could bind a handler the sweep cannot see.
+          for (const el of d.name.elements) {
+            const plain = isIdent(el.name) && !el.propertyName && !el.initializer && !el.dotDotDotToken;
+            if (!plain)
+              problems.push(
+                'destructured export must be plain identifiers (no rename, default, rest or nesting)',
+              );
+            else if (allowed.includes(el.name.text)) allowedSeen.push(el.name.text);
+            else
+              problems.push(
+                `${el.name.text}: destructured export is only allowed for listed allowlisted handlers`,
+              );
+          }
         } else if (!isIdent(d.name)) {
           problems.push('exported destructuring hides handlers; use function declarations');
         }
@@ -181,9 +202,10 @@ function checkRoute(rel: string, src: string): Result {
       if (containsCall(body, GUARD))
         problems.push(`${method}: allowlisted but calls ${GUARD}; remove it from ALLOWED`);
       const own = OWN_CHECK[rel];
-      const firstStmt = body.statements[0];
-      if (own && !(firstStmt && containsCall(firstStmt, own)))
-        problems.push(`${method}: its own check ${own}(...) must be the first statement`);
+      if (own && !ownCheckIsFirstUnconditional(body.statements[0], own))
+        problems.push(
+          `${method}: its own check ${own}(...) must be the first statement, called unconditionally ("const x = await ${own}()")`,
+        );
       continue;
     }
     handlers.push({ method, kind: 'guarded' });
@@ -393,6 +415,39 @@ describe('route handler caller guard', () => {
       'export async function POST() {\n  const login = await currentWebLogin();\n  return new Response(String(login));\n}';
     expect(checkRoute('api/mobile/pairing-codes/route.ts', late).problems.length).toBeGreaterThan(0);
     expect(checkRoute('api/mobile/pairing-codes/route.ts', first).problems).toEqual([]);
+  });
+
+  it.each([
+    ['if (false)', 'if (false) await currentWebLogin();'],
+    ['short-circuit', 'const login = false && (await currentWebLogin());'],
+    ['ternary', 'const login = flag ? await currentWebLogin() : null;'],
+    ['inside a block', '{ await currentWebLogin(); }'],
+    ['inside a try', 'try { await currentWebLogin(); } catch {}'],
+  ])('the checker rejects a conditional pairing-codes own check: %s', (_n, stmt) => {
+    const src = `export async function POST() {\n  ${stmt}\n  return new Response('x');\n}`;
+    expect(checkRoute('api/mobile/pairing-codes/route.ts', src).problems.length).toBeGreaterThan(0);
+  });
+
+  it('the checker accepts a bare awaited pairing-codes own check', () => {
+    const src = "export async function POST() {\n  await currentWebLogin();\n  return new Response('x');\n}";
+    expect(checkRoute('api/mobile/pairing-codes/route.ts', src).problems).toEqual([]);
+  });
+
+  it.each([
+    ['nested destructure', 'export const { GET, POST, x: { PUT } } = handlers;'],
+    ['renamed binding', 'export const { GET, POST: PUT } = handlers;'],
+    ['default value', 'export const { GET, POST = fallback } = handlers;'],
+    ['rest element', 'export const { GET, ...rest } = handlers;'],
+    ['extra non-method name', 'export const { GET, POST, extra } = handlers;'],
+    ['method not in the allowlist', 'export const { GET, POST, DELETE } = handlers;'],
+  ])('the checker rejects a non-exact allowlisted destructure: %s', (_n, src) => {
+    expect(checkRoute('api/auth/[...nextauth]/route.ts', src).problems.length).toBeGreaterThan(0);
+  });
+
+  it('the checker accepts the exact allowlisted destructure', () => {
+    const r = checkRoute('api/auth/[...nextauth]/route.ts', 'export const { GET, POST } = handlers;');
+    expect(r.problems).toEqual([]);
+    expect(r.handlers.map((h) => h.method).sort()).toEqual(['GET', 'POST']);
   });
 
   it('the checker rejects an allowlisted handler that also uses the guard', () => {

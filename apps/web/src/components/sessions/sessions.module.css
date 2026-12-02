@@ -388,3 +388,31 @@
   color: var(--eg-muted);
   font-size: 12px;
 }
+
+/* Learned-through marker: the toggle on each row, and dimming for sessions after the marker. */
+.learnedBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  padding: 4px 10px;
+  border: 1px solid var(--eg-rule);
+  border-radius: 999px;
+  background: none;
+  color: var(--eg-muted);
+  font: 500 12px / 1 var(--eg-font-ui);
+  appearance: none;
+  cursor: pointer;
+}
+.learnedBtn:hover {
+  color: var(--eg-text);
+  background: var(--eg-surface-2);
+}
+.learnedBtn[data-active] {
+  color: var(--eg-accent-text);
+  border-color: var(--eg-accent);
+}
+.row[data-learned="no"] .rowMain,
+.row[data-learned="no"] .rowDecks {
+  opacity: 0.55;
+}

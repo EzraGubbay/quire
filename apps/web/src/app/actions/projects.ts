@@ -1,14 +1,23 @@
 'use server';
 
-import { courseCreateSchema, parseCourseLinks, projectCreateSchema, projectMetaSchema } from '@quire/shared';
+import {
+  courseCreateSchema,
+  parseCourseLinks,
+  projectCreateSchema,
+  projectMetaSchema,
+  SESSION_KINDS,
+  type SessionKind,
+} from '@quire/shared';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import {
   createCourse,
   createProject,
   getProjectById,
+  getProjectBySlug,
   homeFor,
   projectBase,
+  setLearnedThrough,
   setProjectStatus,
   updateProject,
 } from '@/lib/projects';
@@ -62,7 +71,8 @@ export async function updateCourseMetaAction(_prev: ActionState, formData: FormD
   const id = String(formData.get('id') ?? '');
   const project = await getProjectById(id);
   if (!project) return { error: 'Course not found' };
-  const meta = projectMetaSchema.safeParse({
+  // learnedThrough is not a form field: omit it so the merge in updateProject keeps the stored marker.
+  const meta = projectMetaSchema.omit({ learnedThrough: true }).safeParse({
     type: formData.get('type') ?? 'mixed',
     code: formData.get('code') ?? '',
     semester: formData.get('semester') ?? '',
@@ -86,4 +96,25 @@ export async function archiveProjectAction(id: string): Promise<void> {
   await requireSession();
   await setProjectStatusAction(id, 'archived');
   redirect('/');
+}
+
+/**
+ * Sets (or, with null, clears) the "learned through" marker for one session kind. Dedicated action so the
+ * course-details form never has to carry the marker.
+ */
+export async function setLearnedThroughAction(
+  slug: string,
+  kind: SessionKind,
+  number: number | null,
+): Promise<ActionState> {
+  await requireSession();
+  if (!SESSION_KINDS.includes(kind)) return { error: 'Unknown session kind' };
+  if (number !== null && (!Number.isInteger(number) || number < 0 || number > 999)) {
+    return { error: 'Invalid session number' };
+  }
+  const project = await getProjectBySlug(slug);
+  if (!project || project.kind !== 'course') return { error: 'Course not found' };
+  await setLearnedThrough(project.id, kind, number);
+  revalidatePath(projectBase(project), 'layout');
+  return { ok: true };
 }
