@@ -1,6 +1,6 @@
 # Course indexes: spec
 
-Status: L6 and L7 are built; L8 is planned.
+Status: L6, L7 and L8 are built.
 
 ## Problem
 
@@ -85,7 +85,16 @@ Text fields support Markdown and math, rendered with the existing renderer.
 
 - **L6:** the migration, the zod schemas and the MCP put/get tools, with golden tests.
 - **L7 (built):** the Indexes tab and route, `tree` and `relations` views (the map plus a relation list with a type filter), the learned-through gate and recall mode. A kind without a view yet, such as the L8 kinds, falls back to a plain outline of its entries.
-- **L8:** the `graph` (built), `cards` (built) and `matrix` (built) views, and Edit in place (with an accept-draft action).
+- **L8 (built):** the `graph`, `cards` and `matrix` views, and Edit in place with an accept-draft action.
+
+## Corrections in place
+
+- **Edit mode.** The header has an Edit toggle (`aria-pressed`, with the words "Edit: on" or "Edit: off"). It is off on every visit and never stored. The Edit buttons appear only while it is on, and only when the `indexes.edit` flag is on for the device. That flag defaults to on for phone and desktop: corrections are short, and the phone is where indexes are studied and mistakes are noticed. Setting it off turns editing off in the UI and refuses it on the server.
+- **Accept draft.** A draft shows an Accept draft button that sends the revision the student is looking at. If a newer draft arrived from chat, the accept is refused as stale and the student reloads and reviews it first.
+- **What can be edited.** Titles, labels, text, Markdown, units, "where it was taught" links, a card's ordered fields, and a matrix cell's value and note (an empty cell is created by giving it a value). Ids, positions and structure never change, and entries are not added here: adding happens in chat. A unit, relation node, graph node, matrix row or card can be deleted. Deleting a node or row also removes the visible relations, edges or cells that use it, and the confirmation says how many. A delete is refused while entries from later lectures still use the node, because hidden data is never dropped.
+- **Patches, not replacements.** The editor sends one entry's change, not the index. The server applies it to the full data under a row lock, so entries the learned-through marker hides are carried over untouched. The editor sends the entry as it read it (`base`) so the server can tell whether it changed meanwhile.
+- **Conflicts.** If the entry changed elsewhere, the editor shows the current version beside the student's text with "Keep mine" (save over it) and "Use current" (drop the edit). If a new draft arrived while editing, the form keeps its text, Reload fetches the new draft, and the next save is checked entry by entry. Editing a draft also accepts it. The assistant's put is then refused unless it passes the current revision, so it reads the student's corrections first.
+- **Unit past the marker.** Saving is allowed, and the form warns first that the entry will stay hidden until that lecture is learned (and that a node's links will be hidden too).
 
 ## Tests
 
