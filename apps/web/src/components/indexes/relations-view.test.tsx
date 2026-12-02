@@ -98,15 +98,16 @@ describe('RelationsView', () => {
       within(screen.getByTestId('relation-detail')).getByRole('button', { name: /Alpha implies Beta/ }),
     );
     expect(container.innerHTML).not.toContain('why-one');
-    fireEvent.click(screen.getByRole('button', { name: 'Show why' }));
-    expect(screen.getByText('why-one')).toBeTruthy();
+    // The list item for the relation shares the reveal state, so open it from the detail panel.
+    fireEvent.click(within(screen.getByTestId('relation-detail')).getByRole('button', { name: 'Show why' }));
+    expect(within(screen.getByTestId('relation-detail')).getByText('why-one')).toBeTruthy();
   });
 
   it('shows answers directly with recall off', () => {
     stubStorage(new Map([[RECALL_STORAGE_KEY, '0']]));
     mount();
     fireEvent.click(screen.getByRole('button', { name: 'Proved relation: Alpha implies Beta' }));
-    expect(screen.getByText('why-one')).toBeTruthy();
+    expect(within(screen.getByTestId('relation-detail')).getByText('why-one')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Show why' })).toBeNull();
   });
 
