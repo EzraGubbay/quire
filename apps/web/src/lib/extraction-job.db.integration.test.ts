@@ -5,7 +5,8 @@
 // The worker claims the oldest due job of a registered type, and other test files in the same run enqueue `extract`
 // jobs too. So each tick here moves only this test's own job to a run-unique type and registers the handler under
 // that type: the real handler, the real worker and its dead/last_error path are exercised, and no other file's job
-// is ever claimed (nor is this one claimed by another file). Rows are this run's own and are deleted afterwards.
+// is ever claimed. Every test also runs in a rolled-back transaction, so nothing it queues is visible to another
+// worker before that retype, and nothing is left behind.
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
@@ -18,10 +19,42 @@ import { tinyPdf } from '@/lib/testing/tiny-pdf';
 import { para, sp, tinyPptx } from '@/lib/testing/tiny-pptx';
 
 vi.mock('next/server', () => ({ after: vi.fn() }));
+// Each test runs inside a transaction that is rolled back (see `inTx`): `db` routes to it while it is open, so the
+// extract jobs a test queues are never committed and no job worker on the same database (another test file's, or a
+// dev server's) can claim them mid-test.
+const scope = vi.hoisted(() => ({ tx: undefined as object | undefined }));
+vi.mock('@/db/client', async (orig) => {
+  const real = await orig<typeof import('@/db/client')>();
+  const routed = new Proxy({} as typeof real.db, {
+    get(_t, prop) {
+      const target = (scope.tx ?? real.db) as unknown as Record<string | symbol, unknown>;
+      const v = target[prop];
+      return typeof v === 'function' ? (v as (...a: unknown[]) => unknown).bind(target) : v;
+    },
+  });
+  return { ...real, db: routed };
+});
 
 const run = process.env.QUIRE_DB_TESTS === '1' && !!process.env.DATABASE_URL;
 const RUN = randomUUID().slice(0, 8);
 const projectIds: string[] = [];
+class Rollback extends Error {}
+/** Run `fn` with `db` routed to a transaction that is always rolled back (an assertion failure still propagates). */
+async function inTx(fn: () => Promise<void>): Promise<void> {
+  try {
+    await db.transaction(async (tx) => {
+      scope.tx = tx;
+      try {
+        await fn();
+      } finally {
+        scope.tx = undefined;
+      }
+      throw new Rollback();
+    });
+  } catch (e) {
+    if (!(e instanceof Rollback)) throw e;
+  }
+}
 let tmp = '';
 const sha = (b: Uint8Array) => createHash('sha256').update(b).digest('hex');
 const slide = (text: string, show = true) => ({ shapes: [sp([para(text)])], show });
@@ -101,150 +134,158 @@ describe.skipIf(!run)('extract job (integration)', () => {
         )
     )[0];
 
-  it('attachPdf queues one job and the worker fills page_extractions without touching document_pages', async () => {
-    const { attachPdf } = await import('./documents');
-    const { PPTX_READER_VERSION } = await import('@/core/extraction/pptx');
-    const pptx = tinyPptx([slide('alpha'), slide('hidden', false), slide('beta')]);
-    const { projectId, docId } = await deck(pptx);
-    await attachPdf(projectId, docId, pdfOf(2));
-    const before = await db.select().from(documentPages).where(eq(documentPages.documentId, docId));
-    expect(before).toHaveLength(2);
+  it('attachPdf queues one job and the worker fills page_extractions without touching document_pages', () =>
+    inTx(async () => {
+      const { attachPdf } = await import('./documents');
+      const { PPTX_READER_VERSION } = await import('@/core/extraction/pptx');
+      const pptx = tinyPptx([slide('alpha'), slide('hidden', false), slide('beta')]);
+      const { projectId, docId } = await deck(pptx);
+      await attachPdf(projectId, docId, pdfOf(2));
+      const before = await db.select().from(documentPages).where(eq(documentPages.documentId, docId));
+      expect(before).toHaveLength(2);
 
-    const queued = await db
-      .select()
-      .from(jobs)
-      .where(
-        sql`${jobs.type} in ('extract', ${`extract-it-${RUN}`}) and ${jobs.payload}->>'documentId' = ${docId}`,
-      );
-    expect(queued).toHaveLength(1);
-    expect(queued[0]?.payload).toEqual({ documentId: docId, requestedBy: 'system' });
+      const queued = await db
+        .select()
+        .from(jobs)
+        .where(
+          sql`${jobs.type} in ('extract', ${`extract-it-${RUN}`}) and ${jobs.payload}->>'documentId' = ${docId}`,
+        );
+      expect(queued).toHaveLength(1);
+      expect(queued[0]?.payload).toEqual({ documentId: docId, requestedBy: 'system' });
 
-    expect(await tickOnce(docId)).toBe('ran');
-    expect((await jobFor(docId))?.status).toBe('done');
+      expect(await tickOnce(docId)).toBe('ran');
+      expect((await jobFor(docId))?.status).toBe('done');
 
-    const p = await db
-      .select()
-      .from(pageExtractions)
-      .where(and(eq(pageExtractions.documentId, docId), eq(pageExtractions.extractor, 'pptx-v1')))
-      .orderBy(pageExtractions.pageNo);
-    expect(p.map((r) => [r.version, r.pageNo, r.text, r.sourceHash])).toEqual([
-      [PPTX_READER_VERSION, 1, 'alpha', sha(pptx)],
-      [PPTX_READER_VERSION, 2, 'beta', sha(pptx)],
-    ]);
-    const base = await db
-      .select()
-      .from(pageExtractions)
-      .where(and(eq(pageExtractions.documentId, docId), eq(pageExtractions.extractor, 'pdf-v1')))
-      .orderBy(pageExtractions.pageNo);
-    expect(base.map((r) => r.pageNo)).toEqual([1, 2]);
-
-    const after = await db.select().from(documentPages).where(eq(documentPages.documentId, docId));
-    expect(after).toEqual(before);
-  });
-
-  it('a deck whose slide count differs from its PDF ends dead with a readable skip reason', async () => {
-    const { attachPdf } = await import('./documents');
-    const { projectId, docId } = await deck(tinyPptx([slide('a'), slide('b')]));
-    await attachPdf(projectId, docId, pdfOf(3));
-    expect(await tickOnce(docId)).toBe('ran');
-    const job = await jobFor(docId);
-    expect(job?.status).toBe('dead');
-    expect(job?.lastError).toBe('ExtractionSkipped: slide_count_mismatch: visible 2, PDF pages 3');
-    expect(await db.select().from(pageExtractions).where(eq(pageExtractions.documentId, docId))).toEqual([]);
-  });
-
-  it('a PDF-only course deck is extracted as pdf-v2 with a pdf-v1 baseline, and document_pages is untouched', async () => {
-    const { storeFile } = await import('@/lib/files');
-    const { enqueueExtraction } = await import('@/core/extraction/enqueue');
-    const { PDF_V2_VERSION } = await import('@/core/extraction/pdf-v2');
-    const [p] = await db
-      .insert(projects)
-      .values({ slug: `extract-it-${RUN}-${projectIds.length}`, name: 'it', kind: 'course' })
-      .returning();
-    if (!p) throw new Error('no project');
-    projectIds.push(p.id);
-    const pdf = pdfOf(3);
-    const [d] = await db
-      .insert(documents)
-      .values({ projectId: p.id, kind: 'pdf', title: 'plain', fileSize: pdf.byteLength, pageCount: 3 })
-      .returning();
-    if (!d) throw new Error('no doc');
-    const filePath = await storeFile(p.id, d.id, 'pdf', pdf);
-    await db.update(documents).set({ filePath }).where(eq(documents.id, d.id));
-    await db
-      .insert(documentPages)
-      .values([1, 2, 3].map((n) => ({ documentId: d.id, pageNo: n, text: `legacy ${n}` })));
-    const before = await db.select().from(documentPages).where(eq(documentPages.documentId, d.id));
-
-    const queued = await enqueueExtraction(db, { ...d, filePath });
-    expect(queued).toMatchObject({ queued: true, created: true });
-    expect(await tickOnce(d.id)).toBe('ran');
-    expect((await jobFor(d.id))?.status).toBe('done');
-
-    const rows = (extractor: 'pdf-v2' | 'pdf-v1') =>
-      db
+      const p = await db
         .select()
         .from(pageExtractions)
-        .where(and(eq(pageExtractions.documentId, d.id), eq(pageExtractions.extractor, extractor)))
+        .where(and(eq(pageExtractions.documentId, docId), eq(pageExtractions.extractor, 'pptx-v1')))
         .orderBy(pageExtractions.pageNo);
-    const v2 = await rows('pdf-v2');
-    const v1 = await rows('pdf-v1');
-    expect(v2.map((r) => [r.version, r.pageNo, r.text, r.sourceHash])).toEqual(
-      [1, 2, 3].map((n) => [PDF_V2_VERSION, n, `pdf page ${n}`, sha(pdf)]),
-    );
-    expect(v1.map((r) => [r.version, r.pageNo, r.text, r.sourceHash])).toEqual(
-      [1, 2, 3].map((n) => [1, n, `pdf page ${n}`, sha(pdf)]),
-    );
-    expect(await db.select().from(documentPages).where(eq(documentPages.documentId, d.id))).toEqual(before);
-  });
+      expect(p.map((r) => [r.version, r.pageNo, r.text, r.sourceHash])).toEqual([
+        [PPTX_READER_VERSION, 1, 'alpha', sha(pptx)],
+        [PPTX_READER_VERSION, 2, 'beta', sha(pptx)],
+      ]);
+      const base = await db
+        .select()
+        .from(pageExtractions)
+        .where(and(eq(pageExtractions.documentId, docId), eq(pageExtractions.extractor, 'pdf-v1')))
+        .orderBy(pageExtractions.pageNo);
+      expect(base.map((r) => r.pageNo)).toEqual([1, 2]);
 
-  it('a course PDF uploaded through createDeckDocument queues exactly one pdf-v2 job at upload', async () => {
-    const { createDeckDocument } = await import('./documents');
-    const { PDF_V2_VERSION } = await import('@/core/extraction/pdf-v2');
-    const [p] = await db
-      .insert(projects)
-      .values({ slug: `extract-it-${RUN}-${projectIds.length}`, name: 'it', kind: 'course' })
-      .returning();
-    if (!p) throw new Error('no project');
-    projectIds.push(p.id);
-    const doc = await createDeckDocument(p.id, { fileName: 'lecture.pdf', data: pdfOf(2) });
-    const queued = await db
-      .select()
-      .from(jobs)
-      .where(
-        sql`${jobs.type} in ('extract', ${`extract-it-${RUN}`}) and ${jobs.payload}->>'documentId' = ${doc.id}`,
+      const after = await db.select().from(documentPages).where(eq(documentPages.documentId, docId));
+      expect(after).toEqual(before);
+    }));
+
+  it('a deck whose slide count differs from its PDF ends dead with a readable skip reason', () =>
+    inTx(async () => {
+      const { attachPdf } = await import('./documents');
+      const { projectId, docId } = await deck(tinyPptx([slide('a'), slide('b')]));
+      await attachPdf(projectId, docId, pdfOf(3));
+      expect(await tickOnce(docId)).toBe('ran');
+      const job = await jobFor(docId);
+      expect(job?.status).toBe('dead');
+      expect(job?.lastError).toBe('ExtractionSkipped: slide_count_mismatch: visible 2, PDF pages 3');
+      expect(await db.select().from(pageExtractions).where(eq(pageExtractions.documentId, docId))).toEqual(
+        [],
       );
-    expect(queued).toHaveLength(1);
-    expect(queued[0]?.dedupeKey).toBe(`extract:${doc.id}:pdf-v2:${PDF_V2_VERSION}`);
-    expect(queued[0]?.payload).toEqual({ documentId: doc.id, requestedBy: 'system' });
-  });
+    }));
 
-  it('a research PDF uploaded through createPdfDocument queues nothing', async () => {
-    const { createPdfDocument } = await import('./documents');
-    const [p] = await db
-      .insert(projects)
-      .values({ slug: `extract-it-${RUN}-${projectIds.length}`, name: 'it', kind: 'research' })
-      .returning();
-    if (!p) throw new Error('no project');
-    projectIds.push(p.id);
-    const doc = await createPdfDocument(p.id, { fileName: 'paper.pdf', data: pdfOf(2) });
-    expect(await jobFor(doc.id)).toBeUndefined();
-  });
+  it('a PDF-only course deck is extracted as pdf-v2 with a pdf-v1 baseline, and document_pages is untouched', () =>
+    inTx(async () => {
+      const { storeFile } = await import('@/lib/files');
+      const { enqueueExtraction } = await import('@/core/extraction/enqueue');
+      const { PDF_V2_VERSION } = await import('@/core/extraction/pdf-v2');
+      const [p] = await db
+        .insert(projects)
+        .values({ slug: `extract-it-${RUN}-${projectIds.length}`, name: 'it', kind: 'course' })
+        .returning();
+      if (!p) throw new Error('no project');
+      projectIds.push(p.id);
+      const pdf = pdfOf(3);
+      const [d] = await db
+        .insert(documents)
+        .values({ projectId: p.id, kind: 'pdf', title: 'plain', fileSize: pdf.byteLength, pageCount: 3 })
+        .returning();
+      if (!d) throw new Error('no doc');
+      const filePath = await storeFile(p.id, d.id, 'pdf', pdf);
+      await db.update(documents).set({ filePath }).where(eq(documents.id, d.id));
+      await db
+        .insert(documentPages)
+        .values([1, 2, 3].map((n) => ({ documentId: d.id, pageNo: n, text: `legacy ${n}` })));
+      const before = await db.select().from(documentPages).where(eq(documentPages.documentId, d.id));
 
-  it('a PDF without an original (a paper) queues nothing', async () => {
-    const { attachPdf } = await import('./documents');
-    const [p] = await db
-      .insert(projects)
-      .values({ slug: `extract-it-${RUN}-${projectIds.length}`, name: 'it', kind: 'research' })
-      .returning();
-    if (!p) throw new Error('no project');
-    projectIds.push(p.id);
-    const [d] = await db
-      .insert(documents)
-      .values({ projectId: p.id, kind: 'pdf', title: 'paper' })
-      .returning();
-    if (!d) throw new Error('no doc');
-    await attachPdf(p.id, d.id, pdfOf(1));
-    expect(await jobFor(d.id)).toBeUndefined();
-  });
+      const queued = await enqueueExtraction(db, { ...d, filePath });
+      expect(queued).toMatchObject({ queued: true, created: true });
+      expect(await tickOnce(d.id)).toBe('ran');
+      expect((await jobFor(d.id))?.status).toBe('done');
+
+      const rows = (extractor: 'pdf-v2' | 'pdf-v1') =>
+        db
+          .select()
+          .from(pageExtractions)
+          .where(and(eq(pageExtractions.documentId, d.id), eq(pageExtractions.extractor, extractor)))
+          .orderBy(pageExtractions.pageNo);
+      const v2 = await rows('pdf-v2');
+      const v1 = await rows('pdf-v1');
+      expect(v2.map((r) => [r.version, r.pageNo, r.text, r.sourceHash])).toEqual(
+        [1, 2, 3].map((n) => [PDF_V2_VERSION, n, `pdf page ${n}`, sha(pdf)]),
+      );
+      expect(v1.map((r) => [r.version, r.pageNo, r.text, r.sourceHash])).toEqual(
+        [1, 2, 3].map((n) => [1, n, `pdf page ${n}`, sha(pdf)]),
+      );
+      expect(await db.select().from(documentPages).where(eq(documentPages.documentId, d.id))).toEqual(before);
+    }));
+
+  it('a course PDF uploaded through createDeckDocument queues exactly one pdf-v2 job at upload', () =>
+    inTx(async () => {
+      const { createDeckDocument } = await import('./documents');
+      const { PDF_V2_VERSION } = await import('@/core/extraction/pdf-v2');
+      const [p] = await db
+        .insert(projects)
+        .values({ slug: `extract-it-${RUN}-${projectIds.length}`, name: 'it', kind: 'course' })
+        .returning();
+      if (!p) throw new Error('no project');
+      projectIds.push(p.id);
+      const doc = await createDeckDocument(p.id, { fileName: 'lecture.pdf', data: pdfOf(2) });
+      const queued = await db
+        .select()
+        .from(jobs)
+        .where(
+          sql`${jobs.type} in ('extract', ${`extract-it-${RUN}`}) and ${jobs.payload}->>'documentId' = ${doc.id}`,
+        );
+      expect(queued).toHaveLength(1);
+      expect(queued[0]?.dedupeKey).toBe(`extract:${doc.id}:pdf-v2:${PDF_V2_VERSION}`);
+      expect(queued[0]?.payload).toEqual({ documentId: doc.id, requestedBy: 'system' });
+    }));
+
+  it('a research PDF uploaded through createPdfDocument queues nothing', () =>
+    inTx(async () => {
+      const { createPdfDocument } = await import('./documents');
+      const [p] = await db
+        .insert(projects)
+        .values({ slug: `extract-it-${RUN}-${projectIds.length}`, name: 'it', kind: 'research' })
+        .returning();
+      if (!p) throw new Error('no project');
+      projectIds.push(p.id);
+      const doc = await createPdfDocument(p.id, { fileName: 'paper.pdf', data: pdfOf(2) });
+      expect(await jobFor(doc.id)).toBeUndefined();
+    }));
+
+  it('a PDF without an original (a paper) queues nothing', () =>
+    inTx(async () => {
+      const { attachPdf } = await import('./documents');
+      const [p] = await db
+        .insert(projects)
+        .values({ slug: `extract-it-${RUN}-${projectIds.length}`, name: 'it', kind: 'research' })
+        .returning();
+      if (!p) throw new Error('no project');
+      projectIds.push(p.id);
+      const [d] = await db
+        .insert(documents)
+        .values({ projectId: p.id, kind: 'pdf', title: 'paper' })
+        .returning();
+      if (!d) throw new Error('no doc');
+      await attachPdf(p.id, d.id, pdfOf(1));
+      expect(await jobFor(d.id)).toBeUndefined();
+    }));
 });
