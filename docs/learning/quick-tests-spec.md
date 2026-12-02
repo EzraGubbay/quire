@@ -12,8 +12,8 @@ Today's tests are printed or exported as PDFs, answered on paper, and marked by 
 - The Tests tab gains a **Quick test** button next to Weekly and Tri-weekly.
 - The dialog picks sessions. It pre-selects the latest learned session; only learned sessions can be chosen (`learned-through-spec.md`). It shows the usual cost estimate.
 - Generation produces **five questions**:
-  - **Two or three recall questions:** a definition, a theorem statement, or the one key move of a proof.
-  - **Two classify questions** in the course's exam format. Each classify question has a claim, a fixed choice set, and a free-text justification.
+  - **Three recall questions:** a definition, a theorem statement, or the one key move of a proof. Two are accepted when one classify question needs the room.
+  - **Two classify questions** in the course's exam format. Each classify question has a claim, a fixed choice set, and a free-text justification. The choice set is filled in by the server from the course's classify format, never by the model.
 - The choice set depends on the course's **classify format**, a course setting with these defaults per course type:
 
   | Course type | Classify format | Choices |
@@ -23,6 +23,7 @@ Today's tests are printed or exported as PDFs, answered on paper, and marked by 
   | practical | `design` | no choices; the answer is written under Idea / Algorithm / Correctness / Time headings |
 
   Each course can override the default in its settings.
+- A quick test is stored as a `weekly` test with `format = 'quick'`. The `test_kind` enum gains no new value, and concepts missed in quick tests feed later weekly tests.
 - There is no multiple choice beyond the classify choice set.
 - Questions use only material from the selected sessions. They may reuse earlier learned sessions for contrast, but never later ones.
 
@@ -40,7 +41,7 @@ Today's tests are printed or exported as PDFs, answered on paper, and marked by 
   - a **fix**: the single change that recovers the most points.
 
   The test also gets an **overall** line.
-- Grading uses a new model setting, `models.testGrade`, and goes through the existing budget check and usage ledger. The task name is `test-grade`.
+- Grading uses an optional model setting, `models.testGrade`. When it is unset, grading falls back to the weekly-test model, so a Claude-only setup never gets a GPT default. It goes through the existing budget check and usage ledger. The task name is `test-grade`.
 - When grading finishes:
   - feedback appears under each question, and the Tests list shows the score;
   - verdicts map onto the existing `test_questions.result` (correct → pass, partial → partial, incorrect → fail) and the test becomes `marked`. Weak concepts therefore feed later weekly tests and the re-read list exactly as self-marking does today.
@@ -66,12 +67,14 @@ Changes to existing tables:
   - `choices jsonb`, which is null when there are no choices.
 
 New tables:
-- **`test_submissions`:** `id`, `test_id` (unique), `submitted_at`, `actor_login`, and `grading_status`. The status is a text check, not an enum: `queued`, `grading`, `done`, `failed` or `chat`. Also `overall`, `error` and `graded_at`.
-- **`test_answers`:** `id`, `submission_id`, `question_id`, `answer` (text), `choice` (text, nullable), `verdict` (text check, nullable), `score` (smallint, nullable), `comment`, `fix`, and `updated_at`.
+- **`test_submissions`:** `id`, `test_id` (unique), `submitted_at` (null while the answers are a draft), `actor_login`, and `grading_status`. The status is a text check, not an enum: `draft` (the default, which holds the autosaved answers), `queued`, `grading`, `done`, `failed` or `chat`. Also `overall`, `error` and `graded_at`.
+- **`test_answers`:** `id`, `submission_id`, `question_id` (unique together with `submission_id`), `answer` (text), `choice` (text, nullable), `verdict` (text check, nullable), `score` (smallint, nullable), `comment`, `fix`, and `updated_at`.
 
-New course settings in `projects.meta`:
-- `classifyFormat`, which defaults from the course type;
-- `gradingMode`, which defaults to `in-app`.
+New course settings in `projects.meta`. Both are optional in the schema, so that saving the course-details form never resets them:
+- `classifyFormat`: when unset, the course type gives the default;
+- `gradingMode`: when unset, it means `in-app`.
+
+The new columns on existing tables carry no CHECK constraints, because adding a constraint to an existing table is a contract migration. Their values are enforced in the application. The new tables do carry CHECK constraints.
 
 Neither table nor setting is exposed in the mobile API in this phase.
 
