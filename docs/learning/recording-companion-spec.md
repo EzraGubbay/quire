@@ -32,6 +32,15 @@ The chapter map and the pre-questions are drafted by a chat assistant from the t
 - `put_session_companion {course, session: {kind, number}, recordingUrl?, preQuestions?, chapters?}`
 - `get_session_companion {course, session}`
 
+How the tools behave:
+- `recordingUrl` must be an absolute `https` link without a user name or password. Quire stores it and shows it as a link; it never fetches, hosts or embeds the recording.
+- Times are whole seconds from the start of the recording. Chapters are half-open `[start, end)`, may arrive in any order (they are stored sorted by start), must not overlap, and may leave gaps. Marks use the same seconds, so a mark falls in at most one chapter.
+- Labels are `recap`, `new-idea`, `proof` and `recitation-problem`. Actions are `skip`, `2x`, `1.5x` and `try-first`.
+- A chapter's `refs` are `{fileId, page}` pairs; each `fileId` must be a document of the same course (from `list_course_files`).
+- Each field passed to `put_session_companion` replaces the stored one, an omitted field is kept, and `null` or an empty list removes it. The student's answers are carried over to any new pre-question whose text is identical, and the result reports how many were dropped. `put` never touches the student's marks.
+- A session is addressed by kind and number. If no session matches, or two sessions share the number, the call is refused and nothing is written; the tools never create sessions.
+- `get_session_companion` is always available; `put_session_companion` is hidden when `MCP_WRITE_ENABLED` is off. Neither exists on the research server.
+
 The learned-through marker does not apply to pre-questions: by design they cover the next, unlearned lecture. Chapter maps likewise describe the lecture being watched.
 
 ## Data (expand-only)

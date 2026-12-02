@@ -1,0 +1,36 @@
+{
+  "request": {
+    "method": "tools/call",
+    "name": "put_session_companion",
+    "arguments": {
+      "course": "<slug:course>",
+      "session": {
+        "kind": "lecture",
+        "number": 1
+      },
+      "preQuestions": [
+        {
+          "q": "One?",
+          "prediction": false
+        },
+        {
+          "q": "Two?",
+          "prediction": false
+        },
+        {
+          "q": "Three?",
+          "prediction": false
+        }
+      ]
+    }
+  },
+  "response": {
+    "isError": true,
+    "content": [
+      {
+        "type": "text",
+        "text": "preQuestions: pass three to five pre-questions, at least one with prediction true"
+      }
+    ]
+  }
+}

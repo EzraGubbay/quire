@@ -26,6 +26,7 @@ vi.mock('@/lib/documents', () => ({
   listPracticeExams: vi.fn(async () => []),
 }));
 vi.mock('@/lib/sessions', () => ({ listSessions: vi.fn(async () => []), sessionTitle: vi.fn() }));
+vi.mock('@/lib/session-companions');
 vi.mock('@/lib/homework', () => ({ listAssignments: vi.fn(async () => []) }));
 vi.mock('@/lib/lemida/files', () => ({ lemidaFilesByProject: vi.fn(async () => []) }));
 vi.mock('@/lib/files', () => ({ readStoredFile: vi.fn(), filePath: vi.fn() }));
@@ -92,6 +93,22 @@ describe('course data layer refuses research projects', () => {
   it('a course still lists and loads', async () => {
     await expect(listCourseFiles('parallel')).resolves.toMatchObject({ course: { slug: 'parallel' } });
     await expect(loadDoc('parallel', 'd1')).resolves.toMatchObject({ slug: 'parallel' });
+  });
+});
+
+describe('session companion tools refuse research projects', () => {
+  const session = { kind: 'lecture', number: 1 };
+  const unknown = (ref: string) => `No course found for "${ref}". Call list_courses for the valid slugs.`;
+  it.each([
+    ['slug', 'kairos'],
+    ['UUID', KAIROS_ID],
+  ])('both tools answer a research %s like an unknown course, with no session query', async (_n, ref) => {
+    const { listSessions } = await import('@/lib/sessions');
+    const get = tools.get('get_session_companion') as Handler;
+    const put = tools.get('put_session_companion') as Handler;
+    await expect(get({ course: ref, session })).rejects.toThrow(unknown(ref));
+    await expect(put({ course: ref, session, recordingUrl: null })).rejects.toThrow(unknown(ref));
+    expect(listSessions).not.toHaveBeenCalled();
   });
 });
 
