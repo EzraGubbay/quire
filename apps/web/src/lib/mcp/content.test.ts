@@ -6,7 +6,7 @@ vi.mock('@/lib/pdf', () => ({ openPdfAnalyzer: vi.fn() }));
 vi.mock('@/lib/slides', () => ({ renderPages: vi.fn() }));
 vi.mock('./courses', () => ({ resolveCourse: vi.fn() }));
 
-const { buildTextResult, formatRanges, parsePageSpec, SPARSE_CHARS } = await import('./content');
+const { buildTextResult, formatRanges, pageHeader, parsePageSpec, SPARSE_CHARS } = await import('./content');
 
 describe('parsePageSpec', () => {
   it('defaults to every page', () => {
@@ -169,5 +169,72 @@ describe('buildTextResult', () => {
       wanted: [1],
     });
     expect(r.text).toContain('תרגיל 1: מערכות מקביליות');
+  });
+});
+
+describe('pageHeader', () => {
+  it('is the legacy header without a heading, or with nothing to add', () => {
+    expect(pageHeader(3)).toBe('--- Page 3 ---');
+    expect(pageHeader(3, undefined)).toBe('--- Page 3 ---');
+    expect(pageHeader(3, { figure: false })).toBe('--- Page 3 ---');
+    expect(pageHeader(3, { title: '', figure: false })).toBe('--- Page 3 ---');
+    expect(pageHeader(3, { title: ' \n\t ', figure: false })).toBe('--- Page 3 ---');
+  });
+
+  it('adds the title, the figure pointer, or both', () => {
+    expect(pageHeader(3, { title: 'Merge sort', figure: true })).toBe(
+      '--- Page 3 \u00b7 Merge sort [figure: get_page_images pages=3] ---',
+    );
+    expect(pageHeader(3, { title: 'Merge sort', figure: false })).toBe('--- Page 3 \u00b7 Merge sort ---');
+    expect(pageHeader(3, { figure: true })).toBe('--- Page 3 [figure: get_page_images pages=3] ---');
+  });
+
+  it('keeps a title on one line and stops it faking a page break', () => {
+    expect(pageHeader(1, { title: 'a\nb\t c', figure: false })).toBe('--- Page 1 \u00b7 a b c ---');
+    expect(pageHeader(1, { title: 'x ---- y', figure: false })).toBe('--- Page 1 \u00b7 x - y ---');
+  });
+
+  it('caps a long title at 120 characters with an ellipsis', () => {
+    const h = pageHeader(1, { title: 'a'.repeat(200), figure: false });
+    expect(h).toBe(`--- Page 1 \u00b7 ${'a'.repeat(119)}\u2026 ---`);
+  });
+
+  it('leaves a Hebrew title in logical order', () => {
+    expect(
+      pageHeader(2, {
+        title: '\u05de\u05d9\u05d5\u05df \u05de\u05d4\u05d9\u05e8 \u2013 Quicksort',
+        figure: false,
+      }),
+    ).toBe('--- Page 2 \u00b7 \u05de\u05d9\u05d5\u05df \u05de\u05d4\u05d9\u05e8 \u2013 Quicksort ---');
+  });
+});
+
+describe('buildTextResult with headings', () => {
+  const base = { title: 'T', courseName: 'C', pageCount: 3 };
+
+  it('is identical to today without pageHeading, or when it returns nothing', () => {
+    const args = { ...base, pageTexts: (n: number) => `text ${n}`, wanted: [1, 2, 3] };
+    const plain = buildTextResult(args).text;
+    expect(buildTextResult({ ...args, pageHeading: () => undefined }).text).toBe(plain);
+    expect(buildTextResult({ ...args, pageHeading: () => ({ figure: false }) }).text).toBe(plain);
+  });
+
+  it('writes the heading into the page header', () => {
+    const r = buildTextResult({
+      ...base,
+      pageTexts: (n) => `text ${n}`,
+      wanted: [1, 2],
+      pageHeading: (n) => (n === 2 ? { title: 'Two', figure: true } : undefined),
+    });
+    expect(r.text).toContain('--- Page 1 ---\ntext 1');
+    expect(r.text).toContain('--- Page 2 \u00b7 Two [figure: get_page_images pages=2] ---\ntext 2');
+  });
+
+  it('counts the longer header against the budget', () => {
+    const args = { ...base, pageTexts: () => 'x'.repeat(40), wanted: [1, 2], budget: 130 };
+    expect(buildTextResult(args).shown).toEqual([1, 2]);
+    const r = buildTextResult({ ...args, pageHeading: () => ({ title: 'T'.repeat(30), figure: true }) });
+    expect(r.shown).toEqual([1]);
+    expect(r.remaining).toEqual([2]);
   });
 });

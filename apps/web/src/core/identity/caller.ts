@@ -1,3 +1,5 @@
+import { createHash, timingSafeEqual } from 'node:crypto';
+
 /** The only path the research key authenticates. Exact match: never a prefix. */
 export const RESEARCH_MCP_PATH = '/research/mcp';
 
@@ -27,18 +29,30 @@ export type CallerEnv = Readonly<{
   githubConfigured: boolean;
 }>;
 
-/** True when the header is exactly `Bearer <key>`. An unset or empty key never matches. */
+// Both sides are hashed first so timingSafeEqual always gets equal-length buffers: the comparison then leaks
+// neither the key's length nor how long a matching prefix is.
+const digest = (s: string) => createHash('sha256').update(s, 'utf8').digest();
+
+/** True when the header is exactly `Bearer <key>`, compared in constant time. An unset or empty key never matches. */
 export function bearerMatches(header: string | null, key: string | undefined): boolean {
-  if (!key) return false;
-  return header === `Bearer ${key}`;
+  if (!key || header === null) return false;
+  return timingSafeEqual(digest(header), digest(`Bearer ${key}`));
 }
+
+/** The MCP Streamable-HTTP methods the research route exports; the research key opens no other method. */
+const RESEARCH_MCP_METHODS: ReadonlySet<string> = new Set(['GET', 'POST', 'DELETE']);
 
 /**
  * The research exact-path rule: the research key may open exactly RESEARCH_MCP_PATH (never a prefix, never a
- * trailing slash) and never a Server Action (next-action header). Method-agnostic, as the proxy has always been.
+ * trailing slash), only with GET, POST or DELETE (the methods the route exports), and never a Server Action
+ * (next-action header).
  */
-export function isResearchMcpRequest(req: Pick<CallerRequest, 'pathname' | 'headers'>): boolean {
-  return req.pathname === RESEARCH_MCP_PATH && !req.headers.has('next-action');
+export function isResearchMcpRequest(req: Pick<CallerRequest, 'method' | 'pathname' | 'headers'>): boolean {
+  return (
+    req.pathname === RESEARCH_MCP_PATH &&
+    RESEARCH_MCP_METHODS.has(req.method) &&
+    !req.headers.has('next-action')
+  );
 }
 
 // Public means "reachable without a session". It is deliberately narrow: Server Actions are directly

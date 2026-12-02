@@ -2,7 +2,8 @@
 import { describe, expect, it } from 'vitest';
 import { bearerMatches, isResearchMcpRequest, RESEARCH_MCP_PATH } from './caller';
 
-const req = (pathname: string, headers: Record<string, string> = {}) => ({
+const req = (pathname: string, headers: Record<string, string> = {}, method = 'POST') => ({
+  method,
   pathname,
   headers: new Headers(headers),
 });
@@ -14,10 +15,16 @@ describe('RESEARCH_MCP_PATH', () => {
 });
 
 describe('isResearchMcpRequest', () => {
-  it.each(['GET', 'POST', 'DELETE', 'PUT', 'HEAD'])('accepts /research/mcp for any method (%s)', (method) => {
-    // The function takes no method: a request-like carrying one is accepted all the same.
-    expect(isResearchMcpRequest({ ...req('/research/mcp'), method } as never)).toBe(true);
+  it.each(['GET', 'POST', 'DELETE'])('accepts /research/mcp for the MCP method %s', (method) => {
+    expect(isResearchMcpRequest(req('/research/mcp', {}, method))).toBe(true);
   });
+
+  it.each(['PUT', 'PATCH', 'HEAD', 'OPTIONS', 'get', 'TRACE'])(
+    'rejects /research/mcp for method %s',
+    (method) => {
+      expect(isResearchMcpRequest(req('/research/mcp', {}, method))).toBe(false);
+    },
+  );
 
   it.each([
     '/research/mcp/',
@@ -40,6 +47,23 @@ describe('isResearchMcpRequest', () => {
 describe('bearerMatches', () => {
   it('accepts exactly `Bearer <key>`', () => {
     expect(bearerMatches('Bearer k', 'k')).toBe(true);
+  });
+
+  it('rejects a long header against a short key and a same-length header one character off', () => {
+    expect(bearerMatches(`Bearer ${'k'.repeat(10_000)}`, 'k')).toBe(false);
+    expect(bearerMatches('Bearer kkkk', 'kkkj')).toBe(false);
+    expect(bearerMatches('Bearer kkkj', 'kkkk')).toBe(false);
+  });
+
+  it('handles non-ASCII headers and keys by exact match', () => {
+    expect(bearerMatches('Bearer k\u00e9y', 'k\u00e9y')).toBe(true);
+    expect(bearerMatches('Bearer k\u00e9y', 'key')).toBe(false);
+    expect(bearerMatches('Bearer \u{1F511}', 'k')).toBe(false);
+  });
+
+  it('a key that itself contains "Bearer" only matches with the scheme prefix once', () => {
+    expect(bearerMatches('Bearer Bearer k', 'Bearer k')).toBe(true);
+    expect(bearerMatches('Bearer k', 'Bearer k')).toBe(false);
   });
 
   it.each<[string | null, string | undefined]>([

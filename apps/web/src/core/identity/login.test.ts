@@ -38,7 +38,7 @@ describe('resolveWebLogin', () => {
     expect(apiKeyAuthorized).not.toHaveBeenCalled();
   });
 
-  it.each(['GitHub', ''])("authMode %j is not 'none'", async (authMode) => {
+  it.each(['GitHub', '', 'None', 'NONE', ' none', 'none '])("authMode %j is not 'none'", async (authMode) => {
     const { input, session } = make({ authMode });
     expect(await resolveWebLogin(input)).toEqual({ kind: 'login', login: 'Owner' });
     expect(session).toHaveBeenCalled();
