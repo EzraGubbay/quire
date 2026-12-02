@@ -278,3 +278,162 @@ button.itemHead {
     font-size: 16px;
   }
 }
+.mapLayout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(240px, 320px);
+  gap: 16px;
+  align-items: start;
+}
+.mapColumn {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.mapControls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.zoomLevel {
+  min-width: 4ch;
+  color: var(--eg-text-2);
+  font: 500 13px / 1.4 var(--eg-font-ui);
+  font-variant-numeric: tabular-nums;
+}
+.canvas {
+  position: relative;
+  height: 460px;
+  overflow: hidden;
+  border: 1px solid var(--eg-rule-2);
+  border-radius: var(--eg-radius-control);
+  background: var(--eg-surface);
+  touch-action: none;
+  cursor: grab;
+}
+.world {
+  position: absolute;
+  inset: 0 auto auto 0;
+  transform-origin: 0 0;
+}
+.lines {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  overflow: visible;
+  pointer-events: none;
+}
+.lines path {
+  stroke: var(--eg-text-2);
+  stroke-width: 2;
+}
+.lineProved {
+  stroke-dasharray: none;
+}
+.lineOpen {
+  stroke-dasharray: 6 4;
+}
+.lineConditional {
+  stroke-dasharray: 1 5;
+  stroke-linecap: round;
+}
+.lines path.lineSelected {
+  stroke: var(--eg-accent);
+  stroke-width: 4;
+}
+.mapNode {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 2px 6px;
+  border: 1px solid var(--eg-rule);
+  border-radius: var(--eg-radius-control);
+  background: var(--eg-surface-2, var(--eg-surface));
+  color: var(--eg-text);
+  font: 500 13px / 1.2 var(--eg-font-ui);
+  text-align: center;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.mapNode[aria-pressed="true"] {
+  border: 3px solid var(--eg-accent);
+  padding: 0 4px;
+  font-weight: 700;
+}
+.mapNode:focus-visible,
+.badgeButton:focus-visible,
+.relationButton:focus-visible,
+.canvas:focus-visible {
+  outline: var(--eg-focus-width, 2px) solid var(--eg-accent);
+  outline-offset: var(--eg-focus-offset, 1px);
+}
+.nodeSub {
+  color: var(--eg-text-2);
+  font-weight: 400;
+  font-size: 11px;
+}
+.badgeButton {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--eg-rule);
+  border-radius: 999px;
+  background: var(--eg-surface);
+  color: var(--eg-text);
+  cursor: pointer;
+}
+.badgeButton[aria-pressed="true"] {
+  border: 3px solid var(--eg-accent);
+}
+.detail {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--eg-rule-2);
+  border-radius: var(--eg-radius-control);
+  background: var(--eg-surface);
+  min-width: 0;
+}
+.detailTitle {
+  margin: 0;
+  font: 600 16px / 1.3 var(--eg-font-heading);
+  overflow-wrap: anywhere;
+}
+.detailMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.relationButton {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
+  padding: 4px 6px;
+  border: 1px solid var(--eg-rule-2);
+  border-radius: var(--eg-radius-control);
+  background: none;
+  color: inherit;
+  font: 500 14px / 1.4 var(--eg-font-ui);
+  text-align: start;
+  cursor: pointer;
+}
+@media (max-width: 819px) {
+  .mapLayout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .canvas {
+    height: 360px;
+  }
+}
