@@ -212,6 +212,7 @@ export interface CompanionView {
   recordingUrl: string | null;
   chapters: Chapter[];
   preQuestions: PreQuestion[];
+  marks: CompanionMark[];
   /** fileId → title, only for documents of this course that still exist. */
   refTitles: Record<string, string>;
 }
@@ -227,6 +228,7 @@ export async function companionView(projectId: string, sessionId: string): Promi
     recordingUrl: row.recordingUrl,
     chapters,
     preQuestions: row.preQuestions as PreQuestion[],
+    marks: row.marks as CompanionMark[],
     refTitles: Object.fromEntries(titles),
   };
 }
