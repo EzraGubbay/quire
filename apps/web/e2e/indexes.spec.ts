@@ -1,5 +1,13 @@
 import { expect, type Page, test } from '@playwright/test';
-import { HIDDEN_BODY, HIDDEN_WHY, relationsIndex, treeIndex } from './fixtures/indexes';
+import {
+  cardsIndex,
+  HIDDEN_BODY,
+  HIDDEN_CARD_BODY,
+  HIDDEN_CARD_TITLE,
+  HIDDEN_WHY,
+  relationsIndex,
+  treeIndex,
+} from './fixtures/indexes';
 import { mcpCall } from './fixtures/mcp';
 
 /** React is live (clicks before hydration are dropped, noticeably on a dev server). */
@@ -235,6 +243,49 @@ test('relation list: the type filter removes the proved line, badge and list ite
   await expect(map.locator('path[data-type="proved"]')).toHaveCount(1);
 });
 
+test('cards view: the gate keeps later cards off the page, the move is revealed on demand, cue-only hides titles', async ({
+  page,
+}) => {
+  const slug = await createCourse(page, `E2E cards ${Date.now()}`);
+  await mcpCall(page.request, 'put_course_index', { course: slug, ...cardsIndex });
+  await addLecture(page, slug, 'Alpha');
+  await addLecture(page, slug, 'Beta');
+  await markLearnedThrough(page, slug, 'Beta');
+
+  await page.goto(`/c/${slug}/indexes/techniques`);
+  await hydrated(page);
+  const cards = page.getByTestId('index-cards');
+  await expect(cards.getByRole('heading', { name: 'Alpha technique' })).toBeVisible();
+  await expect(cards.getByRole('heading', { name: 'Beta technique' })).toBeVisible();
+  await expect(cards.getByText('alpha-cue-text')).toBeVisible();
+
+  // The unit-3 card is in neither the DOM nor the raw response.
+  await expect(page.getByText(HIDDEN_CARD_TITLE)).toHaveCount(0);
+  const raw = await (await page.request.get(`/c/${slug}/indexes/techniques`)).text();
+  expect(raw).toContain('Alpha technique');
+  for (const leak of [HIDDEN_CARD_TITLE, HIDDEN_CARD_BODY, 'gamma-cue-text']) expect(raw).not.toContain(leak);
+
+  // Recall on: the move is not in the rendered DOM yet. (A visible card's text is in the page data by design;
+  // recall hides it from the DOM, the gate keeps hidden cards out of the data.)
+  // "Show the move" reveals the body and the fields in the stored order.
+  await expect(page.getByText('alpha-move-body')).toHaveCount(0);
+  await cards.getByRole('button', { name: 'Show the move' }).first().click();
+  await expect(page.getByText('alpha-move-body')).toBeVisible();
+  await expect(cards.locator('dt')).toHaveText(['Idea', 'Algorithm', 'Correctness', 'Time']);
+  await expect(page.getByText('beta-move-body')).toHaveCount(0);
+
+  // Cue only: titles go, "Card N" stays, and the move brings the title back.
+  await page.getByRole('radio', { name: 'Cue only' }).click();
+  await expect(page.getByText('Beta technique')).toHaveCount(0);
+  await expect(cards.getByRole('heading', { name: 'Card 2' })).toBeVisible();
+  await cards
+    .getByRole('article')
+    .filter({ hasText: 'Card 2' })
+    .getByRole('button', { name: 'Show the move' })
+    .click();
+  await expect(cards.getByRole('heading', { name: 'Beta technique' })).toBeVisible();
+});
+
 test.describe('phone', () => {
   test.use({ viewport: { width: 428, height: 926 }, isMobile: true, hasTouch: true });
 
@@ -277,6 +328,29 @@ test.describe('phone', () => {
     await expect(canvas).toBeVisible();
     const [c, d] = [await canvas.boundingBox(), await detail.boundingBox()];
     expect(c && d && d.y >= c.y + c.height - 1).toBe(true);
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(overflow).toBeLessThanOrEqual(0);
+  });
+
+  test('phone: cards stack in one column', async ({ page, context, baseURL }) => {
+    await context.addCookies([
+      { name: 'quire.platform', value: 'phone', url: baseURL ?? 'http://localhost:3000' },
+    ]);
+    const slug = await createCourse(page, `E2E phone cards ${Date.now()}`);
+    await mcpCall(page.request, 'put_course_index', { course: slug, ...cardsIndex });
+    await page.goto(`/c/${slug}/indexes/techniques`);
+    await hydrated(page);
+    await expect(page.getByRole('article')).toHaveCount(3);
+    const boxes = await page.getByRole('article').evaluateAll((els) =>
+      els.map((el) => {
+        const r = el.getBoundingClientRect();
+        return { x: r.x, y: r.y };
+      }),
+    );
+    expect(boxes.length).toBe(3);
+    expect(new Set(boxes.map((b) => Math.round(b.x))).size).toBe(1);
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     );
