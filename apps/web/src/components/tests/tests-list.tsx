@@ -2,11 +2,16 @@
 
 import { Button, Card, CardRow, Icon } from '@ezragubbay/folio';
 import { type LearnedThrough, PRACTICE_EXAMS_REQUIRED } from '@quire/shared';
-import { GraduationCap, ListChecks, Sparkles } from 'lucide-react';
+import { GraduationCap, ListChecks, Sparkles, Zap } from 'lucide-react';
 import NextLink from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, useTransition } from 'react';
-import { estimateTestAction, startTestAction } from '@/app/actions/tests';
+import {
+  estimateQuickTestAction,
+  estimateTestAction,
+  startQuickTestAction,
+  startTestAction,
+} from '@/app/actions/tests';
 import { useProject } from '@/components/project-context';
 import { Dialog, DialogActions } from '@/components/ui/dialog';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -21,6 +26,7 @@ export function TestsList({
   slug,
   tests,
   sessions,
+  quickSessions,
   learnedThrough,
   practiceExams,
   weeksSinceTriweekly,
@@ -29,6 +35,7 @@ export function TestsList({
   slug: string;
   tests: Test[];
   sessions: Session[];
+  quickSessions: Session[];
   learnedThrough: LearnedThrough;
   practiceExams: number;
   weeksSinceTriweekly: number | null;
@@ -36,6 +43,7 @@ export function TestsList({
 }) {
   const { base } = useProject();
   const router = useRouter();
+  const [quickOpen, setQuickOpen] = useState(false);
   const [weeklyOpen, setWeeklyOpen] = useState(false);
   const [triOpen, setTriOpen] = useState(false);
   const generating = tests.some((t) => t.status === 'generating');
@@ -55,6 +63,29 @@ export function TestsList({
       </header>
       {canGenerate && (
         <div className={s.generators}>
+          <Card title="Quick test" action={<Icon icon={Zap} />}>
+            <p className={s.muted}>
+              Five short questions on what you just learned: recall plus two exam-style classify questions.
+              Answer, submit, move on.
+            </p>
+            <div>
+              <Button
+                variant="primary"
+                size="sm"
+                icon={<Icon icon={Sparkles} />}
+                onClick={() => setQuickOpen(true)}
+                disabled={quickSessions.length === 0}
+              >
+                Quick test
+              </Button>
+              {quickSessions.length === 0 && (
+                <span className={s.hint}>
+                  {' '}
+                  {sessions.length === 0 ? 'Add a lecture first.' : 'Mark a lecture as learned first.'}
+                </span>
+              )}
+            </div>
+          </Card>
           <Card title="Weekly test" action={<Icon icon={ListChecks} />}>
             <p className={s.muted}>
               Recall of specific lectures or recitations. Dry questions are fine; the point is to trigger
@@ -125,10 +156,12 @@ export function TestsList({
           {tests.map((t) => (
             <CardRow
               key={t.id}
-              icon={<Icon icon={t.kind === 'weekly' ? ListChecks : GraduationCap} />}
+              icon={
+                <Icon icon={t.format === 'quick' ? Zap : t.kind === 'weekly' ? ListChecks : GraduationCap} />
+              }
               title={<NextLink href={`${base}/tests/${t.id}`}>{t.title}</NextLink>}
               meta={[
-                t.kind === 'weekly' ? 'weekly' : 'tri-weekly',
+                t.format === 'quick' ? 'quick' : t.kind === 'weekly' ? 'weekly' : 'tri-weekly',
                 t.status === 'generating'
                   ? 'generating…'
                   : t.status === 'failed'
@@ -142,6 +175,15 @@ export function TestsList({
           ))}
         </Card>
       )}
+      <GenerateDialog
+        slug={slug}
+        kind="quick"
+        sessions={quickSessions}
+        learnedThrough={learnedThrough}
+        open={quickOpen}
+        onClose={() => setQuickOpen(false)}
+        onStarted={(id) => router.push(`${base}/tests/${id}`)}
+      />
       <GenerateDialog
         slug={slug}
         kind="weekly"
@@ -174,7 +216,7 @@ function GenerateDialog({
   onStarted,
 }: {
   slug: string;
-  kind: 'weekly' | 'triweekly';
+  kind: 'weekly' | 'triweekly' | 'quick';
   sessions: Session[];
   learnedThrough: LearnedThrough;
   open: boolean;
@@ -190,6 +232,14 @@ function GenerateDialog({
   useEffect(() => {
     if (!open) return;
     setError(null);
+    if (kind === 'quick') {
+      // `sessions` is already the learned list: the latest lecture, else the latest recitation.
+      const latest = (k: Session['kind']) =>
+        [...sessions].filter((x) => x.kind === k).sort((a, b) => b.number - a.number)[0];
+      const pick = latest('lecture') ?? latest('recitation');
+      setPicked(new Set(pick ? [pick.id] : []));
+      return;
+    }
     // With a learned-through marker: every session learned so far (only for kinds that have a marker).
     // Without one: the most recent lecture.
     if (lectureMark !== null || recitationMark !== null) {
@@ -202,22 +252,24 @@ function GenerateDialog({
     }
     const latest = [...sessions].filter((x) => x.kind === 'lecture').sort((a, b) => b.number - a.number)[0];
     setPicked(new Set(latest ? [latest.id] : []));
-  }, [open, sessions, lectureMark, recitationMark]);
+  }, [open, kind, sessions, lectureMark, recitationMark]);
   useEffect(() => {
     if (!open) return;
-    if (kind === 'weekly' && ids.length === 0) {
+    if (kind !== 'triweekly' && ids.length === 0) {
       setEstimate(null);
       return;
     }
     setEstimate(null);
-    estimateTestAction(slug, kind, ids)
+    (kind === 'quick' ? estimateQuickTestAction(slug, ids) : estimateTestAction(slug, kind, ids))
       .then(setEstimate)
       .catch((e: Error) => setError(e.message));
     // biome-ignore lint/correctness/useExhaustiveDependencies: ids is derived from picked; the joined key is the trigger
   }, [open, kind, slug, ids.join(',')]);
   const submit = () =>
     start(async () => {
-      const res = await startTestAction(slug, kind, ids);
+      const res = await (kind === 'quick'
+        ? startQuickTestAction(slug, ids)
+        : startTestAction(slug, kind, ids));
       if (res.error || !res.testId) {
         setError(res.error ?? 'Could not start');
         return;
@@ -226,11 +278,17 @@ function GenerateDialog({
       onStarted(res.testId);
     });
   return (
-    <Dialog open={open} title={kind === 'weekly' ? 'Weekly test' : 'Tri-weekly test'} onClose={onClose}>
+    <Dialog
+      open={open}
+      title={kind === 'quick' ? 'Quick test' : kind === 'weekly' ? 'Weekly test' : 'Tri-weekly test'}
+      onClose={onClose}
+    >
       <div className={s.form}>
-        {kind === 'weekly' ? (
+        {kind !== 'triweekly' ? (
           <fieldset className={s.fieldset}>
-            <legend className={s.legend}>Sessions to cover</legend>
+            <legend className={s.legend}>
+              {kind === 'quick' ? 'Learned sessions to cover' : 'Sessions to cover'}
+            </legend>
             <div className={s.picker}>
               {sessions.map((x) => (
                 <label key={x.id} className={s.pick} data-active={picked.has(x.id)}>
@@ -262,8 +320,12 @@ function GenerateDialog({
           {error
             ? error
             : estimate
-              ? `${estimate.model} · about $${estimate.costUsd.toFixed(2)} (${Math.round(estimate.inputTokens / 1000)}k tokens in). The test appears in a minute or two; you take it on paper or in a pen app, then mark it here.`
-              : kind === 'weekly' && ids.length === 0
+              ? `${estimate.model} · about $${estimate.costUsd.toFixed(2)} (${Math.round(estimate.inputTokens / 1000)}k tokens in). ${
+                  kind === 'quick'
+                    ? 'Five questions; they appear in under a minute.'
+                    : 'The test appears in a minute or two; you take it on paper or in a pen app, then mark it here.'
+                }`
+              : kind !== 'triweekly' && ids.length === 0
                 ? 'Pick at least one session.'
                 : 'Estimating…'}
         </p>

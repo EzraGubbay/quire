@@ -8,6 +8,7 @@ import { after } from 'next/server';
 import { db } from '@/db/client';
 import { rereadItems, testQuestions, tests } from '@/db/schema';
 import { BudgetError } from '@/lib/ai/ledger';
+import { estimateQuickTest, runQuickTestGeneration, startQuickTest } from '@/lib/ai/quick-tests';
 import { estimateTest, runReread, runTestGeneration, startTest, type TestEstimate } from '@/lib/ai/tests';
 import { removeStoredFile } from '@/lib/files';
 import { getProjectBySlug, projectBase } from '@/lib/projects';
@@ -45,6 +46,28 @@ export async function startTestAction(
   try {
     const row = await startTest(project.id, { kind, sessionIds });
     after(() => runTestGeneration(project.id, row.id));
+    revalidatePath(`${projectBase(project)}/tests`);
+    return { ok: true, testId: row.id };
+  } catch (err) {
+    return { error: err instanceof BudgetError ? err.message : (err as Error).message };
+  }
+}
+
+export async function estimateQuickTestAction(slug: string, sessionIds: string[]): Promise<TestEstimate> {
+  await requireSession();
+  const project = await projectOr404(slug);
+  return estimateQuickTest(project.id, sessionIds);
+}
+
+export async function startQuickTestAction(
+  slug: string,
+  sessionIds: string[],
+): Promise<ActionState & { testId?: string }> {
+  await requireSession();
+  const project = await projectOr404(slug);
+  try {
+    const row = await startQuickTest(project.id, sessionIds);
+    after(() => runQuickTestGeneration(project.id, row.id));
     revalidatePath(`${projectBase(project)}/tests`);
     return { ok: true, testId: row.id };
   } catch (err) {
