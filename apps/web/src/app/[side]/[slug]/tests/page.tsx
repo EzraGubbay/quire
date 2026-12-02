@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation';
 import { TestsList } from '@/components/tests/tests-list';
 import { currentFeature } from '@/lib/platform-server';
-import { getProjectBySlug, requireKind } from '@/lib/projects';
+import { getProjectBySlug, projectMeta, requireKind } from '@/lib/projects';
 import { listSessions } from '@/lib/sessions';
 import { listTests, practiceExamCount, weeksSinceLastTriweekly } from '@/lib/tests';
 
@@ -24,6 +24,7 @@ export default async function TestsPage({ params }: { params: Promise<{ slug: st
       slug={slug}
       tests={tests}
       sessions={sessions}
+      learnedThrough={projectMeta(project).learnedThrough}
       practiceExams={exams}
       weeksSinceTriweekly={weeks}
       canGenerate={gen.level !== 'off'}

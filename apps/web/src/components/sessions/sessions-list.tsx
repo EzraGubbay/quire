@@ -1,8 +1,9 @@
 'use client';
 
 import { Button, Icon } from '@ezragubbay/folio';
-import type { SessionKind } from '@quire/shared';
+import type { LearnedThrough, SessionKind } from '@quire/shared';
 import {
+  BookCheck,
   Download,
   FileText,
   FolderInput,
@@ -16,6 +17,7 @@ import {
 import NextLink from 'next/link';
 import { useRouter } from 'next/navigation';
 import { type DragEvent, useActionState, useEffect, useRef, useState, useTransition } from 'react';
+import { setLearnedThroughAction } from '@/app/actions/projects';
 import {
   type ActionState,
   createSessionAction,
@@ -54,6 +56,7 @@ export function SessionsList({
   kind,
   sessions,
   allSessions,
+  learnedThrough,
   lite = false,
 }: {
   slug: string;
@@ -61,6 +64,8 @@ export function SessionsList({
   sessions: SessionWithDocuments[];
   /** Every session in the project (both kinds) — targets for the "move deck" picker. */
   allSessions: Session[];
+  /** The course's learned-through marker; rows after it are dimmed. */
+  learnedThrough: LearnedThrough;
   /** Phones: list only, no drop zone or inline editing. */
   lite?: boolean;
 }) {
@@ -73,6 +78,13 @@ export function SessionsList({
   const [dragging, setDragging] = useState(false);
   const [dropState, dropAction, dropping] = useActionState<ActionState, FormData>(dropSessionFilesAction, {});
   const [deleting, startDelete] = useTransition();
+  const [marking, startMark] = useTransition();
+  const mark = learnedThrough[kind];
+  const toggleLearned = (x: SessionWithDocuments) =>
+    startMark(async () => {
+      await setLearnedThroughAction(slug, kind, mark === x.number ? null : x.number);
+      router.refresh();
+    });
   const fileInput = useRef<HTMLInputElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
   useEffect(() => {
@@ -168,7 +180,12 @@ export function SessionsList({
       ) : (
         <ol className={s.list}>
           {sessions.map((x) => (
-            <li key={x.id} className={s.row} data-testid="session-row">
+            <li
+              key={x.id}
+              className={s.row}
+              data-testid="session-row"
+              data-learned={mark === null || x.number <= mark ? 'yes' : 'no'}
+            >
               <div className={s.rowLine}>
                 <NextLink href={`${base}/${label.tab}/${x.id}`} className={s.rowMain}>
                   <span className={s.num}>
@@ -184,12 +201,29 @@ export function SessionsList({
                           ? 'no files'
                           : `${x.documents.length} file${x.documents.length === 1 ? '' : 's'}`,
                         x.documents.some((d) => d.conversionError) ? 'needs a PDF rendering' : null,
+                        mark !== null && x.number > mark ? 'not learned yet' : null,
                       ]
                         .filter(Boolean)
                         .join(' · ')}
                     </span>
                   </span>
                 </NextLink>
+                <button
+                  type="button"
+                  className={s.learnedBtn}
+                  data-active={mark === x.number || undefined}
+                  aria-pressed={mark === x.number}
+                  title={
+                    mark === x.number
+                      ? `Clear the learned-through marker`
+                      : `Mark everything up to ${label.one.toLowerCase()} ${x.number} as learned`
+                  }
+                  disabled={marking}
+                  onClick={() => toggleLearned(x)}
+                >
+                  <Icon icon={BookCheck} />
+                  Learned up to here
+                </button>
                 {!lite && (
                   <span className={s.rowActions}>
                     <button
