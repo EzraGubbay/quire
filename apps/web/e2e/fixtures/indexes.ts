@@ -91,3 +91,24 @@ export const cardsIndex = {
     ],
   },
 } as const;
+
+// A reduction graph with no stored positions (the server lays it out). Node C and the B-to-C edge are in unit 3, which
+// the gate hides at marker 2.
+export const HIDDEN_EDGE_LABEL = 'gamma-hidden-edge-label';
+export const HIDDEN_EDGE_BODY = 'gamma-hidden-edge-body';
+export const graphIndex = {
+  key: 'reductions',
+  kind: 'graph',
+  title: 'Reductions',
+  data: {
+    nodes: [
+      { id: 'a', label: 'Problem Alpha', unit: 1 },
+      { id: 'b', label: 'Problem Beta', unit: 2 },
+      { id: 'c', label: 'Problem Gamma', unit: 3 },
+    ],
+    edges: [
+      { from: 'a', to: 'b', unit: 2, label: 'beta-edge-label', body: 'beta-edge-body' },
+      { from: 'b', to: 'c', unit: 3, label: HIDDEN_EDGE_LABEL, body: HIDDEN_EDGE_BODY },
+    ],
+  },
+} as const;
