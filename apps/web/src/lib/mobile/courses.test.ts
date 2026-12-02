@@ -1,7 +1,7 @@
 import type { Document, Session } from '@/db/schema';
-import type { CourseSummary, CourseFile as McpCourseFile } from '@/lib/mcp/courses';
-import { toCourseDetail, toCourseFile, toCourseSession } from './courses';
-import { CourseDetail, CourseFile, CourseSession } from './schema';
+import type { CourseFile as McpCourseFile, CourseSummary as McpCourseSummary } from '@/lib/mcp/courses';
+import { toCourseDetail, toCourseFile, toCourseSession, toCourseSummary } from './courses';
+import { CourseDetail, CourseFile, CourseSession, CourseSummary } from './schema';
 
 const now = new Date('2026-11-01T08:00:00Z');
 
@@ -33,7 +33,7 @@ const session = (over: Partial<Session> = {}): Session => ({
   ...over,
 });
 
-const summary: CourseSummary = {
+const mcpSummary: McpCourseSummary = {
   slug: 'hpc',
   id: '1b4e28ba-2fa1-41d2-883f-0016d3cca427',
   name: 'HPC',
@@ -42,18 +42,25 @@ const summary: CourseSummary = {
   type: 'lecture',
   fileCount: 3,
 };
+const summary = toCourseSummary(mcpSummary);
 
 describe('toCourseFile', () => {
   it('drops MCP-only kind/resourceUri and adds ISO updatedAt', () => {
-    const out = toCourseFile(mcpFile(), now);
+    const out = toCourseFile(mcpFile(), now, 3);
     expect(out).not.toHaveProperty('kind');
     expect(out).not.toHaveProperty('resourceUri');
     expect(out.updatedAt).toBe('2026-11-01T08:00:00.000Z');
     expect(CourseFile.parse(out)).toBeTruthy();
   });
 
+  it('emits order as the last key', () => {
+    const out = toCourseFile(mcpFile(), now, 3);
+    expect(out.order).toBe(3);
+    expect(Object.keys(out).at(-1)).toBe('order');
+  });
+
   it('omits undefined session/folder so the JSON stays clean', () => {
-    const out = toCourseFile(mcpFile({ session: undefined, folder: 'Homework', type: 'homework' }), now);
+    const out = toCourseFile(mcpFile({ session: undefined, folder: 'Homework', type: 'homework' }), now, 0);
     expect(out).not.toHaveProperty('session');
     expect(out.folder).toBe('Homework');
   });
@@ -85,6 +92,22 @@ describe('toCourseSession', () => {
   });
 });
 
+describe('toCourseSummary', () => {
+  it('parses the semester label into semesterKey', () => {
+    const out = toCourseSummary({ ...mcpSummary, semester: '2027 A' });
+    expect(out.semesterKey).toEqual({ year: 2027, term: 'a', sortKey: 20271 });
+    expect(CourseSummary.safeParse(out).success).toBe(true);
+  });
+  it('is null when the label has no term and year', () => {
+    const out = toCourseSummary({ ...mcpSummary, semester: '' });
+    expect(out.semesterKey).toBeNull();
+    expect(CourseSummary.safeParse(out).success).toBe(true);
+  });
+  it('puts semesterKey after fileCount', () => {
+    expect(Object.keys(toCourseSummary(mcpSummary)).slice(-2)).toEqual(['fileCount', 'semesterKey']);
+  });
+});
+
 describe('toCourseDetail', () => {
   it('counts sessions by kind, files by type, and notes', () => {
     const out = toCourseDetail(
@@ -99,6 +122,8 @@ describe('toCourseDetail', () => {
       notes: 4,
     });
     expect(out.slug).toBe('hpc');
+    expect(Object.keys(out).slice(-2)).toEqual(['semesterKey', 'counts']);
+    expect(out.semesterKey).toEqual({ year: 2026, term: 'winter', sortKey: 20261 });
     expect(CourseDetail.safeParse(out).success).toBe(true);
   });
 });

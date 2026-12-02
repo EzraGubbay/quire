@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { PUSH_CATEGORIES } from './push/events';
 
 /** Semver of the v1 contract. Additive-only within v1; breaking changes ship as /v2. */
-export const API_VERSION = '1.5.0';
+export const API_VERSION = '1.6.0';
 
 // ── Error envelope ──────────────────────────────────────────────────────────────────────────────────
 
@@ -92,6 +92,14 @@ export type Me = z.infer<typeof Me>;
 
 // ── Courses, sessions, files ────────────────────────────────────────────────────────────────────────
 
+export const SemesterKey = z.object({
+  year: z.number().int(),
+  // Open string set: clients tolerate unknown terms, so this is deliberately not an enum.
+  term: z.string().min(1),
+  sortKey: z.number().int(),
+});
+export type SemesterKey = z.infer<typeof SemesterKey>;
+
 export const CourseSummary = z.object({
   slug: z.string(),
   id: Id,
@@ -100,6 +108,7 @@ export const CourseSummary = z.object({
   semester: z.string(),
   type: z.string(),
   fileCount: z.number().int().nonnegative(),
+  semesterKey: SemesterKey.nullable(),
 });
 export type CourseSummary = z.infer<typeof CourseSummary>;
 
@@ -134,6 +143,7 @@ export const CourseFile = z.object({
   hasOriginal: z.boolean(),
   hasMarkdown: z.boolean(),
   updatedAt: Iso,
+  order: z.number().int().nonnegative(),
 });
 export type CourseFile = z.infer<typeof CourseFile>;
 

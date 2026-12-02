@@ -70,7 +70,7 @@ Adding a value to a request-side enum only widens what the server accepts, but i
 rule simple.
 
 Open string sets, for which clients must tolerate unknown values: the stream `error.kind` (today `budget`,
-`quota`, `rate_limit`, `auth`, `other`), `Citation.kind` and the push `type`. `budget` is the system-wide
+`quota`, `rate_limit`, `auth`, `other`), `Citation.kind`, `SemesterKey.term` and the push `type`. `budget` is the system-wide
 monthly AI budget, shared by all users; `quota` and `auth` describe the server's AI provider account. A future
 per-user budget would be a new `kind` value, never a new error code.
 
@@ -141,7 +141,8 @@ that a server has a single account.
 - Replaying a completed request answers the stored outcome without redoing the work. A chat replay sets the
   response header `Idempotent-Replayed: true`.
 - A request whose first attempt is still running answers `429 rate_limited` with `retryable: true`.
-- Reusing a chat key for a different question is `400 invalid_request`. Uploads differ: they return the original
+- Reusing a chat key for a different question is `400 invalid_request` once the key's turn has finished; while
+  that turn is still running it is `429 rate_limited` (retryable). Uploads differ: they return the original
   job whatever the new body says.
 - A failed or abandoned chat turn is re-run for the same question when it is the thread's last; a later question
   makes it `400`.

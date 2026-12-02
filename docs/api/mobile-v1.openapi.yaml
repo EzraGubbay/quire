@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Quire Mobile API
-  version: 1.5.0
+  version: 1.6.0
   description: |
     HTTP contract between the Quire web app (`apps/web`) and the native mobile clients.
 
@@ -123,6 +123,23 @@ paths:
                   semester: Winter 2026
                   type: lecture
                   fileCount: 12
+                  semesterKey: { year: 2026, term: winter, sortKey: 20261 }
+                - slug: embedded-systems
+                  id: 7d9f1c04-35b2-4e0a-a1c8-5e2b9a6d3f11
+                  name: Embedded Systems
+                  code: '044200'
+                  semester: 2027 A
+                  type: lecture
+                  fileCount: 7
+                  semesterKey: { year: 2027, term: a, sortKey: 20271 }
+                - slug: reading-group
+                  id: 2c8a5e19-60d4-4b7f-8e33-1f0a7b9c4d22
+                  name: Reading Group
+                  code: ''
+                  semester: ''
+                  type: lecture
+                  fileCount: 0
+                  semesterKey: null
         '401': { $ref: '#/components/responses/Unauthorized' }
         '500': { $ref: '#/components/responses/Internal' }
 
@@ -147,6 +164,7 @@ paths:
                 semester: Winter 2026
                 type: lecture
                 fileCount: 12
+                semesterKey: { year: 2026, term: winter, sortKey: 20261 }
                 counts:
                   sessions: { lecture: 13, recitation: 12 }
                   files: { lecture: 13, homework: 5 }
@@ -207,6 +225,18 @@ paths:
                   hasOriginal: true
                   hasMarkdown: false
                   updatedAt: '2026-11-02T09:30:00Z'
+                  order: 0
+                - fileId: 9a3b7e21-4c58-4d0f-b6a2-8e1d5c7f0a34
+                  title: Homework 2
+                  type: homework
+                  folder: Homework
+                  pageCount: 4
+                  sizeBytes: 204800
+                  hasPdf: true
+                  hasOriginal: false
+                  hasMarkdown: false
+                  updatedAt: '2026-11-01T09:30:00Z'
+                  order: 1
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '500': { $ref: '#/components/responses/Internal' }
@@ -236,6 +266,7 @@ paths:
                 hasOriginal: false
                 hasMarkdown: false
                 updatedAt: '2026-11-02T09:30:00Z'
+                order: 3
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '500': { $ref: '#/components/responses/Internal' }
@@ -659,7 +690,7 @@ paths:
         | Still running | `429` `rate_limited`, `retryable: true`. Send the same request again shortly |
         | Failed, aborted or lost, and it is the thread's last question | `200` live stream that answers the same question again (the original `user` message, not a new one); the failed answer is dropped |
         | Failed, aborted or lost, but a later question exists | `400` `invalid_request`. Ask again with a new key |
-        | Any, but this request has a different `question` | `400` `invalid_request` (a key names one question; uploads differ and keep the original) |
+        | Any, but this request has a different `question` | `400` `invalid_request` once the earlier turn has finished, `429` `rate_limited` while it is still running (a key names one question; uploads differ and keep the original) |
 
         A blank `Idempotency-Key`, or one longer than 255 characters, is `400`. The header is optional: without it every
         request is a new question, as before.
@@ -1041,7 +1072,7 @@ components:
         device: { $ref: '#/components/schemas/Device' }
     CourseSummary:
       type: object
-      required: [slug, id, name, code, semester, type, fileCount]
+      required: [slug, id, name, code, semester, type, fileCount, semesterKey]
       properties:
         slug: { type: string }
         id: { type: string }
@@ -1050,6 +1081,23 @@ components:
         semester: { type: string }
         type: { type: string }
         fileCount: { type: integer, minimum: 0 }
+        semesterKey:
+          description: Null when `semester` has no recognised term and year. From 1.6.0.
+          oneOf:
+            - $ref: '#/components/schemas/SemesterKey'
+            - type: 'null'
+    SemesterKey:
+      type: object
+      description: The course's `semester` label, parsed by the server. From 1.6.0.
+      required: [year, term, sortKey]
+      properties:
+        year: { type: integer }
+        term:
+          type: string
+          description: Open string set; clients tolerate unknown values. Today `a`, `b`, `winter`, `spring`, `summer`, `fall`.
+        sortKey:
+          type: integer
+          description: Higher is more recent. Compare only; do not derive the year or term from it.
     CourseDetail:
       allOf:
         - $ref: '#/components/schemas/CourseSummary'
@@ -1075,7 +1123,7 @@ components:
         noteId: { type: [string, 'null'] }
     CourseFile:
       type: object
-      required: [fileId, title, type, pageCount, sizeBytes, hasPdf, hasOriginal, hasMarkdown, updatedAt]
+      required: [fileId, title, type, pageCount, sizeBytes, hasPdf, hasOriginal, hasMarkdown, updatedAt, order]
       properties:
         fileId: { type: string }
         title: { type: string }
@@ -1093,6 +1141,10 @@ components:
         hasOriginal: { type: boolean }
         hasMarkdown: { type: boolean }
         updatedAt: { type: string, format: date-time }
+        order:
+          type: integer
+          minimum: 0
+          description: Position in the web file list, 0 first (most recently updated first). Sort by it ascending. From 1.6.0.
     NoteSummary:
       type: object
       required: [id, slug, title, updatedAt]

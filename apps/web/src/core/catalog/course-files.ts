@@ -25,6 +25,8 @@ export interface CatalogFile {
   hasMarkdown: boolean;
   resourceUri: string;
   updatedAt: Date;
+  /** Position in the web file list (listDocuments: most recently updated first), 0-based. */
+  order: number;
 }
 
 export interface LabelContext {
@@ -101,7 +103,7 @@ export function buildCourseFiles(i: {
   ctx: LabelContext;
   resourceUri: (docId: string) => string;
 }): CatalogFile[] {
-  return i.docs.map((d): CatalogFile => {
+  return i.docs.map((d, index): CatalogFile => {
     const label = labelDocument(d, i.ctx);
     return {
       fileId: d.id,
@@ -117,6 +119,7 @@ export function buildCourseFiles(i: {
       hasMarkdown: d.kind === 'markdown',
       resourceUri: i.resourceUri(d.id),
       updatedAt: d.updatedAt,
+      order: index,
     };
   });
 }
