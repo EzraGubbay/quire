@@ -19,6 +19,7 @@ import { SessionCompanionPanel } from './companion-panel';
 const DOC = '123e4567-e89b-42d3-a456-426614174000';
 const view = (over: Partial<CompanionView> = {}): CompanionView => ({
   recordingUrl: 'https://video.example.com/l1',
+  preQuestions: [],
   refTitles: { [DOC]: 'Week one slides' },
   chapters: [
     { start: 0, end: 300, label: 'recap', action: 'skip', summary: 'Last week in brief' },
