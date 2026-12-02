@@ -1,3 +1,4 @@
+import type { Chapter } from '@quire/shared';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -11,9 +12,15 @@ vi.mock('@/app/actions/session-companions', () => ({
 import { useMarks } from './use-marks';
 import { WatchClock } from './watch-clock';
 
-function Harness({ sessionId = 'sess-1' }: { sessionId?: string }) {
+const CHAPTERS: Chapter[] = [
+  { start: 0, end: 300, label: 'recap', action: 'skip', summary: 'Last week' },
+  { start: 300, end: 1200, label: 'new-idea', action: '2x', summary: 'A new idea' },
+  { start: 1500, end: 1800, label: 'proof', action: '1.5x', summary: 'A proof' },
+];
+
+function Harness({ sessionId = 'sess-1', chapters = [] }: { sessionId?: string; chapters?: Chapter[] }) {
   const marks = useMarks('demo', sessionId, []);
-  return <WatchClock sessionId={sessionId} marks={marks} />;
+  return <WatchClock sessionId={sessionId} marks={marks} chapters={chapters} />;
 }
 
 const advance = (ms: number) =>
@@ -148,5 +155,47 @@ describe('WatchClock', () => {
     expect(screen.getByTestId('open-count').textContent).toBe('Questions (0 open)');
     mark();
     expect(screen.getByTestId('open-count').textContent).toBe('Questions (1 open)');
+  });
+});
+
+describe('chapter hint', () => {
+  const setTo = (value: string) => {
+    fireEvent.click(screen.getByRole('button', { name: 'Set time' }));
+    const field = screen.getByLabelText('Time in the recording');
+    fireEvent.change(field, { target: { value } });
+    fireEvent.submit(field.closest('form') as HTMLFormElement);
+  };
+
+  it('offers to set 2x inside a 2x chapter at 1x', () => {
+    render(<Harness chapters={CHAPTERS} />);
+    setTo('6.00');
+    fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+    expect(screen.getByTestId('chapter-hint').textContent).toContain('new idea: watch at 2x');
+    fireEvent.click(screen.getByRole('button', { name: /^Set 2/ }));
+    expect(screen.getByRole('button', { name: 'Speed 2x' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Set 2/ })).toBeNull();
+  });
+
+  it('offers to skip to the end of a skip chapter', () => {
+    render(<Harness chapters={CHAPTERS} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Skip to 5:00/ }));
+    expect(screen.getByTestId('clock-time').textContent).toBe('5:00');
+  });
+
+  it('shows no hint in a gap, with no chapters, or while paused', () => {
+    render(<Harness chapters={CHAPTERS} />);
+    setTo('21.00');
+    fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+    expect(screen.queryByTestId('chapter-hint')).toBeNull();
+    cleanup();
+    localStorage.clear();
+    render(<Harness chapters={[]} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+    expect(screen.queryByTestId('chapter-hint')).toBeNull();
+    cleanup();
+    localStorage.clear();
+    render(<Harness chapters={CHAPTERS} />);
+    expect(screen.queryByTestId('chapter-hint')).toBeNull();
   });
 });

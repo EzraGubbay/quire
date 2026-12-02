@@ -1,9 +1,10 @@
 'use client';
 
-import { formatTime, parseTime } from '@quire/shared';
+import { CHAPTER_ACTION_TEXT, CHAPTER_LABEL_TEXT, type Chapter, formatTime, parseTime } from '@quire/shared';
 import { useEffect, useRef, useState } from 'react';
 import { Input } from '@/components/ui/field';
 import { useToast } from '@/components/ui/toast';
+import { chapterIndexAt } from '@/core/companion/marks';
 import type { useMarks } from './use-marks';
 import { useRecordingClock } from './use-recording-clock';
 import s from './watch-clock.module.css';
@@ -13,7 +14,15 @@ import s from './watch-clock.module.css';
  * the clock's time in one tap. The tap never blocks and never moves focus, so the phone keyboard stays down; a note
  * is optional and added afterwards. The time can be corrected by typing it (or pasting a link with a time).
  */
-export function WatchClock({ sessionId, marks }: { sessionId: string; marks: ReturnType<typeof useMarks> }) {
+export function WatchClock({
+  sessionId,
+  marks,
+  chapters,
+}: {
+  sessionId: string;
+  marks: ReturnType<typeof useMarks>;
+  chapters: readonly Chapter[];
+}) {
   const { toast } = useToast();
   const clock = useRecordingClock(sessionId);
   const [setting, setSetting] = useState(false);
@@ -22,6 +31,7 @@ export function WatchClock({ sessionId, marks }: { sessionId: string; marks: Ret
   const [note, setNote] = useState<{ id: string; text: string } | null>(null);
   const last = useRef<{ t: number; at: number } | null>(null);
   const setForm = useRef<HTMLFormElement>(null);
+  const chapter = clock.running ? chapters[chapterIndexAt(chapters, clock.seconds)] : undefined;
   const open = marks.marks.filter((m) => !m.cleared).length;
 
   useEffect(() => {
@@ -102,6 +112,28 @@ export function WatchClock({ sessionId, marks }: { sessionId: string; marks: Ret
       <span className={s.count} data-testid="open-count">
         Questions ({open} open)
       </span>
+      {chapter && (
+        <p className={s.hint} data-testid="chapter-hint">
+          <span>
+            {CHAPTER_LABEL_TEXT[chapter.label]}: {CHAPTER_ACTION_TEXT[chapter.action]}
+          </span>
+          {chapter.action === 'skip' && (
+            <button type="button" className={s.ctl} onClick={() => clock.setTime(chapter.end)}>
+              Skip to <span dir="ltr">{formatTime(chapter.end)}</span>
+            </button>
+          )}
+          {(chapter.action === '2x' || chapter.action === '1.5x') &&
+            clock.speed !== Number.parseFloat(chapter.action) && (
+              <button
+                type="button"
+                className={s.ctl}
+                onClick={() => clock.setSpeed(Number.parseFloat(chapter.action))}
+              >
+                Set <span dir="ltr">{Number.parseFloat(chapter.action)}×</span>
+              </button>
+            )}
+        </p>
+      )}
       {setting && (
         <form
           ref={setForm}
