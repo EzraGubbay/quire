@@ -64,3 +64,30 @@ export const relationsIndex = {
     ],
   },
 } as const;
+
+// Three cards, one per lecture. The unit-3 card is the one the gate hides at marker 2.
+export const HIDDEN_CARD_TITLE = 'Gamma technique';
+export const HIDDEN_CARD_BODY = 'gamma-card-hidden-body';
+export const cardsIndex = {
+  key: 'techniques',
+  kind: 'cards',
+  title: 'Techniques',
+  data: {
+    cards: [
+      {
+        unit: 1,
+        title: 'Alpha technique',
+        cue: 'alpha-cue-text',
+        body: 'alpha-move-body',
+        fields: [
+          { name: 'Idea', value: 'alpha-idea' },
+          { name: 'Algorithm', value: 'alpha-algorithm' },
+          { name: 'Correctness', value: 'alpha-correctness' },
+          { name: 'Time', value: 'alpha-time' },
+        ],
+      },
+      { unit: 2, title: 'Beta technique', cue: 'beta-cue-text', body: 'beta-move-body' },
+      { unit: 3, title: HIDDEN_CARD_TITLE, cue: 'gamma-cue-text', body: HIDDEN_CARD_BODY },
+    ],
+  },
+} as const;
