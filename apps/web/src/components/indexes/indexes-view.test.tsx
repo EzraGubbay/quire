@@ -1,8 +1,14 @@
 import type { TypedIndex } from '@quire/shared';
-import { render, screen, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { type IndexViewModel, indexUnits } from '@/lib/index-entries';
 import { IndexesView } from './indexes-view';
+import { RECALL_STORAGE_KEY } from './recall';
+
+vi.mock('better-react-mathjax', () => ({
+  MathJax: ({ children }: { children: ReactNode }) => <span>{children}</span>,
+}));
 
 const index: TypedIndex = {
   kind: 'tree',
@@ -107,5 +113,96 @@ describe('IndexesView', () => {
       />,
     );
     expect(screen.getByText(/Nothing in this index is from lectures up to/)).toBeTruthy();
+  });
+});
+
+describe('show-through selector and recall toggle', () => {
+  const three: TypedIndex = {
+    kind: 'tree',
+    data: {
+      units: [1, 2, 3].map((unit) => ({
+        unit,
+        title: `Unit ${unit}`,
+        sections: [
+          { title: 'S', items: [{ type: 'note' as const, title: `Item ${unit}`, body: `answer ${unit}` }] },
+        ],
+      })),
+    },
+  };
+  const threeModel = (marker: number | null) =>
+    model({ index: three, marker, hidden: 0, units: indexUnits(three), html: {} });
+  const store = new Map<string, string>();
+  beforeEach(() => {
+    store.clear();
+    Object.defineProperty(window, 'localStorage', {
+      configurable: true,
+      value: {
+        getItem: (k: string) => store.get(k) ?? null,
+        setItem: (k: string, v: string) => void store.set(k, v),
+      },
+    });
+  });
+
+  it('offers exactly the units of the gated index plus "Everything learned"', () => {
+    render(<IndexesView base="/c/algo" picker={picker} view={threeModel(3)} />);
+    const options = within(screen.getByLabelText('Show through lecture')).getAllByRole('option');
+    expect(options.map((o) => o.textContent)).toEqual([
+      'Everything learned',
+      'Lecture 1',
+      'Lecture 2',
+      'Lecture 3',
+    ]);
+    expect(screen.queryByRole('option', { name: 'Lecture 4' })).toBeNull();
+  });
+
+  it('never offers a lecture past the marker', () => {
+    // The server already dropped unit 3, so the model only has units 1-2.
+    const gated: TypedIndex = {
+      kind: 'tree',
+      data: { units: three.kind === 'tree' ? three.data.units.slice(0, 2) : [] },
+    };
+    render(
+      <IndexesView
+        base="/c/algo"
+        picker={picker}
+        view={model({ index: gated, marker: 2, hidden: 1, units: indexUnits(gated), html: {} })}
+      />,
+    );
+    const values = within(screen.getByLabelText('Show through lecture'))
+      .getAllByRole('option')
+      .map((o) => (o as HTMLOptionElement).value);
+    expect(values).toEqual(['', '1', '2']);
+  });
+
+  it('narrows to the chosen lecture and says so', () => {
+    render(<IndexesView base="/c/algo" picker={picker} view={threeModel(3)} />);
+    expect(screen.getByText('Unit 2')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Show through lecture'), { target: { value: '1' } });
+    expect(screen.queryByText('Unit 2')).toBeNull();
+    expect(screen.getByText('Unit 1')).toBeTruthy();
+    expect(screen.getByTestId('narrow-note').textContent).toBe('Showing lectures up to 1');
+    fireEvent.change(screen.getByLabelText('Show through lecture'), { target: { value: '' } });
+    expect(screen.getByText('Unit 2')).toBeTruthy();
+  });
+
+  it('writes the preference and shows the recall state as text', () => {
+    render(<IndexesView base="/c/algo" picker={picker} view={threeModel(null)} />);
+    const toggle = screen.getByRole('button', { name: /Recall mode: on/ });
+    expect(toggle.getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(toggle);
+    expect(store.get(RECALL_STORAGE_KEY)).toBe('0');
+    expect(screen.getByRole('button', { name: /Recall mode: off/ }).getAttribute('aria-pressed')).toBe(
+      'false',
+    );
+  });
+
+  it('shows "Hide all again" only while something is open', () => {
+    render(<IndexesView base="/c/algo" picker={picker} view={threeModel(null)} />);
+    expect(screen.queryByRole('button', { name: 'Hide all again' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Item 3/ }));
+    expect(screen.getByText('answer 3')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Hide all again' }));
+    expect(screen.queryByText('answer 3')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Hide all again' })).toBeNull();
   });
 });
