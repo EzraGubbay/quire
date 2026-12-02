@@ -77,6 +77,14 @@ Paths are relative to `/api/mobile/v1`. `{course}` is a course slug or UUID.
 | DELETE | `/push/registration` | Delete this device's push registration | 204 |
 | POST | `/push/test` | Send a test notification to this device, synchronously | 200 |
 
+### Ordering (from 1.6.0)
+
+- Courses: group or sort by `semesterKey.sortKey`, descending (higher is more recent). A null `semesterKey` sorts
+  last; break ties by the `semester` label. `semesterKey.term` is an open string, so tolerate values you do not know.
+- Files: sort by `order`, ascending. This is the web and desktop order, most recently updated first.
+- Older servers omit both fields, so clients fall back to their own ordering.
+- `semester` stays the raw label, for display.
+
 ### File content
 
 ```sh
