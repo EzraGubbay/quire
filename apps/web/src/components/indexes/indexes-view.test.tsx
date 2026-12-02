@@ -105,6 +105,12 @@ describe('IndexesView', () => {
     expect(container.innerHTML).not.toContain('secret-cue');
   });
 
+  it('does not crash on a kind with no registered view (it falls back to the outline)', () => {
+    const unknown = { kind: 'unknown', data: {} } as unknown as TypedIndex;
+    render(<IndexesView base="/c/algo" picker={picker} view={model({ index: unknown, units: [] })} />);
+    expect(screen.getByText('Nothing to show yet')).toBeTruthy();
+  });
+
   it('says so when every entry is past the marker', () => {
     const empty: TypedIndex = { kind: 'tree', data: { units: [] } };
     render(
