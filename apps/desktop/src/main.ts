@@ -16,6 +16,7 @@ import { loadConfig } from './config';
 import { fillStep } from './engine/credential-bar';
 import * as creds from './engine/credentials';
 import { LemidaEngine } from './engine/engine';
+import { signInWithPasskey, sweepPasskeyLeftovers } from './engine/lemida-session';
 
 let mainWindow: BrowserWindow | null = null;
 let credentialsWindow: BrowserWindow | null = null;
@@ -51,6 +52,9 @@ function openCredentialsWindow(): void {
     title: 'Lemida credentials',
     resizable: false,
     minimizable: false,
+    // A child of the main window, which may be fullscreen: not fullscreenable, so macOS shows the dialog in that
+    // Space as an auxiliary window instead of putting it into fullscreen.
+    fullscreenable: false,
     parent: mainWindow ?? undefined,
     backgroundColor: '#1C1915',
     webPreferences: {
@@ -175,6 +179,11 @@ app.whenReady().then(() => {
     'lemida-fill',
     (_e: IpcMainInvokeEvent, { field }: { field: Parameters<typeof fillStep>[0] }) => fillStep(field),
   );
+  // The helper panel's "Sign in with passkey / Touch ID": hands the sign-in to an installed browser. Does nothing
+  // unless a sign-in window is open.
+  ipcMain.handle('lemida-passkey:start', () => signInWithPasskey());
+  // A previous run that crashed or was force-quit mid-sign-in may have left its hand-off browser open.
+  void sweepPasskeyLeftovers();
 
   buildMenu();
   mainWindow = createWindow(config.quireUrl);
@@ -185,6 +194,7 @@ app.whenReady().then(() => {
     quireUrl: config.quireUrl,
     autoSyncMs: config.autoSyncMinutes * 60_000,
     emit: (status) => getMainWindow()?.webContents.send('lemida:status', status),
+    getMainWindow,
   });
   void engine.start();
 

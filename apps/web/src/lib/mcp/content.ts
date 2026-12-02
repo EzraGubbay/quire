@@ -7,10 +7,23 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import {
+  formatRanges,
+  loadPageContent as loadCorePageContent,
+  MAX_ON_THE_FLY_BYTES,
+  type PageContent,
+  type PageHeading,
+  type PageTextDeps,
+  parsePageSpec,
+  SPARSE_CHARS,
+} from '@/core/content/page-text';
+import { type ExtractionMcpMode, getExtractionMcpMode } from '@/core/extraction/settings';
+import { readExtraction } from '@/core/extraction/store';
+import { db } from '@/db/client';
 import type { Document } from '@/db/schema';
 import { getDocument, getDocumentPages } from '@/lib/documents';
 import { filePath, readStoredFile } from '@/lib/files';
-import { openPdfAnalyzer, type PageAnalysis, type PdfAnalyzer } from '@/lib/pdf';
+import { openPdfAnalyzer } from '@/lib/pdf';
 import { renderPages } from '@/lib/slides';
 import { resolveInScope } from './resolve';
 import { COURSE_SCOPE, type McpScope } from './scope';
@@ -32,49 +45,10 @@ export const IMAGE_B64_BUDGET = 100_000;
 export const IMAGE_MAX_BYTES = 72_000;
 /** Without a stored page count, cap page selections here (renderPages skips pages past the real end). */
 export const UNKNOWN_PAGE_CAP = 2000;
-/** A page with less extractable text than this is treated as a figure / scan. */
-export const SPARSE_CHARS = 40;
-/** Don't extract text on the fly from PDFs bigger than this (pages are normally stored at upload). */
-export const MAX_ON_THE_FLY_BYTES = 60 * 1024 * 1024;
-/** Bump when the extractor's output changes: it is part of the on-disk cache name. */
-const TEXT_CACHE_VERSION = 1;
 
-const range = (a: number, b: number): number[] => Array.from({ length: b - a + 1 }, (_, i) => a + i);
-
-/**
- * Parse a page selection like "3", "2-5", "1-3,7" or "10-" (to the end) into sorted, de-duplicated page
- * numbers clamped to the document. Empty/undefined means every page.
- */
-export function parsePageSpec(spec: string | undefined, pageCount: number): number[] {
-  if (pageCount < 1) return [];
-  if (!spec?.trim()) return range(1, pageCount);
-  const out = new Set<number>();
-  for (const raw of spec.split(',')) {
-    const part = raw.trim();
-    if (!part) continue;
-    const m = /^(\d+)\s*(?:-\s*(\d*))?$/.exec(part);
-    if (!m) throw new Error(`Bad page range "${part}". Use e.g. "3", "2-5", "1-3,7" or "10-".`);
-    const a = Number(m[1]);
-    const b = m[2] === undefined ? a : m[2] === '' ? pageCount : Number(m[2]);
-    if (a < 1 || b < a) throw new Error(`Bad page range "${part}".`);
-    for (let i = a; i <= Math.min(b, pageCount); i++) out.add(i);
-  }
-  if (out.size === 0) throw new Error(`No pages in "${spec}": this file has ${pageCount} page(s).`);
-  return [...out].sort((x, y) => x - y);
-}
-
-/** [1,2,3,7,9,10] → "1-3,7,9-10" (round-trips through parsePageSpec). */
-export function formatRanges(pages: number[]): string {
-  const parts: string[] = [];
-  let i = 0;
-  while (i < pages.length) {
-    let j = i;
-    while (j + 1 < pages.length && pages[j + 1] === (pages[j] as number) + 1) j++;
-    parts.push(i === j ? `${pages[i]}` : `${pages[i]}-${pages[j]}`);
-    i = j + 1;
-  }
-  return parts.join(',');
-}
+export type { PageContent };
+// Moved to core/content/page-text.ts, re-exported so existing importers keep working.
+export { formatRanges, MAX_ON_THE_FLY_BYTES, parsePageSpec, SPARSE_CHARS };
 
 export interface TextResult {
   text: string;
@@ -88,6 +62,21 @@ export interface TextResult {
   figures: number[];
   /** Shown pages whose formulas (fractions, sums, limits) are flattened in the text. */
   math: number[];
+}
+
+/** A slide title as one safe header line: whitespace collapsed, no run of dashes that could fake a page break. */
+function cleanTitle(raw: string): string {
+  const t = raw.replace(/\s+/g, ' ').replace(/-{3,}/g, '-').trim();
+  return t.length > 120 ? `${t.slice(0, 119)}\u2026` : t;
+}
+
+/**
+ * The marker that starts a page. A legacy page (no heading) is `--- Page N ---`; a page served from the new
+ * extraction may add its slide title and a pointer to its image. With neither it equals the legacy header.
+ */
+export function pageHeader(n: number, h?: PageHeading): string {
+  const title = h?.title ? cleanTitle(h.title) : '';
+  return `--- Page ${n}${title ? ` \u00b7 ${title}` : ''}${h?.figure ? ` [figure: get_page_images pages=${n}]` : ''} ---`;
 }
 
 /**
@@ -106,6 +95,8 @@ export function buildTextResult(input: {
   figurePages?: (pageNo: number) => boolean;
   /** Pages known to be math-heavy. */
   mathPages?: (pageNo: number) => boolean;
+  /** Title and figure marker for a page served from the new extraction; undefined keeps the plain header. */
+  pageHeading?: (pageNo: number) => PageHeading | undefined;
 }): TextResult {
   const budget = input.budget ?? TEXT_BUDGET;
   const shown: number[] = [];
@@ -118,7 +109,7 @@ export function buildTextResult(input: {
   for (; k < input.wanted.length; k++) {
     const n = input.wanted[k] as number;
     const body = input.pageTexts(n).trim();
-    let block = `--- Page ${n} ---\n${body || '[no extractable text on this page]'}\n`;
+    let block = `${pageHeader(n, input.pageHeading?.(n))}\n${body || '[no extractable text on this page]'}\n`;
     if (used + block.length > budget) {
       if (shown.length > 0) break;
       // Don't split a surrogate pair (math alphanumerics like 𝑥 are outside the BMP).
@@ -179,112 +170,62 @@ export async function loadDoc(course: string, fileId: string, scope: McpScope): 
   return { doc, courseName: project.name, slug: project.slug };
 }
 
-export interface PageContent {
-  pageCount: number;
-  /** The requested pages (parsePageSpec of the selection). */
-  wanted: number[];
-  /** Text by page number, for at least every page the budget will show. */
-  texts: Map<number, string>;
-  figures: Set<number>;
-  math: Set<number>;
+/** The disk side of the page-text cache, and the real PDF and database access, bound for the core loader. */
+function pageTextDeps(): PageTextDeps {
+  return {
+    storedPages: (id) => getDocumentPages(id),
+    readExtraction: (id, extractor, version) => readExtraction(db, id, extractor, version),
+    log: (message) => console.warn(message),
+    readFile: (rel) => readStoredFile(rel),
+    openPdf: (bytes) => openPdfAnalyzer(bytes, SPARSE_CHARS),
+    async readCache(rel) {
+      try {
+        return await readFile(filePath(rel), 'utf8');
+      } catch {
+        return null;
+      }
+    },
+    /** Temp file + rename, so a concurrent reader never sees half a cache. A failed write only costs a re-extract. */
+    async writeCache(rel, json) {
+      const target = filePath(rel);
+      const tmp = `${target}.${process.pid}.${randomUUID()}.tmp`;
+      try {
+        await mkdir(path.dirname(target), { recursive: true });
+        await writeFile(tmp, json);
+        await rename(tmp, target);
+      } catch {
+        await rm(tmp, { force: true }).catch(() => undefined);
+      }
+    },
+  };
 }
 
-type CachedPage = { t: string; f?: 1; m?: 1 };
-type TextCache = { v: number; pages: Record<string, CachedPage> };
-
-/** <project>/<doc>.mcp-text-v<N>-<size>.json: the version and the file size invalidate it. */
-const textCachePath = (doc: Pick<Document, 'projectId' | 'id' | 'fileSize'>): string =>
-  path.join(doc.projectId, `${doc.id}.mcp-text-v${TEXT_CACHE_VERSION}-${doc.fileSize ?? 0}.json`);
-
-async function readTextCache(rel: string): Promise<TextCache> {
+/**
+ * The system-wide `extraction.mcp` setting, read on every call so a switch takes effect on the next read. Any
+ * failure reads as legacy: serving the old text is always safe.
+ */
+async function mcpMode(): Promise<ExtractionMcpMode> {
   try {
-    const parsed = JSON.parse(await readFile(filePath(rel), 'utf8')) as TextCache;
-    if (parsed?.v === TEXT_CACHE_VERSION && parsed.pages && typeof parsed.pages === 'object') return parsed;
-  } catch {
-    // missing or unreadable: start over
-  }
-  return { v: TEXT_CACHE_VERSION, pages: {} };
-}
-
-/** Temp file + rename, so a concurrent reader never sees half a cache. A failed write only costs a re-extract. */
-async function writeTextCache(rel: string, cache: TextCache): Promise<void> {
-  const target = filePath(rel);
-  const tmp = `${target}.${process.pid}.${randomUUID()}.tmp`;
-  try {
-    await mkdir(path.dirname(target), { recursive: true });
-    await writeFile(tmp, JSON.stringify(cache));
-    await rename(tmp, target);
-  } catch {
-    await rm(tmp, { force: true }).catch(() => undefined);
+    return await getExtractionMcpMode(db);
+  } catch (err) {
+    console.warn('[content] extraction mode unreadable', (err as Error)?.name ?? 'Error');
+    return 'legacy';
   }
 }
 
 /**
- * Page text and figure/math flags for a get_file call. The text is re-extracted from the PDF with the
- * current extractor (reading order for right-to-left text, real word gaps, image detection) rather than taken
- * from `document_pages`, whose rows were written by whatever extractor ran at upload. Only as many of the
- * wanted pages as the text budget can show are analysed, and each analysed page is cached on disk. The stored
- * rows remain the fallback when the PDF is missing, too large or unreadable.
+ * Page text and figure/math flags for a get_file call; see core/content/page-text.ts. Only the course scope can
+ * be served the new extraction (when the setting says so): the research server passes its own scope, or none,
+ * and always gets legacy text without reading the setting.
  */
 export async function loadPageContent(
   doc: Document,
   pages?: string,
   budget: number = TEXT_BUDGET,
+  opts: { scope?: McpScope } = {},
 ): Promise<PageContent> {
-  const rows = await getDocumentPages(doc.id);
-  const texts = new Map(rows.map((r) => [r.pageNo, r.text]));
-  const figures = new Set<number>();
-  const math = new Set<number>();
-  const tooLarge = (doc.fileSize ?? 0) > MAX_ON_THE_FLY_BYTES;
-  if (!doc.filePath || tooLarge) {
-    if (doc.filePath && rows.length === 0) {
-      throw new Error('No stored text for this large PDF. Use get_page_images to read its pages.');
-    }
-    const pageCount = doc.pageCount ?? texts.size;
-    return { pageCount, wanted: parsePageSpec(pages, pageCount), texts, figures, math };
-  }
-
-  const source = doc.filePath;
-  const cacheRel = textCachePath(doc);
-  const cache = await readTextCache(cacheRel);
-  let analyzer: PdfAnalyzer | undefined;
-  const open = async (): Promise<PdfAnalyzer> => {
-    analyzer ??= await openPdfAnalyzer(await readStoredFile(source), SPARSE_CHARS);
-    return analyzer;
-  };
-  let added = 0;
-  try {
-    let pageCount = doc.pageCount ?? rows.length;
-    if (pageCount < 1) pageCount = (await open()).pageCount;
-    const wanted = parsePageSpec(pages, pageCount);
-    try {
-      let used = 0;
-      for (const n of wanted) {
-        let page: CachedPage | undefined = cache.pages[n];
-        if (!page) {
-          const pdf = await open();
-          if (n > pdf.pageCount) break;
-          const fresh: PageAnalysis = await pdf.page(n);
-          page = { t: fresh.text, ...(fresh.figure ? { f: 1 } : {}), ...(fresh.math ? { m: 1 } : {}) };
-          cache.pages[n] = page;
-          added++;
-        }
-        texts.set(n, page.t);
-        if (page.f) figures.add(n);
-        if (page.m) math.add(n);
-        // buildTextResult stops at the first page that overflows the budget; nothing later is shown.
-        used += page.t.length;
-        if (used > budget) break;
-      }
-    } catch (err) {
-      // Unreadable PDF: the stored text stands in. With nothing stored there is nothing to fall back to.
-      if (rows.length === 0) throw err;
-    }
-    return { pageCount, wanted, texts, figures, math };
-  } finally {
-    await analyzer?.close().catch(() => undefined);
-    if (added > 0) await writeTextCache(cacheRel, cache);
-  }
+  const mode = opts.scope?.kind === 'course' ? await mcpMode() : 'legacy';
+  return loadCorePageContent(doc, { pages, budget, mode }, pageTextDeps());
 }
 
 /** JPEG page images as base64, in page order (cached on disk after the first render). A page that rendered blank
