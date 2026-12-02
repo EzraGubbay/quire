@@ -166,6 +166,15 @@ export function AiPanel({
           </Field>
         </div>
         <div className={s.row}>
+          <Field label="Quick-test grading model" hint="Blank = the weekly test model">
+            <Input
+              name="testGrade"
+              defaultValue={settings.models.testGrade ?? ''}
+              placeholder={settings.models.testWeekly}
+            />
+          </Field>
+        </div>
+        <div className={s.row}>
           <Field
             label="Failover model (OpenAI)"
             hint="Answers when a Claude route fails. Must be a real OpenAI model, not a Claude id."
@@ -216,32 +225,35 @@ export function AiPanel({
                 settings.models.synthesis,
                 settings.models.testWeekly,
                 settings.models.testTriweekly,
+                settings.models.testGrade,
                 settings.failoverModel,
                 ...Object.keys(settings.prices),
               ]),
-            ].map((m) => {
-              const p = settings.prices[m] ?? { input: 0, cachedInput: 0, output: 0 };
-              return (
-                <tr key={m}>
-                  <td>
-                    <code>{m}</code>
-                  </td>
-                  {(['input', 'cachedInput', 'output'] as const).map((k) => (
-                    <td key={k}>
-                      <input
-                        name={`price:${m}:${k}`}
-                        type="number"
-                        min={0}
-                        step="0.01"
-                        defaultValue={p[k]}
-                        className={s.numInput}
-                        aria-label={`${m} ${k} price`}
-                      />
+            ]
+              .filter((m): m is string => m !== undefined)
+              .map((m) => {
+                const p = settings.prices[m] ?? { input: 0, cachedInput: 0, output: 0 };
+                return (
+                  <tr key={m}>
+                    <td>
+                      <code>{m}</code>
                     </td>
-                  ))}
-                </tr>
-              );
-            })}
+                    {(['input', 'cachedInput', 'output'] as const).map((k) => (
+                      <td key={k}>
+                        <input
+                          name={`price:${m}:${k}`}
+                          type="number"
+                          min={0}
+                          step="0.01"
+                          defaultValue={p[k]}
+                          className={s.numInput}
+                          aria-label={`${m} ${k} price`}
+                        />
+                      </td>
+                    ))}
+                  </tr>
+                );
+              })}
           </tbody>
         </table>
         {state.error && <p className={s.help}>{state.error}</p>}
