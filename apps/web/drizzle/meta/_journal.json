@@ -141,6 +141,13 @@
       "when": 1795890820605,
       "tag": "0019_fluffy_baron_strucker",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1796223566187,
+      "tag": "0020_lean_millenium_guard",
+      "breakpoints": true
     }
   ]
 }

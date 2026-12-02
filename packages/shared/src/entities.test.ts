@@ -1,4 +1,4 @@
-import { projectMetaSchema, slugify } from './entities';
+import { CLASSIFY_CHOICES, classifyFormatOf, gradingModeOf, projectMetaSchema, slugify } from './entities';
 
 describe('slugify', () => {
   it('lowercases and hyphenates', () => {
@@ -25,5 +25,32 @@ describe('projectMetaSchema learnedThrough', () => {
   it('rejects negative or fractional markers', () => {
     expect(projectMetaSchema.safeParse({ learnedThrough: { lecture: -1 } }).success).toBe(false);
     expect(projectMetaSchema.safeParse({ learnedThrough: { lecture: 1.5 } }).success).toBe(false);
+  });
+});
+
+describe('quick-test course settings', () => {
+  it('picks the classify format from the course type', () => {
+    expect(classifyFormatOf({ type: 'theoretical' })).toBe('prove-refute-open');
+    expect(classifyFormatOf({ type: 'mixed' })).toBe('true-false-reason');
+    expect(classifyFormatOf({ type: 'practical' })).toBe('design');
+  });
+  it('lets the course override the classify format', () => {
+    expect(classifyFormatOf({ type: 'theoretical', classifyFormat: 'design' })).toBe('design');
+  });
+  it('defaults grading mode to in-app', () => {
+    expect(gradingModeOf({})).toBe('in-app');
+    expect(gradingModeOf({ gradingMode: 'chat' })).toBe('chat');
+  });
+  it('does not default the new meta fields, so a form merge keeps stored values', () => {
+    const parsed = projectMetaSchema.parse({});
+    expect('classifyFormat' in parsed).toBe(false);
+    expect('gradingMode' in parsed).toBe(false);
+  });
+  it('rejects an unknown classify format', () => {
+    expect(projectMetaSchema.safeParse({ classifyFormat: 'essay' }).success).toBe(false);
+  });
+  it('has no choices for the design format', () => {
+    expect(CLASSIFY_CHOICES.design).toBeNull();
+    expect(CLASSIFY_CHOICES['true-false-reason']).toEqual(['True', 'False']);
   });
 });
