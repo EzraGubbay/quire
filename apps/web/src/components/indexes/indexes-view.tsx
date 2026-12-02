@@ -6,6 +6,8 @@ import type { ComponentType, ReactNode } from 'react';
 import { EmptyState } from '@/components/ui/empty-state';
 import { type IndexViewModel, walkEntries } from '@/lib/index-entries';
 import s from './indexes.module.css';
+import { RecallProvider } from './recall';
+import { TreeView } from './tree-view';
 
 export interface IndexPickerItem {
   key: string;
@@ -39,7 +41,9 @@ export function EntryOutline({ view }: ViewProps) {
 }
 
 /** Per-kind views. A kind without an entry falls back to the outline. */
-const KIND_VIEWS: Partial<Record<IndexViewModel['index']['kind'], ComponentType<ViewProps>>> = {};
+const KIND_VIEWS: Partial<Record<IndexViewModel['index']['kind'], ComponentType<ViewProps>>> = {
+  tree: TreeView,
+};
 
 function GateNote({ view, base }: { view: IndexViewModel; base: string }) {
   if (view.marker === null)
@@ -119,7 +123,9 @@ export function IndexesView({
           Nothing in this index is from lectures up to <Num n={view.marker ?? 0} /> yet.
         </EmptyState>
       ) : (
-        <Kind view={view} />
+        <RecallProvider key={view.key}>
+          <Kind view={view} />
+        </RecallProvider>
       )}
     </div>
   );
