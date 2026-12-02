@@ -7,7 +7,15 @@ import { eq } from 'drizzle-orm';
 import { afterAll, describe, expect, it } from 'vitest';
 import { db, getSql } from '@/db/client';
 import { courseIndexes, projects } from '@/db/schema';
-import { getCourseIndex, listCourseIndexes, type PutIndexInput, putCourseIndex } from './store';
+import {
+  acceptCourseIndex,
+  type EditChange,
+  editCourseIndex,
+  getCourseIndex,
+  listCourseIndexes,
+  type PutIndexInput,
+  putCourseIndex,
+} from './store';
 
 const run = process.env.QUIRE_DB_TESTS === '1' && !!process.env.DATABASE_URL;
 const RUN = randomUUID().slice(0, 8);
@@ -184,5 +192,160 @@ describe.skipIf(!run)('course index store (integration)', () => {
       true,
     );
     expect(await listCourseIndexes(db, p)).toHaveLength(1);
+  });
+  describe('in-app edit and accept', () => {
+    const two = (a: string, b: string) => ({
+      cards: [
+        { unit: 1, title: a, cue: 'Cue?', body: 'Body' },
+        { unit: 2, title: b, cue: 'Cue?', body: 'Body' },
+      ],
+    });
+    type Card = { title: string };
+    const titles = (row: { data: unknown } | undefined) =>
+      ((row?.data ?? { cards: [] }) as { cards: Card[] }).cards.map((c) => c.title);
+    const setTitle =
+      (i: number, title: string, onlyIfBase?: string) =>
+      (cur: { data: unknown }): EditChange<string> => {
+        const data = structuredClone(cur.data) as { cards: Card[] };
+        const card = data.cards[i];
+        if (!card) return { ok: false, refusal: 'no-card' };
+        if (onlyIfBase !== undefined && card.title !== onlyIfBase)
+          return { ok: false, refusal: 'entry-changed' };
+        card.title = title;
+        return { ok: true, title: 'Alpha', data };
+      };
+    const seed = async (draft: boolean, data: unknown = two('One', 'Two')) => {
+      const p = await newProject();
+      await putCourseIndex(db, p, put({ data }), actor);
+      if (!draft) await db.update(courseIndexes).set({ draft: false }).where(eq(courseIndexes.projectId, p));
+      return p;
+    };
+
+    it('an edit on a draft saves: draft false, revision 2, actor stored', async () => {
+      const p = await seed(true);
+      const r = await editCourseIndex(db, p, 'alpha', setTitle(0, 'Edited'), { login: 'ada' });
+      expect(r.status).toBe('saved');
+      const row = await stored(p);
+      expect(row?.draft).toBe(false);
+      expect(row?.revision).toBe(2);
+      expect(row?.actorLogin).toBe('ada');
+      expect(row?.kind).toBe('cards');
+      expect(titles(row)).toEqual(['Edited', 'Two']);
+    });
+
+    it('identical data on a draft saves, which accepts it', async () => {
+      const p = await seed(true);
+      const r = await editCourseIndex(db, p, 'alpha', setTitle(0, 'One'), { login: 'ada' });
+      expect(r.status).toBe('saved');
+      const row = await stored(p);
+      expect(row?.draft).toBe(false);
+      expect(row?.revision).toBe(2);
+    });
+
+    it('identical data on an accepted index is unchanged: no write, same updated_at', async () => {
+      const p = await seed(false);
+      const before = await stored(p);
+      const r = await editCourseIndex(db, p, 'alpha', setTitle(0, 'One'), { login: 'ada' });
+      expect(r.status).toBe('unchanged');
+      const after = await stored(p);
+      expect(after?.revision).toBe(1);
+      expect(after?.updatedAt).toEqual(before?.updatedAt);
+      expect(after?.actorLogin).toBe(before?.actorLogin);
+    });
+
+    it('a refused change writes nothing', async () => {
+      const p = await seed(true);
+      const before = await stored(p);
+      const r = await editCourseIndex(db, p, 'alpha', setTitle(0, 'X', 'Not it'), actor);
+      expect(r).toEqual({ status: 'refused', refusal: 'entry-changed' });
+      expect(await stored(p)).toEqual(before);
+    });
+
+    it('invalid data writes nothing', async () => {
+      const p = await seed(true);
+      const before = await stored(p);
+      const r = await editCourseIndex(db, p, 'alpha', setTitle(0, ''), actor);
+      expect(r.status).toBe('invalid');
+      expect(await stored(p)).toEqual(before);
+    });
+
+    it('a missing key is not-found and the callback is not called', async () => {
+      const p = await seed(true);
+      let called = false;
+      const r = await editCourseIndex(
+        db,
+        p,
+        'nope',
+        () => {
+          called = true;
+          return { ok: false, refusal: 'x' };
+        },
+        actor,
+      );
+      expect(r).toEqual({ status: 'conflict', reason: 'not-found' });
+      expect(called).toBe(false);
+    });
+
+    it('two concurrent edits to different entries both save: revision + 2, both changes present', async () => {
+      const p = await seed(false);
+      const res = await Promise.all([
+        editCourseIndex(db, p, 'alpha', setTitle(0, 'First'), actor),
+        editCourseIndex(db, p, 'alpha', setTitle(1, 'Second'), actor),
+      ]);
+      expect(res.map((r) => r.status)).toEqual(['saved', 'saved']);
+      const row = await stored(p);
+      expect(row?.revision).toBe(3);
+      expect(titles(row)).toEqual(['First', 'Second']);
+    });
+
+    it('two concurrent edits to one entry with the same base: one saved, one entry-changed', async () => {
+      const p = await seed(false);
+      const res = await Promise.all([
+        editCourseIndex(db, p, 'alpha', setTitle(0, 'First', 'One'), actor),
+        editCourseIndex(db, p, 'alpha', setTitle(0, 'Second', 'One'), actor),
+      ]);
+      const outcomes = res.map((r) => (r.status === 'refused' ? r.refusal : r.status)).sort();
+      expect(outcomes).toEqual(['entry-changed', 'saved']);
+      expect((await stored(p))?.revision).toBe(2);
+    });
+
+    it('accept: accepted, then unchanged', async () => {
+      const p = await seed(true);
+      const a = await acceptCourseIndex(db, p, 'alpha', 1, { login: 'ada' });
+      expect(a.status).toBe('accepted');
+      const row = await stored(p);
+      expect(row?.draft).toBe(false);
+      expect(row?.revision).toBe(2);
+      expect(row?.actorLogin).toBe('ada');
+      const again = await acceptCourseIndex(db, p, 'alpha', 1, { login: 'ada' });
+      expect(again.status).toBe('unchanged');
+      expect((await stored(p))?.revision).toBe(2);
+    });
+
+    it('accept: a stale revision and a missing key are conflicts and write nothing', async () => {
+      const p = await seed(true);
+      const before = await stored(p);
+      expect(await acceptCourseIndex(db, p, 'alpha', 7, actor)).toEqual({
+        status: 'conflict',
+        reason: 'stale',
+      });
+      expect(await acceptCourseIndex(db, p, 'nope', 1, actor)).toEqual({
+        status: 'conflict',
+        reason: 'not-found',
+      });
+      expect(await stored(p)).toEqual(before);
+    });
+
+    it('after an accept, a put without a revision is corrected; with the revision it makes a draft again', async () => {
+      const p = await seed(true);
+      await acceptCourseIndex(db, p, 'alpha', 1, actor);
+      const blind = await putCourseIndex(db, p, put({ data: cards('Zed') }), actor);
+      expect(blind).toEqual({ status: 'conflict', reason: 'corrected' });
+      const ok = await putCourseIndex(db, p, put({ data: cards('Zed'), revision: 2 }), actor);
+      expect(ok.status).toBe('replaced');
+      const row = await stored(p);
+      expect(row?.draft).toBe(true);
+      expect(row?.revision).toBe(3);
+    });
   });
 });
