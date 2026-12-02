@@ -28,13 +28,17 @@ export async function IndexesRoute({ slug, indexKey }: { slug: string; indexKey?
         backLabel="Back to overview"
       />
     );
+  const { level: editLevel } = await currentFeature('indexes.edit');
+  const canEdit = editLevel !== 'off';
   const summaries = await listCourseIndexes(db, project.id);
-  // Explicit picks: no row fields (revision, updatedAt) cross into the client component.
+  // Explicit picks: no row fields (revision, updatedAt) cross into the client component. The view model carries only
+  // `revision`, a plain counter; id, projectId and actorLogin never leave the server.
   const picker = summaries.map((i) => ({ key: i.key, title: i.title, draft: i.draft }));
-  if (picker.length === 0) return <IndexesView base={base} picker={picker} view={null} />;
+  if (picker.length === 0)
+    return <IndexesView base={base} picker={picker} view={null} slug={slug} canEdit={canEdit} />;
   const key = indexKey ?? picker[0]?.key;
   if (key === undefined || !picker.some((i) => i.key === key)) notFound();
   const view = await loadIndexView(project, key);
   if (!view) notFound();
-  return <IndexesView base={base} picker={picker} view={view} />;
+  return <IndexesView base={base} picker={picker} view={view} slug={slug} canEdit={canEdit} />;
 }

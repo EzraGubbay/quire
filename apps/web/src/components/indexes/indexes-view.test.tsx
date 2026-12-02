@@ -27,6 +27,7 @@ const model = (over: Partial<IndexViewModel> = {}): IndexViewModel => ({
   key: 'lecture-tree',
   title: 'Lecture tree',
   draft: true,
+  revision: 1,
   index,
   marker: 2,
   hidden: 1,
