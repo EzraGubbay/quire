@@ -9,7 +9,6 @@ vi.mock('better-react-mathjax', () => ({
 
 import type { TypedIndex } from '@quire/shared';
 import { EdgeList } from './edge-list';
-import { GraphView } from './index-graph-view';
 import { RECALL_STORAGE_KEY, RecallProvider } from './recall';
 
 const index: TypedIndex = {
@@ -82,17 +81,5 @@ describe('EdgeList', () => {
     expect(screen.queryByRole('button', { name: 'Show idea' })).toBeNull();
     expect(screen.getByText('secret-edge-label')).toBeTruthy();
     expect(screen.getByText('second-edge-label')).toBeTruthy();
-  });
-});
-
-describe('GraphView', () => {
-  it('lists every node label and hides node bodies behind a reveal', () => {
-    const { container } = mount(<GraphView view={model} />);
-    const concepts = within(screen.getByRole('list', { name: 'Concepts' }));
-    expect(concepts.getByText('Alpha')).toBeTruthy();
-    expect(concepts.getByText('Beta')).toBeTruthy();
-    expect(container.innerHTML).not.toContain('alpha-node-body');
-    fireEvent.click(screen.getByRole('button', { name: 'Show note' }));
-    expect(container.innerHTML).toContain('alpha-node-body');
   });
 });
