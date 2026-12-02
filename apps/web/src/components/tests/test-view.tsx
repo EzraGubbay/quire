@@ -66,7 +66,7 @@ export function TestView({
           {test.title}
         </h1>
         <span className={s.hint}>
-          {test.kind === 'weekly' ? 'weekly' : 'tri-weekly'}
+          {test.format === 'quick' ? 'quick' : test.kind === 'weekly' ? 'weekly' : 'tri-weekly'}
           {test.model ? ` · ${test.model}` : ''}
         </span>
         {test.status !== 'generating' && test.status !== 'failed' && (
@@ -115,7 +115,9 @@ export function TestView({
         <>
           <p className={s.muted}>
             {test.status === 'ready'
-              ? 'Take the test on paper or in a pen app from the PDF. Then reveal each model answer and mark yourself.'
+              ? test.format === 'quick'
+                ? 'Answer each question from memory, then reveal the model answer and mark yourself.'
+                : 'Take the test on paper or in a pen app from the PDF. Then reveal each model answer and mark yourself.'
               : score
                 ? `Marked: ${score.got} / ${score.total} points.`
                 : 'Marked.'}
@@ -127,15 +129,22 @@ export function TestView({
                 className={s.question}
                 data-result={q.result ?? undefined}
                 data-testid="test-question"
+                data-qtype={q.type ?? undefined}
               >
                 <div className={s.qHead}>
                   <span className={s.qNum}>Q{q.n}</span>
                   <span className={s.hint}>
+                    {q.type ? `${q.type} · ` : ''}
                     {q.points} pt{q.points === 1 ? '' : 's'}
                     {q.concept ? ` · ${q.concept}` : ''}
                   </span>
                 </div>
                 <MarkdownView html={html[q.id] ?? ''} />
+                {q.choices?.length ? (
+                  <p className={s.hint} data-testid="question-choices">
+                    Choose: {q.choices.join(' · ')}
+                  </p>
+                ) : null}
                 <div className={s.qActions}>
                   <button type="button" className={s.chip} onClick={() => toggle(q.id)}>
                     <Icon icon={revealed.has(q.id) ? EyeOff : Eye} />{' '}

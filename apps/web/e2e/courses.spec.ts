@@ -230,6 +230,25 @@ test('course lifecycle: create, archive with undo, lectures, notes, synthesis, h
     await expect(page.getByTestId('reread-list')).toBeVisible();
   });
 
+  await test.step('tests: quick test from learned sessions (AI_MOCK)', async () => {
+    await page.goto(`/c/${slug}/tests`);
+    await page.getByRole('button', { name: 'Quick test', exact: true }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByTestId('test-estimate')).toContainText('about $', { timeout: 15_000 });
+    // No learned-through marker is set, so every session counts as learned and the latest lecture is pre-selected.
+    await expect(dialog.getByRole('checkbox').last()).toBeChecked();
+    await dialog.getByRole('button', { name: 'Generate' }).click();
+    await expect(page).toHaveURL(new RegExp(`/c/${slug}/tests/[^/]+$`));
+    await expect(page.getByTestId('test-question')).toHaveCount(5, { timeout: 30_000 });
+    await expect(page.locator('[data-qtype="recall"]')).toHaveCount(3);
+    await expect(page.locator('[data-qtype="classify"]')).toHaveCount(2);
+    // The e2e course is mixed, so the classify format is true/false.
+    await expect(page.getByTestId('question-choices')).toHaveCount(2);
+    await expect(page.getByTestId('question-choices').first()).toContainText('True · False');
+    await page.goto(`/c/${slug}/tests`);
+    await expect(page.getByTestId('tests-list')).toContainText('quick');
+  });
+
   await test.step('lecture note: switch to a new note without deleting the existing one', async () => {
     await page.goto(`/c/${slug}/lectures`);
     await page.getByTestId('lectures-list').getByRole('link').first().click();

@@ -2,7 +2,7 @@ import { notFound } from 'next/navigation';
 import { TestsList } from '@/components/tests/tests-list';
 import { currentFeature } from '@/lib/platform-server';
 import { getProjectBySlug, projectMeta, requireKind } from '@/lib/projects';
-import { listSessions } from '@/lib/sessions';
+import { isLearned, listSessions } from '@/lib/sessions';
 import { listTests, practiceExamCount, weeksSinceLastTriweekly } from '@/lib/tests';
 
 export const dynamic = 'force-dynamic';
@@ -19,12 +19,14 @@ export default async function TestsPage({ params }: { params: Promise<{ slug: st
     weeksSinceLastTriweekly(project.id),
     currentFeature('tests.generate'),
   ]);
+  const { learnedThrough } = projectMeta(project);
   return (
     <TestsList
       slug={slug}
       tests={tests}
       sessions={sessions}
-      learnedThrough={projectMeta(project).learnedThrough}
+      quickSessions={sessions.filter((x) => isLearned(x, learnedThrough))}
+      learnedThrough={learnedThrough}
       practiceExams={exams}
       weeksSinceTriweekly={weeks}
       canGenerate={gen.level !== 'off'}
