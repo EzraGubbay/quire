@@ -58,6 +58,12 @@ export const GRADING_STATUSES = ['draft', 'queued', 'grading', 'done', 'failed',
 export type GradingStatus = (typeof GRADING_STATUSES)[number];
 export const VERDICTS = ['correct', 'partial', 'incorrect'] as const;
 export type Verdict = (typeof VERDICTS)[number];
+/** How a graded verdict lands on test_questions.result (the self-marking scale). */
+export const VERDICT_RESULT: Record<Verdict, TestResult> = {
+  correct: 'pass',
+  partial: 'partial',
+  incorrect: 'fail',
+};
 
 /** Default classify format per course type (quick-tests spec). */
 export const DEFAULT_CLASSIFY_FORMAT: Record<CourseType, ClassifyFormat> = {

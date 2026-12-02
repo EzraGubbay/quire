@@ -17,6 +17,12 @@ export async function register() {
     console.warn('[extract] handler failed to register', (err as Error)?.name ?? 'Error');
   }
   try {
+    const { registerGradeTestJob } = await import('./lib/ai/grading');
+    registerGradeTestJob();
+  } catch (err) {
+    console.warn('[grade] handler failed to register', (err as Error)?.name ?? 'Error');
+  }
+  try {
     const { startJobWorker } = await import('./core/jobs/worker');
     startJobWorker({ installSignalHandlers: true });
   } catch (err) {
@@ -35,6 +41,13 @@ async function migrateAndCleanUp() {
     if (n || t) console.log(`[jobs] marked ${n} note(s) and ${t} test(s) as interrupted`);
   } catch (err) {
     console.warn('[jobs] stale cleanup failed', err);
+  }
+  try {
+    const { failStaleGrading } = await import('./lib/ai/grading');
+    const g = await failStaleGrading(20);
+    if (g) console.log(`[jobs] marked ${g} grading(s) as interrupted`);
+  } catch (err) {
+    console.warn('[jobs] stale grading cleanup failed', err);
   }
   try {
     const { pruneEmptyThreads } = await import('./lib/chat');

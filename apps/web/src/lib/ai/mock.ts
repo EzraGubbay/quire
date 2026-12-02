@@ -116,10 +116,12 @@ const MOCK_QUICK_TEST = JSON.stringify({
 function mockReread(prompt: string): string {
   const note = prompt.match(/note "[^"]*" id=([0-9a-f-]{36})/);
   const heading = prompt.match(/\(slug: ([^)]+)\)/);
+  // The first failed question listed (a graded quick test can pass question 1).
+  const questionN = Number(prompt.match(/^## Q(\d+) \(/m)?.[1] ?? 1);
   const items = note
     ? [
         {
-          questionN: 1,
+          questionN,
           kind: 'note',
           noteId: note[1],
           heading: heading?.[1] ?? '',
@@ -128,6 +130,23 @@ function mockReread(prompt: string): string {
       ]
     : [];
   return JSON.stringify({ items });
+}
+
+/** One entry per "## Qn" heading in the prompt: Q1 correct 5, every other question partial 3. */
+function mockGrade(prompt: string): string {
+  const ns = [...prompt.matchAll(/^## Q(\d+)\b/gm)].map((m) => Number(m[1]));
+  const feedback = ns.map((n) =>
+    n === 1
+      ? { n, verdict: 'correct', score: 5, comment: 'Precise and complete. (AI_MOCK)', fix: '' }
+      : {
+          n,
+          verdict: 'partial',
+          score: 3,
+          comment: 'The core idea is right but a condition is missing. (AI_MOCK)',
+          fix: 'State the missing condition explicitly.',
+        },
+  );
+  return JSON.stringify({ overall: 'Statements are right; justifications skip a step. (AI_MOCK)', feedback });
 }
 
 export function mockChat(
@@ -158,6 +177,7 @@ export function mockChat(
   if (task === 'synthesis') text = MOCK_SYNTHESIS;
   else if (task === 'test') text = MOCK_TEST;
   else if (task === 'quick-test') text = MOCK_QUICK_TEST;
+  else if (task === 'test-grade') text = mockGrade(last);
   else if (task === 'reread') text = mockReread(last);
   else if (opts.json) text = '{}';
   else {
