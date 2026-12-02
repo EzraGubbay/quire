@@ -71,6 +71,8 @@ Text fields support Markdown and math, rendered with the existing renderer.
   - A one-node relation is a badge at the node's top-right corner. A two-node relation is a line between the centres; parallel relations on the same pair bow apart as curves. A relation with three or more nodes is spokes from the centroid, with the badge there.
   - The type is never colour alone: proved is a solid line, open is dashed, conditional is dotted, and the badge carries a check, a question mark or an arrow. The detail panel names the type in text.
   - Nodes form one tab stop (roving tabindex): arrow keys move to the nearest node in that direction, Enter selects, Escape clears, and `+`, `-` and `0` zoom and fit. Pan and zoom live in a reusable hook; a plain wheel scrolls the page and Ctrl or Cmd with the wheel zooms.
+- `cards` is a responsive grid, one column on phones. Each card shows its title, unit and cue; with recall mode on, the move (the body, then the fields in their stored order) is absent from the DOM until "Show the move" is pressed. "Prompt with: Cue only" also hides the title behind a "Card N" heading until the move is shown. The prompt mode is not stored.
+- Entry keys are stable under the learned-through gate, so a key always names the same entry whether or not later entries are hidden. Edges are keyed by endpoints, unit and a count within that group, cells by row and column, columns by id; ids may contain colons, so composite keys are JSON. The server renders Markdown for every entry once and sends only the Markdown of entries that survived the gate.
 - `matrix` is an HTML table with sticky headers.
 - The views work at phone width: they collapse to a single column, and the SVG views pan.
 
@@ -78,7 +80,7 @@ Text fields support Markdown and math, rendered with the existing renderer.
 
 - **L6:** the migration, the zod schemas and the MCP put/get tools, with golden tests.
 - **L7 (built):** the Indexes tab and route, `tree` and `relations` views (the map plus a relation list with a type filter), the learned-through gate and recall mode. A kind without a view yet, such as the L8 kinds, falls back to a plain outline of its entries.
-- **L8:** the `graph`, `cards` and `matrix` views, and Edit in place (with an accept-draft action).
+- **L8:** the `graph`, `cards` (built) and `matrix` views, and Edit in place (with an accept-draft action).
 
 ## Tests
 
