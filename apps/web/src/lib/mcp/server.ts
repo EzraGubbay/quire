@@ -113,7 +113,7 @@ function registerWriteTools(server: McpServer): void {
 export function registerQuireMcp(server: McpServer): void {
   server.tool(
     'list_courses',
-    'List all Quire courses. Each has a stable slug (use it as the course id elsewhere), name, code, semester, file count, and learnedThrough ({lecture, recitation}: the last lecture and recitation the student has learned, null when unset).',
+    "List all Quire courses. Each has a stable slug (use it as the course id elsewhere), name, code, semester, file count, learnedThrough ({lecture, recitation}: the last lecture and recitation the student has learned, null when unset) and quickTests ({classifyFormat, gradingMode}: the course's exam format for classify questions, and whether quick tests are graded in Quire or in chat).",
     {},
     READ_ONLY,
     async () => text({ courses: await listCourses() }),

@@ -5,7 +5,7 @@
   "response": [
     {
       "name": "list_courses",
-      "description": "List all Quire courses. Each has a stable slug (use it as the course id elsewhere), name, code, semester, file count, and learnedThrough ({lecture, recitation}: the last lecture and recitation the student has learned, null when unset).",
+      "description": "List all Quire courses. Each has a stable slug (use it as the course id elsewhere), name, code, semester, file count, learnedThrough ({lecture, recitation}: the last lecture and recitation the student has learned, null when unset) and quickTests ({classifyFormat, gradingMode}: the course's exam format for classify questions, and whether quick tests are graded in Quire or in chat).",
       "inputSchema": {
         "type": "object",
         "properties": {},
