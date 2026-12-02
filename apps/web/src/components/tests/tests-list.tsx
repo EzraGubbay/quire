@@ -1,7 +1,7 @@
 'use client';
 
 import { Button, Card, CardRow, Icon } from '@ezragubbay/folio';
-import { type LearnedThrough, PRACTICE_EXAMS_REQUIRED } from '@quire/shared';
+import { type GradingStatus, type LearnedThrough, PRACTICE_EXAMS_REQUIRED } from '@quire/shared';
 import { GraduationCap, ListChecks, Sparkles, Zap } from 'lucide-react';
 import NextLink from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -20,6 +20,27 @@ import type { Session, Test } from '@/db/schema';
 import type { TestEstimate } from '@/lib/ai/tests';
 import s from './tests.module.css';
 
+export type GradingSummary = Record<string, { status: GradingStatus; score: number | null; max: number }>;
+
+/** The History status of a ready quick test, from its submission (if any). */
+function quickLabel(status: GradingStatus | undefined): string {
+  switch (status) {
+    case undefined:
+      return 'ready to take';
+    case 'draft':
+      return 'in progress';
+    case 'queued':
+    case 'grading':
+      return 'grading…';
+    case 'chat':
+      return 'grade in chat';
+    case 'failed':
+      return 'grading failed';
+    case 'done':
+      return 'marked';
+  }
+}
+
 const fmt = (d: Date) => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 
 export function TestsList({
@@ -31,6 +52,7 @@ export function TestsList({
   practiceExams,
   weeksSinceTriweekly,
   canGenerate,
+  grading,
 }: {
   slug: string;
   tests: Test[];
@@ -40,6 +62,8 @@ export function TestsList({
   practiceExams: number;
   weeksSinceTriweekly: number | null;
   canGenerate: boolean;
+  /** Submission state per quick-test id. */
+  grading: GradingSummary;
 }) {
   const { base } = useProject();
   const router = useRouter();
@@ -47,11 +71,12 @@ export function TestsList({
   const [weeklyOpen, setWeeklyOpen] = useState(false);
   const [triOpen, setTriOpen] = useState(false);
   const generating = tests.some((t) => t.status === 'generating');
+  const grader = Object.values(grading).some((g) => g.status === 'queued' || g.status === 'grading');
   const triReady = practiceExams >= PRACTICE_EXAMS_REQUIRED;
   const nudge = triReady && (weeksSinceTriweekly === null || weeksSinceTriweekly >= 3);
   return (
     <div className={s.wrap} data-testid="tests-list">
-      <PollWhile active={generating} />
+      <PollWhile active={generating || grader} />
       <header className={s.head}>
         <div>
           <h1 className={s.title}>Tests</h1>
@@ -160,17 +185,23 @@ export function TestsList({
                 <Icon icon={t.format === 'quick' ? Zap : t.kind === 'weekly' ? ListChecks : GraduationCap} />
               }
               title={<NextLink href={`${base}/tests/${t.id}`}>{t.title}</NextLink>}
-              meta={[
-                t.format === 'quick' ? 'quick' : t.kind === 'weekly' ? 'weekly' : 'tri-weekly',
-                t.status === 'generating'
-                  ? 'generating…'
-                  : t.status === 'failed'
-                    ? 'failed'
-                    : t.status === 'marked'
-                      ? 'marked'
-                      : 'ready to take',
-                fmt(t.createdAt),
-              ].join(' · ')}
+              meta={
+                <span data-testid="test-meta" data-grading={grading[t.id]?.status}>
+                  {[
+                    t.format === 'quick' ? 'quick' : t.kind === 'weekly' ? 'weekly' : 'tri-weekly',
+                    t.status === 'generating'
+                      ? 'generating…'
+                      : t.status === 'failed'
+                        ? 'failed'
+                        : t.status === 'marked'
+                          ? 'marked'
+                          : t.format === 'quick'
+                            ? quickLabel(grading[t.id]?.status)
+                            : 'ready to take',
+                    fmt(t.createdAt),
+                  ].join(' · ')}
+                </span>
+              }
             />
           ))}
         </Card>
