@@ -146,6 +146,17 @@ export interface LoginSignals {
 }
 
 /**
+ * In-page script that gathers `LoginSignals`. Read-only. Shared by the embedded sign-in window and the passkey
+ * browser hand-off, so both judge "signed in" the same way.
+ */
+export const LOGIN_SIGNALS_SCRIPT = `(() => ({
+        bodyClass: document.body ? document.body.className : '',
+        hasLogout: !!document.querySelector('a[href*="/login/logout.php"]'),
+        hasLogin: !!document.querySelector('a[href*="/login/index.php"]'),
+        hasAvatar: !!document.querySelector('.usermenu .userbutton, .userpicture, img.userpicture, [data-region="user-menu-toggle"]'),
+      }))()`;
+
+/**
  * Decide whether a Lemida/Moodle page is signed in, from the URL and a few DOM signals.
  *
  * The earlier check keyed solely on a `logout.php` link being present and an `index.php` login link being
