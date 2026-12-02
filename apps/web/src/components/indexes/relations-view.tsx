@@ -7,6 +7,7 @@ import { EntryHtml, IndexText, UnitBadge, WhereLink } from './index-text';
 import s from './indexes.module.css';
 import type { ViewProps } from './indexes-view';
 import { Reveal } from './recall';
+import { matchesFilter, type RelationFilter, RelationList, TYPE_TEXT } from './relation-list';
 import {
   bounds,
   type Direction,
@@ -22,7 +23,6 @@ type RelNode = RelationsIndex['data']['nodes'][number];
 type Relation = RelationsIndex['data']['relations'][number];
 type Selection = { kind: 'node' | 'relation'; id: string } | null;
 
-const TYPE_TEXT: Record<RelationType, string> = { proved: 'Proved', open: 'Open', conditional: 'If … then' };
 const TYPE_ICON: Record<RelationType, typeof Check> = {
   proved: Check,
   open: CircleHelp,
@@ -159,10 +159,14 @@ export function RelationsView({ view }: ViewProps) {
   const nodes = index.kind === 'relations' ? index.data.nodes : [];
   const relations = index.kind === 'relations' ? index.data.relations : [];
   const boxes = useMemo(() => nodes.map(nodeBox), [nodes]);
-  const shapes = useMemo(() => relationShapes(nodes, relations), [nodes, relations]);
+  const [filter, setFilter] = useState<RelationFilter>('all');
+  const shapes = useMemo(
+    () => relationShapes(nodes, relations).filter((sh) => matchesFilter(sh.type, filter)),
+    [nodes, relations, filter],
+  );
   const content = useMemo(() => bounds(boxes), [boxes]);
   const pz = usePanZoom(content);
-  const [selection, setSelection] = useState<Selection>(null);
+  const [selected, setSelection] = useState<Selection>(null);
   const [focusId, setFocusId] = useState<string | null>(null);
   const nodeEls = useRef(new Map<string, HTMLButtonElement>());
   const helpId = useId();
@@ -170,6 +174,9 @@ export function RelationsView({ view }: ViewProps) {
 
   // Roving tabindex: one node is the tab stop; it falls back to the first node if the focused one was gated away.
   const tabStop = focusId && nodes.some((n) => n.id === focusId) ? focusId : (nodes[0]?.id ?? null);
+  // A relation hidden by the filter cannot stay selected.
+  const selection =
+    selected?.kind === 'relation' && !shapes.some((sh) => sh.id === selected.id) ? null : selected;
   const typeOf = new Map(relations.map((r) => [r.id, r.type]));
   const titleOf = new Map(relations.map((r) => [r.id, r.title]));
 
@@ -292,6 +299,15 @@ export function RelationsView({ view }: ViewProps) {
             })}
           </div>
         </div>
+        <RelationList
+          view={view}
+          relations={relations}
+          filter={filter}
+          onFilter={setFilter}
+          selectedId={selection?.kind === 'relation' ? selection.id : null}
+          onSelect={(id) => setSelection({ kind: 'relation', id })}
+          chip={(type) => <TypeChip type={type} />}
+        />
       </div>
       <DetailPanel
         view={view}
