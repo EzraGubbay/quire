@@ -1,6 +1,6 @@
 # Course indexes: spec
 
-Status: planned. Stories L6–L8.
+Status: L6 and L7 are built; L8 is planned.
 
 ## Problem
 
@@ -18,9 +18,12 @@ Exam questions are retrieved through structure. Which classes relate and how, wh
   | `cards` | Cards with a title, a cue ("when to try it") and the move | Proof-technique catalogue; design-pattern catalogue in Idea–Algorithm–Correctness–Time form |
   | `matrix` | Rows × columns, each cell a short value and a note | Algorithm × property table (complete, optimal, time, space) |
 
-- **Every entry carries a `unit` number**, the lecture it was introduced in. When the course's learned-through marker is set, entries with a later unit are hidden. A viewer-only "show up to lecture N" selector can narrow the view further, never widen it.
-- **Recall mode** hides each entry's content until it is clicked. A later story adds "quiz me" mode, which hides one node and asks for it.
-- Every entry can point to where it was taught: a session, and optionally a document page. The link opens that page.
+- **Every entry carries a `unit` number**, the lecture it was introduced in. When the course's learned-through marker is set, entries with a later unit are hidden. A viewer-only "show up to lecture N" selector can narrow the view further, never widen it. It runs in the browser and lists only the lectures the server let through.
+- **Recall mode** hides each entry's content until it is clicked, and is on by default. The hidden content is not in the DOM at all (it is rendered conditionally, never hidden with CSS), so it cannot be found with find-in-page, copied or read by a screen reader until opened. Titles, labels, item types and where links stay visible as the cues to recall from. A toggle turns recall mode off and "Hide all again" closes what was opened; the preference is stored per device. The rendered text does travel in the page payload: recall mode is self-testing, and the learned-through gate above is the access boundary. A later story adds "quiz me" mode, which hides one node and asks for it.
+- Every entry can point to where it was taught: a session, and optionally a document page. The link opens that page. The server resolves it: a `fileId` that exists in this course opens the document (at `page`), otherwise the lecture or recitation with that number opens, and otherwise the label is plain text. Links are never built from index text and are not gated.
+- **Routes:** `/c/<slug>/indexes` shows the first index by key (or an empty state) and `/c/<slug>/indexes/<key>` shows that one, with no redirect. An unknown or malformed key is a 404. The flag `indexes` is on for phone and desktop (tablet inherits desktop); with it off the tab is hidden and the page says it is unavailable.
+- **The gate runs on the server.** The page loads the index, applies the learned-through marker, and renders Markdown only for the entries that remain, so entries past the marker are not in the DOM and not in the response payload either. Only the gated view model reaches client components, never database rows. A banner shows how many entries are hidden.
+- **Until each kind has its own view,** every kind is shown as a plain outline of titles with a lecture badge and no bodies, so it is recall-safe. Kinds without a dedicated view keep this outline as their fallback.
 - **Corrections in place:** an Edit toggle lets the student change an entry's fields or delete it. Drafts from AI are marked "draft" until the student accepts or edits them.
 
 ## Authoring
@@ -63,14 +66,26 @@ Text fields support Markdown and math, rendered with the existing renderer.
 - These are client components under `components/indexes/`.
 - `tree` and `cards` are plain HTML.
 - `relations` and `graph` use SVG with the mind map's pan and zoom pattern. Node positions come from the data; when positions are missing, `graph` lays nodes out with d3-force, which is already a dependency.
+- The `relations` map follows the mind map's structure: a transformed world holding an aria-hidden SVG for lines and absolutely positioned HTML nodes, so labels keep text wrapping, math and native focus.
+  - A node's `x,y` is the top-left corner of its box. The default size is 140 by 40, or 52 high when the node has a `sub` line.
+  - A one-node relation is a badge at the node's top-right corner. A two-node relation is a line between the centres; parallel relations on the same pair bow apart as curves. A relation with three or more nodes is spokes from the centroid, with the badge there.
+  - The type is never colour alone: proved is a solid line, open is dashed, conditional is dotted, and the badge carries a check, a question mark or an arrow. The detail panel names the type in text.
+  - Nodes form one tab stop (roving tabindex): arrow keys move to the nearest node in that direction, Enter selects, Escape clears, and `+`, `-` and `0` zoom and fit. Pan and zoom live in a reusable hook; a plain wheel scrolls the page and Ctrl or Cmd with the wheel zooms.
+- The `graph` map reuses the relation map's pan and zoom hook and box helpers.
+  - Layout runs on the server: nodes without a stored `x,y` are placed by a seeded d3-force simulation over the full graph, rounded to integers and cached per index revision. Laying out the full graph keeps nodes where they are as lectures unlock; only the positions of visible nodes are sent. The client therefore draws fixed positions, so server and client renders agree and no layout code ships to the browser.
+  - Each edge is an arrow: a straight segment between the node centres, clipped 4 px short of both borders. Edges on the same pair of nodes bow apart as curves, so A to B and B to A separate, and a self-loop is a cubic at the node's top-right corner. The arrowhead is an SVG marker filled with `currentColor`. Edges have no types, so colour carries no meaning; selection is a thicker stroke plus `aria-pressed`.
+  - With recall on, an edge's label chip shows "?" and is named "Show the idea for A → B"; the label and body stay out of the DOM and attributes until revealed, and one reveal covers both. Node labels are always visible; a node's body is revealed in the detail panel.
+  - Keyboard: nodes are one tab stop, arrow keys move to the nearest node in that direction, Enter selects, Escape clears, and `+`, `-` and `0` zoom and fit. Chips are a pointer shortcut and are not tab stops; keyboard users reach edges through the node detail panel ("Reduced from" and "Used for" buttons) and the edge list under the map, which also holds every edge as "A → B" with the same reveal.
+- `cards` is a responsive grid, one column on phones. Each card shows its title, unit and cue; with recall mode on, the move (the body, then the fields in their stored order) is absent from the DOM until "Show the move" is pressed. "Prompt with: Cue only" also hides the title behind a "Card N" heading until the move is shown. The prompt mode is not stored.
+- Entry keys are stable under the learned-through gate, so a key always names the same entry whether or not later entries are hidden. Edges are keyed by endpoints, unit and a count within that group, cells by row and column, columns by id; ids may contain colons, so composite keys are JSON. The server renders Markdown for every entry once and sends only the Markdown of entries that survived the gate.
 - `matrix` is an HTML table with sticky headers.
 - The views work at phone width: they collapse to a single column, and the SVG views pan.
 
 ## Stories
 
 - **L6:** the migration, the zod schemas and the MCP put/get tools, with golden tests.
-- **L7:** the Indexes tab and route, `tree` and `relations` views, the learned-through gate and recall mode.
-- **L8:** the `graph`, `cards` and `matrix` views, and Edit in place (with an accept-draft action).
+- **L7 (built):** the Indexes tab and route, `tree` and `relations` views (the map plus a relation list with a type filter), the learned-through gate and recall mode. A kind without a view yet, such as the L8 kinds, falls back to a plain outline of its entries.
+- **L8:** the `graph` (built), `cards` (built) and `matrix` views, and Edit in place (with an accept-draft action).
 
 ## Tests
 
