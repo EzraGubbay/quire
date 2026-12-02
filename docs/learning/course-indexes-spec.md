@@ -25,28 +25,36 @@ Exam questions are retrieved through structure. Which classes relate and how, wh
 
 ## Authoring
 
-- **MCP `put_course_index {course, key, kind, title, data}`** creates or replaces the index with that key. The data is validated against the kind's zod schema, and the call returns the validation errors on failure. A chat assistant drafts indexes this way from course material.
-- **MCP `get_course_index {course, key}`** returns the current data, including the student's corrections, so a redraft can preserve them.
+- **MCP `put_course_index {course, key, kind, title, data}`** creates or replaces the index with that key, whole (no merge). The data is validated against the kind's zod schema, and the call returns every validation problem on failure. A chat assistant drafts indexes this way from course material.
+- **Replace guard:** put takes an optional `revision`. If it is given, it must equal the stored revision. If it is omitted, the index is replaced only while it is still a draft, so a put never overwrites the student's accepted or edited index by accident: read it with get, keep their changes, and pass the revision. An identical re-put changes nothing. The kind may change on replace.
+- **MCP `get_course_index {course, key?}`** returns the current data and revision, including the student's corrections, so a redraft can preserve them. Without `key` it lists the course's indexes.
+- **Gate at read:** the learned-through gate applies when an index is read for display, not when it is stored, so a whole course can be stored ahead of the marker.
+- **Size caps:** the data for one index is at most 1 MB of JSON for every writer, plus count and length caps per kind. The MCP tool may impose a lower cap of its own, because of the transport.
 - An in-app "Draft from material" action is out of scope for now. Drafting happens in chat, where the material is already open.
 
 ## Data (expand-only)
 
 **`course_indexes`:**
 - `id`, `project_id`
-- `key`: unique per project
+- `key`: unique per project; lowercase letters, digits and dashes, 1-64 characters, starting with a letter or digit
 - `kind`: text check
 - `title`
 - `data` (jsonb)
 - `draft`: boolean
-- `actor_login`
+- `revision`: integer, starts at 1 and goes up by one on every write; the put guard
+- `actor_login`: who last wrote the row (null for MCP key callers and the system)
 - `created_at`, `updated_at`
 
 The data schemas are zod schemas in `packages/shared`, one per kind:
-- `tree`: `units[{unit, title, sub?, sections[{title, items[{type, title, body}]}]}]`
-- `relations`: `nodes[{id, label, sub?, unit, x, y, w?, h?, body?}]` and `relations[{id, type: proved|open|conditional, unit, nodes[], title, why, where?}]`
-- `graph`: `nodes[{id, label, unit, body?}]` and `edges[{from, to, unit, label, body?}]`
-- `cards`: `cards[{unit, title, cue, body, where?, fields?: Record<string,string>}]`
-- `matrix`: `rows[{id, label, unit}]`, `cols[{id, label}]`, `cells[{row, col, value, note?}]`
+- `tree`: `units[{unit, title, sub?, sections[{title, items[{type, title, body, where?}]}]}]`. `type` is one of `definition`, `theorem`, `lemma`, `example`, `technique`, `algorithm`, `note`.
+- `relations`: `nodes[{id, label, sub?, unit, x, y, w?, h?, body?, where?}]` and `relations[{id, type: proved|open|conditional, unit, nodes[], title, why, where?}]`
+- `graph`: `nodes[{id, label, unit, x?, y?, body?, where?}]` and `edges[{from, to, unit, label, body?, where?}]`. `x` and `y` come together or not at all; without them the view lays the node out.
+- `cards`: `cards[{unit, title, cue, body, where?, fields?: [{name, value}]}]`. `fields` is a list, not a record, because jsonb does not keep object key order and the order of Idea, Algorithm, Correctness and Time matters.
+- `matrix`: `rows[{id, label, unit, where?}]`, `cols[{id, label}]`, `cells[{row, col, value, note?}]`
+
+`where` is `{kind: lecture|recitation, number, fileId?, page?}`, on every entry type: where it was taught. `page` needs `fileId`. It is not checked for existence when written; a view shows an unresolvable link as plain text.
+
+Every object rejects unknown fields. Ids are unique within their list, and every reference (relation nodes, edge ends, cell row and column) must resolve.
 
 Text fields support Markdown and math, rendered with the existing renderer.
 
