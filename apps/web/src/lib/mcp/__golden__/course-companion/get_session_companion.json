@@ -1,0 +1,90 @@
+{
+  "request": {
+    "method": "tools/call",
+    "name": "get_session_companion",
+    "arguments": {
+      "course": "<slug:course>",
+      "session": {
+        "kind": "lecture",
+        "number": 1
+      }
+    }
+  },
+  "response": {
+    "content": [
+      {
+        "type": "text",
+        "json": {
+          "course": {
+            "slug": "<slug:course>",
+            "name": "Companion Course <run>"
+          },
+          "session": {
+            "kind": "lecture",
+            "number": 1,
+            "title": "Recursion"
+          },
+          "recordingUrl": "https://video.example.com/lecture-1",
+          "preQuestions": [
+            {
+              "n": 1,
+              "q": "What is the stopping rule?",
+              "prediction": true,
+              "answer": null
+            },
+            {
+              "n": 2,
+              "q": "Why does it end?",
+              "prediction": false,
+              "answer": null
+            },
+            {
+              "n": 3,
+              "q": "What is the cost?",
+              "prediction": false,
+              "answer": null
+            },
+            {
+              "n": 4,
+              "q": "Where does it fail?",
+              "prediction": false,
+              "answer": null
+            }
+          ],
+          "chapters": [
+            {
+              "start": 0,
+              "end": 300,
+              "label": "recap",
+              "action": "skip",
+              "summary": "Recap of the last lecture",
+              "refs": [
+                {
+                  "fileId": "<id:summary>",
+                  "page": 3
+                }
+              ]
+            },
+            {
+              "start": 300,
+              "end": 600,
+              "label": "new-idea",
+              "action": "1.5x",
+              "summary": "חזרה על recursion"
+            },
+            {
+              "start": 600,
+              "end": 900,
+              "label": "proof",
+              "action": "try-first",
+              "summary": "Proof of termination"
+            }
+          ],
+          "marks": [],
+          "updatedAt": "<ts>",
+          "next": "It shows on the Lecture 1 page in Quire."
+        }
+      }
+    ]
+  }
+}

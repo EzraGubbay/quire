@@ -156,7 +156,7 @@ export interface GoldenDir {
  */
 export function goldenDirs(
   metaUrl: string,
-  server: 'course' | 'course-v2' | 'course-indexes' | 'research',
+  server: 'course' | 'course-v2' | 'course-indexes' | 'course-companion' | 'research',
 ): GoldenDir {
   const here = path.dirname(fileURLToPath(metaUrl));
   return {
@@ -172,7 +172,7 @@ export function assertGoldenDir(dir: URL): void {
   const p = dir.protocol === 'file:' ? fileURLToPath(dir) : '';
   if (
     !path.isAbsolute(p) ||
-    !/[\\/]__golden__[\\/](course|course-v2|course-indexes|research)[\\/]?$/.test(p)
+    !/[\\/]__golden__[\\/](course|course-v2|course-indexes|course-companion|research)[\\/]?$/.test(p)
   ) {
     throw new Error(`refusing to use ${dir.href} as a golden directory`);
   }

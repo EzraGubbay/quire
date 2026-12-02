@@ -1,9 +1,11 @@
 // Registers the Quire MCP server's tools and resources on an SDK McpServer. Auth-agnostic: the route wraps
-// this (bearer today, OAuth later) without touching anything here. Four read tools plus additive write
-// tools (upload_markdown, create_upload_link, get_upload_status; off with MCP_WRITE_ENABLED=false). Uploads never
-// edit or delete; put_course_index replaces a course index by key.
+// this (bearer today, OAuth later) without touching anything here. Read tools (get_session_companion among
+// them) plus write tools (upload_markdown, create_upload_link, get_upload_status, put_session_companion; off with
+// MCP_WRITE_ENABLED=false). Uploads never edit or delete; put_course_index replaces a course index by key, and
+// put_session_companion replaces the stored link, questions and chapter map of one session.
 import { type McpServer, ResourceTemplate } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
+import { registerCompanionReadTools, registerCompanionWriteTools } from './companion-tools';
 import { MAX_IMAGES_PER_CALL, TEXT_BUDGET } from './content';
 import { registerCourseIndexTools } from './course-index-tools';
 import { type FileFormat, listAllFileResources, listCourseFiles, listCourses } from './courses';
@@ -102,6 +104,8 @@ function registerWriteTools(server: McpServer): void {
     async ({ uploadId }) => text(uploadStatusTool({ uploadId }, COURSE_SCOPE)),
   );
 
+  registerCompanionWriteTools(server);
+
   const drive = driveConfig();
   if (drive.enabled) registerDriveTools(server, drive);
 }
@@ -167,6 +171,7 @@ export function registerQuireMcp(server: McpServer): void {
   );
 
   registerCourseIndexTools(server, { write: mcpWriteEnabled() });
+  registerCompanionReadTools(server);
 
   if (mcpWriteEnabled()) registerWriteTools(server);
 

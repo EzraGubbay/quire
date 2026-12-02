@@ -1,0 +1,23 @@
+{
+  "request": {
+    "method": "tools/call",
+    "name": "put_session_companion",
+    "arguments": {
+      "course": "<slug:course>",
+      "session": {
+        "kind": "recitation",
+        "number": 1
+      },
+      "recordingUrl": null
+    }
+  },
+  "response": {
+    "isError": true,
+    "content": [
+      {
+        "type": "text",
+        "text": "Course \"<slug:course>\" has 2 recitations numbered 1. Fix the duplicate with the session check in the course settings, then call again."
+      }
+    ]
+  }
+}

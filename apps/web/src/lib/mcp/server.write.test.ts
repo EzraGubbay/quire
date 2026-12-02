@@ -81,6 +81,28 @@ describe('write tool registration', () => {
   });
 });
 
+describe('session companion tool registration', () => {
+  it('lists put as a destructive-but-idempotent write and get as read-only', async () => {
+    const { tools } = await (await connect()).listTools();
+    const byName = new Map(tools.map((t) => [t.name, t]));
+    const put = byName.get('put_session_companion');
+    expect(put?.description).toMatch(/^WRITES to Quire/);
+    expect(put?.annotations).toMatchObject({
+      readOnlyHint: false,
+      destructiveHint: true,
+      idempotentHint: true,
+    });
+    expect(byName.get('get_session_companion')?.annotations?.readOnlyHint).toBe(true);
+  });
+
+  it.each(['false', '0', 'off', 'No'])('hides only put when MCP_WRITE_ENABLED=%s', async (v) => {
+    process.env.MCP_WRITE_ENABLED = v;
+    const names = (await (await connect()).listTools()).tools.map((t) => t.name);
+    expect(names).not.toContain('put_session_companion');
+    expect(names).toContain('get_session_companion');
+  });
+});
+
 describe('error semantics through the SDK', () => {
   it('errors when the write flag is off', async () => {
     process.env.MCP_WRITE_ENABLED = 'false';
