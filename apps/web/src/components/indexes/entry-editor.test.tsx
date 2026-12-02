@@ -176,6 +176,8 @@ describe('EntryEditor', () => {
       </EditProvider>,
     );
     expect((screen.getByLabelText('Title') as HTMLInputElement).value).toBe('Typed text');
+    expect(screen.queryByTestId('stale-panel')).toBeNull();
+    expect(screen.getByTestId('editor-status').textContent).toContain('Reloaded');
     edit.mockResolvedValueOnce({ ok: true, revision: 6 });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(edit).toHaveBeenCalledTimes(2));

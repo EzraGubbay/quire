@@ -2,7 +2,7 @@
 
 import { Button } from '@ezragubbay/folio';
 import { useRouter } from 'next/navigation';
-import { type ReactNode, useId, useState } from 'react';
+import { type ReactNode, useEffect, useId, useState, useTransition } from 'react';
 import { editIndexEntryAction } from '@/app/actions/indexes';
 import { usePlatform } from '@/components/platform';
 import { BottomSheet } from '@/components/ui/bottom-sheet';
@@ -269,7 +269,18 @@ export function EntryEditor({
   const [changed, setChanged] = useState<{ current: EntryValues | null } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [gone, setGone] = useState(false);
+  const [reloading, startReload] = useTransition();
   const [lastOp, setLastOp] = useState<'update' | 'delete'>('update');
+
+  // A reload brings a new revision; the form keeps its text, and the next Save is checked entry by entry.
+  const revision = view.revision;
+  const [seenRevision, setSeenRevision] = useState(revision);
+  useEffect(() => {
+    if (revision === seenRevision) return;
+    setSeenRevision(revision);
+    setStale(false);
+    setMessage('Reloaded. Your text is still here; save again to apply it.');
+  }, [revision, seenRevision]);
 
   const title = entry ? `Edit ${entry.heading.toLowerCase()}` : 'Edit entry';
   const impact = deleteImpact(view.index, target);
@@ -424,7 +435,12 @@ export function EntryEditor({
       {stale && (
         <div className={s.editPanel} data-testid="stale-panel">
           <p>Your text stays in this form. Reload to see the new draft, then save again.</p>
-          <button type="button" className={s.control} onClick={() => router.refresh()}>
+          <button
+            type="button"
+            className={s.control}
+            disabled={reloading}
+            onClick={() => startReload(() => router.refresh())}
+          >
             Reload
           </button>
         </div>
@@ -498,7 +514,7 @@ export function EntryEditor({
           <Button type="button" variant="ghost" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" variant="primary" disabled={busy || gone || changed !== null}>
+          <Button type="submit" variant="primary" disabled={busy || gone || reloading || changed !== null}>
             Save
           </Button>
         </div>
