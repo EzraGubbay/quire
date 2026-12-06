@@ -1,8 +1,10 @@
+import { gradingModeOf } from '@quire/shared';
 import NextLink from 'next/link';
 import { notFound } from 'next/navigation';
 import { CoursePanel } from '@/components/settings/course-panel';
 import { ExtractionPanel } from '@/components/settings/extraction-panel';
 import { MacrosPanel } from '@/components/settings/macros-panel';
+import { QuickTestsPanel } from '@/components/settings/quick-tests-panel';
 import { ReindexPanel } from '@/components/settings/reindex-panel';
 import { SessionCheckPanel } from '@/components/settings/session-check-panel';
 import s from '@/components/settings/settings.module.css';
@@ -32,6 +34,7 @@ export default async function ProjectSettingsPage({ params }: { params: Promise<
     ? await Promise.all([listSessionRepairs(project.id), listSessions(project.id)])
     : [[], []];
   const extraction = project.kind === 'course' && !lite ? await loadExtractionOverview(project.id) : null;
+  const meta = projectMeta(project);
   return (
     <div className={s.wrap}>
       <NextLink href={`${base}/overview`} className={s.crumb}>
@@ -41,7 +44,16 @@ export default async function ProjectSettingsPage({ params }: { params: Promise<
       {project.kind === 'course' && !lite && (
         <CoursePanel
           project={{ id: project.id, name: project.name, description: project.description }}
-          meta={projectMeta(project)}
+          meta={meta}
+        />
+      )}
+      {project.kind === 'course' && !lite && (
+        <QuickTestsPanel
+          key={meta.type}
+          slug={slug}
+          courseType={meta.type}
+          classifyFormat={meta.classifyFormat}
+          gradingMode={gradingModeOf(meta)}
         />
       )}
       {integrity && (
