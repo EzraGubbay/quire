@@ -54,7 +54,11 @@ Today's tests are printed or exported as PDFs, answered on paper, and marked by 
   - `post_test_feedback {course, testId, overall, feedback[]}` takes one entry per question: `{n, verdict, score, comment, fix}`.
 
   The feedback lands in the same place as in-app grading and follows the same mapping.
-- `create_test {course, title, sessionNumbers?, questions[]}` lets the chat assistant author a quick test directly. Each question is `{type: recall|classify, prompt, choices?, modelAnswer, concept}`. MCP previously had no way to create a test.
+- `create_test {course, title, sessionNumbers?, recitationNumbers?, questions[]}` lets the chat assistant author a quick test directly. MCP previously had no way to create a test.
+  - Each question is `{type: recall|classify, prompt, choices?, modelAnswer, concept}`, and a test has 1 to 10 questions in any mix.
+  - `sessionNumbers` are lecture numbers and `recitationNumbers` are recitation numbers, because the two are numbered independently. Every number must exist and be learned, and omitting both gives a test with no reference sessions.
+  - `choices` is accepted and ignored: the server always sets the choice set from the course's classify format, and the result says when what was sent differed.
+- Chat grading serves only submissions in the `chat` status. A submission graded in Quire, including a failed one, is never taken over, and feedback can be posted once.
 
 ## Data (expand-only)
 

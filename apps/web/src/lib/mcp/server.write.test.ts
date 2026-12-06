@@ -70,10 +70,34 @@ describe('write tool registration', () => {
     }
   });
 
+  it('lists the quick-test tools with the right annotations', async () => {
+    const { tools } = await (await connect()).listTools();
+    const byName = new Map(tools.map((t) => [t.name, t]));
+    for (const name of ['create_test', 'post_test_feedback']) {
+      const t = byName.get(name);
+      expect(t?.description).toMatch(/^WRITES to Quire/);
+      expect(t?.annotations).toMatchObject({
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      });
+    }
+    expect(byName.get('get_test_submission')?.annotations?.readOnlyHint).toBe(true);
+  });
+
   it.each(['false', '0', 'off', 'No'])('hides the write tools when MCP_WRITE_ENABLED=%s', async (v) => {
     process.env.MCP_WRITE_ENABLED = v;
     const names = (await (await connect()).listTools()).tools.map((t) => t.name);
-    for (const n of ['upload_markdown', 'upload_pdf', 'create_upload_link', 'get_upload_status'])
+    for (const n of [
+      'upload_markdown',
+      'upload_pdf',
+      'create_upload_link',
+      'get_upload_status',
+      'create_test',
+      'get_test_submission',
+      'post_test_feedback',
+    ])
       expect(names).not.toContain(n);
     expect(names).toEqual(
       expect.arrayContaining(['list_courses', 'list_course_files', 'get_file', 'get_page_images']),

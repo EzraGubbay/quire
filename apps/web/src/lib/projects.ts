@@ -1,5 +1,7 @@
 import {
+  type ClassifyFormat,
   type CourseCreate,
+  type GradingMode,
   type ProjectCreate,
   type ProjectKind,
   type ProjectMeta,
@@ -143,6 +145,17 @@ export async function setLearnedThrough(id: string, kind: SessionKind, number: n
   if (!current) return;
   const learnedThrough = { ...projectMeta(current).learnedThrough, [kind]: number };
   await updateProject(id, { meta: { learnedThrough } });
+}
+
+/** Sets the per-course quick-test settings, leaving every other meta field untouched. null classifyFormat = follow the course type. */
+export async function setQuickTestSettings(
+  id: string,
+  patch: { classifyFormat?: ClassifyFormat | null; gradingMode?: GradingMode },
+): Promise<void> {
+  const meta: Partial<ProjectMeta> = {};
+  if ('classifyFormat' in patch) meta.classifyFormat = patch.classifyFormat ?? undefined;
+  if (patch.gradingMode !== undefined) meta.gradingMode = patch.gradingMode;
+  await updateProject(id, { meta });
 }
 
 /** Base path for a slug; falls back to /p when the project is unknown (link still fails gracefully). */
