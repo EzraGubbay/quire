@@ -38,6 +38,8 @@ test('two sides: / remembers the last side, the switch moves between them', asyn
 test('course lifecycle: create, archive with undo, lectures, notes, synthesis, homework, tests', async ({
   page,
 }) => {
+  // The grading step waits out a 30 s retry backoff on top of the rest of the journey.
+  test.setTimeout(180_000);
   const name = `E2E course ${Date.now()}`;
   const slug = await createCourse(page, name);
 
