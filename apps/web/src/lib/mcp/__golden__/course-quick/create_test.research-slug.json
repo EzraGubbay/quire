@@ -1,0 +1,37 @@
+{
+  "request": {
+    "method": "tools/call",
+    "name": "create_test",
+    "arguments": {
+      "course": "<slug:research>",
+      "title": "Not a course",
+      "questions": [
+        {
+          "type": "recall",
+          "prompt": "State the definition of a synthetic widget.",
+          "modelAnswer": "A widget is a synthetic object with a name.",
+          "concept": "widget"
+        },
+        {
+          "type": "classify",
+          "prompt": "Every widget has a name.",
+          "choices": [
+            "Yes",
+            "No"
+          ],
+          "modelAnswer": "True: the definition requires a name.",
+          "concept": "widget"
+        }
+      ]
+    }
+  },
+  "response": {
+    "isError": true,
+    "content": [
+      {
+        "type": "text",
+        "text": "No course found for \"<slug:research>\". Call list_courses for the valid slugs."
+      }
+    ]
+  }
+}

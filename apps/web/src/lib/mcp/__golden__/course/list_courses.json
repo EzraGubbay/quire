@@ -16,6 +16,10 @@
         "learnedThrough": {
           "lecture": null,
           "recitation": null
+        },
+        "quickTests": {
+          "classifyFormat": "true-false-reason",
+          "gradingMode": "in-app"
         }
       }
     ]

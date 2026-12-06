@@ -1,0 +1,59 @@
+{
+  "request": {
+    "method": "tools/call",
+    "name": "post_test_feedback",
+    "arguments": {
+      "course": "<slug:course>",
+      "testId": "<id:quick-test>",
+      "overall": "Good grasp of the basics.",
+      "feedback": [
+        {
+          "n": 1,
+          "verdict": "partial",
+          "score": 3,
+          "comment": "Comment on question 1.",
+          "fix": "Mention the name."
+        },
+        {
+          "n": 2,
+          "verdict": "correct",
+          "score": 5,
+          "comment": "Comment on question 2.",
+          "fix": ""
+        }
+      ]
+    }
+  },
+  "response": {
+    "content": [
+      {
+        "type": "text",
+        "json": {
+          "course": {
+            "slug": "<slug:course>",
+            "name": "Golden Quick <run>"
+          },
+          "testId": "<id:quick-test>",
+          "gradingStatus": "done",
+          "score": 8,
+          "max": 10,
+          "results": [
+            {
+              "n": 1,
+              "verdict": "partial",
+              "score": 3,
+              "result": "partial"
+            },
+            {
+              "n": 2,
+              "verdict": "correct",
+              "score": 5,
+              "result": "pass"
+            }
+          ],
+          "next": "The feedback is on the test page in Quire; the re-read list updates in the background."
+        }
+      }
+    ]
+  }
+}

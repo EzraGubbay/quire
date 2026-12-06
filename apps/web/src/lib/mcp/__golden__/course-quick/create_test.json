@@ -1,0 +1,75 @@
+{
+  "request": {
+    "method": "tools/call",
+    "name": "create_test",
+    "arguments": {
+      "course": "<slug:course>",
+      "title": "Synthetic widgets",
+      "sessionNumbers": [
+        1
+      ],
+      "questions": [
+        {
+          "type": "recall",
+          "prompt": "State the definition of a synthetic widget.",
+          "modelAnswer": "A widget is a synthetic object with a name.",
+          "concept": "widget"
+        },
+        {
+          "type": "classify",
+          "prompt": "Every widget has a name.",
+          "choices": [
+            "Yes",
+            "No"
+          ],
+          "modelAnswer": "True: the definition requires a name.",
+          "concept": "widget"
+        }
+      ]
+    }
+  },
+  "response": {
+    "content": [
+      {
+        "type": "text",
+        "json": {
+          "course": {
+            "slug": "<slug:course>",
+            "name": "Golden Quick <run>"
+          },
+          "testId": "<id:quick-test>",
+          "title": "Synthetic widgets",
+          "status": "ready",
+          "gradingMode": "chat",
+          "classifyFormat": "true-false-reason",
+          "sessions": [
+            {
+              "kind": "lecture",
+              "number": 1,
+              "title": "Intro"
+            }
+          ],
+          "questions": [
+            {
+              "n": 1,
+              "type": "recall",
+              "choices": null,
+              "concept": "widget"
+            },
+            {
+              "n": 2,
+              "type": "classify",
+              "choices": [
+                "True",
+                "False"
+              ],
+              "concept": "widget"
+            }
+          ],
+          "notice": "choices you sent were replaced by the course's classify format (true-false-reason: True · False)",
+          "next": "The student answers it in Quire (Tests tab). After they submit, call get_test_submission {course, testId}, then post_test_feedback."
+        }
+      }
+    ]
+  }
+}
