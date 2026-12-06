@@ -1,6 +1,8 @@
 import {
   ANNOTATION_TYPES,
   ASSIGNMENT_STATUSES,
+  type Chapter,
+  type CompanionMark,
   DOCUMENT_KINDS,
   ENTITY_KINDS,
   FOLDER_SCOPES,
@@ -16,6 +18,7 @@ import {
   NOTE_STATUSES,
   PROJECT_KINDS,
   PROJECT_STATUSES,
+  type PreQuestion,
   type ProjectMeta,
   QUESTION_STATUSES,
   type QuestionType,
@@ -127,6 +130,37 @@ export const sessions = pgTable(
     ...timestamps,
   },
   (t) => [index('sessions_project_idx').on(t.projectId, t.kind, t.number)],
+);
+
+/**
+ * A session's recording companion: the recording link, pre-questions (with the student's answers), the chapter
+ * map, and the "?" marks taken while watching. One row per session, created by the first write. Times are whole
+ * seconds from the start of the recording; chapters are half-open [start, end). `actor_login` is the last writer
+ * (null for MCP key callers and the system). Per course, not global.
+ */
+export const sessionCompanions = pgTable(
+  'session_companions',
+  {
+    sessionId: uuid('session_id')
+      .primaryKey()
+      .references(() => sessions.id, { onDelete: 'cascade' }),
+    recordingUrl: text('recording_url'),
+    preQuestions: jsonb('pre_questions').$type<PreQuestion[]>().notNull().default(sql`'[]'::jsonb`),
+    chapters: jsonb('chapters').$type<Chapter[]>().notNull().default(sql`'[]'::jsonb`),
+    marks: jsonb('marks').$type<CompanionMark[]>().notNull().default(sql`'[]'::jsonb`),
+    actorLogin: text('actor_login'),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  () => [
+    check(
+      'session_companions_url_ck',
+      sql`"recording_url" is null or ("recording_url" like 'https://%' and char_length("recording_url") <= 2048)`,
+    ),
+    check(
+      'session_companions_lists_ck',
+      sql`jsonb_typeof("pre_questions") = 'array' and jsonb_typeof("chapters") = 'array' and jsonb_typeof("marks") = 'array'`,
+    ),
+  ],
 );
 
 export const documents = pgTable(
@@ -939,6 +973,7 @@ export type AiUsage = typeof aiUsage.$inferSelect;
 export type ClientLog = typeof clientLogs.$inferSelect;
 export type NewAnnotation = typeof annotations.$inferInsert;
 export type Session = typeof sessions.$inferSelect;
+export type SessionCompanion = typeof sessionCompanions.$inferSelect;
 export type Assignment = typeof assignments.$inferSelect;
 export type AssignmentQuestion = typeof assignmentQuestions.$inferSelect;
 export type AssignmentFile = typeof assignmentFiles.$inferSelect;
