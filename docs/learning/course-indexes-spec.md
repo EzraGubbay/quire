@@ -21,6 +21,9 @@ Exam questions are retrieved through structure. Which classes relate and how, wh
 - **Every entry carries a `unit` number**, the lecture it was introduced in. When the course's learned-through marker is set, entries with a later unit are hidden. A viewer-only "show up to lecture N" selector can narrow the view further, never widen it.
 - **Recall mode** hides each entry's content until it is clicked. A later story adds "quiz me" mode, which hides one node and asks for it.
 - Every entry can point to where it was taught: a session, and optionally a document page. The link opens that page.
+- **Routes:** `/c/<slug>/indexes` shows the first index by key (or an empty state) and `/c/<slug>/indexes/<key>` shows that one, with no redirect. An unknown or malformed key is a 404. The flag `indexes` is on for phone and desktop (tablet inherits desktop); with it off the tab is hidden and the page says it is unavailable.
+- **The gate runs on the server.** The page loads the index, applies the learned-through marker, and renders Markdown only for the entries that remain, so entries past the marker are not in the DOM and not in the response payload either. Only the gated view model reaches client components, never database rows. A banner shows how many entries are hidden.
+- **Until each kind has its own view,** every kind is shown as a plain outline of titles with a lecture badge and no bodies, so it is recall-safe. Kinds without a dedicated view keep this outline as their fallback.
 - **Corrections in place:** an Edit toggle lets the student change an entry's fields or delete it. Drafts from AI are marked "draft" until the student accepts or edits them.
 
 ## Authoring
