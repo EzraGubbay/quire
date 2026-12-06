@@ -172,7 +172,9 @@ export function assertGoldenDir(dir: URL): void {
   const p = dir.protocol === 'file:' ? fileURLToPath(dir) : '';
   if (
     !path.isAbsolute(p) ||
-    !/[\\/]__golden__[\\/](course|course-quick|course-v2|course-indexes|course-companion|research)[\\/]?$/.test(p)
+    !/[\\/]__golden__[\\/](course|course-quick|course-v2|course-indexes|course-companion|research)[\\/]?$/.test(
+      p,
+    )
   ) {
     throw new Error(`refusing to use ${dir.href} as a golden directory`);
   }
