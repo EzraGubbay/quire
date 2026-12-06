@@ -1,7 +1,9 @@
 'use server';
 
 import {
+  CLASSIFY_FORMATS,
   courseCreateSchema,
+  GRADING_MODES,
   parseCourseLinks,
   projectCreateSchema,
   projectMetaSchema,
@@ -10,6 +12,7 @@ import {
 } from '@quire/shared';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
+import { z } from 'zod';
 import {
   createCourse,
   createProject,
@@ -19,6 +22,7 @@ import {
   projectBase,
   setLearnedThrough,
   setProjectStatus,
+  setQuickTestSettings,
   updateProject,
 } from '@/lib/projects';
 import { requireSession } from '@/lib/require-session';
@@ -71,13 +75,16 @@ export async function updateCourseMetaAction(_prev: ActionState, formData: FormD
   const id = String(formData.get('id') ?? '');
   const project = await getProjectById(id);
   if (!project) return { error: 'Course not found' };
-  // learnedThrough is not a form field: omit it so the merge in updateProject keeps the stored marker.
-  const meta = projectMetaSchema.omit({ learnedThrough: true }).safeParse({
-    type: formData.get('type') ?? 'mixed',
-    code: formData.get('code') ?? '',
-    semester: formData.get('semester') ?? '',
-    links: parseCourseLinks(String(formData.get('links') ?? '')),
-  });
+  // learnedThrough, classifyFormat and gradingMode are not form fields: omit them so the merge in updateProject
+  // keeps the stored values. They have dedicated actions.
+  const meta = projectMetaSchema
+    .omit({ learnedThrough: true, classifyFormat: true, gradingMode: true })
+    .safeParse({
+      type: formData.get('type') ?? 'mixed',
+      code: formData.get('code') ?? '',
+      semester: formData.get('semester') ?? '',
+      links: parseCourseLinks(String(formData.get('links') ?? '')),
+    });
   if (!meta.success) return { error: meta.error.issues[0]?.message ?? 'Invalid input' };
   const name = String(formData.get('name') ?? project.name).trim() || project.name;
   const description = String(formData.get('description') ?? project.description).trim();
@@ -115,6 +122,31 @@ export async function setLearnedThroughAction(
   const project = await getProjectBySlug(slug);
   if (!project || project.kind !== 'course') return { error: 'Course not found' };
   await setLearnedThrough(project.id, kind, number);
+  revalidatePath(projectBase(project), 'layout');
+  return { ok: true };
+}
+
+const quickTestSettingsSchema = z
+  .object({
+    classifyFormat: z.enum(CLASSIFY_FORMATS).nullable().optional(),
+    gradingMode: z.enum(GRADING_MODES).optional(),
+  })
+  .strict()
+  .refine((p) => p.classifyFormat !== undefined || p.gradingMode !== undefined, {
+    message: 'Nothing to change',
+  });
+
+/**
+ * Sets the per-course quick-test settings (classify format override, grading mode). Per course, shared by everyone
+ * with access to it. A null classifyFormat clears the override so the course type's default applies again.
+ */
+export async function setQuickTestSettingsAction(slug: string, patch: unknown): Promise<ActionState> {
+  await requireSession();
+  const parsed = quickTestSettingsSchema.safeParse(patch);
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? 'Invalid settings' };
+  const project = await getProjectBySlug(slug);
+  if (!project || project.kind !== 'course') return { error: 'Course not found' };
+  await setQuickTestSettings(project.id, parsed.data);
   revalidatePath(projectBase(project), 'layout');
   return { ok: true };
 }

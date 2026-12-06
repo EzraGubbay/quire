@@ -3,6 +3,7 @@
 // file DTO live in core/catalog/course-files.ts (shared with mobile); this module injects the lib-backed sources
 // and maps the catalog to the MCP wire shape.
 import { stat } from 'node:fs/promises';
+import { type ClassifyFormat, classifyFormatOf, type GradingMode, gradingModeOf } from '@quire/shared';
 import { type CatalogFile, type CatalogSources, loadCourseCatalog } from '@/core/catalog/course-files';
 import { documentMarkdown } from '@/core/markdown/document';
 import { safeFileName } from '@/core/text/names';
@@ -27,9 +28,13 @@ export interface CourseSummary {
   fileCount: number;
 }
 
-/** A `list_courses` entry: the summary plus how far the student has learned (null = marker unset). */
+/**
+ * A `list_courses` entry: the summary, how far the student has learned (null = marker unset) and the course's
+ * effective quick-test settings (per course, shared by everyone with access to it).
+ */
 export interface CourseListItem extends CourseSummary {
   learnedThrough: { lecture: number | null; recitation: number | null };
+  quickTests: { classifyFormat: ClassifyFormat; gradingMode: GradingMode };
 }
 
 /** The MCP wire shape: the catalog file without its mobile-only `updatedAt` and `order`. */
@@ -60,10 +65,14 @@ export function courseSummary(p: Project, fileCount: number): CourseSummary {
 export async function listCourses(): Promise<CourseListItem[]> {
   const courses = await listProjects({ kind: 'course' });
   return Promise.all(
-    courses.map(async (p) => ({
-      ...courseSummary(p, await countDocuments(p.id)),
-      learnedThrough: projectMeta(p).learnedThrough,
-    })),
+    courses.map(async (p) => {
+      const meta = projectMeta(p);
+      return {
+        ...courseSummary(p, await countDocuments(p.id)),
+        learnedThrough: meta.learnedThrough,
+        quickTests: { classifyFormat: classifyFormatOf(meta), gradingMode: gradingModeOf(meta) },
+      };
+    }),
   );
 }
 

@@ -44,13 +44,23 @@ describe('learnedThrough in course listings', () => {
       'type',
       'fileCount',
       'learnedThrough',
+      'quickTests',
     ]);
+  });
+
+  it('list_courses data carries the effective quick-test settings (the defaults for a mixed course)', async () => {
+    const { listCourses } = await import('./courses');
+    const list = await listCourses();
+    expect(list[0]?.quickTests).toEqual({ classifyFormat: 'true-false-reason', gradingMode: 'in-app' });
   });
 
   it('the mobile loader omits it, keeping the mobile contract unchanged', async () => {
     const { loadCourses } = await import('@/lib/mobile/courses');
     const list = await loadCourses();
     expect(list).toHaveLength(2);
-    for (const c of list) expect(c).not.toHaveProperty('learnedThrough');
+    for (const c of list) {
+      expect(c).not.toHaveProperty('learnedThrough');
+      expect(c).not.toHaveProperty('quickTests');
+    }
   });
 });

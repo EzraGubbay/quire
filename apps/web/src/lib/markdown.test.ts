@@ -101,3 +101,94 @@ describe('course rendering', () => {
     expect(await renderMarkdown('`x ==y==`')).not.toContain('<mark>');
   });
 });
+
+describe('renderMarkdown URL schemes', () => {
+  // Unsafe link targets lose their href; the anchor and its text stay.
+  const noHref = (html: string) => {
+    expect(html).not.toMatch(/javascript:|vbscript:|data:text/i);
+    expect(html).not.toMatch(/\shref=/);
+    expect(html).toContain('<a');
+  };
+
+  it.each([
+    ['[x](javascript:alert(1))'],
+    ['[x](JaVaScRiPt:alert(1))'],
+    ['[x](&#106;avascript:alert(1))'],
+    ['[x](&#x6A;avascript:alert(1))'],
+    ['[x](vbscript:msgbox(1))'],
+    ['[x](data:text/html,<script>alert(1)</script>)'],
+    ['[x](data:text/html;base64,PHNjcmlwdD4=)'],
+    ['[x][r]\n\n[r]: javascript:alert(1)'],
+    ['[x][r]\n\n[r]: JAVASCRIPT:alert(1)'],
+  ])('drops the href of %j', async (md) => {
+    noHref(await renderMarkdown(md));
+  });
+
+  it('drops the href of an autolink with an unsafe scheme', async () => {
+    const html = await renderMarkdown('<javascript:alert(1)>');
+    expect(html).not.toMatch(/\shref=/);
+  });
+
+  // The parser percent-encodes the whitespace (`%09javascript:` is a relative path to a browser, not a scheme), so
+  // the URL is inert even when kept. Assert that no emitted href starts with a script scheme.
+  it.each([
+    ['[x](<\tjavascript:alert(1)>)'],
+    ['[x](< javascript:alert(1)>)'],
+    ['[x](java&#9;script:alert(1))'],
+  ])('never emits a script-scheme href for %j', async (md) => {
+    const html = await renderMarkdown(md);
+    for (const m of html.matchAll(/\shref="([^"]*)"/g)) {
+      expect(m[1] ?? '').not.toMatch(/^\s*(?:java|vb)script:/i);
+    }
+  });
+
+  it('keeps the visible text of a dropped link', async () => {
+    expect(await renderMarkdown('[click me](javascript:alert(1))')).toContain('>click me</a>');
+  });
+
+  it('leaves a percent-encoded scheme as an inert relative URL', async () => {
+    const html = await renderMarkdown('[x](%6Aavascript:alert(1))');
+    expect(html).not.toMatch(/javascript:/i);
+  });
+
+  it('drops an image with an unsafe src', async () => {
+    for (const md of ['![x](javascript:alert(1))', '![x](JaVaScRiPt:alert(1))', '![x](data:text/html,hi)']) {
+      const html = await renderMarkdown(md);
+      expect(html).not.toMatch(/\ssrc=/);
+      expect(html).not.toMatch(/javascript:|data:text/i);
+    }
+  });
+
+  it.each([
+    ['[x](https://example.com/a?b=1)', 'href="https://example.com/a?b=1"'],
+    ['[x](http://example.com)', 'href="http://example.com"'],
+    ['[x](HTTPS://example.com)', 'href="HTTPS://example.com"'],
+    ['[x](mailto:a@b.co)', 'href="mailto:a@b.co"'],
+    ['[x](/c/x/documents/12)', 'href="/c/x/documents/12"'],
+    ['[x](./a)', 'href="./a"'],
+    ['[x](../b)', 'href="../b"'],
+    ['[x](#h)', 'href="#h"'],
+    ['[x](a/b.md)', 'href="a/b.md"'],
+    ['[x][r]\n\n[r]: https://example.com', 'href="https://example.com"'],
+    ['<https://example.com>', 'href="https://example.com"'],
+    ['https://example.com/auto', 'href="https://example.com/auto"'],
+    ['[[Name|label]]', 'href="#wiki:Name"'],
+  ])('keeps safe link %j', async (md, expected) => {
+    expect(await renderMarkdown(md)).toContain(expected);
+  });
+
+  it.each([
+    ['![x](https://example.com/a.png)', 'src="https://example.com/a.png"'],
+    ['![x](/api/files/1/image.png)', 'src="/api/files/1/image.png"'],
+    ['![x](./a.png)', 'src="./a.png"'],
+    ['![x](data:image/png;base64,iVBORw0KGgo=)', 'src="data:image/png;base64,iVBORw0KGgo="'],
+  ])('keeps safe image %j', async (md, expected) => {
+    expect(await renderMarkdown(md)).toContain(expected);
+  });
+
+  it('is byte-identical for a safe document', async () => {
+    expect(await renderMarkdown('# T\n\nSee [a](https://e.com), [b](/x) and **bold**.')).toBe(
+      '<h1 id="t" dir="auto">T</h1>\n<p dir="auto">See <a href="https://e.com">a</a>, <a href="/x">b</a> and <strong>bold</strong>.</p>',
+    );
+  });
+});
