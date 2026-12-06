@@ -1,0 +1,18 @@
+{
+  "request": {
+    "method": "tools/call",
+    "name": "get_test_submission",
+    "arguments": {
+      "course": "<slug:course>"
+    }
+  },
+  "response": {
+    "isError": true,
+    "content": [
+      {
+        "type": "text",
+        "text": "Nothing to grade: course \"<slug:course>\" has no submitted quick test waiting for chat grading. Courses set to \"Grading: in Quire\" are graded automatically."
+      }
+    ]
+  }
+}

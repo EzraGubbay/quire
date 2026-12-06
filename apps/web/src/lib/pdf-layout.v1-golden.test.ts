@@ -1,5 +1,9 @@
+import { readFile, writeFile } from 'node:fs/promises';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { layoutPage, type PdfTextItem } from './pdf-layout';
+
+const GOLDEN = path.resolve(__dirname, '__golden__/pdf-layout-v1.golden.txt');
 
 // Safety net for the opt-in layout v2: the default (v1) output of 300 seeded synthetic pages is frozen in a
 // golden file. The file was generated from the layout code as it was before v2 existed and must never change
@@ -111,8 +115,12 @@ describe('layout v1 golden', () => {
       const page = layoutPage(makePage(rand));
       return { text: page.text, mathScore: page.mathScore };
     });
-    await expect(ascii(JSON.stringify(out, null, 1))).toMatchFileSnapshot(
-      './__golden__/pdf-layout-v1.golden.txt',
+    // A plain file compare, not toMatchFileSnapshot: vitest's snapshot client intermittently lost this
+    // file's state in CI ("snapshot state ... is not found", #270). Regenerate with UPDATE_GOLDENS=1.
+    const actual = ascii(JSON.stringify(out, null, 1));
+    if (process.env.UPDATE_GOLDENS === '1') await writeFile(GOLDEN, actual);
+    expect(actual, 'v1 layout output changed; run UPDATE_GOLDENS=1 if intended').toBe(
+      await readFile(GOLDEN, 'utf8'),
     );
   });
 

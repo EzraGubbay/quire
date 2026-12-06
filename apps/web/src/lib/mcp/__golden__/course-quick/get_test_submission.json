@@ -1,0 +1,60 @@
+{
+  "request": {
+    "method": "tools/call",
+    "name": "get_test_submission",
+    "arguments": {
+      "course": "<slug:course>"
+    }
+  },
+  "response": {
+    "content": [
+      {
+        "type": "text",
+        "json": {
+          "course": {
+            "slug": "<slug:course>",
+            "name": "Golden Quick <run>"
+          },
+          "testId": "<id:quick-test>",
+          "title": "Synthetic widgets",
+          "submittedAt": "<ts>",
+          "gradingStatus": "chat",
+          "sessions": [
+            {
+              "kind": "lecture",
+              "number": 1,
+              "title": "Intro"
+            }
+          ],
+          "questions": [
+            {
+              "n": 1,
+              "type": "recall",
+              "prompt": "State the definition of a synthetic widget.",
+              "choices": null,
+              "modelAnswer": "A widget is a synthetic object with a name.",
+              "concept": "widget",
+              "answer": "A widget is an object.",
+              "choice": null
+            },
+            {
+              "n": 2,
+              "type": "classify",
+              "prompt": "Every widget has a name.",
+              "choices": [
+                "True",
+                "False"
+              ],
+              "modelAnswer": "True: the definition requires a name.",
+              "concept": "widget",
+              "answer": "It must have a name.",
+              "choice": "True"
+            }
+          ],
+          "othersWaiting": [],
+          "next": "Grade every question, then call post_test_feedback with exactly one entry per n (1-2)."
+        }
+      }
+    ]
+  }
+}

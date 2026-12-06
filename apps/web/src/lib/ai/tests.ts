@@ -17,6 +17,7 @@ import {
 } from '@/db/schema';
 import { listPracticeExams } from '@/lib/documents';
 import { getProjectById, projectMeta } from '@/lib/projects';
+import { isLearned } from '@/lib/sessions';
 import { PRACTICE_EXAMS_REQUIRED, practiceExamCount } from '@/lib/tests';
 import { renderTestPdf } from '@/lib/tests-pdf';
 import { assertBudget, estimateTokens, recordUsage } from './ledger';
@@ -135,7 +136,7 @@ export async function slideText(projectId: string, sessionIds: string[]) {
   }));
 }
 
-async function buildTestInput(
+export async function buildTestInput(
   projectId: string,
   input: TestInput,
 ): Promise<{ system: string; user: string }> {
@@ -147,12 +148,19 @@ async function buildTestInput(
     .from(sessions)
     .where(eq(sessions.projectId, projectId))
     .orderBy(asc(sessions.kind), asc(sessions.number));
+  // The learned-through marker gates a tri-weekly test. Unset on every kind = the whole course, as before.
+  const marker = meta.learnedThrough;
+  const markerSet = marker.lecture !== null || marker.recitation !== null;
   const scope =
-    input.kind === 'weekly' ? allSessions.filter((s) => input.sessionIds.includes(s.id)) : allSessions;
-  const { chosen, coveredSessions } = await notesForSessions(
-    projectId,
-    input.kind === 'weekly' ? input.sessionIds : null,
-  );
+    input.kind === 'weekly'
+      ? allSessions.filter((s) => input.sessionIds.includes(s.id))
+      : markerSet
+        ? allSessions.filter((s) => isLearned(s, marker))
+        : allSessions;
+  if (input.kind === 'triweekly' && markerSet && scope.length === 0)
+    throw new Error('Mark at least one lecture or recitation as learned before a tri-weekly test.');
+  const noteScope = input.kind === 'weekly' ? input.sessionIds : markerSet ? scope.map((s) => s.id) : null;
+  const { chosen, coveredSessions } = await notesForSessions(projectId, noteScope);
   const uncovered = scope.filter((s) => !coveredSessions.has(s.id)).map((s) => s.id);
   const slides = await slideText(projectId, uncovered);
   const parts: string[] = [];
