@@ -1,0 +1,37 @@
+{
+  "request": {
+    "method": "tools/call",
+    "name": "put_session_companion",
+    "arguments": {
+      "course": "<slug:course>",
+      "session": {
+        "kind": "lecture",
+        "number": 1
+      },
+      "chapters": [
+        {
+          "start": 0,
+          "end": 60,
+          "label": "recap",
+          "action": "skip",
+          "summary": "Ref",
+          "refs": [
+            {
+              "fileId": "<id:missing>",
+              "page": 1
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "response": {
+    "isError": true,
+    "content": [
+      {
+        "type": "text",
+        "text": "chapter at 0:00: <id:missing> is not a file of course \"<slug:course>\". Use fileIds from list_course_files."
+      }
+    ]
+  }
+}
