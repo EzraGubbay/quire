@@ -28,6 +28,9 @@ cpSync(path.join(root, 'iccs'), 'public/pdfjs/iccs', { recursive: true });
 const mj = path.join(path.dirname(require.resolve('mathjax/package.json')), 'es5');
 mkdirSync('public/mathjax', { recursive: true });
 cpSync(path.join(mj, 'tex-mml-chtml.js'), 'public/mathjax/tex-mml-chtml.js');
+// `ui/safe` filters TeX \href, \class, \style and \cssId (loaded via MATHJAX.loader in providers.tsx).
+mkdirSync('public/mathjax/ui', { recursive: true });
+cpSync(path.join(mj, 'ui/safe.js'), 'public/mathjax/ui/safe.js');
 // SVG output for the test PDFs (rendered headless, no fonts to load).
 cpSync(path.join(mj, 'tex-svg.js'), 'public/mathjax/tex-svg.js');
 cpSync(path.join(mj, 'input/tex/extensions'), 'public/mathjax/input/tex/extensions', { recursive: true });

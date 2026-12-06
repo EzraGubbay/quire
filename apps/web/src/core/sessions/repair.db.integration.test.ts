@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { eq, sql } from 'drizzle-orm';
 import { afterAll, describe, expect, it } from 'vitest';
 import { db, getSql } from '@/db/client';
-import { documents, notes, projects, sessionRepairs, sessions, tests } from '@/db/schema';
+import { documents, notes, projects, sessionCompanions, sessionRepairs, sessions, tests } from '@/db/schema';
 import { loadSessionIntegrity } from '@/lib/session-integrity';
 import { loadRepairState } from '@/lib/session-repair';
 import { updateSession } from '@/lib/sessions';
@@ -413,6 +413,19 @@ describe.skipIf(!run)('review fixes (integration)', () => {
     await conflict(applyRepair(db, p.id, plan));
     expect((await rowsOf(p.id)).notes[0]?.s).toBe(s.id);
     expect((await rowsOf(p.id)).sessions).toHaveLength(1);
+  });
+
+  it('never deletes an empty session that has a recording companion', async () => {
+    const p = await newCourse('companion');
+    const s = await newSession(p.id, 'lecture', 6, '');
+    await db
+      .insert(sessionCompanions)
+      .values({ sessionId: s.id, recordingUrl: 'https://video.example.com/a' });
+    const err = await conflict(applyRepair(db, p.id, await makePlan(p.id, `empty_session:${s.id}`)));
+    expect(err.message).toMatch(/no longer empty/);
+    expect((await rowsOf(p.id)).sessions.map((x) => x.id)).toEqual([s.id]);
+    const kept = await db.select().from(sessionCompanions).where(eq(sessionCompanions.sessionId, s.id));
+    expect(kept.map((c) => c.recordingUrl)).toEqual(['https://video.example.com/a']);
   });
 
   it('stamps the repair after the lock, in lock order', async () => {
