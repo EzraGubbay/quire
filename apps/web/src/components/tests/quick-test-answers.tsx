@@ -88,6 +88,7 @@ export function QuickTestAnswers({
   initial,
   status,
   submittedHtml,
+  error,
   below,
 }: {
   slug: string;
@@ -102,6 +103,8 @@ export function QuickTestAnswers({
   status: GradingStatus | null;
   /** The student's submitted answers, rendered on the server; only after submit. */
   submittedHtml: Record<string, string>;
+  /** The submission's last error; while queued it means an attempt failed and a retry is pending. */
+  error?: string | null;
   /** Extra content under each question once submitted (feedback is rendered here later). */
   below?: (q: TestQuestion) => ReactNode;
 }) {
@@ -116,6 +119,7 @@ export function QuickTestAnswers({
       answerHtml={answerHtml}
       initial={initial}
       submittedHtml={submittedHtml}
+      error={error}
       below={below}
     />
   );
@@ -335,6 +339,7 @@ function Submitted({
   answerHtml,
   initial,
   submittedHtml,
+  error,
   below,
 }: {
   status: GradingStatus;
@@ -343,6 +348,7 @@ function Submitted({
   answerHtml: Record<string, string>;
   initial: Record<string, Draft>;
   submittedHtml: Record<string, string>;
+  error?: string | null;
   below?: (q: TestQuestion) => ReactNode;
 }) {
   const [revealed, setRevealed] = useState<Set<string>>(new Set());
@@ -360,6 +366,11 @@ function Submitted({
           <p className={s.muted}>
             Grading… You can start the next test; feedback appears here when it is ready.
           </p>
+          {status === 'queued' && error && (
+            <p className={s.hint} data-testid="grading-retrying">
+              The last attempt failed; retrying automatically.
+            </p>
+          )}
         </div>
       )}
       {status === 'chat' && (

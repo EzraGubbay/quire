@@ -38,6 +38,8 @@ test('two sides: / remembers the last side, the switch moves between them', asyn
 test('course lifecycle: create, archive with undo, lectures, notes, synthesis, homework, tests', async ({
   page,
 }) => {
+  // The grading step waits out a 30 s retry backoff on top of the rest of the journey.
+  test.setTimeout(180_000);
   const name = `E2E course ${Date.now()}`;
   const slug = await createCourse(page, name);
 
@@ -303,6 +305,52 @@ test('course lifecycle: create, archive with undo, lectures, notes, synthesis, h
     await expect(page.getByTestId('submitted-answer').first()).toContainText(
       'Two threads race on shared state.',
     );
+  });
+
+  await test.step('tests: graded feedback arrives in the background (AI_MOCK)', async () => {
+    // The newest quick test is the second one, generated while the first was grading.
+    await page.goto(`/c/${slug}/tests`);
+    await page
+      .getByRole('link', { name: /Mock quick test/ })
+      .first()
+      .click();
+    await expect(page).toHaveURL(new RegExp(`/c/${slug}/tests/[^/]+$`));
+    const secondTestUrl = page.url();
+    const questions = page.getByTestId('test-question');
+    await expect(questions).toHaveCount(5, { timeout: 30_000 });
+
+    // The first grading attempt fails and the job waits out its backoff, so "grading…" is deterministic.
+    await page.getByLabel('Answer to question 1').fill('MOCK_FAIL_ONCE the definition');
+    await expect(questions.nth(0).locator('[data-status="saved"]')).toBeVisible({ timeout: 10_000 });
+    await questions.nth(3).getByRole('radio', { name: 'False' }).check();
+    await expect(questions.nth(3).locator('[data-status="saved"]')).toBeVisible({ timeout: 10_000 });
+    page.once('dialog', (d) => void d.accept());
+    await page.getByRole('button', { name: 'Submit answers' }).click();
+    await expect(page).toHaveURL(new RegExp(`/c/${slug}/tests$`), { timeout: 15_000 });
+
+    const row = page.getByTestId('test-meta').first();
+    await expect(row).toHaveAttribute('data-grading', /queued|grading/);
+    await expect(row).toContainText('grading…');
+
+    await page.goto(secondTestUrl);
+    await expect(page.getByTestId('grading-banner')).toBeVisible();
+    // Worker tick, 30 s of backoff after the failed attempt, plus margin.
+    const feedback = page.getByTestId('question-feedback');
+    await expect(feedback).toHaveCount(5, { timeout: 90_000 });
+    await expect(feedback.first()).toHaveAttribute('data-verdict', 'correct');
+    for (let i = 1; i < 5; i++) await expect(feedback.nth(i)).toHaveAttribute('data-verdict', 'partial');
+    await expect(page.getByTestId('quick-score')).toContainText('17 / 25');
+    await expect(page.getByTestId('reread-list')).toBeVisible({ timeout: 30_000 });
+
+    await page.goto(`/c/${slug}/tests`);
+    await expect(page.getByTestId('test-meta').first()).toContainText('marked · 17/25');
+
+    // The first test was graded in the meantime too.
+    await page
+      .getByRole('link', { name: /Mock quick test/ })
+      .last()
+      .click();
+    await expect(page.getByTestId('question-feedback')).toHaveCount(5, { timeout: 60_000 });
   });
 
   await test.step('lecture note: switch to a new note without deleting the existing one', async () => {

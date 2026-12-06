@@ -41,6 +41,11 @@ function quickLabel(status: GradingStatus | undefined): string {
   }
 }
 
+/** A graded quick test shows its grading score next to "marked". */
+function markedLabel(t: Test, g: GradingSummary[string] | undefined): string {
+  return t.format === 'quick' && g?.score != null ? `marked · ${g.score}/${g.max}` : 'marked';
+}
+
 const fmt = (d: Date) => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 
 export function TestsList({
@@ -194,9 +199,11 @@ export function TestsList({
                       : t.status === 'failed'
                         ? 'failed'
                         : t.status === 'marked'
-                          ? 'marked'
+                          ? markedLabel(t, grading[t.id])
                           : t.format === 'quick'
-                            ? quickLabel(grading[t.id]?.status)
+                            ? grading[t.id]?.status === 'done'
+                              ? markedLabel(t, grading[t.id])
+                              : quickLabel(grading[t.id]?.status)
                             : 'ready to take',
                     fmt(t.createdAt),
                   ].join(' · ')}

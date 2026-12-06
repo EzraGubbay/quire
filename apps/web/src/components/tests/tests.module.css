@@ -303,3 +303,39 @@
   border-left: 3px solid var(--eg-rule);
   background: var(--eg-bg);
 }
+.feedback {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--eg-radius-control);
+  background: var(--eg-bg);
+  border: 1px solid var(--eg-rule-2);
+}
+.verdict {
+  justify-self: start;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--eg-rule);
+  font: 600 12px / 1.2 var(--eg-font-ui);
+  color: var(--eg-text-2);
+}
+.verdict[data-verdict="correct"] {
+  color: var(--folio-hl-result-text);
+  border-color: var(--folio-hl-result-text);
+}
+.verdict[data-verdict="partial"] {
+  color: var(--folio-hl-todo-text);
+  border-color: var(--folio-hl-todo-text);
+}
+.verdict[data-verdict="incorrect"] {
+  color: var(--eg-accent-text);
+  border-color: var(--eg-accent);
+}
+.fix {
+  font: 400 13px / 1.5 var(--eg-font-ui);
+  color: var(--eg-text-2);
+}
+.feedback :global([class*="markdown-view-module"][class*="wrap"]) {
+  padding: 0;
+  overflow: visible;
+}

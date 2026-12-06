@@ -1,3 +1,4 @@
+import type { Verdict } from '@quire/shared';
 import { and, eq } from 'drizzle-orm';
 import { notFound } from 'next/navigation';
 import { TestView } from '@/components/tests/test-view';
@@ -19,7 +20,9 @@ export default async function TestPage({ params }: { params: Promise<{ slug: str
   if (!test) notFound();
   const quick = test.format === 'quick' ? await getSubmission(test.id) : null;
   const submitted = quick?.submission.submittedAt ? quick.answers : [];
-  const [bodies, answers, reread, submittedBodies] = await Promise.all([
+  const graded = quick?.submission.gradingStatus === 'done';
+  const gradedAnswers = graded ? quick.answers.filter((a) => a.verdict && a.score !== null) : [];
+  const [bodies, answers, reread, submittedBodies, feedbackRows, overallHtml] = await Promise.all([
     Promise.all(test.questions.map(async (q) => [q.id, await renderMarkdown(q.body)] as const)),
     Promise.all(test.questions.map(async (q) => [q.id, await renderMarkdown(q.modelAnswer)] as const)),
     db
@@ -27,6 +30,21 @@ export default async function TestPage({ params }: { params: Promise<{ slug: str
       .from(rereadItems)
       .where(and(eq(rereadItems.testId, testId))),
     Promise.all(submitted.map(async (a) => [a.questionId, await renderMarkdown(a.answer)] as const)),
+    Promise.all(
+      gradedAnswers.map(
+        async (a) =>
+          [
+            a.questionId,
+            {
+              verdict: a.verdict as Verdict,
+              score: a.score as number,
+              commentHtml: await renderMarkdown(a.comment ?? ''),
+              fixHtml: a.fix?.trim() ? await renderMarkdown(a.fix) : '',
+            },
+          ] as const,
+      ),
+    ),
+    graded && quick?.submission.overall ? renderMarkdown(quick.submission.overall) : '',
   ]);
   const failed = test.questions.some((q) => q.result === 'fail' || q.result === 'partial');
   // The re-read list is produced after marking; while it is empty for a marked test with failures, keep polling.
@@ -58,6 +76,8 @@ export default async function TestPage({ params }: { params: Promise<{ slug: str
         (quick?.answers ?? []).map((a) => [a.questionId, { answer: a.answer, choice: a.choice }]),
       )}
       submittedHtml={Object.fromEntries(submittedBodies)}
+      feedback={Object.fromEntries(feedbackRows)}
+      overallHtml={overallHtml}
     />
   );
 }

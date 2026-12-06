@@ -83,6 +83,18 @@ describe('quick-test status in History', () => {
     expect(meta('Test q')).toHaveTextContent(`quick · ${label} ·`);
   });
 
+  it('adds the grading score to a graded quick test', () => {
+    renderList([test('q', 'quick')], { q: { status: 'done' as never, score: 17, max: 25 } });
+    expect(meta('Test q')).toHaveTextContent('quick · marked · 17/25 ·');
+  });
+
+  it('adds the grading score once the test itself is marked', () => {
+    renderList([{ ...test('q', 'quick'), status: 'marked' } as Test], {
+      q: { status: 'done' as never, score: 17, max: 25 },
+    });
+    expect(meta('Test q')).toHaveTextContent('quick · marked · 17/25 ·');
+  });
+
   it('leaves a paper test as "ready to take"', () => {
     renderList([test('p', 'paper')], {});
     expect(meta('Test p')).toHaveTextContent('weekly · ready to take');
