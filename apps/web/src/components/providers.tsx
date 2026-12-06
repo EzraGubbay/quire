@@ -28,7 +28,10 @@ export const useTheme = () => useContext(ThemeContext);
 
 // Same setup as folio's MathProvider, but served from this origin: the CDN copy failed to load on the iPad.
 const MATHJAX = {
-  loader: { load: ['[tex]/ams'] },
+  // `ui/safe` strips unsafe TeX \href schemes and \class/\style/\cssId values (the bundle autoloads the html extension).
+  loader: { load: ['[tex]/ams', 'ui/safe'] },
+  // Same URL schemes as the Markdown renderer allows: http, https, mailto (MathJax's default also allows file:).
+  options: { safeOptions: { safeProtocols: { mailto: true, file: false } } },
   tex: {
     packages: { '[+]': ['ams'] },
     inlineMath: [

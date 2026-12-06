@@ -70,10 +70,34 @@ describe('write tool registration', () => {
     }
   });
 
+  it('lists the quick-test tools with the right annotations', async () => {
+    const { tools } = await (await connect()).listTools();
+    const byName = new Map(tools.map((t) => [t.name, t]));
+    for (const name of ['create_test', 'post_test_feedback']) {
+      const t = byName.get(name);
+      expect(t?.description).toMatch(/^WRITES to Quire/);
+      expect(t?.annotations).toMatchObject({
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      });
+    }
+    expect(byName.get('get_test_submission')?.annotations?.readOnlyHint).toBe(true);
+  });
+
   it.each(['false', '0', 'off', 'No'])('hides the write tools when MCP_WRITE_ENABLED=%s', async (v) => {
     process.env.MCP_WRITE_ENABLED = v;
     const names = (await (await connect()).listTools()).tools.map((t) => t.name);
-    for (const n of ['upload_markdown', 'upload_pdf', 'create_upload_link', 'get_upload_status'])
+    for (const n of [
+      'upload_markdown',
+      'upload_pdf',
+      'create_upload_link',
+      'get_upload_status',
+      'create_test',
+      'get_test_submission',
+      'post_test_feedback',
+    ])
       expect(names).not.toContain(n);
     expect(names).toEqual(
       expect.arrayContaining(['list_courses', 'list_course_files', 'get_file', 'get_page_images']),
@@ -144,8 +168,40 @@ describe('no tool accepts file bytes', () => {
     const banned = /base64|bytes|^data$|^file$|^blob$/i;
     for (const t of tools) {
       for (const field of Object.keys(t.inputSchema.properties ?? {})) {
+        // put_course_index.data is structured JSON for a course index, not file bytes.
+        if (t.name === 'put_course_index' && field === 'data') continue;
         expect(field, `${t.name}.${field}`).not.toMatch(banned);
       }
     }
+  });
+});
+
+describe('course index tools', () => {
+  it('lists put as a destructive, idempotent write and get as read-only', async () => {
+    const byName = new Map((await (await connect()).listTools()).tools.map((t) => [t.name, t]));
+    const put = byName.get('put_course_index');
+    expect(put?.description).toMatch(/^WRITES to Quire/);
+    expect(put?.annotations).toMatchObject({
+      readOnlyHint: false,
+      destructiveHint: true,
+      idempotentHint: true,
+      openWorldHint: false,
+    });
+    expect(byName.get('get_course_index')?.annotations?.readOnlyHint).toBe(true);
+  });
+
+  it('keeps get and hides put when MCP_WRITE_ENABLED=false', async () => {
+    process.env.MCP_WRITE_ENABLED = 'false';
+    const names = (await (await connect()).listTools()).tools.map((t) => t.name);
+    expect(names).toContain('get_course_index');
+    expect(names).not.toContain('put_course_index');
+  });
+
+  it('rejects a malformed key at the SDK boundary as an isError result', async () => {
+    const res = await (await connect()).callTool({
+      name: 'get_course_index',
+      arguments: { course: 'c1', key: 'Bad Key' },
+    });
+    expect(res.isError).toBe(true);
   });
 });

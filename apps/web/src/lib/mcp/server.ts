@@ -1,12 +1,16 @@
 // Registers the Quire MCP server's tools and resources on an SDK McpServer. Auth-agnostic: the route wraps
 // this (bearer today, OAuth later) without touching anything here. Four read tools plus additive write
-// tools (upload_markdown, create_upload_link, get_upload_status; off with MCP_WRITE_ENABLED=false) — nothing edits or deletes.
+// tools (upload_markdown, create_upload_link, get_upload_status and the quick-test tools create_test,
+// get_test_submission, post_test_feedback; off with MCP_WRITE_ENABLED=false). Uploads never edit or delete;
+// put_course_index replaces a course index by key.
 import { type McpServer, ResourceTemplate } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { MAX_IMAGES_PER_CALL, TEXT_BUDGET } from './content';
+import { registerCourseIndexTools } from './course-index-tools';
 import { type FileFormat, listAllFileResources, listCourseFiles, listCourses } from './courses';
 import { driveConfig } from './drive/config';
 import { registerDriveTools } from './drive/tools';
+import { registerQuickTestTools } from './quick-test-tools';
 import { COURSE_SCOPE, mcpWriteEnabled } from './scope';
 import { fileToolResult, imagesToolResult, readFileResource, text, textToolResult } from './tool-results';
 import {
@@ -100,6 +104,8 @@ function registerWriteTools(server: McpServer): void {
     async ({ uploadId }) => text(uploadStatusTool({ uploadId }, COURSE_SCOPE)),
   );
 
+  registerQuickTestTools(server);
+
   const drive = driveConfig();
   if (drive.enabled) registerDriveTools(server, drive);
 }
@@ -107,7 +113,7 @@ function registerWriteTools(server: McpServer): void {
 export function registerQuireMcp(server: McpServer): void {
   server.tool(
     'list_courses',
-    'List all Quire courses. Each has a stable slug (use it as the course id elsewhere), name, code, semester, file count, and learnedThrough ({lecture, recitation}: the last lecture and recitation the student has learned, null when unset).',
+    "List all Quire courses. Each has a stable slug (use it as the course id elsewhere), name, code, semester, file count, learnedThrough ({lecture, recitation}: the last lecture and recitation the student has learned, null when unset) and quickTests ({classifyFormat, gradingMode}: the course's exam format for classify questions, and whether quick tests are graded in Quire or in chat).",
     {},
     READ_ONLY,
     async () => text({ courses: await listCourses() }),
@@ -163,6 +169,8 @@ export function registerQuireMcp(server: McpServer): void {
     READ_ONLY,
     async ({ course, fileId, pages }) => imagesToolResult(course, fileId, pages, COURSE_SCOPE),
   );
+
+  registerCourseIndexTools(server, { write: mcpWriteEnabled() });
 
   if (mcpWriteEnabled()) registerWriteTools(server);
 

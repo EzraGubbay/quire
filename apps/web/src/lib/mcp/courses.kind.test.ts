@@ -29,6 +29,8 @@ vi.mock('@/lib/sessions', () => ({ listSessions: vi.fn(async () => []), sessionT
 vi.mock('@/lib/homework', () => ({ listAssignments: vi.fn(async () => []) }));
 vi.mock('@/lib/lemida/files', () => ({ lemidaFilesByProject: vi.fn(async () => []) }));
 vi.mock('@/lib/files', () => ({ readStoredFile: vi.fn(), filePath: vi.fn() }));
+const getTest = vi.fn();
+vi.mock('@/lib/tests', () => ({ getTest }));
 
 const { resolveCourse, listCourseFiles, resolveFile: resolveFileIn } = await import('./courses');
 const { loadDoc: loadDocIn } = await import('./content');
@@ -123,5 +125,33 @@ describe('course MCP server refuses research projects', () => {
       content: { text: string }[];
     };
     expect(res.content[0]?.text).toContain('# T');
+  });
+});
+
+describe('quick-test tools refuse research projects', () => {
+  const UNKNOWN_TEST = '33333333-3333-4333-8333-333333333333';
+  const question = { type: 'recall', prompt: 'P', modelAnswer: 'A' };
+  const cases = (ref: string): [string, Record<string, unknown>][] => [
+    ['create_test', { course: ref, title: 'T', questions: [question] }],
+    ['get_test_submission', { course: ref }],
+    ['get_test_submission', { course: ref, testId: UNKNOWN_TEST }],
+    [
+      'post_test_feedback',
+      {
+        course: ref,
+        testId: UNKNOWN_TEST,
+        overall: '',
+        feedback: [{ n: 1, verdict: 'correct', score: 5, comment: 'c' }],
+      },
+    ],
+  ];
+  it.each([
+    ['slug', 'kairos'],
+    ['UUID', KAIROS_ID],
+  ])('by %s, before any test lookup', async (_label, ref) => {
+    for (const [name, args] of cases(ref)) {
+      await expect((tools.get(name) as Handler)(args)).rejects.toThrow(`No course found for "${ref}"`);
+    }
+    expect(getTest).not.toHaveBeenCalled();
   });
 });

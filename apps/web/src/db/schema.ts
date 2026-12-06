@@ -1,11 +1,15 @@
 import {
   ANNOTATION_TYPES,
   ASSIGNMENT_STATUSES,
+  type Chapter,
+  type CompanionMark,
   DOCUMENT_KINDS,
   ENTITY_KINDS,
   FOLDER_SCOPES,
   type GradingMode,
   type GradingStatus,
+  type IndexData,
+  type IndexKind,
   LEMIDA_COMMAND_KINDS,
   LEMIDA_COMMAND_STATUSES,
   LEMIDA_FILE_STATUSES,
@@ -14,6 +18,7 @@ import {
   NOTE_STATUSES,
   PROJECT_KINDS,
   PROJECT_STATUSES,
+  type PreQuestion,
   type ProjectMeta,
   QUESTION_STATUSES,
   type QuestionType,
@@ -125,6 +130,37 @@ export const sessions = pgTable(
     ...timestamps,
   },
   (t) => [index('sessions_project_idx').on(t.projectId, t.kind, t.number)],
+);
+
+/**
+ * A session's recording companion: the recording link, pre-questions (with the student's answers), the chapter
+ * map, and the "?" marks taken while watching. One row per session, created by the first write. Times are whole
+ * seconds from the start of the recording; chapters are half-open [start, end). `actor_login` is the last writer
+ * (null for MCP key callers and the system). Per course, not global.
+ */
+export const sessionCompanions = pgTable(
+  'session_companions',
+  {
+    sessionId: uuid('session_id')
+      .primaryKey()
+      .references(() => sessions.id, { onDelete: 'cascade' }),
+    recordingUrl: text('recording_url'),
+    preQuestions: jsonb('pre_questions').$type<PreQuestion[]>().notNull().default(sql`'[]'::jsonb`),
+    chapters: jsonb('chapters').$type<Chapter[]>().notNull().default(sql`'[]'::jsonb`),
+    marks: jsonb('marks').$type<CompanionMark[]>().notNull().default(sql`'[]'::jsonb`),
+    actorLogin: text('actor_login'),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  () => [
+    check(
+      'session_companions_url_ck',
+      sql`"recording_url" is null or ("recording_url" like 'https://%' and char_length("recording_url") <= 2048)`,
+    ),
+    check(
+      'session_companions_lists_ck',
+      sql`jsonb_typeof("pre_questions") = 'array' and jsonb_typeof("chapters") = 'array' and jsonb_typeof("marks") = 'array'`,
+    ),
+  ],
 );
 
 export const documents = pgTable(
@@ -859,6 +895,39 @@ export const mindMapNodes = pgTable(
   ],
 );
 
+/**
+ * A course index: structured, exam-shaped data (tree, relations, graph, cards or matrix) shown in the course's
+ * Indexes tab. `key` is unique per course; `data` is validated by the kind's schema in @quire/shared before every
+ * write. `draft` is true until the student accepts or edits it; every write bumps `revision` (the put guard).
+ * `actor_login` is who last wrote it (null for MCP key callers and the system); per-row, not a global setting.
+ */
+export const courseIndexes = pgTable(
+  'course_indexes',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    key: text('key').notNull(),
+    kind: text('kind').$type<IndexKind>().notNull(),
+    title: text('title').notNull(),
+    data: jsonb('data').$type<IndexData>().notNull(),
+    draft: boolean('draft').notNull().default(true),
+    revision: integer('revision').notNull().default(1),
+    actorLogin: text('actor_login'),
+    ...timestamps,
+  },
+  (t) => [
+    uniqueIndex('course_indexes_project_key_uq').on(t.projectId, t.key),
+    check('course_indexes_kind_ck', sql`"kind" in ('tree', 'relations', 'graph', 'cards', 'matrix')`),
+    check('course_indexes_key_ck', sql`"key" ~ '^[a-z0-9][a-z0-9-]{0,63}$'`),
+    check('course_indexes_title_ck', sql`char_length("title") between 1 and 200`),
+    check('course_indexes_revision_ck', sql`"revision" >= 1`),
+    check('course_indexes_data_ck', sql`jsonb_typeof("data") = 'object'`),
+  ],
+);
+export type CourseIndexRow = typeof courseIndexes.$inferSelect;
+
 export const projectRelations = relations(projects, ({ many }) => ({
   folders: many(folders),
   documents: many(documents),
@@ -904,6 +973,7 @@ export type AiUsage = typeof aiUsage.$inferSelect;
 export type ClientLog = typeof clientLogs.$inferSelect;
 export type NewAnnotation = typeof annotations.$inferInsert;
 export type Session = typeof sessions.$inferSelect;
+export type SessionCompanion = typeof sessionCompanions.$inferSelect;
 export type Assignment = typeof assignments.$inferSelect;
 export type AssignmentQuestion = typeof assignmentQuestions.$inferSelect;
 export type AssignmentFile = typeof assignmentFiles.$inferSelect;

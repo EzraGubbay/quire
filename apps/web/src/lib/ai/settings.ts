@@ -37,6 +37,8 @@ export const aiSettingsSchema = z.object({
       testWeekly: z.string().min(1).default('gpt-5.6-terra'),
       /** Tri-weekly exam-style tests, which imitate the practice exams. */
       testTriweekly: z.string().min(1).default('gpt-5.6-sol'),
+      /** Quick-test grading; unset = the weekly test model, so a Claude-only setup never gets a GPT default. */
+      testGrade: z.string().min(1).optional(),
     })
     .default({
       answer: 'gpt-5.6-sol',

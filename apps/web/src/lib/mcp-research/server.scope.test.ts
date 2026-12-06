@@ -128,6 +128,13 @@ describe.each([
   });
 });
 
+describe('research server', () => {
+  it('registers none of the course quick-test tools', () => {
+    for (const name of ['create_test', 'get_test_submission', 'post_test_feedback'])
+      expect(tools.has(name)).toBe(false);
+  });
+});
+
 describe('get_upload_status', () => {
   it('refuses a course-minted uploadId and shows a research-minted one', async () => {
     const c = await createUploadLinkTool({ course: 'algo', section: 'notes', filename: 'a.md' });
@@ -173,5 +180,12 @@ describe('sanity: research projects work through the same tools', () => {
       content: { text: string }[];
     };
     expect(r.content[0]?.text).toContain('# T');
+  });
+});
+
+describe('the research server does not register the course index tools', () => {
+  it('has neither put_course_index nor get_course_index', () => {
+    expect(tools.has('put_course_index')).toBe(false);
+    expect(tools.has('get_course_index')).toBe(false);
   });
 });

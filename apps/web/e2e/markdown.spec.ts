@@ -57,3 +57,37 @@ test('write a Markdown document with math and a wiki link, then annotate it', as
   await expect(card).toContainText('Same condition as the lemma.');
   await expect(page.getByTestId('annotation-card')).toHaveCount(1);
 });
+
+test('TeX links are filtered by MathJax: javascript: is dropped, https: stays', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'New project' }).click();
+  await page.getByLabel('Name').fill(`Tex ${Date.now()}`);
+  await page.getByRole('button', { name: 'Create project' }).click();
+  await page.getByRole('link', { name: 'Documents' }).click();
+  await page.getByRole('button', { name: 'Add document' }).click();
+  await page.getByRole('tab', { name: 'New Markdown' }).click();
+  await page.getByLabel('Title').fill('Tex links');
+  await page.getByRole('button', { name: 'Create document' }).click();
+  await page.waitForURL(/\/documents\/[0-9a-f-]{36}$/);
+  await page.getByRole('link', { name: 'Edit' }).click();
+  await page.waitForURL(/\/edit$/);
+  await page.locator('.cm-content').click();
+  await page.keyboard.type(
+    'Bad $\\href{javascript:alert(1)}{x}$ and good $\\href{https://example.com/ok}{y}$ done.\n',
+  );
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText(/Saved/)).toBeVisible();
+  await page.getByRole('link', { name: 'Done editing' }).click();
+  await page.waitForURL(/\/documents\/[0-9a-f-]{36}$/);
+
+  const view = page.locator('[class*="markdown-view"]');
+  await expect(view.locator('mjx-container').first()).toBeVisible();
+  // Both formulas are typeset; only the https link survives.
+  await expect(view.locator('mjx-container')).toHaveCount(2);
+  await expect(view.locator('a[href="https://example.com/ok"]')).toHaveCount(1);
+  const hrefs = await page
+    .locator('[class*="markdown-view"] [href], [class*="markdown-view"] [*|href]')
+    .evaluateAll((els) => els.flatMap((e) => Array.from(e.attributes).map((a) => a.value)));
+  expect(hrefs.filter((h) => /^\s*javascript:/i.test(h))).toEqual([]);
+});
