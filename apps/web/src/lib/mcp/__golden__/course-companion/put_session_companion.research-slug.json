@@ -1,0 +1,22 @@
+{
+  "request": {
+    "method": "tools/call",
+    "name": "put_session_companion",
+    "arguments": {
+      "course": "<slug:research>",
+      "session": {
+        "kind": "lecture",
+        "number": 1
+      }
+    }
+  },
+  "response": {
+    "isError": true,
+    "content": [
+      {
+        "type": "text",
+        "text": "No course found for \"<slug:research>\". Call list_courses for the valid slugs."
+      }
+    ]
+  }
+}

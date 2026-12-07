@@ -1,0 +1,22 @@
+{
+  "request": {
+    "method": "tools/call",
+    "name": "put_session_companion",
+    "arguments": {
+      "course": "<slug:course>",
+      "session": {
+        "kind": "lecture",
+        "number": 9
+      }
+    }
+  },
+  "response": {
+    "isError": true,
+    "content": [
+      {
+        "type": "text",
+        "text": "No lecture 9 in course \"<slug:course>\". Create it in Quire first; list_course_files shows the existing ones."
+      }
+    ]
+  }
+}

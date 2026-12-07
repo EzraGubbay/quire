@@ -1,0 +1,23 @@
+{
+  "request": {
+    "method": "tools/call",
+    "name": "put_session_companion",
+    "arguments": {
+      "course": "<slug:course>",
+      "session": {
+        "kind": "lecture",
+        "number": 1
+      },
+      "recordingUrl": "http://video.example.com/x"
+    }
+  },
+  "response": {
+    "isError": true,
+    "content": [
+      {
+        "type": "text",
+        "text": "recordingUrl must be an https:// link, without a user name or password"
+      }
+    ]
+  }
+}
