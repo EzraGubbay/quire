@@ -437,3 +437,13 @@ button.itemHead {
     height: 360px;
   }
 }
+.relationList {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.listItem {
+  display: grid;
+  gap: 4px;
+  padding: 4px 0;
+}

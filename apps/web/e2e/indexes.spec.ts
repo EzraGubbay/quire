@@ -192,7 +192,8 @@ test('relation map: gate keeps later nodes and relations off the page, keyboard 
   await expect(detail.getByText('Proved', { exact: true })).toBeVisible();
   await expect(page.getByText('proved-relation-why')).toHaveCount(0);
   await detail.getByRole('button', { name: 'Show why' }).click();
-  await expect(page.getByText('proved-relation-why')).toBeVisible();
+  // The relation list shows the same why (shared reveal state), so scope to the detail panel.
+  await expect(detail.getByText('proved-relation-why')).toBeVisible();
 
   // Zoom in changes the percentage.
   const level = page.getByTestId('zoom-level');
@@ -201,6 +202,37 @@ test('relation map: gate keeps later nodes and relations off the page, keyboard 
   await expect
     .poll(async () => Number.parseInt((await level.textContent()) ?? '', 10))
     .toBeGreaterThan(before);
+});
+
+test('relation list: the type filter removes the proved line, badge and list item', async ({ page }) => {
+  const slug = await createCourse(page, `E2E relation filter ${Date.now()}`);
+  await mcpCall(page.request, 'put_course_index', { course: slug, ...relationsIndex });
+
+  // No marker: both relation types are visible.
+  await page.goto(`/c/${slug}/indexes/result-map`);
+  await hydrated(page);
+  const list = page.getByTestId('relation-list');
+  const map = page.getByTestId('relation-map');
+  await expect(list.getByRole('listitem')).toHaveCount(2);
+  await expect(map.locator('path[data-type="proved"]')).toHaveCount(1);
+  await expect(map.locator('path[data-type="open"]')).toHaveCount(1);
+
+  await list.getByRole('radio', { name: /^Open/ }).click();
+  await expect(list.getByRole('listitem')).toHaveCount(1);
+  await expect(list.getByText('Alpha reaches Beta')).toHaveCount(0);
+  await expect(list.getByText('Beta versus Gamma')).toBeVisible();
+  await expect(map.locator('path[data-type="proved"]')).toHaveCount(0);
+  await expect(map.locator('[data-relation-badge]')).toHaveCount(1);
+
+  // Clicking a list item selects the relation on the map and in the detail panel.
+  await list.getByRole('button', { name: /Beta versus Gamma/ }).click();
+  await expect(
+    page.getByTestId('relation-detail').getByRole('heading', { name: 'Beta versus Gamma' }),
+  ).toBeVisible();
+
+  await list.getByRole('radio', { name: /^All/ }).click();
+  await expect(list.getByRole('listitem')).toHaveCount(2);
+  await expect(map.locator('path[data-type="proved"]')).toHaveCount(1);
 });
 
 test.describe('phone', () => {
