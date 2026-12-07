@@ -3,12 +3,14 @@
 //   QUIRE_DB_TESTS=1 DATABASE_URL=postgres://… pnpm --filter web exec vitest run session-companions.db.integration
 // Every row belongs to a run-unique project and is deleted afterwards (the project cascade); never truncates.
 import { randomUUID } from 'node:crypto';
+import { MAX_MARKS } from '@quire/shared';
 import { eq, sql } from 'drizzle-orm';
 import { afterAll, describe, expect, it } from 'vitest';
 import { db, getSql } from '@/db/client';
 import { documents, projects, sessionCompanions, sessions } from '@/db/schema';
 import {
   CompanionInputError,
+  changeMarks,
   companionView,
   documentTitles,
   getCompanion,
@@ -318,5 +320,126 @@ describe.skipIf(!run)('session companion reads and writes (integration)', () => 
     expect(view?.recordingUrl).toBe('https://video.example.com/a');
     expect(view?.chapters).toHaveLength(3);
     expect(view?.refTitles).toEqual({ [mine.id]: 'Mine' });
+  });
+});
+
+describe.skipIf(!run)('changeMarks (integration)', () => {
+  const ch = (start: number, end: number) => ({
+    start,
+    end,
+    label: 'proof' as const,
+    action: 'try-first' as const,
+    summary: 'Alpha',
+  });
+  const idN = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+  const count = async (sessionId: string) => {
+    const rows = await db
+      .select({ id: sessionCompanions.sessionId })
+      .from(sessionCompanions)
+      .where(eq(sessionCompanions.sessionId, sessionId))
+      .orderBy(sessionCompanions.sessionId);
+    return rows.length;
+  };
+
+  it('the first add creates the row and stores the actor', async () => {
+    const p = await newCourse('marks-first');
+    const s = await newSession(p.id);
+    const marks = await changeMarks(s.id, { op: 'add', id: idN(1), t: 5, note: ' why? ' }, 'user-a');
+    expect(marks).toEqual([{ id: idN(1), t: 5, cleared: false, note: 'why?' }]);
+    const row = await getCompanion(s.id);
+    expect(row?.marks).toEqual(marks);
+    expect(row?.actorLogin).toBe('user-a');
+  });
+
+  it('note, cleared and delete on a session without a row create nothing', async () => {
+    const p = await newCourse('marks-norow');
+    const s = await newSession(p.id);
+    expect(await changeMarks(s.id, { op: 'note', id: idN(1), note: 'x' }, 'user-a')).toEqual([]);
+    expect(await changeMarks(s.id, { op: 'cleared', ids: [idN(1)], cleared: true }, 'user-a')).toEqual([]);
+    expect(await changeMarks(s.id, { op: 'delete', id: idN(1) }, 'user-a')).toEqual([]);
+    expect(await count(s.id)).toBe(0);
+  });
+
+  it('a retried add with the same id leaves one mark', async () => {
+    const p = await newCourse('marks-retry');
+    const s = await newSession(p.id);
+    await changeMarks(s.id, { op: 'add', id: idN(1), t: 5 }, 'user-a');
+    const again = await changeMarks(s.id, { op: 'add', id: idN(1), t: 5 }, 'user-a');
+    expect(again).toHaveLength(1);
+  });
+
+  it('note, cleared and delete change the stored list', async () => {
+    const p = await newCourse('marks-ops');
+    const s = await newSession(p.id);
+    await changeMarks(s.id, { op: 'add', id: idN(1), t: 5 }, 'user-a');
+    await changeMarks(s.id, { op: 'add', id: idN(2), t: 9 }, 'user-a');
+    await changeMarks(s.id, { op: 'note', id: idN(2), note: 'hm' }, 'user-b');
+    await changeMarks(s.id, { op: 'cleared', ids: [idN(1)], cleared: true }, 'user-a');
+    expect((await getCompanion(s.id))?.marks).toEqual([
+      { id: idN(1), t: 5, cleared: true },
+      { id: idN(2), t: 9, cleared: false, note: 'hm' },
+    ]);
+    expect((await getCompanion(s.id))?.actorLogin).toBe('user-a');
+    expect(await changeMarks(s.id, { op: 'delete', id: idN(1) }, 'user-a')).toEqual([
+      { id: idN(2), t: 9, cleared: false, note: 'hm' },
+    ]);
+  });
+
+  it('five concurrent adds all land, sorted (the row lock)', async () => {
+    const p = await newCourse('marks-lock');
+    const s = await newSession(p.id);
+    await Promise.all(
+      [50, 10, 40, 20, 30].map((t, i) => changeMarks(s.id, { op: 'add', id: idN(i + 1), t }, 'user-a')),
+    );
+    const marks = (await getCompanion(s.id))?.marks as { t: number }[];
+    expect(marks.map((m) => m.t)).toEqual([10, 20, 30, 40, 50]);
+  });
+
+  it('leaves the recording link, questions and chapters unchanged, and a later put keeps the marks', async () => {
+    const p = await newCourse('marks-other');
+    const s = await newSession(p.id);
+    await putCompanion(
+      s.id,
+      {
+        recordingUrl: 'https://video.example.com/a',
+        preQuestions: [
+          { q: 'One?', prediction: true },
+          { q: 'Two?', prediction: false },
+          { q: 'Three?', prediction: false },
+        ],
+        chapters: [ch(0, 60)],
+      },
+      'user-a',
+    );
+    const before = await getCompanion(s.id);
+    await changeMarks(s.id, { op: 'add', id: idN(1), t: 5 }, 'user-b');
+    const after = await getCompanion(s.id);
+    expect(after?.recordingUrl).toBe(before?.recordingUrl);
+    expect(after?.preQuestions).toEqual(before?.preQuestions);
+    expect(after?.chapters).toEqual(before?.chapters);
+    await putCompanion(s.id, { recordingUrl: 'https://video.example.com/b' }, 'user-a');
+    expect((await getCompanion(s.id))?.marks).toHaveLength(1);
+  });
+
+  it('at 200 marks an add throws CompanionInputError and the stored list is unchanged', async () => {
+    const p = await newCourse('marks-cap');
+    const s = await newSession(p.id);
+    const full = Array.from({ length: MAX_MARKS }, (_, i) => ({ id: idN(i + 1), t: i, cleared: false }));
+    await db.insert(sessionCompanions).values({ sessionId: s.id, marks: full });
+    await expect(changeMarks(s.id, { op: 'add', id: idN(999), t: 3 }, 'user-a')).rejects.toThrow(
+      CompanionInputError,
+    );
+    expect((await getCompanion(s.id))?.marks).toEqual(full);
+    // A change that does not add still works at the cap.
+    expect(await changeMarks(s.id, { op: 'delete', id: idN(1) }, 'user-a')).toHaveLength(MAX_MARKS - 1);
+  });
+
+  it('a first add refused by validation rolls the new row back', async () => {
+    const p = await newCourse('marks-rollback');
+    const s = await newSession(p.id);
+    await expect(
+      changeMarks(s.id, { op: 'add', id: idN(1), t: 5, note: 'x'.repeat(201) }, 'user-a'),
+    ).rejects.toThrow(CompanionInputError);
+    expect(await count(s.id)).toBe(0);
   });
 });

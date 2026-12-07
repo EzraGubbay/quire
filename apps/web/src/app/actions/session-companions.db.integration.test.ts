@@ -3,7 +3,9 @@
 //   QUIRE_DB_TESTS=1 DATABASE_URL=postgres://… pnpm --filter web exec vitest run session-companions.db.integration
 // Every row belongs to a run-unique course and is deleted afterwards; never touches shared singleton rows.
 import { randomUUID } from 'node:crypto';
+import { MAX_MARKS } from '@quire/shared';
 import { eq } from 'drizzle-orm';
+import { revalidatePath } from 'next/cache';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { db, getSql } from '@/db/client';
 import { projects, sessionCompanions, sessions } from '@/db/schema';
@@ -155,5 +157,66 @@ describe.skipIf(!run)('companion actions (integration)', () => {
     const pq = (await rowOf(s.id))?.preQuestions;
     expect(pq?.[0]?.answer).toBe('first');
     expect(pq?.[2]?.answer).toBe('third');
+  });
+
+  // changeMarkAction
+  const markId = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+
+  it('an add returns the list with the mark, and the actor is the caller', async () => {
+    const { changeMarkAction } = await import('./session-companions');
+    const c = await newProject('mk-add');
+    const s = await newSession(c.id);
+    vi.mocked(revalidatePath).mockClear();
+    const r = await changeMarkAction(c.slug, s.id, { op: 'add', id: markId(1), t: 5, note: 'why?' });
+    expect(r).toEqual({ marks: [{ id: markId(1), t: 5, cleared: false, note: 'why?' }] });
+    expect((await rowOf(s.id))?.actorLogin).toBe('user-a');
+    const done = await changeMarkAction(c.slug, s.id, { op: 'cleared', ids: [markId(1)], cleared: true });
+    expect(done.marks?.[0]?.cleared).toBe(true);
+    expect(revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it("refuses a research project, an unknown slug and another course's session, with no row", async () => {
+    const { changeMarkAction } = await import('./session-companions');
+    const course = await newProject('mk-own');
+    const other = await newProject('mk-other');
+    const research = await newProject('mk-res', 'research');
+    const s = await newSession(course.id);
+    const sOther = await newSession(other.id);
+    const op = { op: 'add', id: markId(1), t: 5 };
+    expect(await changeMarkAction(research.slug, s.id, op)).toEqual({ error: 'Course not found' });
+    expect(await changeMarkAction(`nope-${RUN}`, s.id, op)).toEqual({ error: 'Course not found' });
+    expect(await changeMarkAction(course.slug, sOther.id, op)).toEqual({ error: 'Session not found' });
+    expect(await changeMarkAction(course.slug, 'not-a-uuid', op)).toEqual({ error: 'Session not found' });
+    expect(await rowOf(s.id)).toBeUndefined();
+    expect(await rowOf(sOther.id)).toBeUndefined();
+  });
+
+  it('refuses an op with an extra key or a bad shape, with no row', async () => {
+    const { changeMarkAction } = await import('./session-companions');
+    const c = await newProject('mk-bad');
+    const s = await newSession(c.id);
+    for (const op of [
+      { op: 'add', id: markId(1), t: 5, extra: true },
+      { op: 'delete', id: 'nope' },
+      { op: 'cleared', ids: [], cleared: true },
+      null,
+      'add',
+    ]) {
+      expect(await changeMarkAction(c.slug, s.id, op)).toEqual({ error: 'Invalid mark change' });
+    }
+    expect(await rowOf(s.id)).toBeUndefined();
+  });
+
+  it('over the cap returns the limit message and keeps the list', async () => {
+    const { changeMarkAction } = await import('./session-companions');
+    const c = await newProject('mk-cap');
+    const s = await newSession(c.id);
+    const full = Array.from({ length: MAX_MARKS }, (_, i) => ({ id: markId(i + 1), t: i, cleared: false }));
+    await db.insert(sessionCompanions).values({ sessionId: s.id, marks: full });
+    const r = await changeMarkAction(c.slug, s.id, { op: 'add', id: markId(999), t: 3 });
+    expect(r).toEqual({
+      error: 'This session already has 200 marks. Delete some in Clear questions to add more.',
+    });
+    expect((await rowOf(s.id))?.marks).toEqual(full);
   });
 });

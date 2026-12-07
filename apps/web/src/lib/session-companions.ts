@@ -10,13 +10,17 @@
 // - `actorLogin` is who last wrote the row (null for key callers and the system); the data belongs to the course.
 import {
   type Chapter,
+  type CompanionMark,
   chaptersSchema,
+  companionMarksSchema,
+  type MarkOp,
   type PreQuestion,
   preQuestionsSchema,
   recordingUrlSchema,
 } from '@quire/shared';
 import { and, eq, inArray } from 'drizzle-orm';
 import type { ZodType } from 'zod';
+import { applyMarkOp, MarkLimitError } from '@/core/companion/marks';
 import { carryAnswers, sortChapters } from '@/core/companion/merge';
 import { db } from '@/db/client';
 import { documents, type SessionCompanion, sessionCompanions } from '@/db/schema';
@@ -157,6 +161,39 @@ export async function setPreQuestionAnswer(
       .set({ preQuestions: next, actorLogin: actor, updatedAt: new Date() })
       .where(eq(sessionCompanions.sessionId, sessionId));
     return true;
+  });
+}
+
+const MARK_LIMIT_MESSAGE = 'This session already has 200 marks. Delete some in Clear questions to add more.';
+
+/**
+ * Applies one change to the session's "?" marks under the row lock and returns the stored list. Only an add creates
+ * the row; any other change on a session without one creates nothing and returns []. Never touches the other fields.
+ * Throws `CompanionInputError` past the mark limit, and the transaction rolls back (a first add leaves no row).
+ */
+export async function changeMarks(
+  sessionId: string,
+  op: MarkOp,
+  actor: string | null,
+): Promise<CompanionMark[]> {
+  return db.transaction(async (tx) => {
+    const row = await lockRow(tx, sessionId, { create: op.op === 'add' });
+    if (!row) return [];
+    let next: CompanionMark[];
+    try {
+      next = applyMarkOp(row.marks as CompanionMark[], op);
+    } catch (e) {
+      if (e instanceof MarkLimitError) throw new CompanionInputError(MARK_LIMIT_MESSAGE);
+      throw e;
+    }
+    const checked = companionMarksSchema.safeParse(next);
+    if (!checked.success)
+      throw new CompanionInputError(`marks: ${checked.error.issues[0]?.message ?? 'invalid'}`);
+    await tx
+      .update(sessionCompanions)
+      .set({ marks: checked.data, actorLogin: actor, updatedAt: new Date() })
+      .where(eq(sessionCompanions.sessionId, sessionId));
+    return checked.data;
   });
 }
 

@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { z } from 'zod';
 import {
   CHAPTER_ACTION_TEXT,
   CHAPTER_ACTIONS,
@@ -10,6 +11,12 @@ import {
   companionMarksSchema,
   formatTime,
   isHttpsUrl,
+  MARK_LEAD_IN,
+  MAX_MARK_NOTE,
+  MAX_RECORDING_SECONDS,
+  markOpSchema,
+  newMarkId,
+  parseTime,
   preQuestionsSchema,
   recordingUrlAt,
   recordingUrlSchema,
@@ -183,5 +190,113 @@ describe('chapter display text', () => {
   it('has a name for every label and action', () => {
     for (const l of CHAPTER_LABELS) expect(CHAPTER_LABEL_TEXT[l]).toBeTruthy();
     for (const a of CHAPTER_ACTIONS) expect(CHAPTER_ACTION_TEXT[a]).toBeTruthy();
+  });
+});
+
+describe('parseTime', () => {
+  it.each([
+    ['14:05', 845],
+    ['0:05', 5],
+    ['1:02:03', 3723],
+    ['14.05', 845],
+    ['14 05', 845],
+    ['14', 840],
+    ['754s', 754],
+    ['720', MAX_RECORDING_SECONDS],
+    ['1h2m3s', 3723],
+    ['90:00', 5400],
+    ['  12:30 ', 750],
+    ['https://youtu.be/x?t=754', 754],
+    ['https://www.youtube.com/watch?v=x&t=1h2m3s', 3723],
+    ['https://vimeo.com/123#t=90s', 90],
+    ['https://example.hosted.panopto.com/Panopto/Pages/Viewer.aspx?id=x&start=75', 75],
+  ])('%s -> %s', (input, expected) => {
+    expect(parseTime(input)).toBe(expected);
+  });
+
+  it.each([
+    '1:60',
+    '14:75',
+    '1:02:60',
+    '1:60:00',
+    '-5',
+    '-1:00',
+    '',
+    '   ',
+    'abc',
+    '1:',
+    '1:2:3:4',
+    '721',
+    '720:01',
+    '0:43201',
+    '43201s',
+    'https://youtu.be/x',
+    'https://youtu.be/x?t=abc',
+    'https://example.com/#t=',
+  ])('refuses %j', (input) => {
+    expect(parseTime(input)).toBeNull();
+  });
+
+  it('accepts exactly 12 hours and refuses one second more', () => {
+    expect(parseTime('12:00:00')).toBe(MAX_RECORDING_SECONDS);
+    expect(parseTime('12:00:01')).toBeNull();
+  });
+
+  it('round-trips formatTime', () => {
+    for (const t of [0, 5, 59, 60, 845, 3599, 3600, 3723, MAX_RECORDING_SECONDS]) {
+      expect(parseTime(formatTime(t))).toBe(t);
+    }
+  });
+});
+
+describe('newMarkId', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('is a uuid', () => {
+    expect(z.uuid().safeParse(newMarkId()).success).toBe(true);
+  });
+
+  it('is a v4 uuid without crypto.randomUUID', () => {
+    vi.stubGlobal('crypto', { getRandomValues: (a: Uint8Array) => a.fill(0xff) });
+    const id = newMarkId();
+    expect(z.uuid().safeParse(id).success).toBe(true);
+    expect(id).toBe('ffffffff-ffff-4fff-bfff-ffffffffffff');
+  });
+
+  it('gives different ids', () => {
+    expect(newMarkId()).not.toBe(newMarkId());
+  });
+});
+
+describe('markOpSchema', () => {
+  it('accepts each op', () => {
+    for (const op of [
+      { op: 'add', id: ID_A, t: 5 },
+      { op: 'add', id: ID_A, t: 5, note: 'why?' },
+      { op: 'note', id: ID_A, note: '' },
+      { op: 'cleared', ids: [ID_A, ID_B], cleared: true },
+      { op: 'delete', id: ID_A },
+    ]) {
+      expect(markOpSchema.safeParse(op).success).toBe(true);
+    }
+  });
+
+  it('refuses unknown keys, a bad op, empty ids, a bad id and a long note', () => {
+    for (const op of [
+      { op: 'add', id: ID_A, t: 5, extra: 1 },
+      { op: 'delete', id: ID_A, cleared: true },
+      { op: 'rename', id: ID_A },
+      { op: 'cleared', ids: [], cleared: true },
+      { op: 'cleared', ids: [ID_A], cleared: 'yes' },
+      { op: 'delete', id: 'nope' },
+      { op: 'add', id: ID_A, t: -1 },
+      { op: 'note', id: ID_A, note: 'x'.repeat(MAX_MARK_NOTE + 1) },
+    ]) {
+      expect(markOpSchema.safeParse(op).success).toBe(false);
+    }
+  });
+
+  it('exports the lead-in', () => {
+    expect(MARK_LEAD_IN).toBe(10);
   });
 });

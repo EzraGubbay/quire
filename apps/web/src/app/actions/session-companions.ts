@@ -1,10 +1,16 @@
 'use server';
 
+import { type CompanionMark, markOpSchema } from '@quire/shared';
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { getProjectBySlug, projectBase } from '@/lib/projects';
 import { requireSession } from '@/lib/require-session';
-import { CompanionInputError, putCompanion, setPreQuestionAnswer } from '@/lib/session-companions';
+import {
+  CompanionInputError,
+  changeMarks,
+  putCompanion,
+  setPreQuestionAnswer,
+} from '@/lib/session-companions';
 import { getSession } from '@/lib/sessions';
 
 export interface CompanionActionResult {
@@ -70,4 +76,31 @@ export async function savePreQuestionAnswerAction(
   const { index, q, answer } = parsed.data;
   const saved = await setPreQuestionAnswer(sessionId, index, q, answer, login);
   return saved ? { ok: true } : { error: 'The questions changed; reload the page.' };
+}
+
+export interface MarkActionResult {
+  marks?: CompanionMark[];
+  error?: string;
+}
+
+/**
+ * Applies one change (add, note, cleared or delete) to the session's "?" marks and returns the stored list. It does
+ * not revalidate: the client holds the list, and a re-render on every tap would reset inputs.
+ */
+export async function changeMarkAction(
+  slug: string,
+  sessionId: string,
+  op: unknown,
+): Promise<MarkActionResult> {
+  const login = await requireSession();
+  const parsed = markOpSchema.safeParse(op);
+  if (!parsed.success) return { error: 'Invalid mark change' };
+  const found = await courseSession(slug, sessionId);
+  if ('error' in found) return { error: found.error };
+  try {
+    return { marks: await changeMarks(sessionId, parsed.data, login) };
+  } catch (e) {
+    if (e instanceof CompanionInputError) return { error: e.message };
+    throw e;
+  }
 }
