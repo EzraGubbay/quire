@@ -3,7 +3,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { type IndexViewModel, indexUnits } from '@/lib/index-entries';
-import { IndexesView } from './indexes-view';
+import { EntryOutline, IndexesView } from './indexes-view';
 import { RECALL_STORAGE_KEY } from './recall';
 
 vi.mock('better-react-mathjax', () => ({
@@ -88,7 +88,7 @@ describe('IndexesView', () => {
   });
 
   it('outlines only the titles it is given, with no body text, and titles carry dir=auto', () => {
-    // Graphs have no dedicated view yet, so they show the outline fallback.
+    // The outline is the fallback for a kind with no view, so it is rendered directly here.
     const cards: TypedIndex = {
       kind: 'graph',
       data: {
@@ -96,9 +96,7 @@ describe('IndexesView', () => {
         edges: [{ from: 'r', to: 'r', unit: 1, label: 'Link', body: 'secret-cue' }],
       },
     };
-    const { container } = render(
-      <IndexesView base="/c/algo" picker={picker} view={model({ index: cards, units: [1] })} />,
-    );
+    const { container } = render(<EntryOutline view={model({ index: cards, units: [1] })} />);
     const outline = screen.getByTestId('index-outline');
     expect(within(outline).getByText('Alpha card').getAttribute('dir')).toBe('auto');
     expect(within(outline).queryByText('Unit Gamma')).toBeNull();
