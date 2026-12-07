@@ -6,6 +6,7 @@ import NextLink from 'next/link';
 import { type ComponentType, type ReactNode, useId, useMemo, useState } from 'react';
 import { EmptyState } from '@/components/ui/empty-state';
 import { type IndexViewModel, indexUnits, walkEntries } from '@/lib/index-entries';
+import { CardsView } from './cards-view';
 import s from './indexes.module.css';
 import { RecallProvider, useRecall } from './recall';
 import { RelationsView } from './relations-view';
@@ -46,6 +47,7 @@ export function EntryOutline({ view }: ViewProps) {
 const KIND_VIEWS: Partial<Record<IndexViewModel['index']['kind'], ComponentType<ViewProps>>> = {
   tree: TreeView,
   relations: RelationsView,
+  cards: CardsView,
 };
 
 function GateNote({ view, base }: { view: IndexViewModel; base: string }) {

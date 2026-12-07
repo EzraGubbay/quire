@@ -150,6 +150,32 @@ describe('loadIndexView', () => {
   });
 });
 
+describe('duplicate pair edges', () => {
+  it('keeps the body of a hidden edge out of the model, even when a visible edge joins the same pair', async () => {
+    getCourseIndex.mockImplementation(async () => ({
+      ...row(),
+      key: 'flow',
+      kind: 'graph',
+      data: {
+        nodes: [
+          { id: 'a', label: 'Alpha', unit: 1 },
+          { id: 'b', label: 'Beta', unit: 1 },
+        ],
+        edges: [
+          { from: 'a', to: 'b', unit: 3, label: 'late edge', body: 'hidden-edge-body' },
+          { from: 'a', to: 'b', unit: 1, label: 'early edge', body: 'visible-edge-body' },
+        ],
+      },
+    }));
+    const view = await loadIndexView(project(2), 'flow');
+    const text = JSON.stringify(view);
+    expect(text).toContain('visible-edge-body');
+    expect(text).not.toContain('hidden-edge-body');
+    expect(text).not.toContain('late edge');
+    expect(Object.values(view?.html ?? {})).toEqual(['<p>visible-edge-body</p>']);
+  });
+});
+
 describe('where-taught links', () => {
   const docId = '11111111-1111-4111-8111-111111111111';
   const withWhere = (where: unknown) => ({

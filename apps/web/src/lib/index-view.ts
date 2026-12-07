@@ -6,7 +6,7 @@ import { and, eq, inArray } from 'drizzle-orm';
 import { getCourseIndex } from '@/core/indexes/store';
 import { db } from '@/db/client';
 import { documents, type Project } from '@/db/schema';
-import { type IndexViewModel, indexUnits, walkEntries, whereHref } from '@/lib/index-entries';
+import { type IndexViewModel, indexUnits, walkEntries, walkMarkdown, whereHref } from '@/lib/index-entries';
 import { renderMarkdown } from '@/lib/markdown';
 import { projectBase, projectMeta } from '@/lib/projects';
 import { listSessions } from '@/lib/sessions';
@@ -34,9 +34,8 @@ export async function renderAll(
     cache.set(k, hit);
     return hit;
   }
-  const entries = walkEntries(index).filter((e) => e.md);
   const rendered = await Promise.all(
-    entries.map(async (e) => [e.key, await render(e.md as string)] as const),
+    walkMarkdown(index).map(async (e) => [e.key, await render(e.md)] as const),
   );
   const html: Html = Object.fromEntries(rendered);
   cache.set(k, html);
@@ -80,7 +79,7 @@ export async function loadIndexView(project: Project, key: string): Promise<Inde
   const { index, hidden } = gateIndex({ kind: row.kind, data: row.data } as TypedIndex, marker);
   const all = await renderAll(row.id, row.revision, { kind: row.kind, data: row.data } as TypedIndex);
   const html: Html = {};
-  for (const e of walkEntries(index)) {
+  for (const e of walkMarkdown(index)) {
     const h = all[e.key];
     if (h !== undefined) html[e.key] = h;
   }
