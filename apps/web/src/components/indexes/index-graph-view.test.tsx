@@ -29,6 +29,7 @@ const model: IndexViewModel = {
   key: 'flow',
   title: 'Flow',
   draft: false,
+  revision: 1,
   index,
   marker: null,
   hidden: 0,
