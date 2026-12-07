@@ -1,0 +1,121 @@
+.view {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 8px;
+}
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+.title {
+  margin: 0 8px 0 0;
+  font: 600 14px / 1.2 var(--eg-font-ui);
+  color: var(--eg-text);
+}
+.btn {
+  appearance: none;
+  border: 1px solid var(--eg-rule);
+  background: none;
+  color: var(--eg-text-2);
+  font: 500 12px / 1 var(--eg-font-ui);
+  padding: 6px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.btn[aria-pressed="true"] {
+  background: var(--eg-accent-soft);
+  color: var(--eg-accent-text);
+  border-color: var(--eg-accent);
+}
+.btn:focus-visible {
+  outline: 2px solid var(--eg-accent);
+  outline-offset: 2px;
+}
+.empty {
+  margin: 0;
+  font: 400 13px / 1.4 var(--eg-font-ui);
+  color: var(--eg-text-2);
+}
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.groupHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  margin: 0;
+  font: 400 13px / 1.4 var(--eg-font-ui);
+}
+.times {
+  font-variant-numeric: tabular-nums;
+  color: var(--eg-text-2);
+}
+.chip {
+  font: 500 11px / 1 var(--eg-font-ui);
+  padding: 3px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--eg-rule);
+  color: var(--eg-text-2);
+}
+.summary {
+  flex: 1 1 200px;
+  color: var(--eg-text);
+}
+.rows {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+.row[data-cleared="true"] {
+  opacity: 0.6;
+}
+.row > input {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.time {
+  appearance: none;
+  border: 0;
+  background: none;
+  padding: 4px 2px;
+  font: 500 13px / 1 var(--eg-font-ui);
+  font-variant-numeric: tabular-nums;
+  color: var(--eg-accent-text);
+  cursor: pointer;
+  text-decoration: underline;
+}
+.cleared {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font: 400 12px / 1 var(--eg-font-ui);
+  color: var(--eg-text-2);
+}
+@media (max-width: 640px) {
+  .row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .row > input {
+    flex-basis: auto;
+  }
+}

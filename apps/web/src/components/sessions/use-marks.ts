@@ -85,6 +85,8 @@ export function useMarks(slug: string, sessionId: string, initial: CompanionMark
     setNote: (id: string, note: string) => run({ op: 'note', id, note }),
     setCleared: (ids: string[], cleared: boolean) => ids.length > 0 && run({ op: 'cleared', ids, cleared }),
     remove: (id: string) => run({ op: 'delete', id }),
+    /** Puts a deleted mark back with its id, time and note (Undo). */
+    restore: (m: CompanionMark) => run({ op: 'add', id: m.id, t: m.t, ...(m.note ? { note: m.note } : {}) }),
     /** Re-sends the failed changes of one mark. */
     retry(id: string) {
       const again = entries.filter((e) => e.failed && idsOf(e.op).includes(id));

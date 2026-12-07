@@ -36,6 +36,7 @@ export function AskSlideover({
   questionId,
   questionLabel,
   context,
+  draft,
 }: {
   slug: string;
   open: boolean;
@@ -46,20 +47,22 @@ export function AskSlideover({
   questionId?: string | null;
   questionLabel?: string | null;
   context: AskContext;
+  /** A drafted question: opens a new chat with the composer pre-filled (never sent automatically). */
+  draft?: string;
 }) {
   const { base } = useProject();
   const [threads, setThreads] = useState(context.threads);
-  const [threadId, setThreadId] = useState<string | null>(context.threads[0]?.id ?? null);
-  const [messages, setMessages] = useState<ChatMessage[]>(context.messages);
+  const [threadId, setThreadId] = useState<string | null>(draft ? null : (context.threads[0]?.id ?? null));
+  const [messages, setMessages] = useState<ChatMessage[]>(draft ? [] : context.messages);
   const [view, setView] = useState(0);
   const [pendingMode, setPendingMode] = useState<ThreadMode>(tutorMode(mode, questionId));
   useEffect(() => {
     setPendingMode(tutorMode(mode, questionId));
     setThreads(context.threads);
-    setThreadId(context.threads[0]?.id ?? null);
-    setMessages(context.messages);
+    setThreadId(draft ? null : (context.threads[0]?.id ?? null));
+    setMessages(draft ? [] : context.messages);
     setView((v) => v + 1);
-  }, [context, mode, questionId]);
+  }, [context, mode, questionId, draft]);
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
@@ -183,6 +186,7 @@ export function AskSlideover({
           onEnsureThread={ensure}
           resetKey={view}
           tutor={tutor}
+          initialDraft={draft}
         />
       </aside>
     </>

@@ -27,12 +27,15 @@ vi.mock('./thread-view', () => ({
   ThreadView: ({
     threadId,
     onEnsureThread,
+    initialDraft,
   }: {
     threadId: string | null;
     onEnsureThread?: () => Promise<string>;
+    initialDraft?: string;
   }) => (
     <div>
       <span data-testid="tv-id">{threadId ?? 'none'}</span>
+      <span data-testid="tv-draft">{initialDraft ?? ''}</span>
       <button type="button" onClick={() => void onEnsureThread?.()}>
         send
       </button>
@@ -101,5 +104,20 @@ describe('AskSlideover lazy New chat', () => {
     });
     expect(threadMessagesAction).toHaveBeenCalledWith('c1', 't-old');
     expect(screen.getByTestId('tv-id')).toHaveTextContent('t-old');
+  });
+});
+
+describe('AskSlideover with a drafted question', () => {
+  it('opens a new chat with the draft, even when chats exist', () => {
+    renderPanel({ draft: 'At 0:05: why is this decidable' });
+    expect(screen.getByTestId('tv-id')).toHaveTextContent('none');
+    expect(screen.getByTestId('tv-draft')).toHaveTextContent('At 0:05: why is this decidable');
+    expect(newThreadAction).not.toHaveBeenCalled();
+  });
+
+  it('without a draft the newest chat is selected and nothing is pre-filled', () => {
+    renderPanel();
+    expect(screen.getByTestId('tv-id')).toHaveTextContent('t-old');
+    expect(screen.getByTestId('tv-draft')).toHaveTextContent('');
   });
 });

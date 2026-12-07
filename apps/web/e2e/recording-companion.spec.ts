@@ -188,6 +188,60 @@ test('"?" marks from the stopwatch and by hand, kept across a reload and visible
   ]);
 });
 
+test('clear questions hands the open marks to a new chat, without sending', async ({ page }) => {
+  await page.clock.install();
+  const slug = await createCourse(page, `E2E companion clear ${Date.now()}`);
+  const lectureUrl = await addLecture(page, slug, 'Alpha');
+  await put(page, slug, 'https://video.example.com/l1');
+  await page.goto(lectureUrl);
+  await hydrated(page);
+
+  await page.getByRole('button', { name: 'Start' }).click();
+  await page.clock.fastForward('00:05');
+  await page.getByTestId('mark-btn').click();
+  const note = page.getByLabel('A few words (optional)');
+  await note.fill('why is this decidable');
+  await note.press('Enter');
+  await expect(note).toHaveCount(0);
+  await page.getByRole('button', { name: 'Pause' }).click();
+  await page.getByRole('button', { name: 'Set time' }).click();
+  await page.getByLabel('Time in the recording').fill('12.30');
+  await page.getByRole('button', { name: 'Set', exact: true }).click();
+  await page.getByTestId('mark-btn').click();
+  await expect(page.getByTestId('open-count')).toHaveText('Questions (2 open)');
+  const stored = async () => {
+    const got = await callTool(page, 'get_session_companion', {
+      course: slug,
+      session: { kind: 'lecture', number: 1 },
+    });
+    return JSON.parse(got.content[0].text).marks as { t: number; note: string | null; cleared: boolean }[];
+  };
+  await expect.poll(async () => (await stored()).length).toBe(2);
+
+  await page.getByTestId('open-count').click();
+  const view = page.getByTestId('clear-questions');
+  await expect(view.getByTestId('question-row')).toHaveCount(2);
+  await expect(view).toContainText('Last week in brief');
+  await expect(view).toContainText('Proof of the main lemma');
+  // The 12:30 mark is the second row.
+  await view.getByTestId('question-row').nth(1).getByRole('checkbox', { name: 'Cleared' }).click();
+  await expect(view.getByRole('button', { name: 'Ask in chat (1)' })).toBeVisible();
+
+  await view.getByRole('button', { name: 'Ask in chat (1)' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Ask' });
+  const question = dialog.getByLabel('Question');
+  await expect(question).toHaveValue(/0:05: why is this decidable/);
+  await expect(question).not.toHaveValue(/12:30/);
+  await expect(question).not.toHaveValue(/https:/);
+  await expect(dialog.getByTestId('chat-message')).toHaveCount(0);
+
+  await page.clock.resume();
+  await question.press('Enter');
+  await expect(dialog.getByTestId('chat-message').nth(1)).toContainText('Mock answer', { timeout: 20_000 });
+
+  await expect.poll(async () => (await stored()).find((m) => m.t === 750)?.cleared).toBe(true);
+});
+
 test.describe('phone reader', () => {
   test.use({ viewport: { width: 428, height: 926 }, isMobile: true, hasTouch: true });
 
