@@ -6,6 +6,7 @@ import { and, eq, inArray } from 'drizzle-orm';
 import { getCourseIndex } from '@/core/indexes/store';
 import { db } from '@/db/client';
 import { documents, type Project } from '@/db/schema';
+import { layoutGraph } from '@/lib/graph-layout';
 import { type IndexViewModel, indexUnits, walkEntries, walkMarkdown, whereHref } from '@/lib/index-entries';
 import { renderMarkdown } from '@/lib/markdown';
 import { projectBase, projectMeta } from '@/lib/projects';
@@ -47,6 +48,50 @@ export async function renderAll(
   return html;
 }
 
+type Positions = Map<string, { x: number; y: number }>;
+/** Graph layouts per index revision, kept apart from the rendered HTML. */
+const defaultLayoutCache = new Map<string, Positions>();
+
+/**
+ * Positions of every node of a graph index, laid out over the FULL data and cached per `id:revision`. Laying out the
+ * full graph keeps nodes where they are as lectures unlock; the caller sends only the visible nodes' positions.
+ */
+export function layoutFor(
+  id: string,
+  revision: number,
+  index: TypedIndex,
+  layout: typeof layoutGraph = layoutGraph,
+  cache: Map<string, Positions> = defaultLayoutCache,
+): Positions {
+  if (index.kind !== 'graph') return new Map();
+  const k = `layout:${id}:${revision}`;
+  const hit = cache.get(k);
+  if (hit) {
+    cache.delete(k);
+    cache.set(k, hit);
+    return hit;
+  }
+  const positions = layout(index.data.nodes, index.data.edges);
+  cache.set(k, positions);
+  while (cache.size > CACHE_CAP) {
+    const oldest = cache.keys().next().value;
+    if (oldest === undefined) break;
+    cache.delete(oldest);
+  }
+  return positions;
+}
+
+/** Copies of the gated graph nodes with `x`/`y` filled in; stored coordinates win. The input is not mutated. */
+function withPositions(index: TypedIndex, positions: Positions): TypedIndex {
+  if (index.kind !== 'graph') return index;
+  const nodes = index.data.nodes.map((n) => {
+    if (n.x !== undefined && n.y !== undefined) return n;
+    const p = positions.get(n.id);
+    return p ? { ...n, x: p.x, y: p.y } : n;
+  });
+  return { kind: 'graph', data: { ...index.data, nodes } };
+}
+
 /** The where-link of every visible entry whose target exists. Documents are looked up inside this project only. */
 async function resolveHrefs(project: Project, index: TypedIndex): Promise<Record<string, string>> {
   const entries = walkEntries(index).filter((e) => e.where);
@@ -76,8 +121,11 @@ export async function loadIndexView(project: Project, key: string): Promise<Inde
   if (!row) return null;
   const marker = projectMeta(project).learnedThrough.lecture;
   // Only {kind, data} goes into the gate, so nothing else on the row can leak through a spread.
-  const { index, hidden } = gateIndex({ kind: row.kind, data: row.data } as TypedIndex, marker);
-  const all = await renderAll(row.id, row.revision, { kind: row.kind, data: row.data } as TypedIndex);
+  const full = { kind: row.kind, data: row.data } as TypedIndex;
+  const gated = gateIndex(full, marker);
+  const { hidden } = gated;
+  const index = withPositions(gated.index, layoutFor(row.id, row.revision, full));
+  const all = await renderAll(row.id, row.revision, full);
   const html: Html = {};
   for (const e of walkMarkdown(index)) {
     const h = all[e.key];
