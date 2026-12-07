@@ -140,6 +140,54 @@ test('add a recording link in the app, refuse an unsafe one, and answer a pre-qu
   expect(JSON.stringify(got)).toContain('A bound on the sum');
 });
 
+test('"?" marks from the stopwatch and by hand, kept across a reload and visible to the MCP', async ({
+  page,
+}) => {
+  await page.clock.install();
+  const slug = await createCourse(page, `E2E companion marks ${Date.now()}`);
+  const lectureUrl = await addLecture(page, slug, 'Alpha');
+  await page.goto(lectureUrl);
+  await hydrated(page);
+  await expect(page.getByTestId('open-count')).toHaveText('Questions (0 open)');
+
+  await page.getByRole('button', { name: 'Start' }).click();
+  await page.clock.fastForward('00:05');
+  await page.getByTestId('mark-btn').click();
+  await expect(page.getByTestId('toast').filter({ hasText: 'Marked 0:05' })).toBeVisible();
+  await expect(page.getByTestId('open-count')).toHaveText('Questions (1 open)');
+  const note = page.getByLabel('A few words (optional)');
+  await note.fill('Why is the bound sharp?');
+  await note.press('Enter');
+  await expect(note).toHaveCount(0);
+
+  await page.reload();
+  await hydrated(page);
+  await expect(page.getByTestId('open-count')).toHaveText('Questions (1 open)');
+  await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Pause' }).click();
+  await page.getByRole('button', { name: 'Set time' }).click();
+  await page.getByLabel('Time in the recording').fill('12.30');
+  await page.getByRole('button', { name: 'Set', exact: true }).click();
+  await expect(page.getByTestId('clock-time')).toHaveText('12:30');
+  await page.getByTestId('mark-btn').click();
+  await expect(page.getByTestId('open-count')).toHaveText('Questions (2 open)');
+
+  // The count is optimistic, so wait for the server to hold both marks.
+  const stored = async () => {
+    const got = await callTool(page, 'get_session_companion', {
+      course: slug,
+      session: { kind: 'lecture', number: 1 },
+    });
+    return JSON.parse(got.content[0].text).marks as { t: number; note: string | null; cleared: boolean }[];
+  };
+  await expect.poll(async () => (await stored()).length).toBe(2);
+  expect(await stored()).toEqual([
+    { t: 5, note: 'Why is the bound sharp?', cleared: false },
+    { t: 750, note: null, cleared: false },
+  ]);
+});
+
 test.describe('phone reader', () => {
   test.use({ viewport: { width: 428, height: 926 }, isMobile: true, hasTouch: true });
 
@@ -158,5 +206,23 @@ test.describe('phone reader', () => {
     await expect(page.getByTestId('companion-chapters')).toBeVisible();
     const box = await page.getByTestId('companion-chapters').boundingBox();
     expect(box && box.y + box.height <= 926).toBe(true);
+  });
+
+  test('the floating "?" marks a question while the clock runs', async ({ page, context, baseURL }) => {
+    await context.addCookies([
+      { name: 'quire.platform', value: 'phone', url: baseURL ?? 'http://localhost:3000' },
+    ]);
+    const slug = await createCourse(page, `E2E companion fab ${Date.now()}`);
+    const lectureUrl = await addLecture(page, slug, 'Alpha');
+    await page.goto(lectureUrl);
+    await hydrated(page);
+    await expect(page.getByTestId('mark-fab')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Start' }).click();
+    const fab = page.getByTestId('mark-fab');
+    await expect(fab).toBeVisible();
+    const box = await fab.boundingBox();
+    expect(box && box.width >= 44 && box.height >= 44).toBe(true);
+    await fab.click();
+    await expect(page.getByTestId('open-count')).toHaveText('Questions (1 open)');
   });
 });
