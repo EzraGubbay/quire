@@ -2,6 +2,7 @@
 
 import { type KeyboardEvent, useRef, useState } from 'react';
 import { cellKey } from '@/lib/index-entries';
+import { EditEntryButton } from './edit-button';
 import { EntryHtml, IndexText, UnitBadge, WhereLink } from './index-text';
 import s from './indexes.module.css';
 import type { ViewProps } from './indexes-view';
@@ -112,6 +113,7 @@ export function MatrixView({ view }: ViewProps) {
               {cols.map((col) => (
                 <th key={col.id} scope="col" dir="auto">
                   <IndexText text={col.label} />
+                  <EditEntryButton entryKey={`k:${col.id}`} label={`column ${col.label}`} />
                 </th>
               ))}
             </tr>
@@ -131,6 +133,7 @@ export function MatrixView({ view }: ViewProps) {
                       <IndexText text={row.label} />
                     </span>
                     <UnitBadge unit={row.unit} />
+                    <EditEntryButton entryKey={`m:${row.id}`} label={`row ${row.label}`} />
                     {closed.length > 0 && (
                       <button
                         type="button"
@@ -209,6 +212,7 @@ export function MatrixView({ view }: ViewProps) {
             ) : (
               <p>Hidden. Press Enter on the cell to show it.</p>
             )}
+            <EditEntryButton entryKey={selKey} label={`cell ${selRow.label} × ${selCol.label}`} />
             {selRow.where && <WhereLink where={selRow.where} href={view.hrefs[`m:${selRow.id}`]} />}
           </>
         ) : (

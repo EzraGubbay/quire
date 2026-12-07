@@ -7,6 +7,10 @@ import { type ComponentType, type ReactNode, useId, useMemo, useState } from 're
 import { EmptyState } from '@/components/ui/empty-state';
 import { type IndexViewModel, indexUnits, walkEntries } from '@/lib/index-entries';
 import { CardsView } from './cards-view';
+import { IndexEditBar } from './edit-bar';
+import { EditEntryButton } from './edit-button';
+import { EditProvider } from './edit-context';
+import { EntryEditorHost } from './entry-editor';
 import { GraphView } from './index-graph-view';
 import s from './indexes.module.css';
 import { MatrixView } from './matrix-view';
@@ -158,13 +162,15 @@ export function IndexesView({
   picker,
   view,
   actions,
+  slug,
+  canEdit,
 }: {
   base: string;
   picker: IndexPickerItem[];
   view: IndexViewModel | null;
-  /** Room for the editing controls later. */
+  /** Extra controls in the header, beside the edit controls. */
   actions?: ReactNode;
-  /** The course slug and whether in-place editing is on; unused until the editor lands. */
+  /** The course slug and whether in-place editing is on. */
   slug?: string;
   canEdit?: boolean;
 }) {
@@ -179,11 +185,13 @@ export function IndexesView({
         </EmptyState>
       </div>
     );
-  return (
+  const editable = canEdit === true && slug !== undefined;
+  const page = (
     <div className={s.wrap}>
       <div className={s.head}>
         <h1 className={s.title}>Indexes</h1>
         {actions}
+        {editable && <IndexEditBar view={view} slug={slug} />}
       </div>
       <nav aria-label="Indexes" className={s.picker}>
         {picker.map((i) => (
@@ -202,6 +210,7 @@ export function IndexesView({
         <h2 className={s.indexTitle} dir="auto">
           {view.title}
         </h2>
+        {editable && <EditEntryButton entryKey="title" label="index title" />}
         {view.draft && (
           <span className={s.draft} data-testid="draft-badge">
             <Pencil size={12} aria-hidden="true" /> Draft
@@ -212,6 +221,9 @@ export function IndexesView({
       <RecallProvider key={view.key}>
         <IndexBody view={view} />
       </RecallProvider>
+      {editable && <EntryEditorHost view={view} slug={slug} />}
     </div>
   );
+  // Keyed by index so edit mode starts off again after moving to another index.
+  return editable ? <EditProvider key={view.key}>{page}</EditProvider> : page;
 }

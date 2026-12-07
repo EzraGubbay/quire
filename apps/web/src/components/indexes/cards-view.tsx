@@ -3,6 +3,7 @@
 import { useId, useState } from 'react';
 import { Segmented } from '@/components/ui/segmented';
 import { cardKey } from '@/lib/index-entries';
+import { EditEntryButton } from './edit-button';
 import { EntryHtml, IndexText, UnitBadge, WhereLink } from './index-text';
 import s from './indexes.module.css';
 import type { ViewProps } from './indexes-view';
@@ -54,6 +55,7 @@ function TechniqueCard({
         </h3>
         <UnitBadge unit={card.unit} />
         {card.where && <WhereLink where={card.where} href={href} />}
+        <EditEntryButton entryKey={entryKey} label={titleHidden ? `card ${position}` : card.title} />
       </header>
       <div className={s.cardCue}>
         <Md html={html[`${entryKey}#cue`]} text={card.cue} />

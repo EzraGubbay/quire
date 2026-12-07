@@ -627,3 +627,129 @@ button.itemHead {
     max-height: 60vh;
   }
 }
+
+.editBar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.editBar .control {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.editStatus {
+  margin: 0;
+  font: 400 13px / 1.4 var(--eg-font-ui);
+  color: var(--eg-text-2);
+}
+
+.editForm {
+  display: grid;
+  gap: 14px;
+}
+.editForm[data-phone="true"] input,
+.editForm[data-phone="true"] textarea,
+.editForm[data-phone="true"] select {
+  font-size: 16px;
+}
+.editSelect {
+  font: 400 14px / 1.4 var(--eg-font-ui);
+  color: var(--eg-text);
+  background: var(--eg-bg);
+  border: 1px solid var(--eg-rule);
+  border-radius: var(--eg-radius-control);
+  padding: 8px 10px;
+  min-height: var(--eg-control-h, 36px);
+  width: 100%;
+}
+.editGroup {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.editLegend,
+.editLabelText {
+  font: 500 13px / 1.3 var(--eg-font-ui);
+  color: var(--eg-text-2);
+  padding: 0;
+}
+.editRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+}
+.editInline {
+  display: grid;
+  gap: 4px;
+}
+.editFieldList {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.editFieldRow {
+  display: grid;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid var(--eg-rule-2);
+  border-radius: var(--eg-radius-control);
+}
+.editError {
+  font: 400 12px / 1.4 var(--eg-font-ui);
+  color: var(--eg-accent-text);
+}
+.editWarning {
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--eg-accent);
+  border-radius: var(--eg-radius-control);
+  background: var(--eg-accent-soft);
+  color: var(--eg-accent-text);
+  font: 400 13px / 1.4 var(--eg-font-ui);
+}
+.editPanel {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--eg-rule);
+  border-radius: var(--eg-radius-control);
+  background: var(--eg-surface-2);
+}
+.editPanel p {
+  margin: 0;
+}
+.editPanelTitle {
+  margin: 0;
+  font: 600 14px / 1.3 var(--eg-font-heading);
+}
+.editActions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.editButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border: 1px solid var(--eg-accent);
+  border-radius: var(--eg-radius-control);
+  background: var(--eg-surface);
+  color: var(--eg-accent-text);
+  font: 500 12px / 1.4 var(--eg-font-ui);
+  cursor: pointer;
+}
+.editButton:focus-visible {
+  outline: var(--eg-focus-width, 2px) solid var(--eg-accent);
+  outline-offset: var(--eg-focus-offset, 1px);
+}

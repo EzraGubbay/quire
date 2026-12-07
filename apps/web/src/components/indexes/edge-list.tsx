@@ -2,6 +2,7 @@
 
 import { useId } from 'react';
 import { edgeKey } from '@/lib/index-entries';
+import { EditEntryButton } from './edit-button';
 import { EntryHtml, IndexText, UnitBadge, WhereLink } from './index-text';
 import s from './indexes.module.css';
 import type { ViewProps } from './indexes-view';
@@ -32,6 +33,7 @@ function EdgeItem({
       <div className={s.detailMeta}>
         <UnitBadge unit={edge.unit} />
         {edge.where && <WhereLink where={edge.where} href={view.hrefs[entryKey]} />}
+        <EditEntryButton entryKey={entryKey} label={`connection ${fromLabel} to ${toLabel}`} />
       </div>
       {/* The label is the idea to recall, so it and the body share one reveal and never reach the DOM before it. */}
       <Reveal entryKey={entryKey} contentId={ideaId} label="Show idea" buttonClassName={s.control}>

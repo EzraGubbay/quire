@@ -9,6 +9,18 @@ import { RECALL_STORAGE_KEY } from './recall';
 vi.mock('better-react-mathjax', () => ({
   MathJax: ({ children }: { children: ReactNode }) => <span>{children}</span>,
 }));
+vi.mock('@ezragubbay/folio', () => ({
+  // folio pulls in better-react-mathjax (CJS named exports break under vitest on Linux); plain stand-ins suffice.
+  Button: ({
+    variant: _v,
+    size: _s,
+    icon: _i,
+    ...props
+  }: { variant?: string; size?: string; icon?: unknown } & Record<string, unknown>) => (
+    <button type="button" {...props} />
+  ),
+  Icon: () => null,
+}));
 
 const index: TypedIndex = {
   kind: 'tree',
@@ -103,6 +115,12 @@ describe('IndexesView', () => {
     expect(within(outline).queryByText('Unit Gamma')).toBeNull();
     expect(container.innerHTML).not.toContain('secret-alpha-body');
     expect(container.innerHTML).not.toContain('secret-cue');
+  });
+
+  it('does not crash on a kind with no registered view (it falls back to the outline)', () => {
+    const unknown = { kind: 'unknown', data: {} } as unknown as TypedIndex;
+    render(<IndexesView base="/c/algo" picker={picker} view={model({ index: unknown, units: [] })} />);
+    expect(screen.getByText('Nothing to show yet')).toBeTruthy();
   });
 
   it('says so when every entry is past the marker', () => {
