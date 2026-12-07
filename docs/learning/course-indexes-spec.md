@@ -66,6 +66,11 @@ Text fields support Markdown and math, rendered with the existing renderer.
 - These are client components under `components/indexes/`.
 - `tree` and `cards` are plain HTML.
 - `relations` and `graph` use SVG with the mind map's pan and zoom pattern. Node positions come from the data; when positions are missing, `graph` lays nodes out with d3-force, which is already a dependency.
+- The `relations` map follows the mind map's structure: a transformed world holding an aria-hidden SVG for lines and absolutely positioned HTML nodes, so labels keep text wrapping, math and native focus.
+  - A node's `x,y` is the top-left corner of its box. The default size is 140 by 40, or 52 high when the node has a `sub` line.
+  - A one-node relation is a badge at the node's top-right corner. A two-node relation is a line between the centres; parallel relations on the same pair bow apart as curves. A relation with three or more nodes is spokes from the centroid, with the badge there.
+  - The type is never colour alone: proved is a solid line, open is dashed, conditional is dotted, and the badge carries a check, a question mark or an arrow. The detail panel names the type in text.
+  - Nodes form one tab stop (roving tabindex): arrow keys move to the nearest node in that direction, Enter selects, Escape clears, and `+`, `-` and `0` zoom and fit. Pan and zoom live in a reusable hook; a plain wheel scrolls the page and Ctrl or Cmd with the wheel zooms.
 - `matrix` is an HTML table with sticky headers.
 - The views work at phone width: they collapse to a single column, and the SVG views pan.
 
