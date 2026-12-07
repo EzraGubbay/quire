@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  CHAPTER_ACTION_TEXT,
+  CHAPTER_ACTIONS,
+  CHAPTER_LABEL_TEXT,
+  CHAPTER_LABELS,
   chapterSchema,
   chaptersSchema,
   companionMarkSchema,
@@ -7,6 +11,7 @@ import {
   formatTime,
   isHttpsUrl,
   preQuestionsSchema,
+  recordingUrlAt,
   recordingUrlSchema,
 } from './companion';
 
@@ -144,5 +149,39 @@ describe('companion marks', () => {
       cleared: false,
     }));
     expect(companionMarksSchema.safeParse(list).success).toBe(false);
+  });
+});
+
+describe('recordingUrlAt', () => {
+  it('sets t on YouTube watch and youtu.be links, replacing an existing t and keeping other params', () => {
+    expect(recordingUrlAt('https://www.youtube.com/watch?v=abc123', 750)).toBe(
+      'https://www.youtube.com/watch?v=abc123&t=750',
+    );
+    expect(recordingUrlAt('https://youtu.be/abc123?t=5&si=x', 90)).toBe('https://youtu.be/abc123?t=90&si=x');
+  });
+  it('uses the hash form on Vimeo', () => {
+    expect(recordingUrlAt('https://vimeo.com/12345', 61)).toBe('https://vimeo.com/12345#t=61s');
+    expect(recordingUrlAt('https://player.vimeo.com/video/12345?h=k', 7)).toBe(
+      'https://player.vimeo.com/video/12345?h=k#t=7s',
+    );
+  });
+  it('sets start on a Panopto viewer link', () => {
+    expect(recordingUrlAt('https://uni.panopto.com/Panopto/Pages/Viewer.aspx?id=abc', 300)).toBe(
+      'https://uni.panopto.com/Panopto/Pages/Viewer.aspx?id=abc&start=300',
+    );
+    expect(recordingUrlAt('https://uni.panopto.com/Panopto/Pages/Home.aspx', 300)).toBeNull();
+  });
+  it('returns null for an unknown host, a look-alike host, or a link that is not https', () => {
+    expect(recordingUrlAt('https://video.example.com/l1', 10)).toBeNull();
+    expect(recordingUrlAt('https://notyoutube.com/watch?v=a', 10)).toBeNull();
+    expect(recordingUrlAt('http://www.youtube.com/watch?v=a', 10)).toBeNull();
+    expect(recordingUrlAt('javascript:alert(1)', 10)).toBeNull();
+  });
+});
+
+describe('chapter display text', () => {
+  it('has a name for every label and action', () => {
+    for (const l of CHAPTER_LABELS) expect(CHAPTER_LABEL_TEXT[l]).toBeTruthy();
+    for (const a of CHAPTER_ACTIONS) expect(CHAPTER_ACTION_TEXT[a]).toBeTruthy();
   });
 });

@@ -7,7 +7,13 @@ import { eq, sql } from 'drizzle-orm';
 import { afterAll, describe, expect, it } from 'vitest';
 import { db, getSql } from '@/db/client';
 import { documents, projects, sessionCompanions, sessions } from '@/db/schema';
-import { CompanionInputError, documentTitles, getCompanion, putCompanion } from './session-companions';
+import {
+  CompanionInputError,
+  companionView,
+  documentTitles,
+  getCompanion,
+  putCompanion,
+} from './session-companions';
 
 const run = process.env.QUIRE_DB_TESTS === '1' && !!process.env.DATABASE_URL;
 const RUN = randomUUID().slice(0, 8);
@@ -278,5 +284,39 @@ describe.skipIf(!run)('session companion reads and writes (integration)', () => 
     const titles = await documentTitles(p1.id, [mine.id, theirs.id, FILE_A]);
     expect([...titles.entries()]).toEqual([[mine.id, 'Mine']]);
     expect((await documentTitles(p1.id, [])).size).toBe(0);
+  });
+
+  it('companionView: null without a row, titles only for this course, and a deleted ref document is absent', async () => {
+    const p1 = await newCourse('view1');
+    const p2 = await newCourse('view2');
+    const s = await newSession(p1.id);
+    expect(await companionView(p1.id, s.id)).toBeNull();
+    const mk = async (projectId: string, title: string) => {
+      const [d] = await db
+        .insert(documents)
+        .values({ projectId, kind: 'pdf', title, originalName: `${title}.pdf` })
+        .returning();
+      if (!d) throw new Error('no document');
+      return d;
+    };
+    const mine = await mk(p1.id, 'Mine');
+    const gone = await mk(p1.id, 'Gone');
+    const theirs = await mk(p2.id, 'Theirs');
+    const withRefs = (fileId: string, page: number) => ({ ...ch(0, 60), refs: [{ fileId, page }] });
+    // Stored directly: ref ownership is checked by the MCP layer, and a ref can outlive its document.
+    await db.insert(sessionCompanions).values({
+      sessionId: s.id,
+      recordingUrl: 'https://video.example.com/a',
+      chapters: [
+        withRefs(mine.id, 2),
+        { ...withRefs(gone.id, 1), start: 60, end: 120 },
+        { ...withRefs(theirs.id, 1), start: 120, end: 180 },
+      ],
+    });
+    await db.delete(documents).where(eq(documents.id, gone.id));
+    const view = await companionView(p1.id, s.id);
+    expect(view?.recordingUrl).toBe('https://video.example.com/a');
+    expect(view?.chapters).toHaveLength(3);
+    expect(view?.refTitles).toEqual({ [mine.id]: 'Mine' });
   });
 });
