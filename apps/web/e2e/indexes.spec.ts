@@ -1,9 +1,12 @@
 import { expect, type Page, test } from '@playwright/test';
 import {
   cardsIndex,
+  graphIndex,
   HIDDEN_BODY,
   HIDDEN_CARD_BODY,
   HIDDEN_CARD_TITLE,
+  HIDDEN_EDGE_BODY,
+  HIDDEN_EDGE_LABEL,
   HIDDEN_ROW_LABEL,
   HIDDEN_ROW_VALUE,
   HIDDEN_WHY,
@@ -246,6 +249,78 @@ test('relation list: the type filter removes the proved line, badge and list ite
   await expect(map.locator('path[data-type="proved"]')).toHaveCount(1);
 });
 
+test('graph map: gate keeps later nodes and edges off the page, nodes are server-positioned, keyboard selects, a chip reveals its label', async ({
+  page,
+}) => {
+  const slug = await createCourse(page, `E2E graph map ${Date.now()}`);
+  await mcpCall(page.request, 'put_course_index', { course: slug, ...graphIndex });
+  await addLecture(page, slug, 'Alpha');
+  await addLecture(page, slug, 'Beta');
+  await markLearnedThrough(page, slug, 'Beta');
+
+  // Collect console output to check for hydration warnings.
+  const logs: string[] = [];
+  page.on('console', (m) => logs.push(m.text()));
+
+  await page.goto(`/c/${slug}/indexes/reductions`);
+  await hydrated(page);
+  const map = page.getByRole('group', { name: 'Graph map, 2 nodes, 1 connections' });
+  await expect(map).toBeVisible();
+
+  // Node C, the B-to-C edge and its label and body are absent from the DOM and from the raw response.
+  await expect(page.getByText('Problem Gamma')).toHaveCount(0);
+  const raw = await (await page.request.get(`/c/${slug}/indexes/reductions`)).text();
+  expect(raw).toContain('Problem Alpha');
+  expect(raw).not.toContain('Problem Gamma');
+  expect(raw).not.toContain(HIDDEN_EDGE_LABEL);
+  expect(raw).not.toContain(HIDDEN_EDGE_BODY);
+
+  // Positions come from the server: every node has inline left and top.
+  for (const name of ['Problem Alpha', 'Problem Beta']) {
+    await expect(map.getByRole('button', { name, exact: true })).toHaveAttribute(
+      'style',
+      /left:\s*-?\d+(px)?;\s*top:\s*-?\d+(px)?/,
+    );
+  }
+  await expect(map.locator('path[data-edge]')).toHaveCount(1);
+
+  // Keyboard: ArrowRight or ArrowLeft reaches the other node (the layout decides the side), Enter keeps it selected.
+  const alpha = map.getByRole('button', { name: 'Problem Alpha', exact: true });
+  await alpha.focus();
+  const beta = map.getByRole('button', { name: 'Problem Beta', exact: true });
+  const [a, b] = [await alpha.boundingBox(), await beta.boundingBox()];
+  if (!a || !b) throw new Error('no node boxes');
+  const dx = Math.abs(b.x - a.x);
+  const dy = Math.abs(b.y - a.y);
+  await page.keyboard.press(
+    dx >= dy ? (b.x > a.x ? 'ArrowRight' : 'ArrowLeft') : b.y > a.y ? 'ArrowDown' : 'ArrowUp',
+  );
+  await expect(beta).toBeFocused();
+  await page.keyboard.press('Enter');
+  const detail = page.getByTestId('graph-detail');
+  await expect(detail.getByRole('heading', { name: 'Problem Beta', exact: true })).toBeVisible();
+  await expect(detail.getByRole('button', { name: 'Reduced from Problem Alpha' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(detail.getByText(/Select a node or an arrow/)).toBeVisible();
+
+  // The chip shows "?" until clicked; then the label and body appear.
+  const chip = map.getByRole('button', { name: 'Show the idea for Problem Alpha → Problem Beta' });
+  await expect(chip).toHaveText('?');
+  await expect(page.getByText('beta-edge-label')).toHaveCount(0);
+  await chip.click();
+  await expect(map.getByText('beta-edge-label')).toBeVisible();
+  await expect(detail.getByText('beta-edge-body')).toBeVisible();
+
+  // Zoom keys work from the map.
+  const level = page.getByTestId('zoom-level');
+  const before = Number.parseInt((await level.textContent()) ?? '', 10);
+  await alpha.focus();
+  await page.keyboard.press('-');
+  await expect.poll(async () => Number.parseInt((await level.textContent()) ?? '', 10)).toBeLessThan(before);
+
+  expect(logs.filter((l) => /hydrat|React error #(418|423|425)/i.test(l))).toEqual([]);
+});
+
 test('cards view: the gate keeps later cards off the page, the move is revealed on demand, cue-only hides titles', async ({
   page,
 }) => {
@@ -372,6 +447,25 @@ test.describe('phone', () => {
     await hydrated(page);
     const canvas = page.getByRole('group', { name: /Relation map/ });
     const detail = page.getByTestId('relation-detail');
+    await expect(canvas).toBeVisible();
+    const [c, d] = [await canvas.boundingBox(), await detail.boundingBox()];
+    expect(c && d && d.y >= c.y + c.height - 1).toBe(true);
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(overflow).toBeLessThanOrEqual(0);
+  });
+
+  test('phone: the graph map and its detail panel are stacked', async ({ page, context, baseURL }) => {
+    await context.addCookies([
+      { name: 'quire.platform', value: 'phone', url: baseURL ?? 'http://localhost:3000' },
+    ]);
+    const slug = await createCourse(page, `E2E phone graph ${Date.now()}`);
+    await mcpCall(page.request, 'put_course_index', { course: slug, ...graphIndex });
+    await page.goto(`/c/${slug}/indexes/reductions`);
+    await hydrated(page);
+    const canvas = page.getByRole('group', { name: /Graph map/ });
+    const detail = page.getByTestId('graph-detail');
     await expect(canvas).toBeVisible();
     const [c, d] = [await canvas.boundingBox(), await detail.boundingBox()];
     expect(c && d && d.y >= c.y + c.height - 1).toBe(true);
