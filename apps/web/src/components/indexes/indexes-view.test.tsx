@@ -88,13 +88,12 @@ describe('IndexesView', () => {
   });
 
   it('outlines only the titles it is given, with no body text, and titles carry dir=auto', () => {
-    // Matrices have no dedicated view yet, so they show the outline fallback.
+    // Graphs have no dedicated view yet, so they show the outline fallback.
     const cards: TypedIndex = {
-      kind: 'matrix',
+      kind: 'graph',
       data: {
-        rows: [{ id: 'r', label: 'Alpha card', unit: 1 }],
-        cols: [{ id: 'c', label: 'Col' }],
-        cells: [{ row: 'r', col: 'c', value: 'secret-alpha-body', note: 'secret-cue' }],
+        nodes: [{ id: 'r', label: 'Alpha card', unit: 1, body: 'secret-alpha-body' }],
+        edges: [{ from: 'r', to: 'r', unit: 1, label: 'Link', body: 'secret-cue' }],
       },
     };
     const { container } = render(

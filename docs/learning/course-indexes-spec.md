@@ -73,14 +73,14 @@ Text fields support Markdown and math, rendered with the existing renderer.
   - Nodes form one tab stop (roving tabindex): arrow keys move to the nearest node in that direction, Enter selects, Escape clears, and `+`, `-` and `0` zoom and fit. Pan and zoom live in a reusable hook; a plain wheel scrolls the page and Ctrl or Cmd with the wheel zooms.
 - `cards` is a responsive grid, one column on phones. Each card shows its title, unit and cue; with recall mode on, the move (the body, then the fields in their stored order) is absent from the DOM until "Show the move" is pressed. "Prompt with: Cue only" also hides the title behind a "Card N" heading until the move is shown. The prompt mode is not stored.
 - Entry keys are stable under the learned-through gate, so a key always names the same entry whether or not later entries are hidden. Edges are keyed by endpoints, unit and a count within that group, cells by row and column, columns by id; ids may contain colons, so composite keys are JSON. The server renders Markdown for every entry once and sends only the Markdown of entries that survived the gate.
-- `matrix` is an HTML table with sticky headers.
+- `matrix` is an HTML table inside a sideways-scrolling region; the header row and the first column are sticky (the first column sticks to the inline start, so it mirrors in right-to-left text), and phones scroll the table rather than turning rows into cards. Row labels and column headers are always visible. With recall mode on, each cell's value and note share one reveal and are absent from the DOM and from every attribute until it is opened; a "Show row" button opens every closed cell in its row. A missing cell shows a dash with the screen-reader text "No value". The table is an ARIA grid with one tab stop: arrows move between cells, Home and End go to the ends of the row, Ctrl+Home and Ctrl+End to the corners, and Enter or Space reveals and selects a cell. The note of the selected cell appears in a detail panel below the table.
 - The views work at phone width: they collapse to a single column, and the SVG views pan.
 
 ## Stories
 
 - **L6:** the migration, the zod schemas and the MCP put/get tools, with golden tests.
 - **L7 (built):** the Indexes tab and route, `tree` and `relations` views (the map plus a relation list with a type filter), the learned-through gate and recall mode. A kind without a view yet, such as the L8 kinds, falls back to a plain outline of its entries.
-- **L8:** the `graph`, `cards` (built) and `matrix` views, and Edit in place (with an accept-draft action).
+- **L8:** the `graph`, `cards` (built) and `matrix` (built) views, and Edit in place (with an accept-draft action).
 
 ## Tests
 
