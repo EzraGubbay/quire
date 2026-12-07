@@ -35,6 +35,7 @@ const model: IndexViewModel = {
   key: 'props',
   title: 'Properties',
   draft: false,
+  revision: 1,
   index,
   marker: null,
   hidden: 0,

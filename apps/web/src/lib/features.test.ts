@@ -1,4 +1,4 @@
-import { featureLevel, featureMatrix } from './features';
+import { envOverrides, featureLevel, featureMatrix } from './features';
 import { classifyPlatform, platformFromHeaders } from './platform';
 
 describe('classifyPlatform', () => {
@@ -39,6 +39,24 @@ describe('featureLevel', () => {
     expect(featureLevel('graph', 'desktop', { graph: { desktop: 'off' } })).toBe('off');
     expect(featureLevel('graph', 'tablet', { graph: { desktop: 'lite' } })).toBe('lite');
     expect(featureMatrix({}).chat.phone).toBe('on');
+  });
+});
+
+describe('indexes.edit feature', () => {
+  it('is on for phone, tablet and desktop, and an env override turns it off per platform', () => {
+    for (const p of ['phone', 'tablet', 'desktop'] as const)
+      expect(featureLevel('indexes.edit', p, {})).toBe('on');
+    const off = envOverrides('{"indexes.edit":{"phone":"off","desktop":"off"}}');
+    for (const p of ['phone', 'tablet', 'desktop'] as const)
+      expect(featureLevel('indexes.edit', p, off)).toBe('off');
+    expect(featureLevel('indexes.edit', 'phone', envOverrides('{"indexes.edit":{"phone":"off"}}'))).toBe(
+      'off',
+    );
+    expect(featureLevel('indexes.edit', 'desktop', envOverrides('{"indexes.edit":{"phone":"off"}}'))).toBe(
+      'on',
+    );
+    // The read flag is independent.
+    expect(featureLevel('indexes', 'phone', off)).toBe('on');
   });
 });
 

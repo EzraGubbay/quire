@@ -131,8 +131,9 @@ describe('loadIndexView', () => {
   it('exposes no row fields', async () => {
     const view = await loadIndexView(project(2), 'lecture-tree');
     expect(Object.keys(view ?? {}).sort()).toEqual(
-      ['draft', 'hidden', 'hrefs', 'html', 'index', 'key', 'marker', 'title', 'units'].sort(),
+      ['draft', 'hidden', 'hrefs', 'html', 'index', 'key', 'marker', 'revision', 'title', 'units'].sort(),
     );
+    expect(view?.revision).toBe(1);
     const text = JSON.stringify(view);
     for (const leak of ['actorLogin', 'projectId', 'row-id-', 'proj-1', 'someone', 'createdAt'])
       expect(text).not.toContain(leak);
