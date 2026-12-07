@@ -14,6 +14,18 @@ vi.mock('@/app/actions/indexes', () => ({
 }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh }) }));
 vi.mock('@/components/platform', () => ({ usePlatform: () => ({ platform }) }));
+vi.mock('@ezragubbay/folio', () => ({
+  // folio pulls in better-react-mathjax (CJS named exports break under vitest on Linux); plain stand-ins suffice.
+  Button: ({
+    variant: _v,
+    size: _s,
+    icon: _i,
+    ...props
+  }: { variant?: string; size?: string; icon?: unknown } & Record<string, unknown>) => (
+    <button type="button" {...props} />
+  ),
+  Icon: () => null,
+}));
 
 // jsdom has no modal dialogs; this is enough for the content to be reachable.
 beforeEach(() => {

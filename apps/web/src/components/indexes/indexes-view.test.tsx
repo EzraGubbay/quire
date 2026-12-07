@@ -9,6 +9,18 @@ import { RECALL_STORAGE_KEY } from './recall';
 vi.mock('better-react-mathjax', () => ({
   MathJax: ({ children }: { children: ReactNode }) => <span>{children}</span>,
 }));
+vi.mock('@ezragubbay/folio', () => ({
+  // folio pulls in better-react-mathjax (CJS named exports break under vitest on Linux); plain stand-ins suffice.
+  Button: ({
+    variant: _v,
+    size: _s,
+    icon: _i,
+    ...props
+  }: { variant?: string; size?: string; icon?: unknown } & Record<string, unknown>) => (
+    <button type="button" {...props} />
+  ),
+  Icon: () => null,
+}));
 
 const index: TypedIndex = {
   kind: 'tree',
