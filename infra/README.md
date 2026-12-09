@@ -23,5 +23,23 @@
 - Logs: `ssh researchpi 'cd /srv/quire && docker compose logs -f app'`
 - Manual backup: `docker compose exec backup backup.sh`
 - Restore: `docker compose exec backup restore.sh`
-- Pre-deploy dumps: when a deploy changes `apps/web/drizzle/`, the deploy workflow first writes `/backups/predeploy/quire-predeploy-*.dump` (newest 5, local only). Restore one with `docker compose exec backup restore.sh /backups/predeploy/<file>`; this discards writes made after the dump.
+- Pre-deploy dumps: when a deploy changes `apps/web/drizzle/`, the deploy workflow first writes `/backups/predeploy/quire-predeploy-*.dump` (newest 5, local only). Restore one with `docker compose exec backup restore.sh /backups/predeploy/<file>`; this discards writes made after the dump. A plain `restore.sh` only replaces objects that are in the dump, so tables a bad migration created afterwards stay (it prints a warning naming them); for that case follow [Restore after a bad migration](#restore-after-a-bad-migration).
 - Roll back: set `QUIRE_IMAGE=ghcr.io/ezragubbay/quire:<previous sha>` in `.env` and `docker compose up -d app`
+
+## Restore after a bad migration
+
+A migration that ran after the pre-deploy dump leaves its new tables, indexes and types behind when you restore with a
+plain `restore.sh` (it only replaces what is in the dump), and the next boot of the new image would then fail
+re-running the migration with "already exists". The migration journal table is part of the dump, so it is reset to the
+dump's rows; the leftover objects are what break the next boot. Use a fresh restore instead:
+
+1. Find the dump: `docker compose exec backup ls -1t /backups/predeploy/`.
+2. Point `QUIRE_IMAGE` in `.env` at the previous image sha (as in "Roll back") and run `docker compose stop app`.
+   Do not start the new image: it re-runs the bad migration at boot.
+3. Restore into a fresh database: `docker compose exec backup restore.sh --fresh --confirm quire /backups/predeploy/<file>`.
+   It refuses unless `--confirm` equals the database name, the dump is unreadable, or another session is still
+   connected; it drops and recreates the database only after those checks pass.
+4. `docker compose up -d app`.
+5. Fix forward on main with a **new** migration file before the next deploy; never edit the migration that already ran.
+
+Writes made after the dump are lost. The files volume is not touched. Avoid 03:15 UTC (the nightly backup).
