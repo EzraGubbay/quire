@@ -53,7 +53,8 @@ vi.mock('@/db/client', async (orig) => {
 
 vi.mock('./ledger', async (importOriginal) => {
   const orig = await importOriginal<typeof import('./ledger')>();
-  return { ...orig, assertBudget: vi.fn(orig.assertBudget) };
+  // The real check reads system-wide spend and the cap, which other data on the database can change; covered elsewhere.
+  return { ...orig, assertBudget: vi.fn(async () => ({}) as Awaited<ReturnType<typeof orig.assertBudget>>) };
 });
 
 const { failStaleGrading, gradeSubmission, gradeTestHandler, retryGrading } = await import('./grading');
