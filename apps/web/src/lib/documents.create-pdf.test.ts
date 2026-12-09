@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const enqueueExtraction = vi.hoisted(() => vi.fn());
 const projectLookup = vi.hoisted(() => vi.fn());
+const sets = vi.hoisted(() => [] as Record<string, unknown>[]);
 const row = vi.hoisted(() => ({ id: 'd1', projectId: 'p1', kind: 'pdf', filePath: null, pageCount: 2 }));
 
 vi.mock('@/core/extraction/enqueue', () => ({ enqueueExtraction }));
@@ -9,7 +10,11 @@ vi.mock('@/lib/pdf', () => ({
   extractPdf: async () => ({ pages: ['a', 'b'], pageCount: 2 }),
   guessTitle: () => 'Title',
 }));
-vi.mock('@/lib/files', () => ({ storeFile: async () => 'p1/d1.pdf', removeStoredFile: vi.fn() }));
+vi.mock('@/lib/files', () => ({
+  storeFile: async () => 'p1/d1.pdf',
+  removeStoredFile: vi.fn(),
+  sha256: () => 'hash-of-bytes',
+}));
 vi.mock('@/lib/convert', () => ({ ConvertUnavailable: class extends Error {}, officeToPdf: vi.fn() }));
 vi.mock('@/db/client', () => {
   const chain: Record<string, unknown> = {};
@@ -21,7 +26,10 @@ vi.mock('@/db/client', () => {
   chain.insert = self;
   chain.values = () => Object.assign(Promise.resolve(undefined), { returning: async () => [row] });
   chain.update = self;
-  chain.set = self;
+  chain.set = (v: Record<string, unknown>) => {
+    sets.push(v);
+    return chain;
+  };
   return { db: chain };
 });
 
@@ -33,6 +41,7 @@ describe('createPdfDocument extraction enqueue', () => {
   beforeEach(() => {
     enqueueExtraction.mockReset();
     projectLookup.mockReset();
+    sets.length = 0;
     vi.spyOn(console, 'warn').mockImplementation(() => {});
   });
 
@@ -46,6 +55,13 @@ describe('createPdfDocument extraction enqueue', () => {
     projectLookup.mockResolvedValue([{ kind: 'research' }]);
     await createPdfDocument('p1', upload);
     expect(enqueueExtraction).not.toHaveBeenCalled();
+  });
+
+  it('stores the content hash with the file path, not on the insert', async () => {
+    projectLookup.mockResolvedValue([{ kind: 'course' }]);
+    enqueueExtraction.mockResolvedValue({ queued: true });
+    await createPdfDocument('p1', upload);
+    expect(sets).toContainEqual({ filePath: 'p1/d1.pdf', contentHash: 'hash-of-bytes' });
   });
 
   it('still resolves when the project lookup throws', async () => {

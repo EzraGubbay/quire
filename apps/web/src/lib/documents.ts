@@ -4,7 +4,7 @@ import { enqueueExtraction } from '@/core/extraction/enqueue';
 import { db } from '@/db/client';
 import { type Document, documentPages, documents, type Folder, folders, notes, projects } from '@/db/schema';
 import { ConvertUnavailable, officeToPdf } from './convert';
-import { removeStoredFile, storeFile } from './files';
+import { removeStoredFile, sha256, storeFile } from './files';
 import { extractPdf, guessTitle } from './pdf';
 
 export async function listFolders(projectId: string, scope: FolderScope = 'documents'): Promise<Folder[]> {
@@ -129,7 +129,10 @@ export async function createPdfDocument(projectId: string, upload: PdfUpload): P
     .returning();
   if (!row) throw new Error('insert returned no row');
   const rel = await storeFile(projectId, row.id, 'pdf', upload.data);
-  await db.update(documents).set({ filePath: rel }).where(eq(documents.id, row.id));
+  await db
+    .update(documents)
+    .set({ filePath: rel, contentHash: sha256(upload.data) })
+    .where(eq(documents.id, row.id));
   if (extracted.pages.length > 0) {
     await db
       .insert(documentPages)
@@ -200,7 +203,10 @@ export async function createDeckDocument(projectId: string, upload: DeckUpload):
   if (!row) throw new Error('insert returned no row');
   const ext = upload.fileName.split('.').pop()?.toLowerCase() || 'pptx';
   const originalPath = await storeFile(projectId, `${row.id}.original`, ext, upload.data);
-  await db.update(documents).set({ originalPath }).where(eq(documents.id, row.id));
+  await db
+    .update(documents)
+    .set({ originalPath, contentHash: sha256(upload.data) })
+    .where(eq(documents.id, row.id));
   try {
     const pdf = await officeToPdf(upload.data, upload.fileName);
     await attachPdf(projectId, row.id, pdf);
@@ -257,6 +263,8 @@ export async function attachPdf(projectId: string, id: string, data: Uint8Array)
       filePath: rel,
       fileSize: data.byteLength,
       pageCount: extracted.pageCount,
+      // A paper stub's source bytes are this PDF; a deck keeps the hash of its original.
+      ...(doc.originalPath ? {} : { contentHash: sha256(data) }),
       conversionError: null,
       updatedAt: new Date(),
     })
