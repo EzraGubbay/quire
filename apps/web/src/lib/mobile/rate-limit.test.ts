@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FailureLimiter } from './rate-limit';
+import { clientIp, FailureLimiter } from './rate-limit';
 
 describe('FailureLimiter', () => {
   it('blocks an ip after 5 failures in the window, not before', () => {
@@ -53,5 +53,41 @@ describe('FailureLimiter bounds', () => {
     const l = new FailureLimiter(5, 1000);
     for (let i = 0; i < 100; i++) l.fail(`k${i}`, 0);
     expect(l.blocked('fresh', 1)).toBe(false);
+  });
+});
+
+describe('clientIp', () => {
+  const cf = { QUIRE_TRUSTED_PROXY: 'cloudflare' };
+  const req = (h: Record<string, string>) => new Request('http://x/', { headers: h });
+
+  it('uses cf-connecting-ip behind the trusted proxy', () => {
+    expect(clientIp(req({ 'cf-connecting-ip': '203.0.113.7' }), cf)).toBe('203.0.113.7');
+  });
+
+  it('ignores x-forwarded-for even when cf-connecting-ip is present', () => {
+    const r = req({ 'cf-connecting-ip': '203.0.113.7', 'x-forwarded-for': '198.51.100.1' });
+    expect(clientIp(r, cf)).toBe('203.0.113.7');
+  });
+
+  it('shares one key when only x-forwarded-for or a malformed cf header is sent', () => {
+    expect(clientIp(req({ 'x-forwarded-for': '198.51.100.1' }), cf)).toBe('untrusted');
+    expect(clientIp(req({ 'cf-connecting-ip': 'garbage' }), cf)).toBe('untrusted');
+    expect(clientIp(req({ 'cf-connecting-ip': '1.2.3.4, 5.6.7.8' }), cf)).toBe('untrusted');
+    expect(clientIp(req({ 'cf-connecting-ip': '' }), cf)).toBe('untrusted');
+  });
+
+  it('ignores every forwarded header unless the proxy is trusted', () => {
+    const r = req({ 'cf-connecting-ip': '203.0.113.7', 'x-forwarded-for': '198.51.100.1' });
+    expect(clientIp(r, {})).toBe('direct');
+    expect(clientIp(r, { QUIRE_TRUSTED_PROXY: 'yes' })).toBe('direct');
+  });
+
+  it('keys IPv6 by /64 and unwraps IPv4-mapped addresses', () => {
+    const a = clientIp(req({ 'cf-connecting-ip': '2001:DB8:1:2:aaaa::1' }), cf);
+    const b = clientIp(req({ 'cf-connecting-ip': '2001:db8:1:2:bbbb::9' }), cf);
+    expect(a).toBe('2001:db8:1:2::/64');
+    expect(b).toBe(a);
+    expect(clientIp(req({ 'cf-connecting-ip': '::ffff:203.0.113.7' }), cf)).toBe('203.0.113.7');
+    expect(clientIp(req({ 'cf-connecting-ip': '2001:db8::1' }), cf)).toBe('2001:db8:0:0::/64');
   });
 });
