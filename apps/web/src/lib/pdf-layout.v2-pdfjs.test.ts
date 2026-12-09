@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
+import { horizontalRules } from '@/core/extraction/pdf-rules';
 import { openPdf } from '@/core/pdf/open';
 import { layoutItems } from './pdf';
 import { glitchPdf } from './testing/glitch-pdf';
@@ -215,6 +216,38 @@ describe('layout v2: TeX math italic kerns through pdf.js', () => {
       }
       const v2 = layoutItems(content.items, { version: 2, styles: content.styles, fontNames });
       expect(v2.text).toBe('NP');
+    } finally {
+      await doc.destroy();
+    }
+  });
+});
+
+describe('thin rules through pdf.js', () => {
+  it('reads a filled rule and a stroked rule from the operator list, and not a tall box', async () => {
+    const bytes = tinyPdf(
+      [
+        {
+          runs: [run('a', 72, 'S')],
+          rules: [
+            { x: 72, y: 708, width: 8, height: 0.5 },
+            { x: 200, y: 600, width: 8, height: 30 },
+          ],
+          strokes: [{ x0: 100, x1: 140, y: 500, lineWidth: 0.8 }],
+        },
+      ],
+      {},
+    );
+    const doc = await openPdf(bytes);
+    try {
+      const page = await doc.getPage(1);
+      const { OPS } = await import('pdfjs-dist/legacy/build/pdf.mjs');
+      const list = await page.getOperatorList();
+      const rules = horizontalRules(list.fnArray, list.argsArray, OPS as unknown as Record<string, number>);
+      expect(rules).toHaveLength(2);
+      expect(rules[0]).toMatchObject({ x0: 72, x1: 80 });
+      expect(rules[1]?.x0).toBeCloseTo(100);
+      expect(rules[1]?.x1).toBeCloseTo(140);
+      expect((rules[1]?.y1 ?? 0) - (rules[1]?.y0 ?? 0)).toBeCloseTo(0.8);
     } finally {
       await doc.destroy();
     }

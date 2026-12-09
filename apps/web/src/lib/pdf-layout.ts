@@ -6,6 +6,8 @@
 // levels at item granularity), and keeps a little math structure (sub/superscripts, stacked inline fractions,
 // overlaid combining marks) instead of flattening it.
 
+import type { PdfRule } from '@/core/extraction/pdf-rules';
+
 export interface PdfTextItem {
   /** Item text as pdf.js returns it: logical order inside the item. */
   str: string;
@@ -59,6 +61,8 @@ export interface LayoutOptions {
   version?: 1 | 2;
   /** v2 only: also return the lines with their geometry (`PageLayout.lines`). */
   lines?: boolean;
+  /** v2 only: thin horizontal rules of the page (overlines, fraction bars). v1 ignores it. */
+  rules?: PdfRule[];
 }
 
 /** A page whose mathScore reaches this is flagged as math-heavy (its formulas are flattened in text). */
