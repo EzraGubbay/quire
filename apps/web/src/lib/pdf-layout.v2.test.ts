@@ -675,3 +675,23 @@ describe('layout v2: TeX math italic runs', () => {
     expect(v1(text('DSP ACE')).text).toBe('DSP ACE');
   });
 });
+
+describe('layout v2: 8-bit Hebrew fonts read as Latin-1', () => {
+  const label = (str: string, font = 'h8') => make(str, 200, 700, { font, eol: true });
+
+  it('maps and reverses a label whose font holds only 0xE0-0xFA letters', () => {
+    const body = make('\u05D0\u05D1\u05D2', 300, 700, { rtl: true, font: 'hebrew' });
+    const page = v2([body, label('\u00E4\u00EC\u00E0\u00F9')]);
+    expect(page.text).toContain('\u05E9\u05D0\u05DC\u05D4');
+    expect(page.text).toContain('\u05D0\u05D1\u05D2');
+  });
+
+  it('leaves Latin fonts with accents, and a font with too few such letters, alone', () => {
+    expect(v2([label('caf\u00E9 \u00E9t\u00E9')]).text).toBe('caf\u00E9 \u00E9t\u00E9');
+    expect(v2([label('\u00E0 \u00E0')]).text).toBe('\u00E0 \u00E0');
+  });
+
+  it('leaves v1 alone', () => {
+    expect(v1([label('\u00E4\u00EC\u00E0\u00F9')]).text).toBe('\u00E4\u00EC\u00E0\u00F9');
+  });
+});

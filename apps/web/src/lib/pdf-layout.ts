@@ -827,7 +827,7 @@ function lineGeometry(line: Line, text: string, ctx: PageContext): LayoutLine {
 
 /** Layout v2: the v1 pipeline plus the repairs below (each one is opt-in through `version: 2`). */
 function layoutPageV2(items: PdfTextItem[], withLines = false, rules: PdfRule[] = []): PageLayout {
-  const repaired = repairGlyphs(mapSymbolPua(joinMathItalicRuns(items)));
+  const repaired = repairGlyphs(mapSymbolPua(readLatin1Hebrew(joinMathItalicRuns(items))));
   const barred = applyRules(repaired.items, rules);
   const fractions = stackFractions(barred.items);
   return {
@@ -1058,6 +1058,55 @@ function joinMathItalicRuns(items: PdfTextItem[]): PdfTextItem[] {
   return items.map((it) =>
     it.mathItalic && it.str.includes(' ') ? { ...it, str: it.str.replace(FAKE_MATH_SPACE, '') } : it,
   );
+}
+
+// ---- v2: 8-bit Hebrew fonts shown as Latin-1 ----------------------------------------------------------------
+
+/** ISO-8859-8 / cp1255 put the Hebrew letters at 0xE0-0xFA; a font without a ToUnicode map shows them as `à…ú`. */
+const LATIN1_HEBREW = /[\u00E0-\u00FA]/gu;
+const LATIN1_HEBREW_MIN_CHARS = 4;
+const LATIN1_HEBREW_MIN_DISTINCT = 3;
+
+/** Visual order (as painted, left to right) → logical order: digit groups keep their order. Local on purpose. */
+function visualToLogicalText(visual: string): string {
+  const parts = visual.match(/\p{Nd}+(?:[.:/]\p{Nd}+)*|[^\p{Nd}]+/gu) ?? [];
+  return parts
+    .reverse()
+    .map((p) => (/^\p{Nd}/u.test(p) ? p : Array.from(p).reverse().join('')))
+    .join('');
+}
+
+/**
+ * A font whose letters are all in U+00E0-U+00FA (at least 4 of them, 3 distinct, no other letter) is an 8-bit
+ * Hebrew font with no ToUnicode map: pdf.js shows its glyph codes as Latin-1, in the visual order they were
+ * painted. Map them to Hebrew, put them in logical order and mark the items right-to-left. A font with any other
+ * letter (`café`, `été`) is Latin and untouched.
+ */
+function readLatin1Hebrew(items: PdfTextItem[]): PdfTextItem[] {
+  if (!items.some((it) => /[\u00E0-\u00FA]/u.test(it.str))) return items;
+  const stats = new Map<string, { count: number; seen: Set<string>; other: boolean }>();
+  for (const it of items) {
+    const st = stats.get(it.fontName) ?? { count: 0, seen: new Set<string>(), other: false };
+    for (const c of it.str) {
+      if (c >= '\u00E0' && c <= '\u00FA') {
+        st.count++;
+        st.seen.add(c);
+      } else if (LETTER.test(c)) st.other = true;
+    }
+    stats.set(it.fontName, st);
+  }
+  const hebrew = new Set<string>();
+  for (const [font, st] of stats) {
+    if (!st.other && st.count >= LATIN1_HEBREW_MIN_CHARS && st.seen.size >= LATIN1_HEBREW_MIN_DISTINCT) {
+      hebrew.add(font);
+    }
+  }
+  if (hebrew.size === 0) return items;
+  return items.map((it) => {
+    if (!hebrew.has(it.fontName) || !/[\u00E0-\u00FA]/u.test(it.str)) return it;
+    const mapped = it.str.replace(LATIN1_HEBREW, (c) => String.fromCharCode(0x05d0 + c.charCodeAt(0) - 0xe0));
+    return { ...it, str: visualToLogicalText(mapped), rtl: true };
+  });
 }
 
 function mapSymbolPua(items: PdfTextItem[]): PdfTextItem[] {

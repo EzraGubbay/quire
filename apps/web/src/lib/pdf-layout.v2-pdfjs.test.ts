@@ -276,3 +276,21 @@ describe('layout v2: overline from a drawn rule through pdf.js', () => {
     }
   });
 });
+
+describe('layout v2: 8-bit Hebrew label through pdf.js', () => {
+  it('reads glyphs that map to Latin-1 as the Hebrew word they were painted as', async () => {
+    const bytes = tinyPdf([{ runs: [run('h8', 72, 'abcd')] }], {
+      fonts: { h8: { toUnicode: { a: '\u00E4', b: '\u00EC', c: '\u00E0', d: '\u00F9' } } },
+    });
+    const doc = await openPdf(bytes);
+    try {
+      const content = await (await doc.getPage(1)).getTextContent();
+      const v1 = layoutItems(content.items);
+      const v2 = layoutItems(content.items, { version: 2, styles: content.styles });
+      expect(v1.text).toBe('\u00E4\u00EC\u00E0\u00F9');
+      expect(v2.text).toBe('\u05E9\u05D0\u05DC\u05D4');
+    } finally {
+      await doc.destroy();
+    }
+  });
+});
