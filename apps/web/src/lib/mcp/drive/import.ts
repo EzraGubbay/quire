@@ -16,6 +16,7 @@ import {
   raceDeadline,
   resolveFolder,
   resolveUploadCourse,
+  UploadError,
   type UploadResult,
   uploadLimits,
 } from '../upload';
@@ -116,8 +117,19 @@ function once(key: string, work: () => Promise<DriveImportResult>): Promise<Driv
   return p;
 }
 
-/** Drive failures become the fixed user-facing text; anything else (T2 ingestion errors) passes through. */
-const asUserError = (e: unknown): Error => (e instanceof DriveError ? new Error(e.message) : (e as Error));
+const UNEXPECTED =
+  'Quire hit an unexpected error importing that Drive file. Do not trash it; retry in a minute, or check drive_inbox_status.';
+
+/**
+ * Drive failures become their fixed text and ingestion's own UploadErrors pass through. Anything else may
+ * carry internals (SQL, paths), so the model gets a fixed message and only the error name is logged.
+ */
+function asUserError(e: unknown): Error {
+  if (e instanceof UploadError) return e;
+  if (e instanceof DriveError) return new UploadError(e.message);
+  console.error('[drive] import failed', e instanceof Error ? e.name : typeof e);
+  return new UploadError(UNEXPECTED);
+}
 
 const notVisible = (inbox: string) =>
   `Quire can't see that Drive file. Save it directly in the "Quire Inbox" folder (folder id ${inbox}) with the Drive connector (create_file parentId ${inbox}, or copy_file/update_file to move an existing file there), then retry with the new file id.`;
@@ -156,11 +168,11 @@ export async function importFromDrive(
       meta = await client.getMeta(fileId);
     } catch (e) {
       if (e instanceof DriveError && e.code === 'NOT_VISIBLE')
-        throw new Error(notVisible(config.inboxFolderId));
+        throw new UploadError(notVisible(config.inboxFolderId));
       throw e;
     }
     if (!meta.parents?.includes(config.inboxFolderId)) {
-      throw new Error(
+      throw new UploadError(
         `That file is not in the Quire Inbox folder (Quire only imports files saved directly in it, not in subfolders). Copy or move it there (parentId ${config.inboxFolderId}) and retry.`,
       );
     }
@@ -171,7 +183,7 @@ export async function importFromDrive(
           ? await findDuplicatePdf(project.id, meta.sha256Checksum, meta.size ?? 0)
           : undefined;
       if (!dup) {
-        throw new Error(
+        throw new UploadError(
           'That file is in the Drive trash, so it was probably imported already. Check with drive_inbox_status or list_course_files; if it is not in Quire, restore it from the trash and retry.',
         );
       }
@@ -180,16 +192,16 @@ export async function importFromDrive(
       });
     }
     if (kind === 'unsupported') {
-      throw new Error(
+      throw new UploadError(
         `Quire imports PDFs, Markdown (.md) files and Google Docs (as Markdown). This file is ${meta.mimeType}. Save a PDF or .md instead.`,
       );
     }
     if (kind === 'pdf' && section === 'notes') {
-      throw new Error('Notes hold Markdown only; use section "documents" for PDFs.');
+      throw new UploadError('Notes hold Markdown only; use section "documents" for PDFs.');
     }
     const cap = kind === 'pdf' ? config.maxPdfBytes : config.maxMdBytes;
     if (kind !== 'gdoc' && meta.size !== undefined && meta.size > cap) {
-      throw new Error(
+      throw new UploadError(
         `The file is ${fmtMb(meta.size)}; Quire imports ${kind === 'pdf' ? 'PDFs' : 'Markdown files'} up to ${capMb(cap)}.`,
       );
     }
@@ -199,9 +211,12 @@ export async function importFromDrive(
         if (dup) return decorate(project, meta, await duplicateOf(project, dup, folder), now());
       }
       const data = await downloadOrExplain(() => client.download(fileId, cap), cap);
-      if (!hasPdfMagic(data)) throw new Error('That Drive file is labelled PDF but its bytes are not a PDF.');
+      if (!hasPdfMagic(data))
+        throw new UploadError('That Drive file is labelled PDF but its bytes are not a PDF.');
       if (meta.sha256Checksum && sha256(data) !== meta.sha256Checksum) {
-        throw new Error("The downloaded bytes did not match Drive's checksum; nothing was imported. Retry.");
+        throw new UploadError(
+          "The downloaded bytes did not match Drive's checksum; nothing was imported. Retry.",
+        );
       }
       const r = await ingestPdf(
         project,
@@ -218,11 +233,11 @@ export async function importFromDrive(
     try {
       md = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
     } catch {
-      throw new Error('That Drive file is not valid UTF-8 text, so it cannot be imported as Markdown.');
+      throw new UploadError('That Drive file is not valid UTF-8 text, so it cannot be imported as Markdown.');
     }
-    if (!md.trim()) throw new Error('That Drive file is empty.');
+    if (!md.trim()) throw new UploadError('That Drive file is empty.');
     const { title, body } = markdownFromFile(md, args.title, meta.name);
-    if (!body.trim()) throw new Error('The Markdown has no text besides its title heading.');
+    if (!body.trim()) throw new UploadError('The Markdown has no text besides its title heading.');
     const r = await ingestMarkdown(project, { section, title, body, folder }, COURSE_SCOPE);
     return decorate(project, meta, r, now());
   }
@@ -232,10 +247,10 @@ export async function importFromDrive(
       return await run();
     } catch (e) {
       if (e instanceof DriveError && e.code === 'TOO_LARGE') {
-        throw new Error(`The file is larger than the ${capMb(cap)} Quire imports.`);
+        throw new UploadError(`The file is larger than the ${capMb(cap)} Quire imports.`);
       }
       if (e instanceof DriveError && e.code === 'NOT_VISIBLE')
-        throw new Error(notVisible(config.inboxFolderId));
+        throw new UploadError(notVisible(config.inboxFolderId));
       throw e;
     }
   }
@@ -327,7 +342,11 @@ export async function driveInboxStatus(deps: DriveDeps = {}) {
     throw asUserError(e);
   });
   const t = now();
-  const hits = await findDocsByHashes(files.flatMap((f) => (f.sha256Checksum ? [f.sha256Checksum] : [])));
+  const hits = await findDocsByHashes(
+    files.flatMap((f) => (f.sha256Checksum ? [f.sha256Checksum] : [])),
+  ).catch((e) => {
+    throw asUserError(e);
+  });
   const byHash = new Map(hits.map((h) => [h.hash, h]));
   const rows = files.map((f) => {
     const hit = f.sha256Checksum ? byHash.get(f.sha256Checksum) : undefined;

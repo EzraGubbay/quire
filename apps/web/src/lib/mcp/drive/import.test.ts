@@ -1,5 +1,6 @@
 import { createHash, generateKeyPairSync } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { UploadError } from '../upload';
 import type { DriveClient, DriveMeta } from './client';
 import type { EnabledDriveConfig } from './config';
 import { DriveError, OAUTH_TOKEN_URL } from './google-auth';
@@ -334,11 +335,22 @@ describe('ingest arguments', () => {
     ]);
   });
   it('propagates a note-title clash from ingestMarkdown', async () => {
-    hoisted.ingestMarkdown.mockRejectedValue(new Error('A note titled "T" already exists'));
+    hoisted.ingestMarkdown.mockRejectedValue(new UploadError('A note titled "T" already exists'));
     const c = fakeClient(meta({ mimeType: 'text/markdown', name: 'a.md', size: 5 }), {
       download: vi.fn(async () => new TextEncoder().encode('# T\n\nx')),
     });
-    await expect(run({ section: 'notes' }, c)).rejects.toThrow(/already exists/);
+    const e: unknown = await run({ section: 'notes' }, c).catch((x: unknown) => x);
+    expect(e).toBeInstanceOf(UploadError);
+    expect((e as Error).message).toMatch(/already exists/);
+  });
+  it('turns an unexpected error into a fixed message and logs only its name', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    hoisted.ingestPdf.mockRejectedValue(new Error('relation "documents" does not exist at /data/files/x'));
+    const e: unknown = await run({}, fakeClient(meta())).catch((x: unknown) => x);
+    expect(e).toBeInstanceOf(UploadError);
+    expect((e as Error).message).toContain('unexpected error importing that Drive file');
+    expect((e as Error).message).not.toContain('/data/files');
+    expect(JSON.stringify(log.mock.calls)).not.toContain('/data/files');
   });
 });
 
