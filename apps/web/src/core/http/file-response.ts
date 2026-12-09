@@ -4,7 +4,7 @@
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { Readable } from 'node:stream';
-import { asciiFileName, wellFormed } from '@/core/text/names';
+import { asciiFileName, capFileName, wellFormed } from '@/core/text/names';
 
 export type RangeResult =
   | { kind: 'none' } // no/ignored Range header → serve the full body with 200
@@ -57,10 +57,11 @@ const encodeRfc5987 = (s: string): string =>
 
 /**
  * `inline|attachment; filename="<ascii fallback>"; filename*=UTF-8''<pct-encoded>` (RFC 6266 Appendix D).
- * A lone surrogate in the name becomes U+FFFD, so this never throws.
+ * A lone surrogate in the name becomes U+FFFD, so this never throws. The name is capped at 180 code points
+ * (extension kept) so both parameters stay small.
  */
 export const contentDisposition = (disposition: 'inline' | 'attachment', fileName: string): string => {
-  const name = wellFormed(fileName);
+  const name = capFileName(wellFormed(fileName));
   return `${disposition}; filename="${asciiFileName(name)}"; filename*=UTF-8''${encodeRfc5987(name)}`;
 };
 

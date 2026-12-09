@@ -179,6 +179,16 @@ describe('contentDisposition', () => {
   });
 });
 
+describe('contentDisposition cap', () => {
+  it('keeps a 5000-char name small and keeps the extension in both params', () => {
+    const h = contentDisposition('attachment', `${'\u05D0'.repeat(5000)}.pdf`);
+    expect(h.length).toBeLessThan(2500);
+    expect(h).toContain(`filename="${'_'.repeat(176)}.pdf"`);
+    const star = /filename\*=UTF-8''([^;]+)/.exec(h)?.[1] ?? '';
+    expect(decodeURIComponent(star).endsWith('.pdf')).toBe(true);
+  });
+});
+
 describe('HEAD and weak If-Range', () => {
   const head = (body: FileBody, h: Record<string, string> = {}) =>
     respondWithFile({

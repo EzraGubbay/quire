@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { asciiFileName, safeFileName, wellFormed } from './names';
+import { asciiFileName, capFileName, safeFileName, wellFormed } from './names';
 
 const oldRule = (t: string, fb: string) =>
   t
@@ -102,5 +102,32 @@ describe('asciiFileName', () => {
     expect(asciiFileName('\u05D4\u05E8\u05E6\u05D0\u05D4 1.pptx')).toBe('_____ 1.pptx');
     expect(asciiFileName(`a${EMOJI}.pdf`)).toBe('a_.pdf');
     expect(asciiFileName('a\u202Eb\u200Fc')).toBe('a_b_c');
+  });
+});
+
+describe('capFileName', () => {
+  it('leaves names within the cap unchanged', () => {
+    expect(capFileName(`${'a'.repeat(176)}.pdf`)).toBe(`${'a'.repeat(176)}.pdf`);
+  });
+
+  it('cuts a huge name to 180 code points and keeps the extension', () => {
+    const out = capFileName(`${'\u05D0'.repeat(5000)}.pdf`);
+    expect(Array.from(out)).toHaveLength(180);
+    expect(out.endsWith('.pdf')).toBe(true);
+  });
+
+  it('cuts plainly when there is no extension', () => {
+    expect(capFileName('a'.repeat(300))).toBe('a'.repeat(180));
+  });
+
+  it('never splits an emoji at the cut', () => {
+    const out = capFileName(`${'A'.repeat(170)}${EMOJI.repeat(20)}.pdf`);
+    expect(out).toBe(`${'A'.repeat(170)}${EMOJI.repeat(6)}.pdf`);
+    expect(wellFormed(out)).toBe(out);
+  });
+
+  it('treats an over-long "extension" as none', () => {
+    const name = `${'a'.repeat(200)}.${'b'.repeat(20)}`;
+    expect(capFileName(name)).toBe(name.slice(0, 180));
   });
 });
