@@ -14,8 +14,7 @@ import { assertBudget, estimateTokens, recordUsage } from './ledger';
 import { buildSynthesisPrompt } from './prompts/synthesis';
 import { type ContentPart, chat, ProviderError } from './provider';
 import { costFor, getAiSettings } from './settings';
-
-const MAX_OUTPUT_TOKENS = 12_000;
+import { synthesisBudget, synthesisMetrics } from './synthesis-budget';
 
 export interface SynthesisEstimate {
   slides: number;
@@ -51,10 +50,7 @@ export async function estimateSynthesis(projectId: string, rawNoteId: string): P
     : [];
   const text = pageText.reduce((n, p) => n + p.text.length, 0) + note.body.length + 6000;
   const inputTokens = estimateTokens(' '.repeat(text)) + slides * IMAGE_TOKENS_HIGH;
-  const outputTokens = Math.min(
-    MAX_OUTPUT_TOKENS,
-    Math.max(2500, estimateTokens(note.body) * 3 + slides * 60),
-  );
+  const outputTokens = synthesisBudget(note.body).maxOutputTokens;
   const model = s.models.synthesis;
   return {
     slides,
@@ -222,10 +218,15 @@ export async function runSynthesis(projectId: string, targetId: string): Promise
           content: images.length ? [{ type: 'text', text: prompt.user }, ...images] : prompt.user,
         },
       ],
-      { model, maxTokens: MAX_OUTPUT_TOKENS, settings: s, timeoutMs: 600_000 },
+      { model, maxTokens: synthesisBudget(raw.body).maxOutputTokens, settings: s, timeoutMs: 600_000 },
     );
     await recordUsage({ projectId, task: 'synthesize', model: res.model, usage: res.usage, settings: s });
     const body = stripWrapping(res.text);
+    if (!body.trim()) {
+      throw new Error('The model returned no text (it may have run out of output budget). Retry.');
+    }
+    const m = synthesisMetrics(raw.body, body);
+    console.log(`[synthesis] length ratio ${m.ratio.toFixed(1)}x, ${m.newSections} new section(s)`);
     const ready = await updateNote(projectId, targetId, { body, status: 'ready', error: null });
     await syncLinks(projectId, 'note', targetId, body);
     // Only now is the note complete for a phone that fetches it. Fire-and-forget.
