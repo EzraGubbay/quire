@@ -68,8 +68,26 @@ export function SessionPage({
     if (!window.confirm(`Delete the deck “${d.title}”? The file is removed; your notes stay.`)) return;
     startDelete(() => deleteDeckAction(slug, d.id));
   };
+  // Rendered outside the deck branch (#162): moving the last deck revalidates this page into the no-deck view,
+  // and a dialog inside the deck branch would unmount there, losing its attach warning. Both returns below are a
+  // fragment with this dialog as the keyed second child, so React keeps the same instance across the switch.
+  const moveDialog = moving && (
+    <MoveDeckDialog
+      key="move-deck"
+      slug={slug}
+      doc={{ id: moving.id, title: moving.title }}
+      sessions={sessions}
+      currentSessionId={session.id}
+      onClose={() => setMoving(null)}
+    />
+  );
   if (!doc)
-    return <NoDeck slug={slug} session={session} backHref={backHref} title={title} companion={companion} />;
+    return (
+      <>
+        <NoDeck slug={slug} session={session} backHref={backHref} title={title} companion={companion} />
+        {moveDialog}
+      </>
+    );
   const aside = split
     ? {
         label: 'Note',
@@ -89,91 +107,85 @@ export function SessionPage({
       }
     : undefined;
   return (
-    <div style={{ display: 'contents' }} data-testid="session-page">
-      <div className={s.deckSwitch} data-testid="deck-switch">
-        {session.documents.map((d) => (
-          <span key={d.id} className={s.deckChipWrap} data-active={d.id === doc.id || undefined}>
-            {session.documents.length > 1 ? (
-              <NextLink
-                href={`${backHref}/${session.id}?doc=${d.id}`}
-                className={s.deckChip}
-                data-active={d.id === doc.id || undefined}
-              >
-                {d.title}
-              </NextLink>
-            ) : (
-              <span className={s.deckChip}>{d.title}</span>
-            )}
-            {!lite && (
+    <>
+      <div style={{ display: 'contents' }} data-testid="session-page">
+        <div className={s.deckSwitch} data-testid="deck-switch">
+          {session.documents.map((d) => (
+            <span key={d.id} className={s.deckChipWrap} data-active={d.id === doc.id || undefined}>
+              {session.documents.length > 1 ? (
+                <NextLink
+                  href={`${backHref}/${session.id}?doc=${d.id}`}
+                  className={s.deckChip}
+                  data-active={d.id === doc.id || undefined}
+                >
+                  {d.title}
+                </NextLink>
+              ) : (
+                <span className={s.deckChip}>{d.title}</span>
+              )}
+              {!lite && (
+                <button
+                  type="button"
+                  className={s.deckDel}
+                  title={`Move deck ${d.title} to another ${LABEL[session.kind].toLowerCase()}`}
+                  aria-label={`Move deck ${d.title}`}
+                  onClick={() => setMoving(d)}
+                >
+                  <Icon icon={FolderInput} />
+                </button>
+              )}
               <button
                 type="button"
                 className={s.deckDel}
-                title={`Move deck ${d.title} to another ${LABEL[session.kind].toLowerCase()}`}
-                aria-label={`Move deck ${d.title}`}
-                onClick={() => setMoving(d)}
+                disabled={deleting}
+                title={`Delete deck ${d.title}`}
+                aria-label={`Delete deck ${d.title}`}
+                onClick={() => deleteDeck(d)}
               >
-                <Icon icon={FolderInput} />
+                <Icon icon={Trash2} />
               </button>
-            )}
-            <button
-              type="button"
-              className={s.deckDel}
-              disabled={deleting}
-              title={`Delete deck ${d.title}`}
-              aria-label={`Delete deck ${d.title}`}
-              onClick={() => deleteDeck(d)}
-            >
-              <Icon icon={Trash2} />
-            </button>
-          </span>
-        ))}
-      </div>
-      <SessionCompanionPanel
-        slug={slug}
-        sessionId={session.id}
-        companion={companion}
-        deck={doc ? { id: doc.id, title: doc.title } : null}
-        heading={title}
-      />
-      {moving && (
-        <MoveDeckDialog
+            </span>
+          ))}
+        </div>
+        <SessionCompanionPanel
           slug={slug}
-          doc={{ id: moving.id, title: moving.title }}
-          sessions={sessions}
-          currentSessionId={session.id}
-          onClose={() => setMoving(null)}
+          sessionId={session.id}
+          companion={companion}
+          deck={doc ? { id: doc.id, title: doc.title } : null}
+          heading={title}
         />
-      )}
-      <DocumentView
-        key={doc.id}
-        slug={slug}
-        document={doc}
-        annotations={annotations}
-        html=""
-        linkTargets={linkTargets}
-        canAnnotate={canAnnotate}
-        lite={lite}
-        platform={platform}
-        aside={aside}
-        backHref={backHref}
-        backLabel={`${LABEL[session.kind]}s`}
-      />
-      {!split && note && (
-        <NextLink href={`${base}/notes/${note.slug}`} className={s.noteLink}>
-          Open the raw note
-        </NextLink>
-      )}
-      {!split && !note && (
-        <Button
-          variant="secondary"
-          size="sm"
-          onClick={() => router.push(`${base}/notes?new=1`)}
-          className={s.noteLink}
-        >
-          Take notes
-        </Button>
-      )}
-    </div>
+        <DocumentView
+          key={doc.id}
+          slug={slug}
+          document={doc}
+          annotations={annotations}
+          html=""
+          linkTargets={linkTargets}
+          canAnnotate={canAnnotate}
+          lite={lite}
+          platform={platform}
+          aside={aside}
+          backHref={backHref}
+          backLabel={`${LABEL[session.kind]}s`}
+        />
+        {!split && note && (
+          <NextLink href={`${base}/notes/${note.slug}`} className={s.noteLink}>
+            Open the raw note
+          </NextLink>
+        )}
+        {!split && !note && (
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => router.push(`${base}/notes?new=1`)}
+            className={s.noteLink}
+          >
+            Take notes
+          </Button>
+        )}
+      </div>
+      {moveDialog}
+    </>
   );
 }
 
