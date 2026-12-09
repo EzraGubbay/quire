@@ -253,3 +253,26 @@ describe('thin rules through pdf.js', () => {
     }
   });
 });
+
+describe('layout v2: overline from a drawn rule through pdf.js', () => {
+  it('writes \\overline{S} for a bar over S and plain S without it', async () => {
+    const page = {
+      runs: [run('a', 72, 'S\u2264'), run('b', 90, 'S')],
+      rules: [{ x: 90, y: 708, width: 5, height: 0.5 }],
+    };
+    const doc = await openPdf(tinyPdf([page], {}));
+    try {
+      const pg = await doc.getPage(1);
+      const content = await pg.getTextContent();
+      const { OPS } = await import('pdfjs-dist/legacy/build/pdf.mjs');
+      const list = await pg.getOperatorList();
+      const rules = horizontalRules(list.fnArray, list.argsArray, OPS as unknown as Record<string, number>);
+      const withRules = layoutItems(content.items, { version: 2, styles: content.styles, rules });
+      const without = layoutItems(content.items, { version: 2, styles: content.styles });
+      expect(withRules.text).toContain('\\overline{S}');
+      expect(without.text).not.toContain('overline');
+    } finally {
+      await doc.destroy();
+    }
+  });
+});
