@@ -73,7 +73,8 @@ function ipv6Prefix64(ip: string): string {
   const [head, tail] = bare.split('::');
   const headParts = head ? head.split(':') : [];
   const tailParts = tail === undefined ? [] : tail ? tail.split(':') : [];
-  const fill = tail === undefined ? [] : Array<string>(Math.max(0, 8 - headParts.length - tailParts.length)).fill('0');
+  const fill =
+    tail === undefined ? [] : Array<string>(Math.max(0, 8 - headParts.length - tailParts.length)).fill('0');
   const hextets = [...headParts, ...fill, ...tailParts].slice(0, 4).map((h) => h.replace(/^0+(?=.)/, ''));
   return `${hextets.join(':')}::/64`;
 }
@@ -91,7 +92,7 @@ export function clientIp(req: Request, env: Record<string, string | undefined> =
   if (kind === 4) return raw;
   if (kind === 6) {
     const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i.exec(raw);
-    if (mapped && isIP(mapped[1]) === 4) return mapped[1];
+    if (mapped?.[1] && isIP(mapped[1]) === 4) return mapped[1];
     return ipv6Prefix64(raw);
   }
   return 'untrusted';

@@ -30,7 +30,10 @@ describe('POST /auth/pair rate limiting', () => {
     vi.stubEnv('QUIRE_TRUSTED_PROXY', 'cloudflare');
     const post = await freshPost();
     for (let i = 0; i < 5; i++) {
-      const res = await call(post, { 'cf-connecting-ip': '203.0.113.7', 'x-forwarded-for': `198.51.100.${i}` });
+      const res = await call(post, {
+        'cf-connecting-ip': '203.0.113.7',
+        'x-forwarded-for': `198.51.100.${i}`,
+      });
       expect(res.status).toBe(400);
     }
     const res = await call(post, { 'cf-connecting-ip': '203.0.113.7', 'x-forwarded-for': '198.51.100.99' });
