@@ -133,15 +133,14 @@ describe('visibility, trashed, type, section', () => {
       `Quire can't see that Drive file. Save it directly in the "Quire Inbox" folder (folder id ${INBOX})`,
     );
   });
-  it('trashed with a hash match is a duplicate with the trash instruction', async () => {
+  it('trashed with a hash match is a duplicate with no trash instruction', async () => {
     hoisted.findDuplicatePdf.mockResolvedValue({ id: 'docX', title: 'Old', pageCount: 3, fileSize: 14 });
     const c = fakeClient(meta({ trashed: true, sha256Checksum: sha(pdfBytes) }));
     const r = await run({}, c);
-    expect(r).toMatchObject({
-      status: 'duplicate',
-      fileId: 'docX',
-      trash: { tool: 'trash_file', fileId: FID },
-    });
+    expect(r).toMatchObject({ status: 'duplicate', fileId: 'docX' });
+    expect(r.trash).toBeUndefined();
+    expect(r.next.startsWith('Already in Quire.')).toBe(true);
+    expect(r.next).not.toContain('trash_file');
     expect(c.download).not.toHaveBeenCalled();
   });
   it('trashed with no match is an error', async () => {
@@ -226,7 +225,12 @@ describe('dedupe', () => {
     hoisted.findDuplicatePdf.mockResolvedValue({ id: 'docX', title: 'Old', pageCount: 3, fileSize: 14 });
     const c = fakeClient(meta({ sha256Checksum: sha(pdfBytes) }));
     const r = await run({}, c);
-    expect(r).toMatchObject({ status: 'duplicate', fileId: 'docX' });
+    expect(r).toMatchObject({
+      status: 'duplicate',
+      fileId: 'docX',
+      trash: { tool: 'trash_file', fileId: FID },
+    });
+    expect(r.next.startsWith('Already in Quire.')).toBe(true);
     expect(hoisted.findDuplicatePdf).toHaveBeenCalledWith('p1', sha(pdfBytes), pdfBytes.byteLength);
     expect(c.download).not.toHaveBeenCalled();
     expect(hoisted.ingestPdf).not.toHaveBeenCalled();
@@ -308,6 +312,7 @@ describe('result shape', () => {
       sizeBytes: pdfBytes.byteLength,
     });
     expect(r.trash).toEqual({ tool: 'trash_file', fileId: FID });
+    expect(r.next.startsWith('Imported.')).toBe(true);
     expect(r.inboxLeftovers).toBe(1);
     expect(r.next).toContain(`trash_file {fileId:"${FID}"}`);
     expect(r.next).toContain('1 other file(s) are still in the Quire Inbox');

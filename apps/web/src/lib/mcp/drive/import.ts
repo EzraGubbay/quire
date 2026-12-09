@@ -110,11 +110,13 @@ const asUserError = (e: unknown): Error => (e instanceof DriveError ? new Error(
 const notVisible = (inbox: string) =>
   `Quire can't see that Drive file. Save it directly in the "Quire Inbox" folder (folder id ${inbox}) with the Drive connector (create_file parentId ${inbox}, or copy_file/update_file to move an existing file there), then retry with the new file id.`;
 
-const trashNext = (fileId: string, leftovers: number | undefined) =>
-  `Now trash the Drive copy with the Google Drive connector: trash_file {fileId:"${fileId}"}. Trash exactly this id and nothing else.` +
-  (leftovers
+const leftoversNext = (leftovers: number | undefined) =>
+  leftovers
     ? ` ${leftovers} other file(s) are still in the Quire Inbox; call drive_inbox_status to review them.`
-    : '');
+    : '';
+
+const trashNext = (fileId: string, leftovers: number | undefined) =>
+  `Now trash the Drive copy with the Google Drive connector: trash_file {fileId:"${fileId}"}. Trash exactly this id and nothing else.${leftoversNext(leftovers)}`;
 
 export async function importFromDrive(
   args: { fileId: string; course: string; section: Section; folder?: string; title?: string },
@@ -161,7 +163,7 @@ export async function importFromDrive(
           'That file is in the Drive trash, so it was probably imported already. Check with drive_inbox_status or list_course_files; if it is not in Quire, restore it from the trash and retry.',
         );
       }
-      return decorate(project, meta, duplicateOf(project, dup), now());
+      return decorate(project, meta, duplicateOf(project, dup), now(), { alreadyTrashed: true });
     }
     if (kind === 'unsupported') {
       throw new Error(
@@ -229,6 +231,7 @@ export async function importFromDrive(
     meta: DriveMeta,
     r: UploadResult,
     at: number,
+    opts: { alreadyTrashed?: boolean } = {},
   ): Promise<DriveImportResult> {
     const id = r.fileId ?? r.noteId;
     if (id && (r.status === 'created' || r.status === 'duplicate')) {
@@ -240,12 +243,16 @@ export async function importFromDrive(
     } catch {
       leftovers = undefined; // best effort
     }
+    const lead = r.status === 'duplicate' ? 'Already in Quire.' : 'Imported.';
+    const tail = opts.alreadyTrashed
+      ? `The Drive copy is already in the trash; nothing else to do.${leftoversNext(leftovers)}`
+      : trashNext(meta.id, leftovers);
     return {
       ...r,
       drive: { fileId: meta.id, name: meta.name, mimeType: meta.mimeType, sizeBytes: meta.size ?? null },
-      trash: { tool: 'trash_file', fileId: meta.id },
+      ...(opts.alreadyTrashed ? {} : { trash: { tool: 'trash_file' as const, fileId: meta.id } }),
       ...(leftovers === undefined ? {} : { inboxLeftovers: leftovers }),
-      next: `Imported. ${r.next} ${trashNext(meta.id, leftovers)}`,
+      next: `${lead} ${r.next} ${tail}`,
     };
   }
 
