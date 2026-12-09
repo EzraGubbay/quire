@@ -352,6 +352,7 @@ test.describe
         headers: bearer(),
         data: {},
       });
+      expect(again.status()).toBe(201);
       expect(((await again.json()) as { id: string }).id).toBe(threadId);
     });
 
