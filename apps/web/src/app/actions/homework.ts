@@ -3,10 +3,10 @@
 import { ASSIGNMENT_STATUSES, QUESTION_STATUSES } from '@quire/shared';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
-import { after } from 'next/server';
 import { z } from 'zod';
-import { indexOwner } from '@/lib/ai/index';
-import { createFolder, createPdfDocument, listFolders } from '@/lib/documents';
+import { ingest } from '@/core/intake/ingest';
+import type { Document } from '@/db/schema';
+import { createFolder, listFolders } from '@/lib/documents';
 import { removeStoredFile } from '@/lib/files';
 import {
   addQuestion,
@@ -19,6 +19,8 @@ import {
   updateAssignment,
   updateQuestion,
 } from '@/lib/homework';
+import { intakeDeps } from '@/lib/intake';
+import { ingestErrorText, requestEffects } from '@/lib/intake-effects';
 import { getProjectBySlug, projectBase } from '@/lib/projects';
 import { requireSession } from '@/lib/require-session';
 
@@ -232,24 +234,32 @@ export async function attachAssignmentPdfAction(
   const folder =
     folders.find((f) => f.name === 'Homework' && !f.parentId) ??
     (await createFolder(project.id, 'Homework', null));
-  let doc: Awaited<ReturnType<typeof createPdfDocument>>;
+  let doc: Document;
   try {
-    doc = await createPdfDocument(project.id, {
-      fileName: file.name,
-      data: new Uint8Array(await file.arrayBuffer()),
-      folderId: folder.id,
-      meta: { title: `${which === 'sheet' ? 'Assignment' : 'Graded'} #${a.number}: ${a.title}` },
-    });
+    const result = await ingest(
+      {
+        projectId: project.id,
+        folderId: folder.id,
+        onDuplicate: 'create',
+        file: {
+          kind: 'pdf',
+          fileName: file.name,
+          data: new Uint8Array(await file.arrayBuffer()),
+          title: `${which === 'sheet' ? 'Assignment' : 'Graded'} #${a.number}: ${a.title}`,
+        },
+      },
+      intakeDeps(requestEffects(project)),
+    );
+    if (result.section !== 'documents') throw new Error('unexpected ingest result');
+    doc = result.document;
   } catch (err) {
-    return { error: `Could not read that PDF: ${(err as Error).message}` };
+    return { error: ingestErrorText(err) };
   }
-  after(() => indexOwner(project.id, 'document', doc.id).catch(() => {}));
   await updateAssignment(
     project.id,
     assignmentId,
     which === 'sheet' ? { sheetDocumentId: doc.id } : { returnedDocumentId: doc.id },
   );
   revalidatePath(`${projectBase(project)}/homework/${assignmentId}`);
-  revalidatePath(`${projectBase(project)}/documents`);
   return { ok: true };
 }
