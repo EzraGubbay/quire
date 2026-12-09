@@ -28,6 +28,31 @@ export const slidesStamp = (doc: Pick<Document, 'fileSize'>) =>
   `${SLIDES_CACHE_VERSION}:${doc.fileSize ?? 0}`;
 const STAMP_FILE = '.stamp';
 
+/** How long a page that rendered blank is remembered, so repeat calls skip its 1-3 s re-render. */
+export const BLANK_TTL_MS = 10 * 60_000;
+const BLANK_MAX = 1000;
+// Negative cache, per process, keyed `<cache dir>#<page>`. Insertion order doubles as age: the oldest goes first.
+const blankUntil = new Map<string, number>();
+const blankKey = (dir: string, pageNo: number) => `${dir}#${pageNo}`;
+const isBlankCached = (dir: string, pageNo: number): boolean => {
+  const key = blankKey(dir, pageNo);
+  const until = blankUntil.get(key);
+  if (until === undefined) return false;
+  if (until <= Date.now()) {
+    blankUntil.delete(key);
+    return false;
+  }
+  return true;
+};
+const markBlank = (dir: string, pageNo: number) => {
+  const key = blankKey(dir, pageNo);
+  blankUntil.delete(key);
+  blankUntil.set(key, Date.now() + BLANK_TTL_MS);
+  while (blankUntil.size > BLANK_MAX) blankUntil.delete(blankUntil.keys().next().value as string);
+};
+/** Forget every negative-cache entry (tests). */
+export const clearBlankCache = () => blankUntil.clear();
+
 /** Where a document's slide images live: <project>/<doc>.slides/<n>.jpg. */
 const slidesDir = (doc: Pick<Document, 'projectId' | 'id'>) => path.join(doc.projectId, `${doc.id}.slides`);
 
@@ -48,7 +73,15 @@ export async function renderPageImages(
   const stamped = (await readFile(path.join(abs, STAMP_FILE), 'utf8').catch(() => null)) === stamp;
   const existing = stamped ? await readdir(abs).catch(() => [] as string[]) : [];
   const have = existing.filter((f) => /^\d+\.jpg$/.test(f)).length;
-  if (have >= Math.min(want, doc.pageCount ?? want) && have > 0) {
+  // A page that rendered blank recently counts as covered, so a deck with one blank page still hits the fast path.
+  const target = Math.min(want, doc.pageCount ?? want);
+  let blankCovered = 0;
+  if (stamped && Number.isFinite(target) && target < 10_000) {
+    for (let i = 1; i <= target; i++) {
+      if (!existing.includes(`${i}.jpg`) && isBlankCached(dir, i)) blankCovered++;
+    }
+  }
+  if (have + blankCovered >= target && have > 0) {
     return existing
       .filter((f) => /^\d+\.jpg$/.test(f))
       .map((f) => Number(f.replace('.jpg', '')))
@@ -63,6 +96,7 @@ export async function renderPageImages(
     await rm(abs, { recursive: true, force: true });
     await mkdir(abs, { recursive: true });
     await writeFile(path.join(abs, STAMP_FILE), stamp);
+    for (const key of [...blankUntil.keys()]) if (key.startsWith(`${dir}#`)) blankUntil.delete(key);
   }
   const canvas = await loadPdfCanvas();
   const data = await readFile(filePath(doc.filePath));
@@ -76,8 +110,11 @@ export async function renderPageImages(
       out.push({ pageNo: i, path: rel });
       continue;
     }
-    if ((await renderPageTo(pdf, canvas.createCanvas, i, target, maxWidth, opts.quality ?? 80)) === 'blank')
+    if (isBlankCached(dir, i)) continue;
+    if ((await renderPageTo(pdf, canvas.createCanvas, i, target, maxWidth, opts.quality ?? 80)) === 'blank') {
+      markBlank(dir, i);
       continue;
+    }
     out.push({ pageNo: i, path: rel });
   }
   await pdf.destroy();
@@ -230,6 +267,7 @@ export async function renderPages(
     const rel = path.join(dir, `${n}.jpg`);
     const cached = await stat(filePath(rel)).catch(() => null);
     if (cached && cached.size > 0) out.push({ pageNo: n, path: rel });
+    else if (isBlankCached(dir, n)) opts.onBlank?.(n);
     else missing.push(n);
   }
   if (missing.length > 0) {
@@ -251,6 +289,7 @@ export async function renderPages(
           opts.maxBytes,
         );
         if (result === 'blank') {
+          markBlank(dir, n);
           opts.onBlank?.(n);
           continue;
         }

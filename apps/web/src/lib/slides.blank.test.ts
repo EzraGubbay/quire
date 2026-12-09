@@ -1,10 +1,10 @@
 // @vitest-environment node
 import { mkdtempSync, rmSync } from 'node:fs';
-import { mkdir, readdir, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { rawPdf } from './testing/raw-pdf';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { rawPdf, rawPdfPages } from './testing/raw-pdf';
 
 // The blank-render guard: a page that paints but renders flat is never cached and is reported through onBlank.
 const tmp = mkdtempSync(path.join(tmpdir(), 'slides-blank-'));
@@ -13,9 +13,12 @@ afterAll(() => rmSync(tmp, { recursive: true, force: true }));
 
 describe('renderPages blank guard', () => {
   let renderPages: typeof import('./slides').renderPages;
+  let renderPageImages: typeof import('./slides').renderPageImages;
+  let clearBlankCache: typeof import('./slides').clearBlankCache;
   beforeAll(async () => {
-    ({ renderPages } = await import('./slides'));
+    ({ renderPages, renderPageImages, clearBlankCache } = await import('./slides'));
   });
+  beforeEach(() => clearBlankCache());
 
   async function docFor(id: string, content: string) {
     await mkdir(path.join(tmp, id), { recursive: true });
@@ -34,6 +37,33 @@ describe('renderPages blank guard', () => {
     expect(dir).not.toContain('1.jpg');
     await renderPages(doc, [1], { ...opts, onBlank: (n) => blanks.push(n) });
     expect(blanks).toEqual([1, 1]);
+  });
+
+  it('remembers a blank page: a repeat call does not reopen the PDF until the cache is cleared', async () => {
+    const doc = await docFor('negative-cache', '1 g 0 0 720 405 re f');
+    const pdfPath = path.join(tmp, doc.filePath);
+    const bytes = rawPdf('1 g 0 0 720 405 re f');
+    const blanks: number[] = [];
+    await renderPages(doc, [1], { ...opts, onBlank: (n) => blanks.push(n) });
+    await rm(pdfPath);
+    await expect(renderPages(doc, [1], { ...opts, onBlank: (n) => blanks.push(n) })).resolves.toEqual([]);
+    expect(blanks).toEqual([1, 1]);
+    clearBlankCache();
+    await expect(renderPages(doc, [1], opts)).rejects.toThrow();
+    await writeFile(pdfPath, bytes);
+    await renderPages(doc, [1], { ...opts, onBlank: (n) => blanks.push(n) });
+    expect(blanks).toEqual([1, 1, 1]);
+  });
+
+  it('renderPageImages: a deck with a blank page hits the fast path on the second call', async () => {
+    const id = 'deck-blank-page';
+    await mkdir(path.join(tmp, id), { recursive: true });
+    const pdfPath = path.join(tmp, id, `${id}.pdf`);
+    await writeFile(pdfPath, rawPdfPages(['BT /F1 24 Tf 50 200 Td (hello) Tj ET', '1 g 0 0 720 405 re f']));
+    const doc = { projectId: id, id, filePath: path.join(id, `${id}.pdf`), pageCount: 2, fileSize: 1 };
+    expect((await renderPageImages(doc)).map((i) => i.pageNo)).toEqual([1]);
+    await rm(pdfPath);
+    expect((await renderPageImages(doc)).map((i) => i.pageNo)).toEqual([1]);
   });
 
   it('caches a page that paints nothing (legitimately empty)', async () => {
