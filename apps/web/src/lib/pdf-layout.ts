@@ -23,6 +23,8 @@ export interface PdfTextItem {
   mono?: boolean;
   /** The font is Adobe's Symbol, whose characters Word maps into U+F020-F0FF (v2 only). */
   symbol?: boolean;
+  /** The font is a TeX math-italic face, which never writes a real word space (v2 only). */
+  mathItalic?: boolean;
 }
 
 export interface PageLayout {
@@ -821,7 +823,7 @@ function lineGeometry(line: Line, text: string, ctx: PageContext): LayoutLine {
 
 /** Layout v2: the v1 pipeline plus the repairs below (each one is opt-in through `version: 2`). */
 function layoutPageV2(items: PdfTextItem[], withLines = false): PageLayout {
-  const repaired = repairGlyphs(mapSymbolPua(items));
+  const repaired = repairGlyphs(mapSymbolPua(joinMathItalicRuns(items)));
   const fractions = stackFractions(repaired.items);
   return {
     ...layoutLines(rejoinSplits(buildLines(fractions.items)), V2_RULES, fractions.stacked, withLines),
@@ -1027,6 +1029,26 @@ const SYMBOL_PUA_G = /[\uF020-\uF0FF]/g;
 /** Adobe Symbol by its BaseFont name (an optional subset prefix is ignored). Wingdings and the like never match. */
 export const isSymbolFont = (name: string): boolean =>
   /^Symbol(?:MT)?(?:[,-].*)?$/i.test(name.replace(/^[A-Z]{6}\+/, ''));
+
+/**
+ * TeX math italic (Computer Modern / Latin Modern / Euler / txfonts / pxfonts) by its BaseFont name, an optional
+ * subset prefix ignored. These faces add each letter's italic correction as a kern, which pdf.js reads as a
+ * space inside the item (`DSP ACE`); the font never writes a real word space.
+ */
+export const isMathItalicFont = (name: string): boolean =>
+  /^(?:CMMIB?\d+|LMMathItalic\d+-(?:Regular|Bold)|EUR[MB]\d+|[rn]?txmi\w*|[rn]?pxmi\w*|zxmi\w*)$/i.test(
+    name.replace(/^[A-Z]{6}\+/, ''),
+  );
+
+/** One space between two non-space characters, not after a punctuation mark that takes a space (`x, y`). */
+const FAKE_MATH_SPACE = /(?<=[^\s,;:.]) (?=\S)/g;
+
+function joinMathItalicRuns(items: PdfTextItem[]): PdfTextItem[] {
+  if (!items.some((it) => it.mathItalic && it.str.includes(' '))) return items;
+  return items.map((it) =>
+    it.mathItalic && it.str.includes(' ') ? { ...it, str: it.str.replace(FAKE_MATH_SPACE, '') } : it,
+  );
+}
 
 function mapSymbolPua(items: PdfTextItem[]): PdfTextItem[] {
   if (!items.some((it) => it.symbol && SYMBOL_PUA.test(it.str))) return items;

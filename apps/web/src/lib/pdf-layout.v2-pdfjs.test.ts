@@ -192,3 +192,31 @@ describe('layout v2 lines on real pdf.js output', () => {
     }
   });
 });
+
+describe('layout v2: TeX math italic kerns through pdf.js', () => {
+  it('joins a letter pair that pdf.js split with a fake space inside a math-italic font', async () => {
+    // Two runs of one font with a 0.14 em gap between them (an italic-correction kern).
+    const bytes = tinyPdf([{ runs: [run('mi', 72, 'N'), run('mi', 72 + 5 + 1.4, 'P')] }], {
+      fonts: { mi: { fontName: 'ABCDEF+CMMI10' } },
+    });
+    const doc = await openPdf(bytes);
+    try {
+      const page = await doc.getPage(1);
+      const content = await page.getTextContent();
+      const strs = (content.items as { str: string }[]).map((it) => it.str).filter((t) => t !== '');
+      // Records the mechanism: pdf.js puts a space inside the item, or splits it into two items.
+      expect(strs.join('|')).toMatch(/^(N P|N\|P)$/);
+      await page.getOperatorList();
+      const fontNames: Record<string, string | undefined> = {};
+      for (const it of content.items as { fontName: string }[]) {
+        fontNames[it.fontName] = page.commonObjs.has(it.fontName)
+          ? page.commonObjs.get(it.fontName).name
+          : undefined;
+      }
+      const v2 = layoutItems(content.items, { version: 2, styles: content.styles, fontNames });
+      expect(v2.text).toBe('NP');
+    } finally {
+      await doc.destroy();
+    }
+  });
+});

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isSymbolFont, layoutPage, type PdfTextItem } from './pdf-layout';
+import { isMathItalicFont, isSymbolFont, layoutPage, type PdfTextItem } from './pdf-layout';
 
 // Hand-built pdf.js text items for the opt-in layout v2. Every glyph is half an em wide unless `width` is given.
 type Spec = {
@@ -8,6 +8,7 @@ type Spec = {
   font?: string;
   mono?: boolean;
   symbol?: boolean;
+  mathItalic?: boolean;
   width?: number;
   eol?: boolean;
 };
@@ -24,6 +25,7 @@ const make = (str: string, x: number, y: number, o: Spec = {}): PdfTextItem => {
     eol: o.eol ?? false,
     ...(o.mono ? { mono: true } : {}),
     ...(o.symbol ? { symbol: true } : {}),
+    ...(o.mathItalic ? { mathItalic: true } : {}),
   };
 };
 const v1 = (items: PdfTextItem[]) => layoutPage(items);
@@ -638,5 +640,38 @@ describe('layout v2: lines with geometry (opt-in)', () => {
       const page = withLines(items);
       expect(page.lines?.map((l) => l.text).join('\n')).toBe(page.text);
     }
+  });
+});
+
+describe('layout v2: TeX math italic runs', () => {
+  const text = (str: string, mathItalic = true) => [make(str, 72, 700, { mathItalic, eol: true })];
+
+  it('recognises math-italic BaseFont names', () => {
+    for (const n of [
+      'ABCDEF+CMMI10',
+      'CMMIB10',
+      'ABCDEF+LMMathItalic10-Regular',
+      'EURM10',
+      'txmiaX',
+      'pxmiaX',
+    ])
+      expect(isMathItalicFont(n)).toBe(true);
+    for (const n of ['CMR10', 'ABCDEF+Symbol', 'Times-Roman', '']) expect(isMathItalicFont(n)).toBe(false);
+  });
+
+  it('removes the fake spaces pdf.js puts inside a math-italic item', () => {
+    expect(v2(text('DSP ACE')).text).toBe('DSPACE');
+    expect(v2(text('DT IM E')).text).toBe('DTIME');
+    expect(v2(text('P oly')).text).toBe('Poly');
+    expect(v2(text('N P')).text).toBe('NP');
+  });
+
+  it('keeps the space after a punctuation mark', () => {
+    expect(v2(text('x, y')).text).toBe('x, y');
+  });
+
+  it('changes nothing when the flag is off, and v1 ignores it', () => {
+    expect(v2(text('DSP ACE', false)).text).toBe('DSP ACE');
+    expect(v1(text('DSP ACE')).text).toBe('DSP ACE');
   });
 });

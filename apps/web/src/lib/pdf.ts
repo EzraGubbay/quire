@@ -2,7 +2,14 @@
 import type { PdfV2Source } from '@/core/extraction/job';
 import type { FigurePlacement } from '@/core/extraction/pdf-v2';
 import { openPdf } from '@/core/pdf/open';
-import { isSymbolFont, type LayoutLine, layoutPage, MATH_HEAVY_SCORE, type PdfTextItem } from './pdf-layout';
+import {
+  isMathItalicFont,
+  isSymbolFont,
+  type LayoutLine,
+  layoutPage,
+  MATH_HEAVY_SCORE,
+  type PdfTextItem,
+} from './pdf-layout';
 
 export interface ExtractedPdf {
   pageCount: number;
@@ -104,6 +111,7 @@ export function layoutItems(
         ? {
             mono: opts.styles?.[it.fontName ?? '']?.fontFamily === 'monospace',
             ...(isSymbolFont(opts.fontNames?.[it.fontName ?? ''] ?? '') ? { symbol: true } : {}),
+            ...(isMathItalicFont(opts.fontNames?.[it.fontName ?? ''] ?? '') ? { mathItalic: true } : {}),
           }
         : {}),
     });
