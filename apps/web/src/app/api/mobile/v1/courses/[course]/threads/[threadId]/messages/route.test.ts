@@ -21,7 +21,8 @@ const startChatTurn = vi.fn(
 );
 vi.mock('@/lib/chat-turn', () => ({ startChatTurn }));
 
-const { POST } = await import('./route');
+const { GET, POST } = await import('./route');
+const { getThread } = await import('@/lib/chat');
 
 // POST's declared type includes undefined (lookup's union); every path returns a Response.
 const call = async (body: unknown, headers: Record<string, string> = {}) =>
@@ -125,5 +126,37 @@ describe('turn outcomes', () => {
     const res = await call({ question: 'q' }, { 'idempotency-key': 'k' });
     expect(res.status).toBe(200);
     expect(res.headers.get('idempotent-replayed')).toBeNull();
+  });
+});
+
+describe('malformed threadId', () => {
+  const req = (method: string) =>
+    new Request('http://localhost/x', {
+      method,
+      headers: { authorization: 'Bearer t', 'content-type': 'application/json' },
+      ...(method === 'POST' ? { body: JSON.stringify({ question: 'q' }) } : {}),
+    });
+  const run = (method: 'GET' | 'POST', threadId: string) =>
+    ((method === 'GET' ? GET : POST) as (r: Request, c: unknown) => Promise<Response>)(req(method), {
+      params: Promise.resolve({ course: course.slug, threadId }),
+    });
+
+  beforeEach(() => vi.mocked(getThread).mockClear());
+
+  it.each([
+    ['GET', 'abc'],
+    ['POST', 'abc'],
+    ['GET', '33333333-3333-4333-8333-33333333333'],
+    ['POST', '33333333-3333-4333-8333-33333333333'],
+  ] as const)('%s %s is 404 without touching the database', async (method, id) => {
+    const e = await expectError(await run(method, id), 404, 'not_found', false);
+    expect(e.message).toBe('Thread not found');
+    expect(getThread).not.toHaveBeenCalled();
+    expect(startChatTurn).not.toHaveBeenCalled();
+  });
+
+  it('accepts an uppercase uuid', async () => {
+    await run('GET', thread.id.toUpperCase());
+    expect(getThread).toHaveBeenCalledWith(course.id, thread.id.toUpperCase());
   });
 });
