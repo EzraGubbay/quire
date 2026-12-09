@@ -4,6 +4,8 @@ import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { Readable } from 'node:stream';
 import archiver from 'archiver';
+import { contentDisposition } from '@/core/http/file-response';
+import { documentMarkdown } from '@/core/markdown/document';
 import { assertRouteCaller } from '@/lib/assert-caller';
 import { listDocuments, listFolders } from '@/lib/documents';
 import { filePath } from '@/lib/files';
@@ -57,7 +59,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ slug: string }>
     } else if (d.kind === 'markdown') {
       entries.push({
         name: dedupe(`${dir}${safeZipName(d.title)}.md`),
-        body: `# ${d.title}\n\n${d.markdownBody ?? ''}`,
+        body: documentMarkdown(d.title, d.markdownBody),
       });
     }
   }
@@ -78,7 +80,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ slug: string }>
   return new Response(Readable.toWeb(archive) as ReadableStream, {
     headers: {
       'content-type': 'application/zip',
-      'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(zipName)}`,
+      'content-disposition': contentDisposition('attachment', zipName),
       'cache-control': 'private, no-store',
     },
   });

@@ -4,6 +4,7 @@
 import { mkdir, mkdtemp, rm, utimes, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { inflateRawSync } from 'node:zlib';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 
 const tmp = await mkdtemp(path.join(os.tmpdir(), 'quire-byte-routes-'));
@@ -21,6 +22,8 @@ vi.mock('@/lib/projects', () => ({
 const getArtifact = vi.fn();
 const getRun = vi.fn();
 vi.mock('@/lib/experiments', () => ({ getArtifact, getRun }));
+const listDocuments = vi.fn();
+vi.mock('@/lib/documents', () => ({ listDocuments, listFolders: vi.fn(async () => []) }));
 const getTest = vi.fn();
 vi.mock('@/lib/tests', () => ({ getTest }));
 vi.mock('@/db/client', () => {
@@ -34,6 +37,7 @@ const artifactRoute = await import('@/app/api/projects/[slug]/artifacts/[artifac
 const assignmentRoute = await import(
   '@/app/api/projects/[slug]/assignments/[assignmentId]/files/[fileId]/route'
 );
+const zipRoute = await import('@/app/api/projects/[slug]/documents/zip/route');
 const testPdfRoute = await import('@/app/api/projects/[slug]/tests/[testId]/pdf/route');
 
 const MTIME = new Date('2026-01-01T00:00:00.000Z');
@@ -199,5 +203,34 @@ describe('test pdf disposition', () => {
     );
     expect(res.headers.get('content-disposition')).toContain('inline; filename="Midterm  1.pdf"');
     expect(res.headers.get('cache-control')).toBe('private, max-age=3600');
+  });
+});
+
+describe('documents zip route', () => {
+  it('uses the shared disposition and the shared markdown builder', async () => {
+    listDocuments.mockResolvedValue([
+      {
+        id: 'd1',
+        kind: 'markdown',
+        title: 'Title',
+        markdownBody: 'body',
+        filePath: null,
+        originalPath: null,
+        folderId: null,
+      },
+    ]);
+    const res = await zipRoute.GET(get('/api/projects/algo/documents/zip'), ctx({ slug: 'algo' }));
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-disposition')).toBe(
+      'attachment; filename="Algo.zip"; filename*=UTF-8\'\'Algo.zip',
+    );
+    const zip = await bytes(res);
+    // Single entry: local header is 30 bytes + name + extra, followed by the raw deflate stream.
+    const nameLen = zip.readUInt16LE(26);
+    const extraLen = zip.readUInt16LE(28);
+    const start = 30 + nameLen + extraLen;
+    const text = zip.readUInt16LE(8) === 0 ? zip.subarray(start) : inflateRawSync(zip.subarray(start));
+    expect(zip.subarray(30, 30 + nameLen).toString()).toBe('Title.md');
+    expect(text.toString().startsWith('# Title\n\nbody')).toBe(true);
   });
 });
