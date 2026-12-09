@@ -69,7 +69,7 @@ export const pairLimiter = new FailureLimiter(5, 10 * 60 * 1000, { globalMax: 50
 
 /** First four hextets of an IPv6 address, lower-cased, as a /64 key. Caller has checked `isIP(ip) === 6`. */
 function ipv6Prefix64(ip: string): string {
-  const bare = ip.split('%')[0].toLowerCase();
+  const bare = (ip.split('%')[0] ?? ip).toLowerCase();
   const [head, tail] = bare.split('::');
   const headParts = head ? head.split(':') : [];
   const tailParts = tail === undefined ? [] : tail ? tail.split(':') : [];
