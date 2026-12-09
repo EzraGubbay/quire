@@ -42,8 +42,8 @@ test('chat: ask reuses the last chat, doc mentions, per-document chats, retry an
   await askDoc.click();
   await expect(dialog.getByTestId('chat-message').nth(1)).toContainText('Mock answer', { timeout: 20_000 });
   await expect(dialog.getByLabel('Chat', { exact: true })).toContainText('What does this document say');
-  // New chat from the panel is lazy: it shows an empty, unsaved chat (placeholder + the saved one) without
-  // creating a row, so reopening the panel lists only the saved chat.
+  // New chat from the panel shows an empty, unsaved chat (placeholder + the saved one). The list hides
+  // empty rows, so reopening lists only the saved chat; ask-slideover.test.tsx proves no row is created.
   await dialog.getByRole('button', { name: 'New chat' }).click();
   await expect(dialog.getByTestId('chat-message')).toHaveCount(0);
   await expect(dialog.getByLabel('Chat', { exact: true }).locator('option')).toHaveCount(2);
@@ -67,7 +67,7 @@ test('chat: ask reuses the last chat, doc mentions, per-document chats, retry an
   await page.getByRole('button', { name: /^All documents/ }).click();
   await page.getByRole('link', { name: 'Chats about Routing summary' }).click();
   await page.waitForURL(/\/chat\?doc=/);
-  // One saved chat: the Ask panel's New chat above never created a row.
+  // One listed chat: empty rows are hidden from the list (laziness itself is covered by ask-slideover.test.tsx).
   await expect(page.locator('[class*="itemTitle"]')).toHaveCount(1);
   await page.getByRole('button', { name: 'New chat' }).click();
   await page.waitForURL(/\/chat\/[0-9a-f-]{36}$/);
