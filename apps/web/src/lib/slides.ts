@@ -1,7 +1,7 @@
 // Renders a PDF's pages to JPEG files for vision input, with pdf.js (legacy build) and @napi-rs/canvas.
 // pdf.js is opened through openPdf (bundled fonts, CMaps, wasm) and the canvas through loadPdfCanvas (one copy).
 import { randomUUID } from 'node:crypto';
-import { mkdir, readdir, readFile, rename, rm, stat } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { openPdf } from '@/core/pdf/open';
 import type { Document } from '@/db/schema';
@@ -18,6 +18,16 @@ export interface SlideImage {
 /** Token cost of one image at detail "high" after scaling to ~1280 px wide (6 tiles × 170 + 85). */
 export const IMAGE_TOKENS_HIGH = 1105;
 
+/** Bump to drop every cached `.slides` render (e.g. after a rendering fix); decks re-render lazily on next use. */
+export const SLIDES_CACHE_VERSION = 2;
+/** Cache-name prefix of the MCP page-image cache (`<doc>.<prefix>-<fileSize>`); one source for it and the GC. */
+export const MCP_IMAGE_CACHE = 'mcp3';
+
+/** Identifies what a `.slides` dir was rendered from: the render version and the PDF's size (replaced PDF => stale). */
+export const slidesStamp = (doc: Pick<Document, 'fileSize'>) =>
+  `${SLIDES_CACHE_VERSION}:${doc.fileSize ?? 0}`;
+const STAMP_FILE = '.stamp';
+
 /** Where a document's slide images live: <project>/<doc>.slides/<n>.jpg. */
 const slidesDir = (doc: Pick<Document, 'projectId' | 'id'>) => path.join(doc.projectId, `${doc.id}.slides`);
 
@@ -26,7 +36,7 @@ const slidesDir = (doc: Pick<Document, 'projectId' | 'id'>) => path.join(doc.pro
  * capped so a slide costs about one high-detail image's worth of tokens.
  */
 export async function renderPageImages(
-  doc: Pick<Document, 'projectId' | 'id' | 'filePath' | 'pageCount'>,
+  doc: Pick<Document, 'projectId' | 'id' | 'filePath' | 'pageCount' | 'fileSize'>,
   opts: { maxWidth?: number; quality?: number; maxPages?: number } = {},
 ): Promise<SlideImage[]> {
   if (!doc.filePath) return [];
@@ -34,7 +44,9 @@ export async function renderPageImages(
   const dir = slidesDir(doc);
   const abs = filePath(dir);
   const want = Math.min(doc.pageCount ?? Number.MAX_SAFE_INTEGER, opts.maxPages ?? 200);
-  const existing = await readdir(abs).catch(() => [] as string[]);
+  const stamp = slidesStamp(doc);
+  const stamped = (await readFile(path.join(abs, STAMP_FILE), 'utf8').catch(() => null)) === stamp;
+  const existing = stamped ? await readdir(abs).catch(() => [] as string[]) : [];
   const have = existing.filter((f) => /^\d+\.jpg$/.test(f)).length;
   if (have >= Math.min(want, doc.pageCount ?? want) && have > 0) {
     return existing
@@ -44,7 +56,14 @@ export async function renderPageImages(
       .slice(0, want)
       .map((n) => ({ pageNo: n, path: path.join(dir, `${n}.jpg`) }));
   }
-  await mkdir(abs, { recursive: true });
+  // A missing or different stamp means the dir predates a render fix or belongs to a replaced PDF: wipe it, then
+  // write the stamp before rendering so an interrupted render resumes page by page. Two concurrent calls on one
+  // stale deck may race (one wipes while the other writes); worst case a page is missing for that call.
+  if (!stamped) {
+    await rm(abs, { recursive: true, force: true });
+    await mkdir(abs, { recursive: true });
+    await writeFile(path.join(abs, STAMP_FILE), stamp);
+  }
   const canvas = await loadPdfCanvas();
   const data = await readFile(filePath(doc.filePath));
   const pdf = await openPdf(data, { canvasFactory: canvas.CanvasFactory });
