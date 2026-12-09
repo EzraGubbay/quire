@@ -1,6 +1,6 @@
-import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
-import { Readable } from 'node:stream';
+import { respondWithFile } from '@/core/http/file-response';
+import { safeFileName } from '@/core/text/names';
 import { assertRouteCaller } from '@/lib/assert-caller';
 import { filePath } from '@/lib/files';
 import { getProjectBySlug } from '@/lib/projects';
@@ -21,13 +21,14 @@ export async function GET(req: Request, ctx: { params: Promise<{ slug: string; t
   const info = await stat(abs).catch(() => null);
   if (!info) return new Response('File missing', { status: 404 });
   const disposition = new URL(req.url).searchParams.get('download') ? 'attachment' : 'inline';
-  const name = encodeURIComponent(t.title.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'test');
-  return new Response(Readable.toWeb(createReadStream(abs)) as ReadableStream, {
-    headers: {
-      'content-type': 'application/pdf',
-      'content-length': String(info.size),
-      'content-disposition': `${disposition}; filename*=UTF-8''${name}.pdf`,
-      'cache-control': 'private, max-age=3600',
-    },
+  return respondWithFile({
+    req,
+    body: { absPath: abs, size: info.size, mtimeMs: info.mtimeMs },
+    contentType: 'application/pdf',
+    fileName: `${safeFileName(t.title, 'test')}.pdf`,
+    disposition,
+    cacheControl: 'private, max-age=3600',
   });
 }
+
+export const HEAD = GET;

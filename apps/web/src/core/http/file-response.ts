@@ -4,7 +4,7 @@
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { Readable } from 'node:stream';
-import { asciiFileName, wellFormed } from '@/core/text/names';
+import { asciiFileName, capFileName, wellFormed } from '@/core/text/names';
 
 export type RangeResult =
   | { kind: 'none' } // no/ignored Range header → serve the full body with 200
@@ -57,12 +57,33 @@ const encodeRfc5987 = (s: string): string =>
 
 /**
  * `inline|attachment; filename="<ascii fallback>"; filename*=UTF-8''<pct-encoded>` (RFC 6266 Appendix D).
- * A lone surrogate in the name becomes U+FFFD, so this never throws.
+ * A lone surrogate in the name becomes U+FFFD, so this never throws. The name is capped at 180 code points
+ * (extension kept) so both parameters stay small.
  */
 export const contentDisposition = (disposition: 'inline' | 'attachment', fileName: string): string => {
-  const name = wellFormed(fileName);
+  const name = capFileName(wellFormed(fileName));
   return `${disposition}; filename="${asciiFileName(name)}"; filename*=UTF-8''${encodeRfc5987(name)}`;
 };
+
+/**
+ * The file name a Content-Disposition header carries, or undefined. Prefers RFC 5987 `filename*` (percent-decoded;
+ * a malformed escape falls back to the plain parameter), then a quoted or token `filename=`. Trimmed.
+ */
+export function dispositionFileName(header: string | null | undefined): string | undefined {
+  if (!header) return undefined;
+  const star = /(?:^|[;\s])filename\*\s*=\s*[^';]*'[^';]*'([^;]*)/i.exec(header)?.[1]?.trim();
+  if (star) {
+    try {
+      const decoded = decodeURIComponent(star).trim();
+      if (decoded) return decoded;
+    } catch {
+      // malformed percent-escape: use the plain parameter
+    }
+  }
+  const m = /(?:^|[;\s])filename\s*=\s*(?:"((?:[^"\\]|\\.)*)"|([^;\s]+))/i.exec(header);
+  const plain = (m?.[1] !== undefined ? m[1].replace(/\\(.)/g, '$1') : m?.[2])?.trim();
+  return plain || undefined;
+}
 
 /** A file the caller has already stat'ed, or an in-memory body. */
 export type FileBody = { absPath: string; size: number; mtimeMs: number } | { bytes: Uint8Array };

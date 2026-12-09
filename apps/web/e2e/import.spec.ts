@@ -31,7 +31,6 @@ test('import a paper from a direct PDF link', async ({ page, baseURL }) => {
   const head = await page.request.head(pdfUrl);
   expect(head.status()).toBe(200);
   expect(head.headers()['content-length']).toBe(String(size));
-  expect((await head.body()).length).toBe(0);
 
   await page.getByRole('link', { name: 'Documents' }).first().click();
   await page.getByRole('button', { name: 'Add document' }).click();

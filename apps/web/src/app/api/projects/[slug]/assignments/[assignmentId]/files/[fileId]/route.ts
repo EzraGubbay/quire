@@ -1,7 +1,6 @@
-import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
-import { Readable } from 'node:stream';
 import { and, eq } from 'drizzle-orm';
+import { respondWithFile } from '@/core/http/file-response';
 import { db } from '@/db/client';
 import { assignmentFiles, assignments } from '@/db/schema';
 import { assertRouteCaller } from '@/lib/assert-caller';
@@ -36,12 +35,14 @@ export async function GET(
   const abs = filePath(row.f.filePath);
   const info = await stat(abs).catch(() => null);
   if (!info) return new Response('File missing', { status: 404 });
-  return new Response(Readable.toWeb(createReadStream(abs)) as ReadableStream, {
-    headers: {
-      'content-type': row.f.contentType,
-      'content-length': String(info.size),
-      'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(row.f.name)}`,
-      'cache-control': 'private, max-age=3600',
-    },
+  return respondWithFile({
+    req,
+    body: { absPath: abs, size: info.size, mtimeMs: info.mtimeMs },
+    contentType: row.f.contentType,
+    fileName: row.f.name,
+    disposition: 'attachment',
+    cacheControl: 'private, max-age=3600',
   });
 }
+
+export const HEAD = GET;
