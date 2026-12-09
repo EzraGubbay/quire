@@ -1,6 +1,6 @@
 // Turning a pasted reference (arXiv id/URL, DOI, direct PDF URL) into metadata and PDF bytes.
 import { XMLParser } from 'fast-xml-parser';
-import { dispositionFileName } from '@/core/http/file-response';
+import { dispositionFileName } from '@/core/http/disposition';
 
 export type Reference =
   | { kind: 'arxiv'; id: string }
