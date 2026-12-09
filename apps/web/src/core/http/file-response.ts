@@ -65,6 +65,26 @@ export const contentDisposition = (disposition: 'inline' | 'attachment', fileNam
   return `${disposition}; filename="${asciiFileName(name)}"; filename*=UTF-8''${encodeRfc5987(name)}`;
 };
 
+/**
+ * The file name a Content-Disposition header carries, or undefined. Prefers RFC 5987 `filename*` (percent-decoded;
+ * a malformed escape falls back to the plain parameter), then a quoted or token `filename=`. Trimmed.
+ */
+export function dispositionFileName(header: string | null | undefined): string | undefined {
+  if (!header) return undefined;
+  const star = /(?:^|[;\s])filename\*\s*=\s*[^';]*'[^';]*'([^;]*)/i.exec(header)?.[1]?.trim();
+  if (star) {
+    try {
+      const decoded = decodeURIComponent(star).trim();
+      if (decoded) return decoded;
+    } catch {
+      // malformed percent-escape: use the plain parameter
+    }
+  }
+  const m = /(?:^|[;\s])filename\s*=\s*(?:"((?:[^"\\]|\\.)*)"|([^;\s]+))/i.exec(header);
+  const plain = (m?.[1] !== undefined ? m[1].replace(/\\(.)/g, '$1') : m?.[2])?.trim();
+  return plain || undefined;
+}
+
 /** A file the caller has already stat'ed, or an in-memory body. */
 export type FileBody = { absPath: string; size: number; mtimeMs: number } | { bytes: Uint8Array };
 
