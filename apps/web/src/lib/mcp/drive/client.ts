@@ -71,7 +71,7 @@ export interface DriveClient {
   getMeta(fileId: string): Promise<DriveMeta>;
   download(fileId: string, maxBytes: number): Promise<Uint8Array>;
   exportMarkdown(fileId: string, maxBytes: number): Promise<Uint8Array>;
-  listInbox(): Promise<DriveMeta[]>;
+  listInbox(opts?: { maxPages?: number; timeoutMs?: number }): Promise<DriveMeta[]>;
 }
 
 function toMeta(raw: unknown): DriveMeta {
@@ -192,10 +192,10 @@ export function driveClient(
       const qs = new URLSearchParams({ mimeType: 'text/markdown' });
       return readCapped(await get(`${fileUrl(fileId, '/export')}?${qs}`, DOWNLOAD_TIMEOUT_MS), maxBytes);
     },
-    async listInbox() {
+    async listInbox({ maxPages = MAX_LIST_PAGES, timeoutMs = META_TIMEOUT_MS } = {}) {
       const out: DriveMeta[] = [];
       let pageToken: string | undefined;
-      for (let page = 0; page < MAX_LIST_PAGES; page++) {
+      for (let page = 0; page < maxPages; page++) {
         const qs = new URLSearchParams({
           q: `'${config.inboxFolderId}' in parents and trashed=false`,
           fields: `nextPageToken,files(${META_FIELDS})`,
@@ -205,7 +205,7 @@ export function driveClient(
           includeItemsFromAllDrives: 'true',
         });
         if (pageToken) qs.set('pageToken', pageToken);
-        const res = await get(`${API}/files?${qs}`, META_TIMEOUT_MS);
+        const res = await get(`${API}/files?${qs}`, timeoutMs);
         const j = (await res.json().catch(() => null)) as {
           files?: unknown[];
           nextPageToken?: string;

@@ -32,6 +32,8 @@ export interface DriveDeps {
   client?: DriveClient;
   now?: () => number;
   deadlineMs?: number;
+  /** Bound on the best-effort leftover count after an import (default 3 s). */
+  leftoversTimeoutMs?: number;
 }
 
 export type DriveImportResult = Omit<UploadResult, 'status'> & {
@@ -41,6 +43,7 @@ export type DriveImportResult = Omit<UploadResult, 'status'> & {
   inboxLeftovers?: number;
 };
 
+const LEFTOVERS_TIMEOUT_MS = 3_000;
 const MB = 1024 * 1024;
 const fmtMb = (n: number) => `${(n / MB).toFixed(1)} MB`;
 const capMb = (n: number) => `${Math.round(n / MB)} MB`;
@@ -60,6 +63,7 @@ function resolveDeps(deps: DriveDeps): {
   config: EnabledDriveConfig;
   client: DriveClient;
   now: () => number;
+  leftoversTimeoutMs: number;
 } {
   const config =
     deps.config ??
@@ -68,7 +72,12 @@ function resolveDeps(deps: DriveDeps): {
       if (!c.enabled) throw new Error('The Drive inbox is not configured on this Quire server.');
       return c;
     })();
-  return { config, client: deps.client ?? sharedClient(config), now: deps.now ?? Date.now };
+  return {
+    config,
+    client: deps.client ?? sharedClient(config),
+    now: deps.now ?? Date.now,
+    leftoversTimeoutMs: deps.leftoversTimeoutMs ?? LEFTOVERS_TIMEOUT_MS,
+  };
 }
 
 // ---- in-process record of what was imported (Markdown/Google Docs have no hash to match on) ----
@@ -129,7 +138,7 @@ export async function importFromDrive(
   // Course and folder problems are reported before any Drive call.
   const project = await resolveUploadCourse(args.course);
   const folder = await resolveFolder(project, args.section, args.folder);
-  const { config, client, now } = resolveDeps(deps);
+  const { config, client, now, leftoversTimeoutMs } = resolveDeps(deps);
   const deadlineMs = deps.deadlineMs ?? uploadLimits().deadlineMs;
   const section = args.section;
 
@@ -243,10 +252,23 @@ export async function importFromDrive(
       recordImport(meta.id, { courseSlug: p.slug, section: r.section, id, title: r.title }, at);
     }
     let leftovers: number | undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      leftovers = (await client.listInbox()).filter((f) => f.id !== meta.id).length;
+      // Best effort and bounded: one page, and never longer than the timeout, so a slow listing cannot
+      // turn a finished import into `processing`.
+      const listing = client.listInbox({ maxPages: 1, timeoutMs: leftoversTimeoutMs });
+      listing.catch(() => {}); // a listing that loses the race must not be an unhandled rejection
+      const files = await Promise.race([
+        listing,
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new Error('timeout')), leftoversTimeoutMs);
+        }),
+      ]);
+      leftovers = files.filter((f) => f.id !== meta.id).length;
     } catch {
-      leftovers = undefined; // best effort
+      leftovers = undefined;
+    } finally {
+      clearTimeout(timer);
     }
     const lead = r.status === 'duplicate' ? 'Already in Quire.' : 'Imported.';
     const tail = opts.alreadyTrashed

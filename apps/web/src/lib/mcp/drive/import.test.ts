@@ -357,6 +357,13 @@ describe('result shape', () => {
     expect(r.next).toContain(`trash_file {fileId:"${FID}"}`);
     expect(r.next).toContain('1 other file(s) are still in the Quire Inbox');
   });
+  it('a hanging Inbox listing does not delay a finished import', async () => {
+    const c = fakeClient(meta(), { listInbox: vi.fn(() => new Promise<DriveMeta[]>(() => {})) });
+    const r = await run({}, c, { leftoversTimeoutMs: 10, deadlineMs: 5_000 });
+    expect(r.status).toBe('created');
+    expect('inboxLeftovers' in r).toBe(false);
+    expect(c.listInbox).toHaveBeenCalledWith(expect.objectContaining({ maxPages: 1 }));
+  });
   it('omits inboxLeftovers when the listing fails, and still succeeds', async () => {
     const c = fakeClient(meta(), {
       listInbox: vi.fn(async () => {

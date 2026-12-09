@@ -169,6 +169,14 @@ describe('listInbox', () => {
   });
 });
 
+describe('listInbox bounds', () => {
+  it('maxPages: 1 makes one request even when a next page exists', async () => {
+    const { client, fetch } = setup(() => jsonRes({ files: [{ id: 'f' }], nextPageToken: 'more' }));
+    expect(await client.listInbox({ maxPages: 1 })).toHaveLength(1);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('classifyDriveFile', () => {
   it.each([
     ['application/pdf', 'a.pdf', 'pdf'],
