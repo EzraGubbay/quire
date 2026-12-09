@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isMathItalicFont, isSymbolFont, layoutPage, resolveLevels, type PdfTextItem } from './pdf-layout';
+import { isMathItalicFont, isSymbolFont, layoutPage, type PdfTextItem, resolveLevels } from './pdf-layout';
 
 // Hand-built pdf.js text items for the opt-in layout v2. Every glyph is half an em wide unless `width` is given.
 type Spec = {
