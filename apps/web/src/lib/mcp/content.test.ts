@@ -71,6 +71,31 @@ describe('buildTextResult', () => {
     expect(r.text.length).toBeLessThan(1300);
   });
 
+  it('names the left-out pages in the header, near the top', () => {
+    const r = buildTextResult({
+      ...base,
+      pageCount: 6,
+      pageTexts: () => 'z'.repeat(5000),
+      wanted: [1, 2, 3, 4, 5, 6],
+      budget: 12_000,
+    });
+    expect(r.remaining).toEqual([3, 4, 5, 6]);
+    const line2 = r.text.split('\n')[1] as string;
+    expect(line2).toContain('NOT shown (text budget): pages 3-6; call get_file again with pages="3-6"');
+    expect(r.text.indexOf('NOT shown')).toBeLessThan(400);
+    expect(r.text).toContain('[More pages: pages 3-6 left out for the text budget.');
+  });
+
+  it('adds no left-out note when everything fits', () => {
+    const r = buildTextResult({ ...base, pageTexts: () => 'short', wanted: [1, 2, 3, 4, 5] });
+    expect(r.text).not.toContain('NOT shown');
+  });
+
+  it('names a cut page in the header', () => {
+    const r = buildTextResult({ ...base, pageTexts: () => 'y'.repeat(5000), wanted: [2, 3], budget: 1000 });
+    expect(r.text.split('\n')[1]).toContain('page 2 cut at 1000 characters');
+  });
+
   it('cuts a single page larger than the budget instead of returning nothing', () => {
     const r = buildTextResult({ ...base, pageTexts: () => 'y'.repeat(5000), wanted: [2, 3], budget: 1000 });
     expect(r.shown).toEqual([2]);
