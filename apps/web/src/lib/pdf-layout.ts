@@ -516,7 +516,67 @@ function tokenize(ordered: Item[], line: Line, stats: Stats, rules: Rules = V1_R
  * W7 (a number after left-to-right text continues it), N1/N2 (neutrals take the direction both neighbours
  * agree on — numbers count as R — else the base direction). Mutates the classes of `seq`.
  */
-function resolveLevels(seq: Seq[], base: Dir): number[] {
+/** UAX#9 BD16: bracket pairs stop being tracked past this nesting depth. */
+const MAX_BRACKET_DEPTH = 63;
+
+/**
+ * UAX#9 N0 at token granularity: a pair of single-character brackets takes the embedding direction when a strong
+ * token inside matches it (a number counts as right-to-left); when only the opposite direction is inside, it
+ * takes that direction if the strong token before the pair is opposite too, else the embedding direction.
+ * Only for lines written in logical order: in visual order the characters are bracket *shapes*, so pairing
+ * them there is ambiguous.
+ */
+function resolveBrackets(seq: Seq[], base: Dir): void {
+  const opposite: Dir = base === 'L' ? 'R' : 'L';
+  const strongOf = (t: Seq): Dir | undefined =>
+    t.cls === 'L' ? 'L' : t.cls === 'R' || t.cls === 'EN' ? 'R' : undefined;
+  const isBracket = (t: Seq): boolean => t.cls === 'N' && t.text.length === 1 && BRACKET.test(t.text);
+  const stack: { ch: string; at: number }[] = [];
+  const pairs: [number, number][] = [];
+  for (let i = 0; i < seq.length; i++) {
+    const t = seq[i] as Seq;
+    if (!isBracket(t)) continue;
+    if (t.text === '(' || t.text === '[' || t.text === '{') {
+      if (stack.length >= MAX_BRACKET_DEPTH) break;
+      stack.push({ ch: t.text, at: i });
+      continue;
+    }
+    for (let k = stack.length - 1; k >= 0; k--) {
+      if ((stack[k] as { ch: string }).ch === MIRROR[t.text]) {
+        pairs.push([(stack[k] as { at: number }).at, i]);
+        stack.length = k;
+        break;
+      }
+    }
+  }
+  pairs.sort((a, b) => a[0] - b[0]);
+  for (const [open, close] of pairs) {
+    let embedding = false;
+    let other = false;
+    for (let i = open + 1; i < close; i++) {
+      const d = strongOf(seq[i] as Seq);
+      if (d === base) embedding = true;
+      else if (d === opposite) other = true;
+    }
+    let dir: Dir;
+    if (embedding) dir = base;
+    else if (other) {
+      let context: Dir = base;
+      for (let i = open - 1; i >= 0; i--) {
+        const d = strongOf(seq[i] as Seq);
+        if (d) {
+          context = d;
+          break;
+        }
+      }
+      dir = context === opposite ? opposite : base;
+    } else continue;
+    (seq[open] as Seq).cls = dir;
+    (seq[close] as Seq).cls = dir;
+  }
+}
+
+export function resolveLevels(seq: Seq[], base: Dir, opts: { n0?: boolean } = {}): number[] {
   for (let i = 1; i < seq.length - 1; i++) {
     const t = seq[i] as Seq;
     if (t.cls !== 'N' || t.loose || !NUMBER_SEPARATOR.test(t.text)) continue;
@@ -527,6 +587,7 @@ function resolveLevels(seq: Seq[], base: Dir): number[] {
     if (t.cls === 'L' || t.cls === 'R') strong = t.cls;
     else if (t.cls === 'EN' && strong === 'L') t.cls = 'L';
   }
+  if (opts.n0) resolveBrackets(seq, base);
   const side = (t: Seq | undefined): Dir => (!t ? base : t.cls === 'L' ? 'L' : 'R');
   for (let i = 0; i < seq.length; ) {
     if ((seq[i] as Seq).cls !== 'N') {
@@ -671,7 +732,7 @@ function layoutLogicalLine(items: Item[], line: Line, ctx: PageContext, stats: S
   }
   const seq = tokens.map((t, i) => ({ ...classify(t, ctx), loose: gapLeft[i] || gapRight[i] }));
   const neutral = seq.map((t) => t.cls === 'N');
-  const levels = resolveLevels(seq, ascending > 0 ? 'L' : 'R');
+  const levels = resolveLevels(seq, ascending > 0 ? 'L' : 'R', { n0: rules.v2 });
   const odd = (i: number) => (levels[i] as number) % 2 === 1;
   const pieces: Piece[] = [];
   seq.forEach((t, i) => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isMathItalicFont, isSymbolFont, layoutPage, type PdfTextItem } from './pdf-layout';
+import { isMathItalicFont, isSymbolFont, layoutPage, resolveLevels, type PdfTextItem } from './pdf-layout';
 
 // Hand-built pdf.js text items for the opt-in layout v2. Every glyph is half an em wide unless `width` is given.
 type Spec = {
@@ -693,5 +693,65 @@ describe('layout v2: 8-bit Hebrew fonts read as Latin-1', () => {
 
   it('leaves v1 alone', () => {
     expect(v1([label('\u00E4\u00EC\u00E0\u00F9')]).text).toBe('\u00E4\u00EC\u00E0\u00F9');
+  });
+});
+
+describe('layout v2: paired brackets in logical right-to-left lines (N0)', () => {
+  const heb = (str: string, x: number, y = 700, extra: Spec = {}) => make(str, x, y, { rtl: true, ...extra });
+  const paragraph = [heb('תרגיל מיון שלב', 400, 740, { eol: true })];
+
+  it('keeps f(x) intact in a Word line', () => {
+    // Logical order: Hebrew word, then f ( x ) as separate items, then another Hebrew word to the left.
+    const line = [
+      heb('הפונקציה', 330),
+      make('f', 300, 700),
+      make('(', 305, 700),
+      make('x', 310, 700),
+      make(')', 315, 700),
+      heb('גדלה', 250, 700, { eol: true }),
+    ];
+    expect(v2([...paragraph, ...line]).text.split('\n')[1]).toContain('f(x)');
+  });
+
+  it('gives the closing bracket of a Latin call the direction of its contents (N0)', () => {
+    const seq = () =>
+      [
+        { text: 'f', cls: 'L' },
+        { text: '(', cls: 'N' },
+        { text: 'x', cls: 'L' },
+        { text: ')', cls: 'N' },
+        { text: '\u05D0', cls: 'R' },
+      ] as const;
+    // Without N0 the `)` is between L and R, so it takes the base direction (level 1); with it, it joins f(x).
+    expect(
+      resolveLevels(
+        seq().map((t) => ({ ...t })),
+        'R',
+      )[3],
+    ).toBe(1);
+    expect(
+      resolveLevels(
+        seq().map((t) => ({ ...t })),
+        'R',
+        { n0: true },
+      ),
+    ).toEqual([2, 2, 2, 2, 1]);
+  });
+
+  it('keeps brackets around Hebrew in the embedding direction', () => {
+    const seq = [
+      { text: '\u05D0', cls: 'R' },
+      { text: '(', cls: 'N' },
+      { text: 'x', cls: 'L' },
+      { text: ')', cls: 'N' },
+      { text: '\u05D1', cls: 'R' },
+    ] as const;
+    expect(
+      resolveLevels(
+        seq.map((t) => ({ ...t })),
+        'R',
+        { n0: true },
+      ),
+    ).toEqual([1, 1, 2, 1, 1]);
   });
 });
