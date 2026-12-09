@@ -124,7 +124,9 @@ describe.skipIf(!run)('getOrCreateDocumentThread (integration)', () => {
     const p = await newProject();
     const documentId = await newDoc(p.id);
     const named = await createThread(p.id, { documentId, title: 'Named' });
-    expect(await findEmptyThread(db, p.id, { documentId, questionId: null, mode: 'default' })).toBeUndefined();
+    expect(
+      await findEmptyThread(db, p.id, { documentId, questionId: null, mode: 'default' }),
+    ).toBeUndefined();
     const r = await getOrCreateDocumentThread(db, { projectId: p.id, documentId });
     expect(r?.created).toBe(true);
     expect(r?.thread.id).not.toBe(named.id);
