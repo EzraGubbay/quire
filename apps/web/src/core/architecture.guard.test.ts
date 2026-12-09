@@ -39,10 +39,21 @@ function normalize(spec: string, fileName: string): string {
   return rel.startsWith('..') ? spec : `@/${rel.split(path.sep).join('/')}`;
 }
 
+const SOURCE_FILE = /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$/;
+
+function scriptKind(fileName: string): ts.ScriptKind {
+  if (fileName.endsWith('.tsx')) return ts.ScriptKind.TSX;
+  if (fileName.endsWith('.jsx')) return ts.ScriptKind.JSX;
+  if (/\.(js|mjs|cjs)$/.test(fileName)) return ts.ScriptKind.JS;
+  return ts.ScriptKind.TS;
+}
+
+// Vitest APIs that load or replace a module by specifier: `vi.mock('next/cache')` pulls Next into a core test.
+const VITEST_MODULE_APIS = new Set(['mock', 'doMock', 'unmock', 'doUnmock', 'importActual', 'importMock']);
+
 /** Pure checker: every fence violation in one source file, as `line N: …`. */
 function violations(source: string, fileName = path.join(CORE, 'synthetic.ts')): string[] {
-  const kind = fileName.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
-  const sf = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true, kind);
+  const sf = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true, scriptKind(fileName));
   const out: string[] = [];
   const at = (n: ts.Node) => `line ${sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1}`;
   const checkSpec = (n: ts.Node, spec: string) => {
@@ -73,7 +84,12 @@ function violations(source: string, fileName = path.join(CORE, 'synthetic.ts')):
       const isLoader =
         n.expression.kind === ts.SyntaxKind.ImportKeyword ||
         (ts.isIdentifier(n.expression) && n.expression.text === 'require');
-      if (isLoader && arg && ts.isStringLiteralLike(arg)) checkSpec(n, arg.text);
+      const isVitestModuleCall =
+        ts.isPropertyAccessExpression(n.expression) &&
+        ts.isIdentifier(n.expression.expression) &&
+        n.expression.expression.text === 'vi' &&
+        VITEST_MODULE_APIS.has(n.expression.name.text);
+      if ((isLoader || isVitestModuleCall) && arg && ts.isStringLiteralLike(arg)) checkSpec(n, arg.text);
       else if (ts.isIdentifier(n.expression) && FORBIDDEN_CALLS.has(n.expression.text))
         out.push(`${at(n)}: calls ${n.expression.text}()`);
     } else if (ts.isJsxElement(n) || ts.isJsxSelfClosingElement(n) || ts.isJsxFragment(n)) {
@@ -95,7 +111,7 @@ function walk(dir: string, out: string[] = []): string[] {
   for (const e of readdirSync(dir)) {
     const p = path.join(dir, e);
     if (statSync(p).isDirectory()) walk(p, out);
-    else if (/\.(ts|tsx)$/.test(e)) out.push(p);
+    else if (SOURCE_FILE.test(e)) out.push(p);
   }
   return out;
 }
@@ -132,6 +148,11 @@ const MUST_FLAG: [string, string, string?][] = [
   ['notFound call', 'notFound();'],
   ['JSX', 'export const X = () => <div />;', path.join(CORE, 'x.tsx')],
   ['use client directive', "'use client';\nexport const a = 1;"],
+  ['vi.mock of a next module', "vi.mock('next/cache', () => ({}));"],
+  ['vi.importActual of a next module', "const m = await vi.importActual('next/server');"],
+  ['vi.doMock of react', "vi.doMock('react');"],
+  ['.mjs importing next', "import { headers } from 'next/headers';", path.join(CORE, 'm.mjs')],
+  ['.js calling revalidatePath', "revalidatePath('/');", path.join(CORE, 'legacy.js')],
   ['inline use server directive', "export async function f() { 'use server'; }"],
 ];
 
@@ -150,6 +171,9 @@ const MUST_PASS: [string, string, string?][] = [
   ['injected deps', "deps.revalidate('document'); deps.defer(() => 1);"],
   ['web-standard Headers', "const h = new Headers({ a: 'b' }); res.headers.get('etag');"],
   ['headers as a property name', 'export type T = { headers: Record<string, string> };'],
+  ['vi.mock of an allowed module', "vi.mock('@/db/client');"],
+  ['vi.fn', 'const f = vi.fn();'],
+  ['another object named mock', "other.mock('next/cache');"],
   ['tsx without JSX', 'export const n: number = 1;', path.join(CORE, 'n.tsx')],
 ];
 
@@ -170,12 +194,18 @@ describe('core architecture fence', () => {
     const tmp = mkdtempSync(path.join(tmpdir(), 'core-fence-'));
     afterAll(() => rmSync(tmp, { recursive: true, force: true }));
 
-    it('walks nested dirs and only .ts/.tsx', () => {
+    it('walks nested dirs and every TS/JS module extension', () => {
       writeFileSync(path.join(tmp, 'ok.ts'), "import path from 'node:path';\nexport const p = path;\n");
       mkdirSync(path.join(tmp, 'deep', 'nested'), { recursive: true });
       writeFileSync(path.join(tmp, 'deep', 'nested', 'bad.tsx'), "import { useState } from 'react';\n");
+      writeFileSync(path.join(tmp, 'deep', 'legacy.mjs'), "import { useState } from 'react';\n");
       writeFileSync(path.join(tmp, 'notes.md'), "import 'next/headers'\n");
-      expect(scan(tmp)).toEqual([`${path.join('deep', 'nested', 'bad.tsx')}: line 1: imports 'react'`]);
+      expect(scan(tmp).sort()).toEqual(
+        [
+          `${path.join('deep', 'legacy.mjs')}: line 1: imports 'react'`,
+          `${path.join('deep', 'nested', 'bad.tsx')}: line 1: imports 'react'`,
+        ].sort(),
+      );
     });
   });
 
