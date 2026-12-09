@@ -66,6 +66,14 @@ describe('renderPages blank guard', () => {
     expect((await renderPageImages(doc)).map((i) => i.pageNo)).toEqual([1]);
   });
 
+  it('caches a solid non-white slide instead of reporting it blank', async () => {
+    const doc = await docFor('solid-blue', '0 0 1 rg 0 0 720 405 re f');
+    const blanks: number[] = [];
+    const imgs = await renderPages(doc, [1], { ...opts, onBlank: (n) => blanks.push(n) });
+    expect(imgs).toHaveLength(1);
+    expect(blanks).toEqual([]);
+  });
+
   it('caches a page that paints nothing (legitimately empty)', async () => {
     const doc = await docFor('empty', '');
     const blanks: number[] = [];
@@ -98,5 +106,53 @@ describe('isFlat', () => {
   });
   it('tolerates a difference of 6', () => {
     expect(isFlat(px([255, 255, 255], [255, 249, 255]))).toBe(true);
+  });
+});
+
+describe('isFlatWhite', () => {
+  let isFlatWhite: typeof import('./slides').isFlatWhite;
+  beforeAll(async () => {
+    ({ isFlatWhite } = await import('./slides'));
+  });
+  const px = (...rgb: number[][]) => Uint8ClampedArray.from(rgb.flatMap(([r, g, b]) => [r, g, b, 255]));
+  it('is true for white and near-white, false for flat colour or real ink', () => {
+    expect(isFlatWhite(px([255, 255, 255], [250, 255, 255]))).toBe(true);
+    expect(isFlatWhite(px([10, 20, 200], [10, 20, 200]))).toBe(false);
+    expect(isFlatWhite(px([255, 255, 255], [255, 200, 255]))).toBe(false);
+  });
+});
+
+describe('encodeWithin', () => {
+  let encodeWithin: typeof import('./slides').encodeWithin;
+  beforeAll(async () => {
+    ({ encodeWithin } = await import('./slides'));
+  });
+  // Fake canvas whose JPEG length is 1000 * scale * quality.
+  const paintAt = (scales: number[]) => async (scale: number) => {
+    scales.push(scale);
+    return { encode: async (_f: 'jpeg', q: number) => Buffer.alloc(Math.round(1000 * scale * q)) };
+  };
+  it('returns at the first try when it fits', async () => {
+    const scales: number[] = [];
+    const r = await encodeWithin(paintAt(scales), 1, 80, 100_000);
+    expect(scales).toEqual([1]);
+    expect(r.jpeg.length).toBe(80_000);
+  });
+  it('steps the scale when quality alone does not fit', async () => {
+    const scales: number[] = [];
+    const r = await encodeWithin(paintAt(scales), 1, 80, 40_000);
+    expect(scales.length).toBeGreaterThan(1);
+    expect(r.jpeg.length).toBeLessThanOrEqual(40_000);
+  });
+  it('returns the last, smallest attempt when nothing fits', async () => {
+    const scales: number[] = [];
+    const r = await encodeWithin(paintAt(scales), 1, 80, 1);
+    expect(scales).toHaveLength(4);
+    expect(r.jpeg.length).toBe(Math.round(1000 * 0.8 ** 3 * 60));
+  });
+  it('paints and encodes once without maxBytes', async () => {
+    const scales: number[] = [];
+    await encodeWithin(paintAt(scales), 1, 80);
+    expect(scales).toEqual([1]);
   });
 });

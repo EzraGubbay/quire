@@ -150,18 +150,58 @@ export function isFlat(data: Uint8ClampedArray | Uint8Array, tolerance = 6): boo
   return true;
 }
 
-const flatCanvas = (c: import('@napi-rs/canvas').Canvas): boolean =>
-  isFlat(c.getContext('2d').getImageData(0, 0, c.width, c.height).data);
+/**
+ * Whether RGBA pixels are flat white: every channel within `tolerance` of 255 (which also makes them flat). The
+ * render canvas is pre-filled white, so a page that failed to paint comes out exactly this; a page that is
+ * legitimately one solid colour (a coloured title slide) does not.
+ */
+export function isFlatWhite(data: Uint8ClampedArray | Uint8Array, tolerance = 6): boolean {
+  const floor = 255 - tolerance;
+  for (let i = 0; i < data.length; i += 4) {
+    if ((data[i] as number) < floor || (data[i + 1] as number) < floor || (data[i + 2] as number) < floor)
+      return false;
+  }
+  return true;
+}
+
+type Canvas = import('@napi-rs/canvas').Canvas;
+const flatWhiteCanvas = (c: Canvas): boolean =>
+  isFlatWhite(c.getContext('2d').getImageData(0, 0, c.width, c.height).data);
+
+/**
+ * JPEG-encode a page painted by `paintAt(scale)`, stepping down until it fits `maxBytes`: at each scale the
+ * qualities q, q-10, q-20, then the scale shrinks by 0.8, up to 4 scales. Without maxBytes it paints and encodes
+ * once. When nothing fits, the last (smallest) attempt is returned. Used by the first render and the blank retry.
+ */
+export async function encodeWithin<C extends { encode(format: 'jpeg', quality: number): Promise<Buffer> }>(
+  paintAt: (scale: number) => Promise<C>,
+  startScale: number,
+  quality: number,
+  maxBytes?: number,
+): Promise<{ jpeg: Buffer; canvas: C }> {
+  let scale = startScale;
+  let result: { jpeg: Buffer; canvas: C } | undefined;
+  for (let attempt = 0; attempt < (maxBytes ? 4 : 1); attempt++, scale *= 0.8) {
+    const canvas = await paintAt(scale);
+    for (const q of maxBytes ? [quality, quality - 10, quality - 20] : [quality]) {
+      result = { jpeg: await canvas.encode('jpeg', Math.max(20, q)), canvas };
+      if (!maxBytes || result.jpeg.length <= maxBytes) return result;
+    }
+  }
+  if (!result) throw new Error('encodeWithin: nothing rendered');
+  return result;
+}
 
 /**
  * Render one page of an open pdf.js document to a JPEG at `target` (white background, width ≤ maxWidth and,
  * when given, height ≤ maxHeight). With maxBytes, quality and then scale step down until the JPEG fits (dense
- * text pages can otherwise exceed a client's size cap). Written to a temp file and renamed, so a crash, a full
- * disk or a concurrent reader never sees a truncated JPEG at `target`.
+ * text pages can otherwise exceed a client's size cap), on the blank retry as well. Written to a temp file and
+ * renamed, so a crash, a full disk or a concurrent reader never sees a truncated JPEG at `target`.
  *
- * Blank guard: a render that comes out one flat colour although the page paints something (text, paths, images)
- * is retried once at scale 1; if it is still flat, nothing is written and the result is 'blank', so a failed
- * render is never cached. A page that paints nothing is legitimately empty and is written as usual.
+ * Blank guard: a render that comes out flat white although the page paints something (text, paths, images) is
+ * retried once at scale 1; if it is still flat white, nothing is written and the result is 'blank', so a failed
+ * render is never cached. A page that paints nothing is legitimately empty and is written as usual; a page that
+ * is one solid non-white colour is real content and is written too.
  */
 async function renderPageTo(
   pdf: PdfDoc,
@@ -176,18 +216,11 @@ async function renderPageTo(
   const { writeFile } = await import('node:fs/promises');
   const page = await pdf.getPage(pageNo);
   const base = page.getViewport({ scale: 1 });
-  let scale = Math.min(
-    2,
-    maxWidth / base.width,
-    maxHeight ? maxHeight / base.height : Number.POSITIVE_INFINITY,
-  );
-  let jpeg: Buffer | undefined;
-  let last: import('@napi-rs/canvas').Canvas | undefined;
-  // Without maxBytes this runs once, exactly as before. With it: up to 4 scales × 3 qualities.
-  for (let attempt = 0; attempt < (maxBytes ? 4 : 1); attempt++, scale *= 0.8) {
+  const scaleFor = (cap: number) =>
+    Math.min(cap, maxWidth / base.width, maxHeight ? maxHeight / base.height : Number.POSITIVE_INFINITY);
+  const paintAt = async (scale: number): Promise<Canvas> => {
     const viewport = page.getViewport({ scale });
     const canvas = createCanvas(Math.ceil(viewport.width), Math.ceil(viewport.height));
-    last = canvas;
     const ctx = canvas.getContext('2d');
     ctx.fillStyle = '#fff';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -196,37 +229,22 @@ async function renderPageTo(
       viewport,
       canvas: canvas as unknown as HTMLCanvasElement,
     }).promise;
-    for (const q of maxBytes ? [quality, quality - 10, quality - 20] : [quality]) {
-      jpeg = await canvas.encode('jpeg', Math.max(20, q));
-      if (!maxBytes || jpeg.length <= maxBytes) break;
-    }
-    if (!maxBytes || (jpeg && jpeg.length <= maxBytes)) break;
-  }
-  if (!jpeg) throw new Error(`page ${pageNo} did not render`);
-  if (last && flatCanvas(last) && (await pageHasPaint(page))) {
-    const retryScale = Math.min(
-      1,
-      maxWidth / base.width,
-      maxHeight ? maxHeight / base.height : Number.POSITIVE_INFINITY,
-    );
-    const viewport = page.getViewport({ scale: retryScale });
-    const canvas = createCanvas(Math.ceil(viewport.width), Math.ceil(viewport.height));
-    const ctx = canvas.getContext('2d');
-    ctx.fillStyle = '#fff';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    await page.render({
-      canvasContext: ctx as unknown as CanvasRenderingContext2D,
-      viewport,
-      canvas: canvas as unknown as HTMLCanvasElement,
-    }).promise;
-    if (flatCanvas(canvas)) {
+    return canvas;
+  };
+  let { jpeg, canvas: last } = await encodeWithin(paintAt, scaleFor(2), quality, maxBytes);
+  if (flatWhiteCanvas(last) && (await pageHasPaint(page))) {
+    const retryScale = scaleFor(1);
+    const first = await paintAt(retryScale);
+    if (flatWhiteCanvas(first)) {
       page.cleanup();
       return 'blank';
     }
-    for (const q of maxBytes ? [quality, quality - 10, quality - 20] : [quality]) {
-      jpeg = await canvas.encode('jpeg', Math.max(20, q));
-      if (!maxBytes || jpeg.length <= maxBytes) break;
-    }
+    ({ jpeg, canvas: last } = await encodeWithin(
+      (scale) => (scale === retryScale ? Promise.resolve(first) : paintAt(scale)),
+      retryScale,
+      quality,
+      maxBytes,
+    ));
   }
   const tmp = `${target}.${process.pid}.${randomUUID()}.tmp`;
   try {
