@@ -30,7 +30,10 @@ export const inDocumentScope = (
 const hasMessages = (exec: ChatExecutor) =>
   exists(exec.select({ x: sql`1` }).from(chatMessages).where(eq(chatMessages.threadId, chatThreads.id)));
 
-/** The newest empty thread in the exact scope (project, document, question, mode), if any. */
+/** Title every chat starts with until it is renamed. */
+export const NEW_CHAT_TITLE = 'New chat';
+
+/** The newest empty, untitled (`New chat`) thread in the exact scope (project, document, question, mode), if any. */
 export async function findEmptyThread(
   exec: ChatExecutor,
   projectId: string,
@@ -49,6 +52,7 @@ export async function findEmptyThread(
           ? isNull(chatThreads.assignmentQuestionId)
           : eq(chatThreads.assignmentQuestionId, scope.questionId),
         eq(chatThreads.mode, scope.mode),
+        eq(chatThreads.title, NEW_CHAT_TITLE),
         not(hasMessages(exec)),
       ),
     )
@@ -124,7 +128,7 @@ export async function getOrCreateDocumentThread(
       .insert(chatThreads)
       .values({
         projectId: scope.projectId,
-        title: 'New chat',
+        title: NEW_CHAT_TITLE,
         documentId: scope.documentId,
         mode: DOCUMENT_THREAD_MODE,
       })
