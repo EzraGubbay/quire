@@ -8,6 +8,8 @@ import { CreateThreadRequest } from '@/lib/mobile/schema';
 
 export const dynamic = 'force-dynamic';
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 const createSchema = CreateThreadRequest.extend({
   mode: z.string().min(1).max(40).optional(),
 });
@@ -24,6 +26,8 @@ export async function GET(req: Request, ctx: { params: Promise<{ course: string 
   const project = await courseOf(course);
   if (!project) return fail('not_found', 'Course not found');
   const documentId = new URL(req.url).searchParams.get('documentId');
+  // documentId is a uuid column: a malformed filter must 404 here, not raise a database error.
+  if (documentId && !UUID.test(documentId)) return fail('not_found', 'Document not found');
   const rows = await listThreads(project.id, documentId);
   return ok(rows.map((t) => toThread(t, project.slug)));
 }
