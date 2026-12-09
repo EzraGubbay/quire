@@ -394,7 +394,7 @@ export function normalizeMathDelimiters(md: string): string {
             part
               // A backslash before `\[` or `\]` is a TeX line break (`\\[2pt]`), not a delimiter.
               .replace(/(?<!\\)\\\[([\s\S]*?)(?<!\\)\\\]/g, (_, t) => `$$${t}$$`)
-              .replace(/\\\(([\s\S]*?)\\\)/g, (_, t) => `$${t}$`),
+              .replace(/(?<!\\)\\\(([\s\S]*?)(?<!\\)\\\)/g, (_, t) => `$${t}$`),
           ),
     )
     .join('');
