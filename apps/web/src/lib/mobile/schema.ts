@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { PUSH_CATEGORIES } from './push/events';
 
 /** Semver of the v1 contract. Additive-only within v1; breaking changes ship as /v2. */
-export const API_VERSION = '1.8.0';
+export const API_VERSION = '1.9.0';
 
 // ── Error envelope ──────────────────────────────────────────────────────────────────────────────────
 
@@ -175,7 +175,11 @@ export const NoteLink = z.object({
 });
 export type NoteLink = z.infer<typeof NoteLink>;
 
-export const Note = NoteSummary.extend({ markdown: z.string(), links: z.array(NoteLink) });
+export const Note = NoteSummary.extend({
+  markdown: z.string(),
+  bodyNormalized: z.string(),
+  links: z.array(NoteLink),
+});
 export type Note = z.infer<typeof Note>;
 
 // ── Chat ────────────────────────────────────────────────────────────────────────────────────────────

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Note as NoteRow } from '@/db/schema';
+import { normalizeMathDelimiters } from '@/lib/markdown';
 import { noteLinks, toNote, toNoteSummary } from './notes';
 import { Note, NoteLink, NoteSummary } from './schema';
 
@@ -50,6 +51,18 @@ describe('toNote', () => {
     expect(n.markdown).toBe(row.body);
     expect(n.markdown).toContain('[[Lecture 2]]');
     expect(n.markdown).toContain('$e^{i\\pi}+1=0$');
+    expect(Note.safeParse(n).success).toBe(true);
+  });
+
+  it('bodyNormalized is the web math normalizer applied to the body; markdown stays raw', () => {
+    const body = 'Inline \\(x\\) here.\n\n$$y$$\n\n- item $$z$$\n\nCode `\\(k\\)` stays.\n';
+    const n = toNote({ ...row, body });
+    expect(n.markdown).toBe(body);
+    expect(n.bodyNormalized).toBe(normalizeMathDelimiters(body));
+    expect(n.bodyNormalized).toContain('$x$');
+    expect(n.bodyNormalized).toContain('$$\ny\n$$');
+    expect(n.bodyNormalized).toContain('- item $$z$$');
+    expect(n.bodyNormalized).toContain('`\\(k\\)`');
     expect(Note.safeParse(n).success).toBe(true);
   });
 

@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
 import type { z } from 'zod';
+import { normalizeMathDelimiters } from '@/lib/markdown';
 import {
   API_VERSION,
   ChatMessage,
@@ -449,6 +450,13 @@ describe('contract enums are frozen (docs/api/CONTRACT.md)', () => {
     expect(doc).toContain('`NoteLink.kind`');
   });
 
+  it('the getNote example bodyNormalized is the web normalizer applied to its markdown', () => {
+    const ex = spec.paths['/courses/{course}/notes/{noteId}'].get.responses['200'].content['application/json']
+      .example as { markdown: string; bodyNormalized: string };
+    expect(ex.bodyNormalized).not.toBe(ex.markdown);
+    expect(normalizeMathDelimiters(ex.markdown)).toBe(ex.bodyNormalized);
+  });
+
   it('Note requires links', () => {
     const base = {
       id: 'n1',
@@ -456,6 +464,7 @@ describe('contract enums are frozen (docs/api/CONTRACT.md)', () => {
       title: 't',
       updatedAt: '2026-11-02T12:00:00Z',
       markdown: 'm',
+      bodyNormalized: 'm',
     };
     expect(Note.safeParse({ ...base, links: [] }).success).toBe(true);
     expect(Note.safeParse(base).success).toBe(false);

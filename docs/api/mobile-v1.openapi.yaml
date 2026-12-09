@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Quire Mobile API
-  version: 1.8.0
+  version: 1.9.0
   description: |
     HTTP contract between the Quire web app (`apps/web`) and the native mobile clients.
 
@@ -512,7 +512,8 @@ paths:
                 slug: lecture-3-notes
                 title: Lecture 3 notes
                 updatedAt: '2026-11-02T12:00:00Z'
-                markdown: "# Lecture 3\n\nConvolution slides one signal over another. See [[Lecture 2]], [[Problem Set 3#4]] and [[Unwritten idea]]."
+                markdown: "# Lecture 3\n\nConvolution \\(f * g\\) slides one signal over another.\n\n$$\\int f(\\tau) g(t-\\tau) d\\tau$$\n\nSee [[Lecture 2]], [[Problem Set 3#4]] and [[Unwritten idea]]."
+                bodyNormalized: "# Lecture 3\n\nConvolution $f * g$ slides one signal over another.\n\n$$\n\\int f(\\tau) g(t-\\tau) d\\tau\n$$\n\nSee [[Lecture 2]], [[Problem Set 3#4]] and [[Unwritten idea]]."
                 links:
                   - { target: Lecture 2, resolvedId: 5b0c8f1e-2d3a-4e6f-9a7b-1c2d3e4f5a6b, kind: note }
                   - { target: 'Problem Set 3#4', resolvedId: 7c1d9a2f-3e4b-4f70-8b8c-2d3e4f5a6b7c, kind: document }
@@ -1207,9 +1208,17 @@ components:
       allOf:
         - $ref: '#/components/schemas/NoteSummary'
         - type: object
-          required: [markdown, links]
+          required: [markdown, links, bodyNormalized]
           properties:
             markdown: { type: string }
+            bodyNormalized:
+              type: string
+              description: >-
+                `markdown` with math delimiters normalized exactly as the web app does before rendering: `\(...\)`
+                becomes `$...$`, `\[...\]` becomes `$$...$$`, and a single-line `$$...$$` is lifted onto its own
+                lines as display math (not on list or quote lines). Code spans and fenced code are untouched. Render
+                this; keep `markdown` for editing and export. Wiki-links are unchanged, so `links[].target` matches in
+                both. From 1.9.0.
             links:
               description: One entry per distinct `[[target]]` in `markdown`, in order of first appearance. From 1.8.0.
               type: array

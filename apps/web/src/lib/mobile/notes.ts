@@ -1,7 +1,7 @@
 // Mappers from the notes table to the mobile v1 Note / NoteSummary wire shapes (read-only).
 import type { NoteContext } from '@/core/notes/context';
 import type { Note as NoteRow } from '@/db/schema';
-import { extractWikiLinks } from '@/lib/markdown';
+import { extractWikiLinks, normalizeMathDelimiters } from '@/lib/markdown';
 import type { Note, NoteLink, NoteSummary } from './schema';
 
 export type { NoteContext } from '@/core/notes/context';
@@ -17,9 +17,17 @@ export function toNoteSummary(row: NoteRow, ctx: NoteContext = {}): NoteSummary 
   };
 }
 
-/** Raw Markdown is passed through verbatim: wiki-links and LaTeX stay intact. */
+/**
+ * `markdown` is the raw body, passed through verbatim (wiki-links and LaTeX intact). `bodyNormalized` is the same
+ * text after the web app's math-delimiter normalizer, ready to render.
+ */
 export function toNote(row: NoteRow, ctx: NoteContext = {}, links: NoteLink[] = []): Note {
-  return { ...toNoteSummary(row, ctx), markdown: row.body, links };
+  return {
+    ...toNoteSummary(row, ctx),
+    markdown: row.body,
+    bodyNormalized: normalizeMathDelimiters(row.body),
+    links,
+  };
 }
 
 /** Resolves one raw wiki name (anchor included) to the entity it opens, or undefined. */

@@ -62,7 +62,7 @@ Paths are relative to `/api/mobile/v1`. `{course}` is a course slug or UUID.
 | GET | `/courses/{course}/files/{fileId}` | One course file | 200 |
 | GET | `/courses/{course}/files/{fileId}/content` | File bytes (`?format=pdf\|original\|markdown`), `HEAD`, Range + `If-Range` + ETag | 200 / 206 / 304 |
 | GET | `/courses/{course}/notes` | Note summaries (read-only) | 200 |
-| GET | `/courses/{course}/notes/{noteId}` | Note with raw Markdown and resolved `links`; ETag + `If-None-Match` | 200 / 304 |
+| GET | `/courses/{course}/notes/{noteId}` | Note with raw Markdown, `bodyNormalized` and resolved `links`; ETag + `If-None-Match` | 200 / 304 |
 | GET | `/threads` | Recent chat threads across courses with at least one message (`?limit=1..100`, default 20) | 200 |
 | GET | `/courses/{course}/threads` | Threads of a course that have at least one message | 200 |
 | POST | `/courses/{course}/threads` | Create a thread (reuses an empty thread in the same scope; empty threads are pruned after 24 h) | 201 |
@@ -117,6 +117,8 @@ revalidate cheaply:
 curl -i "$BASE/api/mobile/v1/courses/$COURSE/notes/$NOTE" -H "Authorization: Bearer $TOKEN" \
   -H 'If-None-Match: "<etag from the last 200>"'   # 304, empty body, when unchanged
 ```
+
+Render `bodyNormalized` (from 1.9.0); `markdown` is the raw source.
 
 ### Uploads
 

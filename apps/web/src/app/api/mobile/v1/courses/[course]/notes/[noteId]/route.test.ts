@@ -72,6 +72,17 @@ describe('GET /courses/{course}/notes/{noteId}', () => {
       { target: 'Nope#2', resolvedId: null, kind: null },
     ]);
     expect(resolveTarget).toHaveBeenCalledWith(course.id, 'Nope');
+    expect(body.bodyNormalized).toBe(body.markdown);
+  });
+
+  it('bodyNormalized follows the web normalizer and changes the ETag with it', async () => {
+    const plain = await call();
+    getNote.mockResolvedValue({ ...baseNote, body: 'Math \\(x\\) here.' });
+    const res = await call();
+    const body = Note.parse(await res.json());
+    expect(body.markdown).toBe('Math \\(x\\) here.');
+    expect(body.bodyNormalized).toBe('Math $x$ here.');
+    expect(res.headers.get('etag')).not.toBe(plain.headers.get('etag'));
   });
 
   it('If-None-Match with the ETag answers 304 and an empty body', async () => {
