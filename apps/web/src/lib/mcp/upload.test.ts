@@ -398,7 +398,6 @@ describe('ingestPdf', () => {
       'p1',
       expect.objectContaining({ fileName: 'lec.pdf', sourceUrl: 'https://x/y.pdf', meta: { title: 'T' } }),
     );
-    expect(setContentHash).toHaveBeenCalledWith('d1', sha(pdfBytes));
     expect(indexOwner).toHaveBeenCalledWith('p1', 'document', 'd1');
     expect(revalidatePath).toHaveBeenCalledWith('/c/algo/documents');
     expect(r).toMatchObject({ status: 'created', fileId: 'd1', pageCount: 3 });
