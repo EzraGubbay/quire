@@ -1,11 +1,12 @@
 import type { BuiltinFolder, FolderScope } from '@quire/shared';
 import { and, asc, desc, eq, sql } from 'drizzle-orm';
 import { enqueueExtraction } from '@/core/extraction/enqueue';
+import { documentTitle } from '@/core/intake/title';
 import { db } from '@/db/client';
 import { type Document, documentPages, documents, type Folder, folders, notes, projects } from '@/db/schema';
 import { ConvertUnavailable, officeToPdf } from './convert';
 import { removeStoredFile, sha256, storeFile } from './files';
-import { extractPdf, guessTitle } from './pdf';
+import { extractPdf } from './pdf';
 
 export async function listFolders(projectId: string, scope: FolderScope = 'documents'): Promise<Folder[]> {
   return db
@@ -103,12 +104,12 @@ export interface PdfUpload {
 /** Stores the PDF, extracts page text, and creates the document row. */
 export async function createPdfDocument(projectId: string, upload: PdfUpload): Promise<Document> {
   const extracted = await extractPdf(upload.data);
-  const baseName =
-    upload.fileName
-      .replace(/\.pdf$/i, '')
-      .replace(/[_-]+/g, ' ')
-      .trim() || 'Untitled';
-  const title = upload.meta?.title ?? extracted.title ?? guessTitle(extracted.pages[0] ?? '', baseName);
+  const title = documentTitle({
+    explicit: upload.meta?.title,
+    fileName: upload.fileName,
+    pdfTitle: extracted.title,
+    firstPage: extracted.pages[0] ?? '',
+  });
   const authors = upload.meta?.authors ?? (extracted.author ? [extracted.author] : []);
   const [row] = await db
     .insert(documents)
@@ -182,12 +183,6 @@ export async function createDeckDocument(projectId: string, upload: DeckUpload):
     }
     return { ...doc, sessionId: upload.sessionId ?? null };
   }
-  const title =
-    upload.title ??
-    upload.fileName
-      .replace(/\.[A-Za-z0-9]{1,5}$/, '')
-      .replace(/[_-]+/g, ' ')
-      .trim();
   const [row] = await db
     .insert(documents)
     .values({
@@ -195,7 +190,7 @@ export async function createDeckDocument(projectId: string, upload: DeckUpload):
       folderId: upload.folderId ?? null,
       sessionId: upload.sessionId ?? null,
       kind: 'pdf',
-      title: title || 'Untitled deck',
+      title: documentTitle({ explicit: upload.title, fileName: upload.fileName }),
       originalName: upload.fileName,
       fileSize: upload.data.byteLength,
     })
