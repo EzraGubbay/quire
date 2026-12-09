@@ -23,6 +23,12 @@ export async function register() {
     console.warn('[grade] handler failed to register', (err as Error)?.name ?? 'Error');
   }
   try {
+    const { registerPruneEmptyThreadsJob } = await import('./lib/chat-prune-job');
+    registerPruneEmptyThreadsJob();
+  } catch (err) {
+    console.warn('[chat] prune job failed to register', (err as Error)?.name ?? 'Error');
+  }
+  try {
     const { startJobWorker } = await import('./core/jobs/worker');
     startJobWorker({ installSignalHandlers: true });
   } catch (err) {
