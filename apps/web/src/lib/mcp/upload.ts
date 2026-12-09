@@ -5,6 +5,7 @@
 // actionable text; the SDK turns them into isError results.
 import type { FolderScope } from '@quire/shared';
 import { revalidatePath } from 'next/cache';
+import { titleFromFileName } from '@/core/intake/title';
 import type { Project } from '@/db/schema';
 import { indexOwner } from '@/lib/ai/index';
 import { createMarkdownDocument, createPdfDocument, listFolders, type PdfUpload } from '@/lib/documents';
@@ -143,8 +144,7 @@ export function markdownFromFile(
   filename: string,
 ): { title: string; body: string } {
   if (boundTitle?.trim() || H1_RE.test(normalizeMd(text))) return splitTitle(text, boundTitle);
-  const stem = filename.replace(/\.(md|markdown)$/i, '').trim() || 'Untitled';
-  return { title: checkTitle(stem), body: normalizeMd(text) };
+  return { title: checkTitle(titleFromFileName(filename)), body: normalizeMd(text) };
 }
 
 const g = globalThis as unknown as { __quireMcpInFlight?: Map<string, Promise<UploadResult>> };

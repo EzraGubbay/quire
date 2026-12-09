@@ -285,7 +285,7 @@ describe('ingest arguments', () => {
     expect(titles).toEqual([
       ['Given', '# H1\n\nbody'],
       ['H1', 'body'],
-      ['week-3', 'just text'],
+      ['week 3', 'just text'],
     ]);
   });
   it('propagates a note-title clash from ingestMarkdown', async () => {

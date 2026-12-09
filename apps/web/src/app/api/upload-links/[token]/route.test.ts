@@ -82,7 +82,7 @@ beforeEach(() => {
   findNoteByTitle.mockResolvedValue(undefined);
   findMarkdownDoc.mockResolvedValue(undefined);
   createPdfDocument.mockResolvedValue({ id: 'd1', title: 'Lecture', pageCount: 2 });
-  createNote.mockResolvedValue({ id: 'n1', slug: 'my-note', title: 'x' });
+  createNote.mockResolvedValue({ id: 'n1', slug: 'my note', title: 'x' });
   createMarkdownDocument.mockResolvedValue({ id: 'm1' });
 });
 afterEach(() => {
@@ -124,7 +124,7 @@ describe('PUT /api/upload-links/<token>', () => {
     expect(createNote).toHaveBeenLastCalledWith('p1', 'Bound', '# Other\ntext', { folderId: 'f1' });
     ({ token } = mint(mdBase));
     await put(token, bytes('no heading'), { 'content-type': 'text/plain' });
-    expect(createNote).toHaveBeenLastCalledWith('p1', 'my-note', 'no heading', { folderId: 'f1' });
+    expect(createNote).toHaveBeenLastCalledWith('p1', 'my note', 'no heading', { folderId: 'f1' });
     ({ token } = mint({ ...mdBase, section: 'documents' }));
     res = await put(token, bytes('# D\nx'), { 'content-type': 'text/markdown' });
     expect(res.status).toBe(201);

@@ -2,6 +2,7 @@
 // the Moodle section heading it sat under, and the Moodle module type — no LLM. Every result records which
 // signal decided it and a confidence, so Phase 2 can measure deterministic coverage and learn new rules.
 import type { LemidaKind } from '@quire/shared';
+import { titleFromFileName } from '@/core/intake/title';
 import { sessionFromFileName } from '@/lib/sessions';
 
 export interface ClassifyInput {
@@ -130,13 +131,5 @@ export function parseDueDate(snippet: string | undefined, now = new Date()): Dat
   return d;
 }
 
-/** File name minus extension, separators tidied, for a human-readable title. */
-export function cleanTitle(fileName: string): string {
-  return (
-    fileName
-      .replace(/\.[A-Za-z0-9]{1,5}$/, '')
-      .replace(/[_]+/g, ' ')
-      .replace(/\s{2,}/g, ' ')
-      .trim() || 'Untitled'
-  );
-}
+/** File name minus extension, separators tidied, for a human-readable title. A shim over the shared title rule. */
+export const cleanTitle = titleFromFileName;
