@@ -79,3 +79,23 @@ describe('layout v2: fraction bars from rules', () => {
     expect(layoutPage(items, { rules: [rule(70, 80, 703)] })).toEqual(layoutPage(items));
   });
 });
+
+describe('layout v2: an upper limit painted before its big operator', () => {
+  it('attaches n over ∑ with i=1 under it, and not as a fraction', () => {
+    const items = [
+      make('n', 74, 716, { size: 7, eol: true }),
+      { ...make('\u2211', 72, 700, { size: 12, eol: true }), width: 14 },
+      make('i=1', 72, 692, { size: 7, eol: true }),
+      make('x', 90, 700, { eol: true }),
+    ];
+    const text = v2(items).text;
+    expect(text).toContain('\u2211');
+    expect(text).not.toContain('/');
+    expect(text.replace(/\s/g, '')).toMatch(/^\u2211(\^n_\{i=1\}|_\{i=1\}\^n)x$/);
+  });
+
+  it('leaves a small line over something that is not a big operator alone', () => {
+    const items = [make('n', 74, 716, { size: 7, eol: true }), make('x', 72, 700, { eol: true })];
+    expect(v2(items).text).toBe('n\nx');
+  });
+});

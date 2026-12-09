@@ -832,7 +832,7 @@ function layoutPageV2(items: PdfTextItem[], withLines = false, rules: PdfRule[] 
   const fractions = stackFractions(barred.items);
   return {
     ...layoutLines(
-      rejoinSplits(buildLines(fractions.items)),
+      rejoinSplits(attachLeadingLimits(buildLines(fractions.items))),
       V2_RULES,
       fractions.stacked + barred.stacked,
       withLines,
@@ -1140,6 +1140,63 @@ function centrePieces(repaired: PdfTextItem[], original: PdfTextItem[]): PdfText
     if (BOTTOM_PIECE.test(p.it.str)) flush();
   }
   flush();
+  return out;
+}
+
+// ---- v2: an upper limit painted before its big operator ----------------------------------------------------
+
+/** A small line (all items at most this share of the operator line's size) over a big operator is its upper limit. */
+const LIMIT_SIZE = 0.85;
+const LIMIT_MAX_CHARS = 4;
+const LIMIT_ABOVE_MIN = 0.5;
+const LIMIT_ABOVE_MAX = 2;
+const LIMIT_CENTRE = 0.5;
+const SINGLE_BIG_OPERATOR = /^[∑∏∐∫∬∭∮⋃⋂⨁⨂⋁⋀]$/u;
+
+/**
+ * TeX paints a limit box from the top: `\sum_{i=1}^{n}` arrives as `n`, `∑`, `i=1`, so the upper limit comes out
+ * as a line of its own before the operator's line, which then looks like a fraction. Put such a small line back
+ * after its operator as a limit (the lower limit already attaches that way).
+ */
+function attachLeadingLimits(lines: Line[]): Line[] {
+  const out: Line[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    const small = lines[i] as Line;
+    const next = lines[i + 1];
+    if (next && small.items.every((it) => !it.limit && it.fontSize <= LIMIT_SIZE * next.fs)) {
+      const chars = small.items.reduce((n, it) => n + codePoints(it.str.trim()).length, 0);
+      const above = small.y - next.y;
+      const centre = (small.minX + small.maxX) / 2;
+      const at =
+        chars <= LIMIT_MAX_CHARS
+          ? next.items.findIndex((it) => {
+              const t = it.str.trim();
+              return (
+                SINGLE_BIG_OPERATOR.test(t) &&
+                !it.limit &&
+                centre >= it.x - LIMIT_CENTRE * next.fs &&
+                centre <= it.right + LIMIT_CENTRE * next.fs
+              );
+            })
+          : -1;
+      if (at >= 0 && above >= LIMIT_ABOVE_MIN * next.fs && above <= LIMIT_ABOVE_MAX * next.fs) {
+        const items = [
+          ...next.items.slice(0, at + 1),
+          ...small.items.map((it) => ({ ...it, limit: true })),
+          ...next.items.slice(at + 1),
+        ];
+        out.push({
+          ...next,
+          items,
+          minX: Math.min(small.minX, next.minX),
+          maxX: Math.max(small.maxX, next.maxX),
+        });
+        i++;
+        continue;
+      }
+    }
+    out.push(small);
+  }
   return out;
 }
 
