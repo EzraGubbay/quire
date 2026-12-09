@@ -5,9 +5,12 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { after } from 'next/server';
 import { z } from 'zod';
+import { ingest } from '@/core/intake/ingest';
 import type { Note, Session } from '@/db/schema';
 import { indexOwner, removeOwner } from '@/lib/ai/index';
-import { builtinFolder, createDeckDocument, deleteDocument, getDocument } from '@/lib/documents';
+import { builtinFolder, deleteDocument, getDocument } from '@/lib/documents';
+import { intakeDeps } from '@/lib/intake';
+import { requestEffects } from '@/lib/intake-effects';
 import { clearSessionNote, createNote, getNote, listNotes, sessionNote, updateNote } from '@/lib/notes';
 import { getProjectBySlug, projectBase } from '@/lib/projects';
 import { requireSession } from '@/lib/require-session';
@@ -126,13 +129,20 @@ export async function dropSessionFilesAction(_prev: ActionState, formData: FormD
       created++;
       firstId ??= s.id;
     }
-    let doc: Awaited<ReturnType<typeof createDeckDocument>>;
     try {
-      doc = await createDeckDocument(project.id, { fileName: file.name, data, sessionId: target, title });
+      await ingest(
+        {
+          projectId: project.id,
+          folderId: null,
+          sessionId: target,
+          onDuplicate: 'create',
+          file: { kind: 'deck', fileName: file.name, data, title },
+        },
+        intakeDeps(requestEffects(project)),
+      );
     } catch (err) {
       return { error: `${file.name}: ${(err as Error).message}`, created };
     }
-    if (doc.filePath) after(() => indexOwner(project.id, 'document', doc.id).catch(() => {}));
     const w = attached ? attachWarning(attached, file.name) : undefined;
     if (w) warnings.push(w);
   }
