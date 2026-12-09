@@ -23,7 +23,11 @@ function fakeDb(pages: Row[][]) {
   return { db, updates };
 }
 
-const row = (id: string, filePath: string | null = `p/${id}.pdf`, originalPath: string | null = null): Row => ({
+const row = (
+  id: string,
+  filePath: string | null = `p/${id}.pdf`,
+  originalPath: string | null = null,
+): Row => ({
   id,
   originalPath,
   filePath,

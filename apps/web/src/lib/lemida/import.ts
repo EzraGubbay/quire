@@ -4,8 +4,9 @@
 // the review queue and the Phase-2 training log. An earlier failed attempt (status error) is retried in place:
 // the same lemida_files row is updated, never duplicated.
 import type { LemidaFileStatus, LemidaKind } from '@quire/shared';
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { after } from 'next/server';
+import { findDuplicate } from '@/core/intake/dedupe';
 import { db } from '@/db/client';
 import { assignments, documents, type Folder, type LemidaFile, lemidaFiles, type Project } from '@/db/schema';
 import { indexOwner } from '@/lib/ai/index';
@@ -16,7 +17,7 @@ import {
   deleteDocument,
   listFolders,
 } from '@/lib/documents';
-import { readStoredFile, sha256 } from '@/lib/files';
+import { sha256 } from '@/lib/files';
 import { createAssignment, nextAssignmentNumber, updateAssignment } from '@/lib/homework';
 import { notifyFilesAdded } from '@/lib/mobile/push/triggers';
 import { attachDocumentToSession, createSession, listSessions } from '@/lib/sessions';
@@ -51,34 +52,6 @@ function indexLater(projectId: string, id: string): void {
     after(() => indexOwner(projectId, 'document', id).catch(() => {}));
   } catch {
     // No request context (unit test); skip indexing.
-  }
-}
-
-/** A document's source bytes live at its original upload (pptx) or its PDF; used for hash backfill. */
-const sourceRel = (d: { originalPath: string | null; filePath: string | null }): string | null =>
-  d.originalPath ?? d.filePath;
-
-/**
- * Backfill content_hash for a project's documents that lack one, so a download can be recognised as a
- * copy of a deck the user added by hand. Idempotent and cheap after the first run (few rows remain).
- */
-async function backfillHashes(projectId: string): Promise<void> {
-  const rows = await db
-    .select({ id: documents.id, originalPath: documents.originalPath, filePath: documents.filePath })
-    .from(documents)
-    .where(and(eq(documents.projectId, projectId), isNull(documents.contentHash)));
-  for (const r of rows) {
-    const rel = sourceRel(r);
-    if (!rel) continue;
-    try {
-      const buf = await readStoredFile(rel);
-      await db
-        .update(documents)
-        .set({ contentHash: sha256(buf) })
-        .where(eq(documents.id, r.id));
-    } catch {
-      // File missing on disk; leave the hash null and move on.
-    }
   }
 }
 
@@ -131,12 +104,7 @@ export async function importLemidaFile(
   if (prior && prior.status !== 'error') return asResult(prior, true);
 
   // 2. Same bytes as a document already in the course (e.g. a hand-uploaded deck).
-  await backfillHashes(project.id);
-  const [twin] = await db
-    .select({ id: documents.id })
-    .from(documents)
-    .where(and(eq(documents.projectId, project.id), eq(documents.contentHash, hash)))
-    .limit(1);
+  const twin = await findDuplicate(db, project.id, hash);
 
   const cls = classifyLemidaFile({
     fileName: meta.fileName,
@@ -181,7 +149,6 @@ export async function importLemidaFile(
         title: cleanTitle(meta.fileName),
       });
       createdDocId = doc.id;
-      await setHash(doc.id, hash);
       if (session) placement.sessionId = session.id;
       placement.documentId = doc.id;
       if (doc.filePath) indexLater(project.id, doc.id);
@@ -194,7 +161,6 @@ export async function importLemidaFile(
         title,
       });
       createdDocId = doc.id;
-      await setHash(doc.id, hash);
       const number = homeworkNumber(meta.fileName) ?? (await nextAssignmentNumber(project.id));
       const assignment = await findOrCreateAssignment(project.id, number, title);
       const due = parseDueDate(meta.firstPageSnippet);
@@ -216,7 +182,6 @@ export async function importLemidaFile(
         title,
       });
       createdDocId = doc.id;
-      await setHash(doc.id, hash);
       placement.documentId = doc.id;
       if (doc.filePath) indexLater(project.id, doc.id);
     } else {
@@ -224,7 +189,6 @@ export async function importLemidaFile(
       const folderId = cls.kind === 'book' ? (await ensureFolder(project.id, 'Course material')).id : null;
       const doc = await createDeckDocument(project.id, { fileName: meta.fileName, data, folderId, title });
       createdDocId = doc.id;
-      await setHash(doc.id, hash);
       placement.documentId = doc.id;
       if (doc.filePath) indexLater(project.id, doc.id);
       if (cls.kind === 'unknown') status = 'needs_review';
@@ -296,10 +260,6 @@ async function rowFor(projectId: string, hash: string): Promise<LemidaFile | und
     .where(and(eq(lemidaFiles.projectId, projectId), eq(lemidaFiles.sha256, hash)))
     .limit(1);
   return row;
-}
-
-async function setHash(documentId: string, hash: string): Promise<void> {
-  await db.update(documents).set({ contentHash: hash }).where(eq(documents.id, documentId));
 }
 
 /** Another import already recorded this hash: drop the copy this attempt placed and report the winner. */

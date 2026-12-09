@@ -85,10 +85,16 @@ describe.skipIf(!run)('importLemidaFile retry (integration)', () => {
       rule: 'r',
     } as never);
     vi.mocked(createDeckDocument).mockReset();
-    // Inserts a real documents row; the delay lets concurrent imports interleave.
-    vi.mocked(createDeckDocument).mockImplementation((async (projectId: string) => {
+    // Inserts a real documents row, hashed like the real createDeckDocument; the delay lets concurrent imports interleave.
+    vi.mocked(createDeckDocument).mockImplementation((async (
+      projectId: string,
+      upload: { data: Uint8Array },
+    ) => {
       await new Promise((r) => setTimeout(r, 30));
-      const [d] = await db.insert(documents).values({ projectId, kind: 'pdf', title: 'it' }).returning();
+      const [d] = await db
+        .insert(documents)
+        .values({ projectId, kind: 'pdf', title: 'it', contentHash: sha256(upload.data) })
+        .returning();
       return { ...d, filePath: null };
     }) as never);
   });

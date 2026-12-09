@@ -84,7 +84,11 @@ export async function backfillContentHashes(exec: Db, opts: BackfillOptions = {}
  * An existing document in the project with the same source bytes. Hashes the project's legacy rows first
  * (so a deck added before hashing still matches), then looks the hash up.
  */
-export async function findDuplicate(exec: Db, projectId: string, hash: string): Promise<Document | undefined> {
+export async function findDuplicate(
+  exec: Db,
+  projectId: string,
+  hash: string,
+): Promise<Document | undefined> {
   await backfillContentHashes(exec, { projectId });
   const [hit] = await exec
     .select()
