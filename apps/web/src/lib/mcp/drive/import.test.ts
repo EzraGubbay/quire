@@ -1,8 +1,8 @@
-import { createHash } from 'node:crypto';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createHash, generateKeyPairSync } from 'node:crypto';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DriveClient, DriveMeta } from './client';
 import type { EnabledDriveConfig } from './config';
-import { DriveError } from './google-auth';
+import { DriveError, OAUTH_TOKEN_URL } from './google-auth';
 
 const hoisted = vi.hoisted(() => ({
   ingestPdf: vi.fn(),
@@ -91,6 +91,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   delete (globalThis as { __quireDriveImports?: unknown }).__quireDriveImports;
   delete (globalThis as { __quireDriveInFlight?: unknown }).__quireDriveInFlight;
+  delete (globalThis as { __quireDriveClient?: unknown }).__quireDriveClient;
   hoisted.resolveUploadCourse.mockResolvedValue(project);
   hoisted.resolveFolder.mockResolvedValue({ id: null, name: null });
   hoisted.ingestPdf.mockResolvedValue(created());
@@ -448,5 +449,36 @@ describe('driveInboxStatus', () => {
     const c = fakeClient(meta(), { listInbox: vi.fn(async () => []) });
     const r = await driveInboxStatus({ config, client: c, now });
     expect(r).toMatchObject({ count: 0, next: 'The Quire Inbox is empty.' });
+  });
+});
+
+describe('shared Drive client', () => {
+  const pem = generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey.export({
+    type: 'pkcs8',
+    format: 'pem',
+  }) as string;
+  const realKeyConfig: EnabledDriveConfig = { ...config, privateKey: pem };
+  const now = () => Date.parse('2026-11-26T12:00:00Z');
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('signs one token for repeated calls and a new one for another service account', async () => {
+    const fetchMock = vi.fn(async (url: string | URL | Request) =>
+      String(url) === OAUTH_TOKEN_URL
+        ? Response.json({ access_token: 't', expires_in: 3600 })
+        : Response.json({ files: [] }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const tokenPosts = () => fetchMock.mock.calls.filter(([u]) => String(u) === OAUTH_TOKEN_URL).length;
+
+    await driveInboxStatus({ config: realKeyConfig, now });
+    await driveInboxStatus({ config: realKeyConfig, now });
+    expect(tokenPosts()).toBe(1);
+
+    await driveInboxStatus({
+      config: { ...realKeyConfig, clientEmail: 'other@quire-push.iam.gserviceaccount.com' },
+      now,
+    });
+    expect(tokenPosts()).toBe(2);
   });
 });

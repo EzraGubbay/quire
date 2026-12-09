@@ -42,6 +42,17 @@ const MB = 1024 * 1024;
 const fmtMb = (n: number) => `${(n / MB).toFixed(1)} MB`;
 const capMb = (n: number) => `${Math.round(n / MB)} MB`;
 
+/** One Drive client (and so one cached access token) per service account and Inbox, for the process. */
+function sharedClient(config: EnabledDriveConfig): DriveClient {
+  // The key is only the account email and folder id; the private key never enters it.
+  const key = `${config.clientEmail}|${config.inboxFolderId}`;
+  const held = g.__quireDriveClient;
+  if (held?.key === key) return held.client;
+  const client = driveClient(config);
+  g.__quireDriveClient = { key, client };
+  return client;
+}
+
 function resolveDeps(deps: DriveDeps): {
   config: EnabledDriveConfig;
   client: DriveClient;
@@ -54,7 +65,7 @@ function resolveDeps(deps: DriveDeps): {
       if (!c.enabled) throw new Error('The Drive inbox is not configured on this Quire server.');
       return c;
     })();
-  return { config, client: deps.client ?? driveClient(config), now: deps.now ?? Date.now };
+  return { config, client: deps.client ?? sharedClient(config), now: deps.now ?? Date.now };
 }
 
 // ---- in-process record of what was imported (Markdown/Google Docs have no hash to match on) ----
@@ -64,6 +75,7 @@ const IMPORT_MAX = 500;
 const g = globalThis as unknown as {
   __quireDriveImports?: Map<string, Imported>;
   __quireDriveInFlight?: Map<string, Promise<DriveImportResult>>;
+  __quireDriveClient?: { key: string; client: DriveClient };
 };
 function recordImport(fileId: string, v: Omit<Imported, 'at'>, now: number) {
   g.__quireDriveImports ??= new Map();
