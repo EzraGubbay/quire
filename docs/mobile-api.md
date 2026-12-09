@@ -54,7 +54,7 @@ Paths are relative to `/api/mobile/v1`. `{course}` is a course slug or UUID.
 |---|---|---|---|
 | POST | `/auth/pair` | Exchange a pairing code for a device token (public) | 200 |
 | DELETE | `/auth/token` | Revoke the calling device's token | 204 |
-| GET | `/me` | Principal, device and `apiVersion` | 200 |
+| GET | `/me` | Principal, device, `apiVersion` and upload `limits` | 200 |
 | GET | `/courses` | Course summaries | 200 |
 | GET | `/courses/{course}` | Course detail with counts | 200 |
 | GET | `/courses/{course}/sessions` | Lectures and recitations with deck file ids | 200 |
@@ -131,6 +131,11 @@ curl "$BASE/api/mobile/v1/uploads/$UPLOAD_ID" -H "Authorization: Bearer $TOKEN"
   the Notes tab should send it as `kind=document`). `name` is the original file name, percent-encoded; the title
   comes from it.
 - Limits: PDF 100 MB, Markdown 2 MB of UTF-8 text (larger is `413`, invalid UTF-8 is `400`).
+
+#### Upload limits (from 1.7.0)
+
+`GET /me` returns `limits.uploadPdfMaxBytes` and `limits.uploadMarkdownMaxBytes`, the exact byte caps above. Prefer them
+over built-in constants; fall back to your own defaults against an older server.
 - The job returns `kind` (`document` or `note`) and, once `done`, `fileId` (a document) or `noteId` (a note).
 - `Idempotency-Key` is required. The same key from the same account and course returns the original job, whatever
   the new body says. A `failed` job is final for its key: retry with a new key.

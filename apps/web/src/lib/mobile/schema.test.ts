@@ -225,10 +225,31 @@ describe('response examples vs zod (drift guard)', () => {
 
 describe('zod schemas', () => {
   it('Me requires a 1.x apiVersion', () => {
-    const good = { login: 'local', apiVersion: '1.0.0', device: { id: 'd1', name: 'Pixel' } };
+    const good = {
+      login: 'local',
+      apiVersion: '1.0.0',
+      device: { id: 'd1', name: 'Pixel' },
+      limits: { uploadPdfMaxBytes: 100, uploadMarkdownMaxBytes: 2 },
+    };
     expect(Me.safeParse(good).success).toBe(true);
     expect(Me.safeParse({ ...good, apiVersion: '2.0.0' }).success).toBe(false);
     expect(Me.safeParse({ login: 'local' }).success).toBe(false);
+  });
+
+  it('Me requires limits with positive integers (1.7.0)', () => {
+    const good = {
+      login: 'local',
+      apiVersion: '1.7.0',
+      device: { id: 'd1', name: 'Pixel' },
+      limits: { uploadPdfMaxBytes: 100, uploadMarkdownMaxBytes: 2 },
+    };
+    expect(Me.safeParse(good).success).toBe(true);
+    const { limits: _omit, ...noLimits } = good;
+    expect(Me.safeParse(noLimits).success).toBe(false);
+    expect(Me.safeParse({ ...good, limits: { ...good.limits, uploadPdfMaxBytes: 0 } }).success).toBe(false);
+    expect(Me.safeParse({ ...good, limits: { ...good.limits, uploadMarkdownMaxBytes: 1.5 } }).success).toBe(
+      false,
+    );
   });
 
   it('PairRequest rejects malformed codes and empty device names', () => {

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Quire Mobile API
-  version: 1.6.0
+  version: 1.7.0
   description: |
     HTTP contract between the Quire web app (`apps/web`) and the native mobile clients.
 
@@ -75,7 +75,10 @@ paths:
 
   /me:
     get:
-      summary: Current principal and API version
+      summary: Current principal, API version and upload limits
+      description: >-
+        `limits` reports the intake caps the server enforces (from 1.7.0). Clients should prefer these over built-in
+        constants and fall back to their own defaults when talking to an older server that omits `limits`.
       operationId: getMe
       tags: [auth]
       responses:
@@ -88,6 +91,7 @@ paths:
                 login: local
                 apiVersion: 1.2.0
                 device: { id: 9e8d7c6b-5a49-4382-b1a0-0f1e2d3c4b5a, name: Pixel 9, createdAt: '2026-11-01T08:00:00Z' }
+                limits: { uploadPdfMaxBytes: 104857600, uploadMarkdownMaxBytes: 2097152 }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '500': { $ref: '#/components/responses/Internal' }
 
@@ -1065,11 +1069,29 @@ components:
         device: { $ref: '#/components/schemas/Device' }
     Me:
       type: object
-      required: [login, apiVersion, device]
+      required: [login, apiVersion, device, limits]
       properties:
         login: { type: string }
         apiVersion: { type: string, pattern: '^1\.\d+\.\d+$' }
         device: { $ref: '#/components/schemas/Device' }
+        limits: { $ref: '#/components/schemas/Limits' }
+    Limits:
+      type: object
+      description: Intake size caps the server enforces. From 1.7.0.
+      required: [uploadPdfMaxBytes, uploadMarkdownMaxBytes]
+      properties:
+        uploadPdfMaxBytes:
+          type: integer
+          minimum: 1
+          description: >-
+            Largest accepted body in bytes for `POST /courses/{course}/uploads` with `Content-Type: application/pdf`;
+            larger answers 413 `invalid_request`. From 1.7.0.
+        uploadMarkdownMaxBytes:
+          type: integer
+          minimum: 1
+          description: >-
+            Largest accepted body in bytes for `POST /courses/{course}/uploads` with `Content-Type: text/markdown`;
+            larger answers 413 `invalid_request`. From 1.7.0.
     CourseSummary:
       type: object
       required: [slug, id, name, code, semester, type, fileCount, semesterKey]
