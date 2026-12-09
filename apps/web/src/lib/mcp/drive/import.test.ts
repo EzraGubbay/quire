@@ -36,6 +36,7 @@ vi.mock('../upload', async (orig) => ({
   resolveFolder: hoisted.resolveFolder,
 }));
 
+const { listFolders } = await import('@/lib/documents');
 const { driveInboxStatus, importFromDrive } = await import('./import');
 
 const INBOX = '1PrV6lIDdZVi5xw_il9mxg3qfFr3pdteH';
@@ -98,6 +99,7 @@ beforeEach(() => {
   hoisted.ingestMarkdown.mockResolvedValue(created({ title: 'T' }));
   hoisted.findDuplicatePdf.mockResolvedValue(undefined);
   hoisted.findDocsByHashes.mockResolvedValue([]);
+  vi.mocked(listFolders).mockResolvedValue([]);
 });
 
 describe('parent enforcement', () => {
@@ -134,7 +136,13 @@ describe('visibility, trashed, type, section', () => {
     );
   });
   it('trashed with a hash match is a duplicate with no trash instruction', async () => {
-    hoisted.findDuplicatePdf.mockResolvedValue({ id: 'docX', title: 'Old', pageCount: 3, fileSize: 14 });
+    hoisted.findDuplicatePdf.mockResolvedValue({
+      id: 'docX',
+      title: 'Old',
+      pageCount: 3,
+      fileSize: 14,
+      folderId: null,
+    });
     const c = fakeClient(meta({ trashed: true, sha256Checksum: sha(pdfBytes) }));
     const r = await run({}, c);
     expect(r).toMatchObject({ status: 'duplicate', fileId: 'docX' });
@@ -222,7 +230,13 @@ describe('content checks', () => {
 
 describe('dedupe', () => {
   it('a checksum match in this course is a duplicate with no download', async () => {
-    hoisted.findDuplicatePdf.mockResolvedValue({ id: 'docX', title: 'Old', pageCount: 3, fileSize: 14 });
+    hoisted.findDuplicatePdf.mockResolvedValue({
+      id: 'docX',
+      title: 'Old',
+      pageCount: 3,
+      fileSize: 14,
+      folderId: null,
+    });
     const c = fakeClient(meta({ sha256Checksum: sha(pdfBytes) }));
     const r = await run({}, c);
     expect(r).toMatchObject({
@@ -234,6 +248,22 @@ describe('dedupe', () => {
     expect(hoisted.findDuplicatePdf).toHaveBeenCalledWith('p1', sha(pdfBytes), pdfBytes.byteLength);
     expect(c.download).not.toHaveBeenCalled();
     expect(hoisted.ingestPdf).not.toHaveBeenCalled();
+  });
+  it('a pre-download duplicate names its real folder and link', async () => {
+    vi.mocked(listFolders).mockResolvedValue([{ id: 'f1', name: 'Week 3' }] as never);
+    hoisted.findDuplicatePdf.mockResolvedValue({
+      id: 'docX',
+      title: 'Old',
+      pageCount: 3,
+      fileSize: 14,
+      folderId: 'f1',
+    });
+    const c = fakeClient(meta({ sha256Checksum: sha(pdfBytes) }));
+    const r = await run({}, c);
+    expect(r.folder).toBe('Week 3');
+    expect(r.openUrl).toMatch(/\/documents\/docX$/);
+    expect(r.next).toContain('It already exists in folder "Week 3"; nothing was moved.');
+    expect(r.next).toContain('get_file');
   });
   it('a match elsewhere is not a duplicate (the lookup is scoped to this course)', async () => {
     const c = fakeClient(meta({ sha256Checksum: sha(pdfBytes) }));

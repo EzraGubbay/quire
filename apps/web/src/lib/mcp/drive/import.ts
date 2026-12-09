@@ -6,10 +6,13 @@ import type { Project } from '@/db/schema';
 import { sha256 } from '@/lib/files';
 import { COURSE_SCOPE } from '../scope';
 import {
+  docUrl,
   hasPdfMagic,
   ingestMarkdown,
   ingestPdf,
   markdownFromFile,
+  placeOf,
+  type ResolvedFolder,
   raceDeadline,
   resolveFolder,
   resolveUploadCourse,
@@ -163,7 +166,9 @@ export async function importFromDrive(
           'That file is in the Drive trash, so it was probably imported already. Check with drive_inbox_status or list_course_files; if it is not in Quire, restore it from the trash and retry.',
         );
       }
-      return decorate(project, meta, duplicateOf(project, dup), now(), { alreadyTrashed: true });
+      return decorate(project, meta, await duplicateOf(project, dup, folder), now(), {
+        alreadyTrashed: true,
+      });
     }
     if (kind === 'unsupported') {
       throw new Error(
@@ -182,7 +187,7 @@ export async function importFromDrive(
     if (kind === 'pdf') {
       if (meta.sha256Checksum) {
         const dup = await findDuplicatePdf(project.id, meta.sha256Checksum, meta.size ?? 0);
-        if (dup) return decorate(project, meta, duplicateOf(project, dup), now());
+        if (dup) return decorate(project, meta, await duplicateOf(project, dup, folder), now());
       }
       const data = await downloadOrExplain(() => client.download(fileId, cap), cap);
       if (!hasPdfMagic(data)) throw new Error('That Drive file is labelled PDF but its bytes are not a PDF.');
@@ -268,20 +273,29 @@ export async function importFromDrive(
   };
 }
 
-function duplicateOf(
+async function duplicateOf(
   project: Project,
-  doc: { id: string; title: string; pageCount: number | null; fileSize: number | null },
-): UploadResult {
+  doc: {
+    id: string;
+    title: string;
+    pageCount: number | null;
+    fileSize: number | null;
+    folderId: string | null;
+  },
+  folder: ResolvedFolder,
+): Promise<UploadResult> {
+  const place = await placeOf(project, 'documents', doc.folderId, folder);
   return {
     status: 'duplicate',
     section: 'documents',
     course: { slug: project.slug, name: project.name },
     fileId: doc.id,
     title: doc.title,
-    folder: null,
+    folder: place.folder,
+    openUrl: docUrl(project, doc.id),
     pageCount: doc.pageCount,
     sizeBytes: doc.fileSize ?? undefined,
-    next: `This PDF is already in the course; nothing was written. Read it back with get_file {course:"${project.slug}", fileId:"${doc.id}"}.`,
+    next: `This PDF is already in the course; nothing was written.${place.note} Read it back with get_file {course:"${project.slug}", fileId:"${doc.id}"}.`,
   };
 }
 
