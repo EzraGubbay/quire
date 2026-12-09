@@ -1,5 +1,5 @@
 {
-  "contractVersion": "1.6.0",
+  "contractVersion": "1.9.0",
   "files": {
     "createThread.201.json": "5f49451a7a79ab215a67985da327880d7d8875d4ee0e58e4d7d67fff53518e39",
     "createThread.request.json": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356",
@@ -16,8 +16,8 @@
     "error.unauthorized.json": "f25f7dca65f42a6d1a126ce8e6afc0185ec33a21bf035798896736a5bfe4f2c2",
     "getCourse.200.json": "b76fd6efde3fc62abb40238384e2f44acb73a7c4de2f6258de13a7bbb369b1b0",
     "getFile.200.json": "ca9ebc500ad5b40294848aee09d321a68328859c35cef076d566e77966099b0f",
-    "getMe.200.json": "7cf3bbd6019e6bdfe9d3152d8d544b78770a35f15bd62a6b4bcd45f9597b8ac9",
-    "getNote.200.json": "1173b302a1999bdfd154bc86a4c30eaf1edb505f548a38fc5f8a59ea735e032d",
+    "getMe.200.json": "fe2982ed437268a4421bcb62c058594f0f520d62aa9efcd66e6daa888b4e03c5",
+    "getNote.200.json": "db860804ec86109e4257dabfc3a0e3c21e2b3353bbd34650f924b2cfc6c4d6c2",
     "getOrCreateFileThread.200.json": "fc1289343ebed99bf96a50fab76529d70257216d646ee853a5ea7ed645accdfa",
     "getOrCreateFileThread.201.json": "b9c085902015ce29b034fe94e5f90bed80a5711f3270c84992b294376ee8f4a1",
     "getPushRegistration.200.json": "deab91829ca68dc6cd3a4740ba254162557c4e0299a4d03b620605a5c0aba9b0",
@@ -46,5 +46,5 @@
     "putPushRegistration.request.json": "385aadf48f4a9653752d3e772fa12a41dd2d63a118bbc6e65c095d419ab6bf3f",
     "sendTestPush.200.json": "618ec561ac0876c92094ff26db1a55425f1912f6877eaff6d1b1c690a268fc63"
   },
-  "generatedFrom": "899852ac9d093c580ba0f4a27bccf7d6fea3261e19fce5be6ac1293c9ab999a4"
+  "generatedFrom": "5afa5942efc2d5fc18aa4b86d7a67dbf32f7ccaa99f769c2dc87b6cfa5fce40a"
 }

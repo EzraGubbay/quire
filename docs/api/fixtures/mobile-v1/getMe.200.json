@@ -5,5 +5,9 @@
     "id": "9e8d7c6b-5a49-4382-b1a0-0f1e2d3c4b5a",
     "name": "Pixel 9",
     "createdAt": "2026-11-01T08:00:00Z"
+  },
+  "limits": {
+    "uploadPdfMaxBytes": 104857600,
+    "uploadMarkdownMaxBytes": 2097152
   }
 }

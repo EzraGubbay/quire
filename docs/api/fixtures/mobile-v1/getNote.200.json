@@ -3,5 +3,23 @@
   "slug": "lecture-3-notes",
   "title": "Lecture 3 notes",
   "updatedAt": "2026-11-02T12:00:00Z",
-  "markdown": "# Lecture 3\n\nConvolution slides one signal over another."
+  "markdown": "# Lecture 3\n\nConvolution \\(f * g\\) slides one signal over another.\n\n$$\\int f(\\tau) g(t-\\tau) d\\tau$$\n\nSee [[Lecture 2]], [[Problem Set 3#4]] and [[Unwritten idea]].",
+  "bodyNormalized": "# Lecture 3\n\nConvolution $f * g$ slides one signal over another.\n\n$$\n\\int f(\\tau) g(t-\\tau) d\\tau\n$$\n\nSee [[Lecture 2]], [[Problem Set 3#4]] and [[Unwritten idea]].",
+  "links": [
+    {
+      "target": "Lecture 2",
+      "resolvedId": "5b0c8f1e-2d3a-4e6f-9a7b-1c2d3e4f5a6b",
+      "kind": "note"
+    },
+    {
+      "target": "Problem Set 3#4",
+      "resolvedId": "7c1d9a2f-3e4b-4f70-8b8c-2d3e4f5a6b7c",
+      "kind": "document"
+    },
+    {
+      "target": "Unwritten idea",
+      "resolvedId": null,
+      "kind": null
+    }
+  ]
 }

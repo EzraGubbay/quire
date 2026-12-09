@@ -54,7 +54,7 @@ Paths are relative to `/api/mobile/v1`. `{course}` is a course slug or UUID.
 |---|---|---|---|
 | POST | `/auth/pair` | Exchange a pairing code for a device token (public) | 200 |
 | DELETE | `/auth/token` | Revoke the calling device's token | 204 |
-| GET | `/me` | Principal, device and `apiVersion` | 200 |
+| GET | `/me` | Principal, device, `apiVersion` and upload `limits` | 200 |
 | GET | `/courses` | Course summaries | 200 |
 | GET | `/courses/{course}` | Course detail with counts | 200 |
 | GET | `/courses/{course}/sessions` | Lectures and recitations with deck file ids | 200 |
@@ -62,7 +62,7 @@ Paths are relative to `/api/mobile/v1`. `{course}` is a course slug or UUID.
 | GET | `/courses/{course}/files/{fileId}` | One course file | 200 |
 | GET | `/courses/{course}/files/{fileId}/content` | File bytes (`?format=pdf\|original\|markdown`), `HEAD`, Range + `If-Range` + ETag | 200 / 206 / 304 |
 | GET | `/courses/{course}/notes` | Note summaries (read-only) | 200 |
-| GET | `/courses/{course}/notes/{noteId}` | Note with raw Markdown | 200 |
+| GET | `/courses/{course}/notes/{noteId}` | Note with raw Markdown, `bodyNormalized` and resolved `links`; ETag + `If-None-Match` | 200 / 304 |
 | GET | `/threads` | Recent chat threads across courses with at least one message (`?limit=1..100`, default 20) | 200 |
 | GET | `/courses/{course}/threads` | Threads of a course that have at least one message | 200 |
 | POST | `/courses/{course}/threads` | Create a thread (reuses an empty thread in the same scope; empty threads are pruned after 24 h) | 201 |
@@ -107,6 +107,19 @@ An unsatisfiable range answers 416. Responses carry `Accept-Ranges: bytes`, a st
 RFC 6266: `inline; filename="<ASCII fallback>"; filename*=UTF-8''<percent-encoded name>`. In the fallback,
 non-ASCII characters and `\ / : * ? " < > | %` become `_`; prefer `filename*`.
 
+### Notes offline (from 1.8.0)
+
+`GET /courses/{course}/notes/{noteId}` returns a strong `ETag` and `links`: one entry per distinct `[[target]]`, with
+`resolvedId` and `kind` (an open string set; `null` when unresolved). Compare `updatedAt` from the note list, then
+revalidate cheaply:
+
+```sh
+curl -i "$BASE/api/mobile/v1/courses/$COURSE/notes/$NOTE" -H "Authorization: Bearer $TOKEN" \
+  -H 'If-None-Match: "<etag from the last 200>"'   # 304, empty body, when unchanged
+```
+
+Render `bodyNormalized` (from 1.9.0); `markdown` is the raw source.
+
 ### Uploads
 
 `POST /courses/{course}/uploads` takes the raw file as the request body (no multipart) and answers `202` with a
@@ -131,6 +144,11 @@ curl "$BASE/api/mobile/v1/uploads/$UPLOAD_ID" -H "Authorization: Bearer $TOKEN"
   the Notes tab should send it as `kind=document`). `name` is the original file name, percent-encoded; the title
   comes from it.
 - Limits: PDF 100 MB, Markdown 2 MB of UTF-8 text (larger is `413`, invalid UTF-8 is `400`).
+
+#### Upload limits (from 1.7.0)
+
+`GET /me` returns `limits.uploadPdfMaxBytes` and `limits.uploadMarkdownMaxBytes`, the exact byte caps above. Prefer them
+over built-in constants; fall back to your own defaults against an older server.
 - The job returns `kind` (`document` or `note`) and, once `done`, `fileId` (a document) or `noteId` (a note).
 - `Idempotency-Key` is required. The same key from the same account and course returns the original job, whatever
   the new body says. A `failed` job is final for its key: retry with a new key.

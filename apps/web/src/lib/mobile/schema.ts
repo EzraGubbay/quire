@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { PUSH_CATEGORIES } from './push/events';
 
 /** Semver of the v1 contract. Additive-only within v1; breaking changes ship as /v2. */
-export const API_VERSION = '1.6.0';
+export const API_VERSION = '1.9.0';
 
 // ── Error envelope ──────────────────────────────────────────────────────────────────────────────────
 
@@ -83,10 +83,18 @@ export const PairResponse = z.object({
 });
 export type PairResponse = z.infer<typeof PairResponse>;
 
+/** Intake size caps the server enforces on `POST /courses/{course}/uploads`, in bytes. From 1.7.0. */
+export const Limits = z.object({
+  uploadPdfMaxBytes: z.number().int().positive(),
+  uploadMarkdownMaxBytes: z.number().int().positive(),
+});
+export type Limits = z.infer<typeof Limits>;
+
 export const Me = z.object({
   login: z.string().min(1),
   apiVersion: z.string().regex(/^1\.\d+\.\d+$/),
   device: Device,
+  limits: Limits,
 });
 export type Me = z.infer<typeof Me>;
 
@@ -159,7 +167,19 @@ export const NoteSummary = z.object({
 });
 export type NoteSummary = z.infer<typeof NoteSummary>;
 
-export const Note = NoteSummary.extend({ markdown: z.string() });
+/** A `[[wiki link]]` in a note. `kind` is an open string set (today note, document, source); null when unresolved. */
+export const NoteLink = z.object({
+  target: z.string().min(1),
+  resolvedId: Id.nullable(),
+  kind: z.string().min(1).nullable(),
+});
+export type NoteLink = z.infer<typeof NoteLink>;
+
+export const Note = NoteSummary.extend({
+  markdown: z.string(),
+  bodyNormalized: z.string(),
+  links: z.array(NoteLink),
+});
 export type Note = z.infer<typeof Note>;
 
 // ── Chat ────────────────────────────────────────────────────────────────────────────────────────────
