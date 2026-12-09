@@ -5,7 +5,7 @@ import type { ExtractedPage, Extractor } from './store';
 
 export const PDF_V2_EXTRACTOR = 'pdf-v2' satisfies Extractor;
 /** Bump on ANY change to what pdf-v2 writes: layout v2 rules, the page reader, or the passes in this file. */
-export const PDF_V2_VERSION = 1;
+export const PDF_V2_VERSION = 2;
 
 /** A page line with its geometry (the shape layout v2 returns with `lines: true`). */
 export interface PdfLine {
