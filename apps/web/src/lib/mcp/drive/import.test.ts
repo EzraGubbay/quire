@@ -135,6 +135,16 @@ describe('visibility, trashed, type, section', () => {
       `Quire can't see that Drive file. Save it directly in the "Quire Inbox" folder (folder id ${INBOX})`,
     );
   });
+  it('explains a download-restricted file instead of saying it is not visible', async () => {
+    const c = fakeClient(meta(), {
+      download: vi.fn(async () => {
+        throw new DriveError('DOWNLOAD_BLOCKED');
+      }),
+    });
+    const e: unknown = await run({}, c).catch((x: unknown) => x);
+    expect((e as Error).message).toContain('turned off downloading');
+    expect((e as Error).message).not.toContain("can't see that Drive file");
+  });
   it('trashed with a hash match is a duplicate with no trash instruction', async () => {
     hoisted.findDuplicatePdf.mockResolvedValue({
       id: 'docX',

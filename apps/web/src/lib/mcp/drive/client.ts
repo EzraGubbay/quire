@@ -58,6 +58,15 @@ export function classifyDriveFile(m: Pick<DriveMeta, 'mimeType' | 'name'>): Driv
 
 type Fetch = typeof globalThis.fetch;
 
+/** 403 reasons that mean the service account simply cannot see the file (an empty reason included). */
+const NOT_VISIBLE_REASONS = new Set([
+  '',
+  'notFound',
+  'insufficientFilePermissions',
+  'appNotAuthorizedToFile',
+  'forbidden',
+]);
+
 export interface DriveClient {
   getMeta(fileId: string): Promise<DriveMeta>;
   download(fileId: string, maxBytes: number): Promise<Uint8Array>;
@@ -124,7 +133,9 @@ export function driveClient(
         if (reason === 'exportSizeLimitExceeded') throw new DriveError('EXPORT_TOO_LARGE');
         if (reason === 'rateLimitExceeded' || reason === 'userRateLimitExceeded')
           throw new DriveError('UNAVAILABLE');
-        throw new DriveError('NOT_VISIBLE');
+        if (reason === 'cannotDownloadFile') throw new DriveError('DOWNLOAD_BLOCKED');
+        if (NOT_VISIBLE_REASONS.has(reason)) throw new DriveError('NOT_VISIBLE');
+        throw new DriveError('FORBIDDEN');
       }
       if (res.status === 429 || res.status >= 500) throw new DriveError('UNAVAILABLE');
       throw new DriveError('BAD_RESPONSE');
