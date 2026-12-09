@@ -416,11 +416,4 @@ export async function extractPdf(data: Uint8Array): Promise<ExtractedPdf> {
   return out;
 }
 
-/** A best-effort title from the first page when the PDF has no metadata title: the first non-trivial line. */
-export function guessTitle(firstPage: string, fallback: string): string {
-  const line = firstPage
-    .split('\n')
-    .map((l) => l.trim())
-    .find((l) => l.length >= 12 && l.length <= 200 && !/^(arxiv|https?:|doi|abstract)/i.test(l));
-  return line ?? fallback;
-}
+export { guessTitle } from '@/core/intake/title';
