@@ -29,6 +29,12 @@ export async function register() {
     console.warn('[chat] prune job failed to register', (err as Error)?.name ?? 'Error');
   }
   try {
+    const { registerRenderCacheGcJob } = await import('./lib/render-cache-gc-job');
+    registerRenderCacheGcJob();
+  } catch (err) {
+    console.warn('[gc] render cache job failed to register', (err as Error)?.name ?? 'Error');
+  }
+  try {
     const { startJobWorker } = await import('./core/jobs/worker');
     startJobWorker({ installSignalHandlers: true });
   } catch (err) {
