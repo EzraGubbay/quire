@@ -62,7 +62,7 @@ Paths are relative to `/api/mobile/v1`. `{course}` is a course slug or UUID.
 | GET | `/courses/{course}/files/{fileId}` | One course file | 200 |
 | GET | `/courses/{course}/files/{fileId}/content` | File bytes (`?format=pdf\|original\|markdown`), `HEAD`, Range + `If-Range` + ETag | 200 / 206 / 304 |
 | GET | `/courses/{course}/notes` | Note summaries (read-only) | 200 |
-| GET | `/courses/{course}/notes/{noteId}` | Note with raw Markdown | 200 |
+| GET | `/courses/{course}/notes/{noteId}` | Note with raw Markdown and resolved `links`; ETag + `If-None-Match` | 200 / 304 |
 | GET | `/threads` | Recent chat threads across courses with at least one message (`?limit=1..100`, default 20) | 200 |
 | GET | `/courses/{course}/threads` | Threads of a course that have at least one message | 200 |
 | POST | `/courses/{course}/threads` | Create a thread (reuses an empty thread in the same scope; empty threads are pruned after 24 h) | 201 |
@@ -106,6 +106,17 @@ An unsatisfiable range answers 416. Responses carry `Accept-Ranges: bytes`, a st
 `Last-Modified`). `If-None-Match` is evaluated first and wins over `Range`. `Content-Disposition` follows
 RFC 6266: `inline; filename="<ASCII fallback>"; filename*=UTF-8''<percent-encoded name>`. In the fallback,
 non-ASCII characters and `\ / : * ? " < > | %` become `_`; prefer `filename*`.
+
+### Notes offline (from 1.8.0)
+
+`GET /courses/{course}/notes/{noteId}` returns a strong `ETag` and `links`: one entry per distinct `[[target]]`, with
+`resolvedId` and `kind` (an open string set; `null` when unresolved). Compare `updatedAt` from the note list, then
+revalidate cheaply:
+
+```sh
+curl -i "$BASE/api/mobile/v1/courses/$COURSE/notes/$NOTE" -H "Authorization: Bearer $TOKEN" \
+  -H 'If-None-Match: "<etag from the last 200>"'   # 304, empty body, when unchanged
+```
 
 ### Uploads
 

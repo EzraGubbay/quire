@@ -18,8 +18,8 @@ export function toNoteSummary(row: NoteRow, ctx: NoteContext = {}): NoteSummary 
 }
 
 /** Raw Markdown is passed through verbatim: wiki-links and LaTeX stay intact. */
-export function toNote(row: NoteRow, ctx: NoteContext = {}): Note {
-  return { ...toNoteSummary(row, ctx), markdown: row.body };
+export function toNote(row: NoteRow, ctx: NoteContext = {}, links: NoteLink[] = []): Note {
+  return { ...toNoteSummary(row, ctx), markdown: row.body, links };
 }
 
 /** Resolves one raw wiki name (anchor included) to the entity it opens, or undefined. */

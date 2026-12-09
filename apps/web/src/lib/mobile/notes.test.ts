@@ -52,6 +52,14 @@ describe('toNote', () => {
     expect(n.markdown).toContain('$e^{i\\pi}+1=0$');
     expect(Note.safeParse(n).success).toBe(true);
   });
+
+  it('defaults links to [] and passes provided links through', () => {
+    expect(toNote(row).links).toEqual([]);
+    const links = [{ target: 'Lecture 2', resolvedId: 'x', kind: 'note' }];
+    const n = toNote(row, {}, links);
+    expect(n.links).toEqual(links);
+    expect(Note.safeParse(n).success).toBe(true);
+  });
 });
 
 describe('noteLinks', () => {

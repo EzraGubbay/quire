@@ -1,8 +1,8 @@
 import { resolveCourse } from '@/lib/mcp/courses';
 import { requireDevice } from '@/lib/mobile/device-auth';
-import { toNote } from '@/lib/mobile/notes';
-import { fail, ok } from '@/lib/mobile/respond';
-import { getNote } from '@/lib/notes';
+import { noteLinks, toNote } from '@/lib/mobile/notes';
+import { fail, okWithEtag } from '@/lib/mobile/respond';
+import { getNote, resolveTarget, splitWikiName } from '@/lib/notes';
 import { noteContexts } from '../context';
 
 export const dynamic = 'force-dynamic';
@@ -19,5 +19,6 @@ export async function GET(req: Request, { params }: { params: Promise<{ course: 
   const note = UUID.test(noteId) ? await getNote(project.id, noteId) : undefined;
   if (!note) return fail('not_found', 'No such note');
   const ctx = await noteContexts(project.id, [note]);
-  return ok(toNote(note, ctx.get(note.id)));
+  const links = await noteLinks(note.body, (raw) => resolveTarget(project.id, splitWikiName(raw).name));
+  return okWithEtag(req, toNote(note, ctx.get(note.id), links));
 }

@@ -12,6 +12,8 @@ import {
   ERROR_STATUS,
   ErrorEnvelope,
   Me,
+  Note,
+  NoteLink,
   PairRequest,
   PostMessageRequest,
   PostMessageRetryRequest,
@@ -434,6 +436,29 @@ describe('contract enums are frozen (docs/api/CONTRACT.md)', () => {
       'utf8',
     );
     expect(doc).toContain('`SemesterKey.term`');
+  });
+
+  it('NoteLink.kind stays an open string, not an enum', () => {
+    expect(spec.components.schemas.NoteLink.properties.kind.enum).toBeUndefined();
+    expect(NoteLink.safeParse({ target: 'A', resolvedId: 'x', kind: 'whiteboard' }).success).toBe(true);
+    expect(NoteLink.safeParse({ target: 'A', resolvedId: null, kind: null }).success).toBe(true);
+    const doc = readFileSync(
+      fileURLToPath(new URL('../../../../../docs/api/CONTRACT.md', import.meta.url)),
+      'utf8',
+    );
+    expect(doc).toContain('`NoteLink.kind`');
+  });
+
+  it('Note requires links', () => {
+    const base = {
+      id: 'n1',
+      slug: 's',
+      title: 't',
+      updatedAt: '2026-11-02T12:00:00Z',
+      markdown: 'm',
+    };
+    expect(Note.safeParse({ ...base, links: [] }).success).toBe(true);
+    expect(Note.safeParse(base).success).toBe(false);
   });
 
   it('error responses use the default status of their code', () => {
