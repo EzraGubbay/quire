@@ -3,7 +3,9 @@ import { dispositionFileName } from './disposition';
 
 describe('dispositionFileName', () => {
   it('prefers the RFC 5987 filename* parameter', () => {
-    expect(dispositionFileName(`attachment; filename="a.pdf"; filename*=UTF-8''%D7%A9%D7%9C%D7%95%D7%9D.pdf`)).toBe('שלום.pdf');
+    expect(
+      dispositionFileName(`attachment; filename="a.pdf"; filename*=UTF-8''%D7%A9%D7%9C%D7%95%D7%9D.pdf`),
+    ).toBe('שלום.pdf');
   });
   it('keeps spaces in an unquoted filename', () => {
     expect(dispositionFileName('attachment; filename=foo bar.pdf')).toBe('foo bar.pdf');
