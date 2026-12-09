@@ -167,6 +167,14 @@ export const NoteSummary = z.object({
 });
 export type NoteSummary = z.infer<typeof NoteSummary>;
 
+/** A `[[wiki link]]` in a note. `kind` is an open string set (today note, document, source); null when unresolved. */
+export const NoteLink = z.object({
+  target: z.string().min(1),
+  resolvedId: Id.nullable(),
+  kind: z.string().min(1).nullable(),
+});
+export type NoteLink = z.infer<typeof NoteLink>;
+
 export const Note = NoteSummary.extend({ markdown: z.string() });
 export type Note = z.infer<typeof Note>;
 
