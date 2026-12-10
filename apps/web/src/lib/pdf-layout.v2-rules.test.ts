@@ -429,6 +429,47 @@ describe('layout v2: rule thresholds, one case each side', () => {
     });
   });
 
+  it('RULE_CELL_GAP: a 1.2 em gap over the rule is a cell gap', () => {
+    const items = [
+      make('ab', 72, 706),
+      make('cd', 94, 706, { eol: true }),
+      make('efghijk', 72, 694, { eol: true }),
+    ];
+    expect(v2(items, [rule(68, 108, 703)]).text).toBe('ab cd\nefghijk');
+  });
+
+  it('RULE_CELL_GAP: a 0.85 em gap over the rule is part of the formula', () => {
+    const items = [
+      make('ab', 72, 706),
+      make('cd', 90.5, 706, { eol: true }),
+      make('efghijk', 72, 694, { eol: true }),
+    ];
+    expect(v2(items, [rule(68, 108, 703)]).text).toBe('(ab cd)/efghijk');
+  });
+
+  it('RULE_ROW_LEADING: a row 0.15 em off the numerator-denominator step still makes a table', () => {
+    const items = [
+      make('Name', 72, 706, { eol: true }),
+      make('alpha', 72, 694, { eol: true }),
+      make('beta', 72, 680.5, { eol: true }),
+    ];
+    expect(v2(items, [rule(72, 97, 703)]).text).toBe('Name\nalpha\nbeta');
+  });
+
+  it('RULE_ROW_LEADING: a row 0.3 em off the step is no table row (the rule stays a fraction bar, as in main)', () => {
+    const items = [
+      make('Name', 72, 706, { eol: true }),
+      make('alpha', 72, 694, { eol: true }),
+      make('beta', 72, 679, { eol: true }),
+    ];
+    expect(v2(items, [rule(72, 97, 703)]).text).toBe('Name/alpha\nbeta');
+  });
+
+  it('OVERLINE_BASELINE: a subscript 0.45 em under its base stays under the same overline', () => {
+    const items = [make('x', 72, 702), make('2', 77, 697.5, { size: 7, eol: true })];
+    expect(v2(items, [{ x0: 72, x1: 80.5, y0: 708, y1: 708.5 }]).text).toContain('\\overline{x');
+  });
+
   describe('RULE_FILL: premises spaced apart over a bar they fill are an inference rule', () => {
     // `P` and `P→Q` a quad (1 em) apart over `Q`; the bar runs `inset` past the premises at each end.
     const premises = (inset: number) =>
