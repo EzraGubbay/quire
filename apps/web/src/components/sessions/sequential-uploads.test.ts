@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { runSequentially } from './sequential-uploads';
+import { createSequentialQueue, runSequentially } from './sequential-uploads';
 
 describe('runSequentially', () => {
   it('starts the next item only after the previous one settles, in order', () => {
@@ -35,5 +35,36 @@ describe('runSequentially', () => {
       settled();
     });
     expect(started).toEqual([1, 2]);
+  });
+});
+
+describe('createSequentialQueue', () => {
+  it('appends a later batch after the running one instead of starting a second chain', () => {
+    const started: string[] = [];
+    const settle = new Map<string, () => void>();
+    const push = createSequentialQueue<string>();
+    const start = (item: string, settled: () => void) => {
+      started.push(item);
+      settle.set(item, settled);
+    };
+    push(['a1', 'a2'], start);
+    push(['b1'], start);
+    expect(started).toEqual(['a1']);
+    settle.get('a1')?.();
+    expect(started).toEqual(['a1', 'a2']);
+    settle.get('a2')?.();
+    expect(started).toEqual(['a1', 'a2', 'b1']);
+  });
+
+  it('starts a new batch immediately once the queue has drained', () => {
+    const started: string[] = [];
+    const push = createSequentialQueue<string>();
+    const start = (item: string, settled: () => void) => {
+      started.push(item);
+      settled();
+    };
+    push(['a'], start);
+    push(['b'], start);
+    expect(started).toEqual(['a', 'b']);
   });
 });

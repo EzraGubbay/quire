@@ -32,7 +32,7 @@ import { useUploads } from '@/components/uploads/upload-provider';
 import type { Document, Session } from '@/db/schema';
 import type { SessionWithDocuments } from '@/lib/sessions';
 import { MoveDeckDialog } from './move-deck-dialog';
-import { runSequentially } from './sequential-uploads';
+import { createSequentialQueue } from './sequential-uploads';
 import s from './sessions.module.css';
 
 const LABEL: Record<SessionKind, { one: string; many: string; tab: string }> = {
@@ -87,6 +87,8 @@ export function SessionsList({
       router.refresh();
     });
   const fileInput = useRef<HTMLInputElement>(null);
+  // One queue per list: a second drop while uploads run appends to it rather than starting an interleaved chain.
+  const queue = useRef(createSequentialQueue<File>());
   // Each file becomes a new session. The body is POSTed raw to a route handler (streamed to disk server-side) via the
   // shared upload tray, instead of a Server Action that buffers the whole deck; the tray refreshes the page when done.
   const submitFiles = (files: FileList | File[]) => {
@@ -94,7 +96,7 @@ export function SessionsList({
       a.name.localeCompare(b.name, undefined, { numeric: true }),
     );
     // One at a time: the route numbers unnumbered names in finish order, so a big week1 must not lose to a small week2.
-    runSequentially(picked, (file, settled) => {
+    queue.current(picked, (file, settled) => {
       enqueue({
         name: file.name,
         url: `/api/projects/${encodeURIComponent(slug)}/sessions/from-deck`,
