@@ -41,22 +41,25 @@ const READ = ['list_projects', 'list_project_files', 'get_file', 'get_page_image
 const WRITE = ['upload_markdown', 'upload_pdf', 'add_paper', 'create_upload_link', 'get_upload_status'];
 
 describe('research upload tools hide internal errors', () => {
-  it('upload_markdown answers a generic message when the project lookup hits a database error', async () => {
+  it.each([
+    ['upload_markdown', { project: 'p', markdown: '# T\nbody' }],
+    ['upload_pdf', { project: 'p', url: 'https://example.com/x.pdf' }],
+    ['add_paper', { project: 'p', reference: '2401.01234' }],
+    ['create_upload_link', { project: 'p', section: 'documents', filename: 'x.pdf' }],
+  ])('%s answers a generic message when the project lookup hits a database error', async (name, args) => {
     const projects = await import('@/lib/projects');
     const boom = new Error('connect ECONNREFUSED 10.0.0.5:5432');
     vi.mocked(projects.getProjectBySlug).mockRejectedValue(boom);
     vi.mocked(projects.getProjectById).mockRejectedValue(boom);
     const handlers = new Map<string, (args: never) => Promise<unknown>>();
     registerQuireResearchMcp({
-      tool: (name: string, ...rest: unknown[]) => {
-        handlers.set(name, rest.at(-1) as never);
+      tool: (n: string, ...rest: unknown[]) => {
+        handlers.set(n, rest.at(-1) as never);
       },
       resource: vi.fn(),
     } as never);
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const err = await handlers
-      .get('upload_markdown')?.({ project: 'p', markdown: '# T\nbody' } as never)
-      .catch((e: Error) => e);
+    const err = await handlers.get(name)?.(args as never).catch((e: Error) => e);
     expect((err as Error).message).toMatch(/^The upload failed on the server/);
     expect((err as Error).message).not.toMatch(/ECONNREFUSED/);
     expect(log).toHaveBeenCalled();

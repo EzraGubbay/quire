@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { after } from 'next/server';
 import { type IngestEffects, IngestError } from '@/core/intake/ingest';
 import type { Project } from '@/db/schema';
+import { PdfReadError } from '@/lib/pdf-read-error';
 import { projectBase } from '@/lib/projects';
 
 export function requestEffects(project: Pick<Project, 'slug' | 'kind'>): IngestEffects {
@@ -13,8 +14,13 @@ export function requestEffects(project: Pick<Project, 'slug' | 'kind'>): IngestE
   };
 }
 
-/** The user-facing text of a failed PDF ingest. */
+/**
+ * The user-facing text of a failed PDF ingest. Only a PDF-parser failure (`PdfReadError`) is shown verbatim; a
+ * database or filesystem error is internal and gets a generic message.
+ */
 export function ingestErrorText(err: unknown): string {
   if (err instanceof IngestError && err.code === 'not_pdf') return err.message;
-  return `Could not read that PDF: ${(err as Error)?.message ?? String(err)}`;
+  const cause = err instanceof IngestError ? err.cause : err;
+  if (cause instanceof PdfReadError) return `Could not read that PDF: ${cause.message}`;
+  return 'Could not save that PDF. Try again.';
 }

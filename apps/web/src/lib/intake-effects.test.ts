@@ -5,6 +5,7 @@ vi.mock('next/server', () => ({ after: m.after }));
 vi.mock('next/cache', () => ({ revalidatePath: m.revalidatePath }));
 vi.mock('@/lib/projects', () => ({ projectBase: (p: { slug: string }) => `/c/${p.slug}` }));
 
+import { PdfReadError } from '@/lib/pdf-read-error';
 import { IngestError } from '@/core/intake/ingest';
 import { ingestErrorText, requestEffects } from './intake-effects';
 
@@ -30,9 +31,16 @@ describe('ingestErrorText', () => {
     expect(ingestErrorText(new IngestError('not_pdf', 'That is not a PDF (no %PDF header).'))).toBe(
       'That is not a PDF (no %PDF header).',
     );
-    expect(ingestErrorText(new IngestError('unreadable', 'bad xref'))).toBe(
-      'Could not read that PDF: bad xref',
-    );
-    expect(ingestErrorText(new Error('x'))).toBe('Could not read that PDF: x');
+    expect(
+      ingestErrorText(new IngestError('unreadable', 'bad xref', { cause: new PdfReadError('bad xref') })),
+    ).toBe('Could not read that PDF: bad xref');
+    expect(ingestErrorText(new PdfReadError('x'))).toBe('Could not read that PDF: x');
+  });
+  it('does not show a database or filesystem failure as an unreadable PDF', () => {
+    const fs = new Error("ENOSPC: no space left, open '/data/files/x'");
+    const text = ingestErrorText(new IngestError('unreadable', fs.message, { cause: fs }));
+    expect(text).toBe('Could not save that PDF. Try again.');
+    expect(ingestErrorText(fs)).toBe(text);
+    expect(text).not.toMatch(/ENOSPC|Could not read/);
   });
 });

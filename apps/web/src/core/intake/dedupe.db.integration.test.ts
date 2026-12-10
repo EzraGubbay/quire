@@ -89,4 +89,52 @@ describe.skipIf(!run)('intake dedupe (integration)', () => {
     expect((await findDuplicate(db, p.id, await sha(bytes)))?.id).toBe(d.id);
     expect(await findDuplicate(db, p.id, 'f'.repeat(64))).toBeUndefined();
   });
+  it('findDuplicate does not match the same bytes hashed in another project', async () => {
+    const { backfillContentHashes, findDuplicate } = await import('./dedupe');
+    const a = await newProject();
+    const b = await newProject();
+    const bytes = new TextEncoder().encode(`shared ${randomUUID()}`);
+    const inB = await seed(b, 'shared', bytes);
+    await backfillContentHashes(db, { projectId: b.id });
+    expect(await hashOf(inB.id)).toBe(await sha(bytes));
+    expect(await findDuplicate(db, a.id, await sha(bytes))).toBeUndefined();
+    expect((await findDuplicate(db, b.id, await sha(bytes)))?.id).toBe(inB.id);
+  });
+
+  it('backfill never overwrites a hash written while it was reading the file', async () => {
+    const { backfillContentHashes } = await import('./dedupe');
+    const p = await newProject();
+    const d = await seed(p, 'race', new TextEncoder().encode(`race ${randomUUID()}`));
+    await backfillContentHashes(db, {
+      projectId: p.id,
+      readFile: async () => {
+        await db.update(documents).set({ contentHash: 'written-concurrently' }).where(eq(documents.id, d.id));
+        return new TextEncoder().encode('whatever');
+      },
+    });
+    expect(await hashOf(d.id)).toBe('written-concurrently');
+  });
+
+  it('the keyset cursor moves past unreadable rows instead of re-reading them forever', async () => {
+    const { backfillContentHashes } = await import('./dedupe');
+    const p = await newProject();
+    const good = await seed(p, 'good', new TextEncoder().encode(`good ${randomUUID()}`));
+    for (let i = 0; i < 4; i++) {
+      await db.insert(documents).values({
+        projectId: p.id,
+        kind: 'pdf',
+        title: `missing${i}`,
+        filePath: `${p.id}/missing${i}.pdf`,
+      });
+    }
+    const abort = new AbortController();
+    const timer = setTimeout(() => abort.abort(new Error('backfill did not terminate')), 3000);
+    try {
+      const out = await backfillContentHashes(db, { projectId: p.id, batch: 2, signal: abort.signal });
+      expect(out).toEqual({ hashed: 1, unreadable: 4 });
+    } finally {
+      clearTimeout(timer);
+    }
+    expect(await hashOf(good.id)).not.toBeNull();
+  });
 });
