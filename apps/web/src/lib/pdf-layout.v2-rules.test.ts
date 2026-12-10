@@ -154,7 +154,7 @@ describe('layout v2: an upper limit painted before its big operator', () => {
 
 describe('layout v2: rules that are not fractions or overlines (#282)', () => {
   it('does not read a table header over its first row as a fraction', () => {
-    // Header cells, a rule spanning them, then the first data row with the same extent.
+    // Header cells, a rule spanning them and the column padding (0.4 em each side), then the first data row.
     const items = [
       make('Method', 72, 706),
       make('Acc', 115, 706),
@@ -163,7 +163,7 @@ describe('layout v2: rules that are not fractions or overlines (#282)', () => {
       make('91', 117, 694),
       make('88', 140, 694, { eol: true }),
     ];
-    const text = v2(items, [rule(72, 150, 703)]).text;
+    const text = v2(items, [rule(68, 154, 703)]).text;
     expect(text).not.toContain('/');
     expect(text).toContain('Method');
     expect(text).toContain('Ours');
@@ -390,7 +390,7 @@ describe('layout v2: rule thresholds, one case each side', () => {
   });
 
   describe('RULE_CELL_GAP', () => {
-    // Two cells a row, 1.5 em apart, over and under a rule spanning them: table cells, not a fraction.
+    // Two cells a row, 1.5 em apart, over and under a rule spanning them and 0.4 em of column padding: table cells.
     it('a 1.5 em gap on both sides is a table', () => {
       const items = [
         make('ab', 72, 706),
@@ -398,7 +398,7 @@ describe('layout v2: rule thresholds, one case each side', () => {
         make('ef', 72, 694),
         make('gh', 97, 694, { eol: true }),
       ];
-      expect(v2(items, [rule(72, 107, 703)]).text).toBe('ab cd\nef gh');
+      expect(v2(items, [rule(68, 111, 703)]).text).toBe('ab cd\nef gh');
     });
 
     it('a cell gap over the rule alone is a table', () => {
@@ -407,7 +407,7 @@ describe('layout v2: rule thresholds, one case each side', () => {
         make('cd', 97, 706, { eol: true }),
         make('efghijk', 72, 694, { eol: true }),
       ];
-      expect(v2(items, [rule(72, 107, 703)]).text).toBe('ab cd\nefghijk');
+      expect(v2(items, [rule(68, 111, 703)]).text).toBe('ab cd\nefghijk');
     });
 
     it('a cell gap under the rule alone is a table', () => {
@@ -416,7 +416,7 @@ describe('layout v2: rule thresholds, one case each side', () => {
         make('ab', 72, 694),
         make('cd', 97, 694, { eol: true }),
       ];
-      expect(v2(items, [rule(72, 107, 703)]).text).toBe('efghijk\nab cd');
+      expect(v2(items, [rule(68, 111, 703)]).text).toBe('efghijk\nab cd');
     });
 
     it('a 0.5 em gap inside a numerator is part of the formula', () => {
@@ -426,6 +426,59 @@ describe('layout v2: rule thresholds, one case each side', () => {
         make('2', 79, 694, { eol: true }),
       ];
       expect(v2(items, [rule(72, 92, 703)]).text).toBe('(a +b)/2');
+    });
+  });
+
+  describe('RULE_FILL: premises spaced apart over a bar they fill are an inference rule', () => {
+    // `P` and `P→Q` a quad (1 em) apart over `Q`; the bar runs `inset` past the premises at each end.
+    const premises = (inset: number) =>
+      v2(
+        [make('P', 72, 706), make('P→Q', 87, 706, { eol: true }), make('Q', 84.5, 694, { eol: true })],
+        [rule(72 - inset, 102 + inset, 703)],
+      ).text;
+
+    it('reads premises that fill the bar as a fraction', () => {
+      expect(premises(0)).toBe('(P P→Q)/Q');
+    });
+
+    it('reads premises 2 em apart that fill the bar as a fraction', () => {
+      const text = v2(
+        [make('A', 72, 706), make('B', 97, 706, { eol: true }), make('C', 84.5, 694, { eol: true })],
+        [rule(72, 102, 703)],
+      ).text;
+      expect(text).toBe('(A B)/C');
+    });
+
+    it('a bar 0.22 em past the premises is still filled', () => {
+      expect(premises(2.2)).toBe('(P P→Q)/Q');
+    });
+
+    it('a bar 0.28 em past the premises is a table rule over cells', () => {
+      expect(premises(2.8)).toBe('P P→Q\nQ');
+    });
+  });
+
+  describe('a paragraph line under a display fraction, with a glyph inside the bar', () => {
+    // `a/2` on a display line, then the next line at the numerator-to-denominator step under `2`: `with`, the
+    // inline `b` inside the bar's columns, then `the samples`, `gap` apart.
+    const read = (gap: number) =>
+      v2(
+        [
+          make('a', 95, 706, { eol: true }),
+          make('2', 95, 694, { eol: true }),
+          make('with', 91 - gap - 20, 682),
+          make('b', 96, 682),
+          make('the samples', 101 + gap, 682, { eol: true }),
+        ],
+        [rule(94, 101, 703)],
+      ).text.split('\n')[0];
+
+    it('reads the fraction when the line runs on through the bar (word gaps 0.8 em)', () => {
+      expect(read(8)).toBe('a/2');
+    });
+
+    it('calls the glyph a cell when cell gaps (1.1 em) set it apart', () => {
+      expect(read(11)).toBe('a');
     });
   });
 });

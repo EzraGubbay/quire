@@ -1510,6 +1510,8 @@ const OVERLINE_BASELINE = 0.5;
 const RULE_CELL_GAP = 1;
 /** Another row this close (em) to the numerator-denominator distance under the denominator makes a table. */
 const RULE_ROW_LEADING = 0.2;
+/** A part this close (em) to both ends of a bar fills it, as a numerator or denominator does. */
+const RULE_FILL = 0.25;
 
 interface CharBox {
   item: number;
@@ -1628,15 +1630,30 @@ function applyRules(items: PdfTextItem[], rules: PdfRule[]): { items: PdfTextIte
         return false;
       };
       // A row is cells inside the rule's columns: a paragraph line that runs on past the rule (the next line after
-      // a display set with the short skips sits about this far under the fraction) is not one.
+      // a display set with the short skips sits about this far under the fraction) is not one, even where only an
+      // inline formula of it lies inside them. The line is its items with no cell gap between them.
       const tableRow = (): boolean => {
         const topY = Math.min(...above.map((i) => (items[i] as PdfTextItem).y));
         const bottomY = Math.min(...below.map((i) => (items[i] as PdfTextItem).y));
         const step = topY - bottomY;
         const nextY = bottomY - step;
-        return near(nextY - RULE_ROW_LEADING * em, nextY + RULE_ROW_LEADING * em).some((j) => {
+        const row = near(nextY - RULE_ROW_LEADING * em, nextY + RULE_ROW_LEADING * em)
+          .filter((j) => !used.has(j))
+          .sort((p, q) => visible(p).x0 - visible(q).x0);
+        const runOn = (j: number): boolean => {
+          let { x0, x1 } = visible(j);
+          for (const k of row) {
+            const v = visible(k);
+            if (v.x0 <= x1 + RULE_CELL_GAP * em && v.x1 >= x0 - RULE_CELL_GAP * em) {
+              x0 = Math.min(x0, v.x0);
+              x1 = Math.max(x1, v.x1);
+            }
+          }
+          return x0 < lo || x1 > hi;
+        };
+        return row.some((j) => {
           const v = visible(j);
-          if (used.has(j) || v.x0 < lo || v.x1 > hi) return false;
+          if (v.x0 < lo || v.x1 > hi || runOn(j)) return false;
           const jy = (items[j] as PdfTextItem).y;
           // Another bar between that row and the denominator, or right under that row, makes it part of a
           // nested or a next fraction.
@@ -1651,7 +1668,10 @@ function applyRules(items: PdfTextItem[], rules: PdfRule[]): { items: PdfTextIte
         });
       };
       const shape = fits(a) && fits(b) && w <= Math.max(a.x1 - a.x0, b.x1 - b.x0) + RULE_SLACK * em;
-      const table = shape && (cellGap(above) || cellGap(below) || tableRow());
+      // A formula fills its bar: the wider of numerator and denominator spans it end to end, gaps and all (an
+      // inference rule spaces its premises a quad apart). A table rule runs past its cells by the column padding.
+      const filled = [a, b].some((s) => s.x0 - rule.x0 <= RULE_FILL * em && rule.x1 - s.x1 <= RULE_FILL * em);
+      const table = shape && ((!filled && (cellGap(above) || cellGap(below))) || tableRow());
       // A header rule over table rows is neither a fraction bar nor an overline of the row under it.
       if (table) continue;
       if (shape) {
