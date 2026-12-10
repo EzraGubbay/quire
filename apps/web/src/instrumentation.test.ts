@@ -14,6 +14,8 @@ const failStaleGrading = vi.fn(async () => 0);
 vi.mock('./lib/ai/grading', () => ({ registerGradeTestJob, failStaleGrading }));
 const registerPruneEmptyThreadsJob = vi.fn();
 vi.mock('./lib/chat-prune-job', () => ({ registerPruneEmptyThreadsJob }));
+const registerPruneChangeLogJob = vi.fn();
+vi.mock('./lib/change-log-prune-job', () => ({ registerPruneChangeLogJob }));
 const registerRenderCacheGcJob = vi.fn();
 vi.mock('./lib/render-cache-gc-job', () => ({ registerRenderCacheGcJob }));
 const pruneEmptyThreads = vi.fn(async () => 0);
@@ -28,6 +30,7 @@ beforeEach(() => {
   startJobWorker.mockReturnValue(true);
   registerGradeTestJob.mockClear();
   registerPruneEmptyThreadsJob.mockReset();
+  registerPruneChangeLogJob.mockReset();
   registerRenderCacheGcJob.mockReset();
   failStaleGrading.mockReset();
   failStaleGrading.mockResolvedValue(0);
@@ -97,6 +100,12 @@ describe('register', () => {
     });
     await expect(register()).resolves.toBeUndefined();
     expect(startJobWorker).toHaveBeenCalledOnce();
+  });
+
+  it('registers the change-log prune job once on boot', async () => {
+    vi.stubEnv('SKIP_MIGRATIONS', '1');
+    await register();
+    expect(registerPruneChangeLogJob).toHaveBeenCalledOnce();
   });
 
   it('registers the render cache GC job before the worker starts, and boots if it throws', async () => {

@@ -35,6 +35,12 @@ export async function register() {
     console.warn('[chat] prune job failed to register', (err as Error)?.name ?? 'Error');
   }
   try {
+    const { registerPruneChangeLogJob } = await import('./lib/change-log-prune-job');
+    registerPruneChangeLogJob();
+  } catch (err) {
+    console.warn('[changes] prune job failed to register', (err as Error)?.name ?? 'Error');
+  }
+  try {
     const { registerRenderCacheGcJob } = await import('./lib/render-cache-gc-job');
     registerRenderCacheGcJob();
   } catch (err) {
