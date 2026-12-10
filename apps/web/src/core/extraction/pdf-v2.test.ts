@@ -4,9 +4,9 @@ import { PDF_V2_EXTRACTOR, PDF_V2_VERSION, type PdfLine, pdfV2Pages } from './pd
 import { body, deck, line, page } from './pdf-v2.fixtures';
 
 describe('pdfV2Pages basics', () => {
-  it('names itself and is at version 3', () => {
+  it('names itself and is at version 4', () => {
     expect(PDF_V2_EXTRACTOR).toBe('pdf-v2');
-    expect(PDF_V2_VERSION).toBe(3);
+    expect(PDF_V2_VERSION).toBe(4);
   });
 
   it('is the identity on a clean 10-page document', () => {
