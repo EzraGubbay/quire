@@ -170,20 +170,23 @@ describe('checkMigrations on a synthetic journal', () => {
   const bad = 'ALTER TABLE "documents" DROP COLUMN "abstract";';
   const read = (tag: string) => (tag === '0015_synthetic' ? bad : readSql(tag));
   const base = { entries, readSql: read, grandfatheredThroughIdx: GRANDFATHERED_THROUGH.idx };
+  // Real migrations that are allowlisted stay allowlisted in these synthetic runs.
+  const real = () => parseAllowlist(readFileSync(path.join(DRIZZLE, 'CONTRACT_ALLOWLIST'), 'utf8'));
+  const withReal = (...extra: [string, string][]) => new Map([...real(), ...extra]);
 
   it('fails a new migration that drops a column', () => {
-    const failures = checkMigrations({ ...base, allowlist: new Map() });
+    const failures = checkMigrations({ ...base, allowlist: withReal() });
     expect(failures).toHaveLength(1);
     expect(failures[0]).toMatch(/0015_synthetic/);
     expect(failures[0]).toMatch(/drop/);
   });
   it('passes when the tag is allowlisted', () => {
     expect(
-      checkMigrations({ ...base, allowlist: new Map([['0015_synthetic', 'owner approved test']]) }),
+      checkMigrations({ ...base, allowlist: withReal(['0015_synthetic', 'owner approved test']) }),
     ).toEqual([]);
   });
   it('fails when the sql file is missing', () => {
-    const failures = checkMigrations({ ...base, readSql: () => undefined, allowlist: new Map() });
+    const failures = checkMigrations({ ...base, readSql: () => undefined, allowlist: withReal() });
     expect(failures.some((f) => /0015_synthetic.*missing/.test(f))).toBe(true);
   });
   it('fails a stale allowlist entry', () => {
@@ -191,7 +194,7 @@ describe('checkMigrations on a synthetic journal', () => {
       ...base,
       readSql: readSql,
       entries: journal.entries,
-      allowlist: new Map([['0099_nope', 'owner approved test']]),
+      allowlist: withReal(['0099_nope', 'owner approved test']),
     });
     expect(failures).toHaveLength(1);
     expect(failures[0]).toMatch(/stale or misspelt/);
@@ -201,7 +204,7 @@ describe('checkMigrations on a synthetic journal', () => {
       ...base,
       entries: journal.entries,
       readSql,
-      allowlist: new Map([[GRANDFATHERED_THROUGH.tag, 'owner approved test']]),
+      allowlist: withReal([GRANDFATHERED_THROUGH.tag, 'owner approved test']),
     });
     expect(failures).toHaveLength(1);
     expect(failures[0]).toMatch(/grandfathered/);

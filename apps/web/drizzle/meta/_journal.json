@@ -162,6 +162,13 @@
       "when": 1796245821762,
       "tag": "0022_flimsy_the_leader",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1796869285596,
+      "tag": "0023_change_log",
+      "breakpoints": true
     }
   ]
 }
