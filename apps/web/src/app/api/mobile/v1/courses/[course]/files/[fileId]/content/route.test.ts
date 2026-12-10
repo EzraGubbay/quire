@@ -6,7 +6,12 @@ import { UserFacingError } from '@/lib/user-error';
 const resolveFile = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/mcp/courses', () => ({ resolveFile }));
 vi.mock('@/lib/mobile/auth', () => ({
-  authenticate: vi.fn(async () => ({ login: 'local', tokenId: 't', deviceName: 'Phone', createdAt: new Date() })),
+  authenticate: vi.fn(async () => ({
+    login: 'local',
+    tokenId: 't',
+    deviceName: 'Phone',
+    createdAt: new Date(),
+  })),
 }));
 
 const { GET } = await import('./route');
