@@ -108,7 +108,8 @@ test('add a recording link in the app, refuse an unsafe one, and answer a pre-qu
   await page.getByRole('button', { name: 'Edit link' }).click();
   await page.getByLabel('Recording link').fill('javascript:alert(1)');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(page.getByRole('alert')).toBeVisible();
+  // Not getByRole('alert'): Next's route announcer is a second alert element and trips strict mode.
+  await expect(page.getByTestId('recording-link-error')).toBeVisible();
   await expect(link).toHaveAttribute('href', 'https://video.example.com/mine');
   await page.getByRole('button', { name: 'Cancel' }).click();
 

@@ -258,7 +258,7 @@ export async function runUploadJob(job: RunJob, deps: RunDeps) {
       id,
       result.section === 'notes' ? { noteId: result.note.id } : { fileId: result.document.id },
     );
-  } catch (err) {
+  } catch {
     await deps.setFailed(id, 'The upload failed.').catch(() => {});
   }
 }
