@@ -1,9 +1,9 @@
 // @vitest-environment node
 import { mkdtempSync, rmSync } from 'node:fs';
-import { mkdir, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { rawPdf, rawPdfPages } from './testing/raw-pdf';
 
 // The blank-render guard: a page that paints but renders flat is never cached and is reported through onBlank.
@@ -64,6 +64,46 @@ describe('renderPages blank guard', () => {
     expect((await renderPageImages(doc)).map((i) => i.pageNo)).toEqual([1]);
     await rm(pdfPath);
     expect((await renderPageImages(doc)).map((i) => i.pageNo)).toEqual([1]);
+  });
+
+  it('forgets a blank page after the TTL: the PDF is reopened', async () => {
+    const doc = await docFor('blank-ttl', '1 g 0 0 720 405 re f');
+    await renderPages(doc, [1], opts);
+    await rm(path.join(tmp, doc.filePath));
+    const { BLANK_TTL_MS } = await import('./slides');
+    const real = Date.now();
+    const spy = vi.spyOn(Date, 'now').mockReturnValue(real + BLANK_TTL_MS + 1);
+    try {
+      await expect(renderPages(doc, [1], opts)).rejects.toThrow();
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('renderPageImages: the render loop skips a page remembered as blank', async () => {
+    const id = 'loop-skips-blank';
+    await mkdir(path.join(tmp, id), { recursive: true });
+    const text = 'BT /F1 24 Tf 50 200 Td (hello) Tj ET';
+    await writeFile(path.join(tmp, id, `${id}.pdf`), rawPdfPages([text, '1 g 0 0 720 405 re f', text]));
+    const doc = { projectId: id, id, filePath: path.join(id, `${id}.pdf`), pageCount: 3, fileSize: 1 };
+    expect((await renderPageImages(doc)).map((i) => i.pageNo)).toEqual([1, 3]);
+    const slides = path.join(tmp, id, `${id}.slides`);
+    await rm(path.join(slides, '3.jpg'));
+    // 1 cached + 1 blank-covered < 3 pages, so the fast path misses and the loop runs.
+    expect((await renderPageImages(doc)).map((i) => i.pageNo)).toEqual([1, 3]);
+    expect(await stat(path.join(slides, '2.jpg')).catch(() => null)).toBeNull();
+  });
+
+  it('renderPageImages: a stale-stamp wipe clears remembered blank pages', async () => {
+    const id = 'wipe-clears-blank';
+    await mkdir(path.join(tmp, id), { recursive: true });
+    const pdfPath = path.join(tmp, id, `${id}.pdf`);
+    const text = 'BT /F1 24 Tf 50 200 Td (hello) Tj ET';
+    await writeFile(pdfPath, rawPdfPages([text, '1 g 0 0 720 405 re f']));
+    const doc = { projectId: id, id, filePath: path.join(id, `${id}.pdf`), pageCount: 2, fileSize: 1 };
+    expect((await renderPageImages(doc)).map((i) => i.pageNo)).toEqual([1]);
+    await writeFile(pdfPath, rawPdfPages([text, text]));
+    expect((await renderPageImages({ ...doc, fileSize: 2 })).map((i) => i.pageNo)).toEqual([1, 2]);
   });
 
   it('caches a solid non-white slide instead of reporting it blank', async () => {

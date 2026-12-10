@@ -32,8 +32,8 @@ describe('intakeDeps', () => {
     const d = intakeDeps(effects);
     expect(d.defer).toBe(effects.defer);
     expect(d.revalidate).toBe(effects.revalidate);
-    expect(await d.findDuplicate('p', 'h', 3)).toBe('dup');
-    expect(m.findDuplicatePdf).toHaveBeenCalledWith('p', 'h', 3);
+    expect(await d.findDuplicate('p', 'h')).toBe('dup');
+    expect(m.findDuplicatePdf).toHaveBeenCalledWith('p', 'h');
     expect(await d.findMarkdownDoc('p', 't', 'b')).toBe('mddoc');
     expect(await d.findNoteByTitle('p', 't')).toBe('notefound');
     const up = { fileName: 'a.pdf', data: new Uint8Array() };

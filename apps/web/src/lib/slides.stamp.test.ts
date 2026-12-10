@@ -49,6 +49,15 @@ describe('renderPageImages stamp', () => {
     expect((await readFile(jpg(doc.id))).toString()).toBe('cached-marker');
   });
 
+  it('keeps the old images and stamp when a stale deck has lost its PDF', async () => {
+    const doc = await docFor('lost-pdf', 100);
+    await renderPageImages(doc);
+    await rm(path.join(tmp, doc.filePath));
+    await expect(renderPageImages({ ...doc, fileSize: 200 })).rejects.toThrow();
+    expect((await readFile(jpg(doc.id))).length).toBeGreaterThan(0);
+    expect(await readFile(stampFile(doc.id), 'utf8')).toBe(slidesStamp(doc));
+  });
+
   it('re-renders when the file size changes', async () => {
     const doc = await docFor('resized', 100);
     await renderPageImages(doc);

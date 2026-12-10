@@ -78,6 +78,20 @@ describe('layout v2: fraction bars from rules', () => {
     expect(v2(items).text).toBe('a\nb');
   });
 
+  it('does not wrap the denominator of a stacked fraction in an overline', () => {
+    // a/b is stacked first (the narrowest rule); the wider bar under it has no free numerator left, and the
+    // text under it spans the bar the way an overlined run would.
+    const items = [
+      make('a', 76, 722, { eol: true }),
+      make('b', 76, 710, { eol: true }),
+      make('cdef', 70, 697, { eol: true }),
+    ];
+    const text = v2(items, [rule(74, 82, 717), rule(70, 90, 705)]).text;
+    expect(text).toContain('a/b');
+    expect(text).toContain('cdef');
+    expect(text).not.toContain('\\overline');
+  });
+
   it('leaves two cells split by a wide row rule alone', () => {
     const items = [make('cell one', 72, 706, { eol: true }), make('cell two', 72, 694, { eol: true })];
     expect(v2(items, [rule(60, 540, 703)]).text).toBe('cell one\ncell two');

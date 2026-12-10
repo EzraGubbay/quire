@@ -47,7 +47,6 @@ vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
 vi.mock('@/lib/mcp/upload-store', () => ({
   findPaperByRef: vi.fn(async () => undefined),
   findDuplicatePdf: vi.fn(async () => undefined),
-  setContentHash: vi.fn(),
   findNoteByTitle: vi.fn(async () => undefined),
   findMarkdownDoc: vi.fn(async () => undefined),
 }));

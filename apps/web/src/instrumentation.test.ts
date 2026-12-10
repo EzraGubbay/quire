@@ -12,6 +12,8 @@ vi.mock('./lib/ai/tests', () => ({ failStaleTests: async () => 0 }));
 const registerGradeTestJob = vi.fn();
 const failStaleGrading = vi.fn(async () => 0);
 vi.mock('./lib/ai/grading', () => ({ registerGradeTestJob, failStaleGrading }));
+const registerHashBackfillJob = vi.fn();
+vi.mock('./lib/hash-backfill-job', () => ({ registerHashBackfillJob }));
 const registerPruneEmptyThreadsJob = vi.fn();
 vi.mock('./lib/chat-prune-job', () => ({ registerPruneEmptyThreadsJob }));
 const registerRenderCacheGcJob = vi.fn();
@@ -27,6 +29,7 @@ beforeEach(() => {
   startJobWorker.mockReset();
   startJobWorker.mockReturnValue(true);
   registerGradeTestJob.mockClear();
+  registerHashBackfillJob.mockReset();
   registerPruneEmptyThreadsJob.mockReset();
   registerRenderCacheGcJob.mockReset();
   failStaleGrading.mockReset();
@@ -78,6 +81,15 @@ describe('register', () => {
     expect(startJobWorker).toHaveBeenCalledOnce();
     expect(startJobWorker).toHaveBeenCalledWith({ installSignalHandlers: true });
     expect(startPushLoop).toHaveBeenCalledOnce();
+  });
+
+  it('registers the hash-backfill job before the worker starts, also under SKIP_MIGRATIONS=1', async () => {
+    vi.stubEnv('SKIP_MIGRATIONS', '1');
+    await register();
+    expect(registerHashBackfillJob).toHaveBeenCalledOnce();
+    expect(registerHashBackfillJob.mock.invocationCallOrder[0]).toBeLessThan(
+      startJobWorker.mock.invocationCallOrder[0] as number,
+    );
   });
 
   it('registers the daily prune job before the worker starts, also under SKIP_MIGRATIONS=1', async () => {
