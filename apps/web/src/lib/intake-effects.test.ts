@@ -38,7 +38,10 @@ describe('ingestErrorText', () => {
   });
   it('does not show a database or filesystem failure as an unreadable PDF', () => {
     const fs = new Error("ENOSPC: no space left, open '/data/files/x'");
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
     const text = ingestErrorText(new IngestError('unreadable', fs.message, { cause: fs }));
+    expect(log).toHaveBeenCalledWith('[intake] create failed:', fs);
+    log.mockRestore();
     expect(text).toBe('Could not save that PDF. Try again.');
     expect(ingestErrorText(fs)).toBe(text);
     expect(text).not.toMatch(/ENOSPC|Could not read/);

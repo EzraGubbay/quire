@@ -242,7 +242,8 @@ export async function runUploadJob(job: RunJob, deps: RunDeps) {
       if (err instanceof IngestError && err.code === 'not_pdf') await deps.setFailed(id, err.message);
       else if (format === 'pdf' && err instanceof IngestError && err.cause instanceof PdfReadError)
         await deps.setFailed(id, `Could not read the PDF: ${err.message}`);
-      else
+      else {
+        console.error('[mobile-upload] ingest failed:', err);
         await deps.setFailed(
           id,
           format === 'pdf'
@@ -251,6 +252,7 @@ export async function runUploadJob(job: RunJob, deps: RunDeps) {
               ? 'Could not create the note.'
               : 'Could not create the document.',
         );
+      }
       return;
     }
     await Promise.allSettled(tasks.map((t) => t()));
@@ -258,7 +260,8 @@ export async function runUploadJob(job: RunJob, deps: RunDeps) {
       id,
       result.section === 'notes' ? { noteId: result.note.id } : { fileId: result.document.id },
     );
-  } catch {
+  } catch (err) {
+    console.error('[mobile-upload] job failed:', err);
     await deps.setFailed(id, 'The upload failed.').catch(() => {});
   }
 }
