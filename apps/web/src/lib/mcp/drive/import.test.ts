@@ -1,8 +1,9 @@
-import { createHash } from 'node:crypto';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createHash, generateKeyPairSync } from 'node:crypto';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { UploadError } from '../upload';
 import type { DriveClient, DriveMeta } from './client';
 import type { EnabledDriveConfig } from './config';
-import { DriveError } from './google-auth';
+import { DriveError, OAUTH_TOKEN_URL } from './google-auth';
 
 const hoisted = vi.hoisted(() => ({
   ingestPdf: vi.fn(),
@@ -36,6 +37,7 @@ vi.mock('../upload', async (orig) => ({
   resolveFolder: hoisted.resolveFolder,
 }));
 
+const { listFolders } = await import('@/lib/documents');
 const { driveInboxStatus, importFromDrive } = await import('./import');
 
 const INBOX = '1PrV6lIDdZVi5xw_il9mxg3qfFr3pdteH';
@@ -91,12 +93,14 @@ beforeEach(() => {
   vi.resetAllMocks();
   delete (globalThis as { __quireDriveImports?: unknown }).__quireDriveImports;
   delete (globalThis as { __quireDriveInFlight?: unknown }).__quireDriveInFlight;
+  delete (globalThis as { __quireDriveClient?: unknown }).__quireDriveClient;
   hoisted.resolveUploadCourse.mockResolvedValue(project);
   hoisted.resolveFolder.mockResolvedValue({ id: null, name: null });
   hoisted.ingestPdf.mockResolvedValue(created());
   hoisted.ingestMarkdown.mockResolvedValue(created({ title: 'T' }));
   hoisted.findDuplicatePdf.mockResolvedValue(undefined);
   hoisted.findDocsByHashes.mockResolvedValue([]);
+  vi.mocked(listFolders).mockResolvedValue([]);
 });
 
 describe('parent enforcement', () => {
@@ -132,15 +136,30 @@ describe('visibility, trashed, type, section', () => {
       `Quire can't see that Drive file. Save it directly in the "Quire Inbox" folder (folder id ${INBOX})`,
     );
   });
-  it('trashed with a hash match is a duplicate with the trash instruction', async () => {
-    hoisted.findDuplicatePdf.mockResolvedValue({ id: 'docX', title: 'Old', pageCount: 3, fileSize: 14 });
+  it('explains a download-restricted file instead of saying it is not visible', async () => {
+    const c = fakeClient(meta(), {
+      download: vi.fn(async () => {
+        throw new DriveError('DOWNLOAD_BLOCKED');
+      }),
+    });
+    const e: unknown = await run({}, c).catch((x: unknown) => x);
+    expect((e as Error).message).toContain('turned off downloading');
+    expect((e as Error).message).not.toContain("can't see that Drive file");
+  });
+  it('trashed with a hash match is a duplicate with no trash instruction', async () => {
+    hoisted.findDuplicatePdf.mockResolvedValue({
+      id: 'docX',
+      title: 'Old',
+      pageCount: 3,
+      fileSize: 14,
+      folderId: null,
+    });
     const c = fakeClient(meta({ trashed: true, sha256Checksum: sha(pdfBytes) }));
     const r = await run({}, c);
-    expect(r).toMatchObject({
-      status: 'duplicate',
-      fileId: 'docX',
-      trash: { tool: 'trash_file', fileId: FID },
-    });
+    expect(r).toMatchObject({ status: 'duplicate', fileId: 'docX' });
+    expect(r.trash).toBeUndefined();
+    expect(r.next.startsWith('Already in Quire.')).toBe(true);
+    expect(r.next).not.toContain('trash_file');
     expect(c.download).not.toHaveBeenCalled();
   });
   it('trashed with no match is an error', async () => {
@@ -222,13 +241,40 @@ describe('content checks', () => {
 
 describe('dedupe', () => {
   it('a checksum match in this course is a duplicate with no download', async () => {
-    hoisted.findDuplicatePdf.mockResolvedValue({ id: 'docX', title: 'Old', pageCount: 3, fileSize: 14 });
+    hoisted.findDuplicatePdf.mockResolvedValue({
+      id: 'docX',
+      title: 'Old',
+      pageCount: 3,
+      fileSize: 14,
+      folderId: null,
+    });
     const c = fakeClient(meta({ sha256Checksum: sha(pdfBytes) }));
     const r = await run({}, c);
-    expect(r).toMatchObject({ status: 'duplicate', fileId: 'docX' });
+    expect(r).toMatchObject({
+      status: 'duplicate',
+      fileId: 'docX',
+      trash: { tool: 'trash_file', fileId: FID },
+    });
+    expect(r.next.startsWith('Already in Quire.')).toBe(true);
     expect(hoisted.findDuplicatePdf).toHaveBeenCalledWith('p1', sha(pdfBytes), pdfBytes.byteLength);
     expect(c.download).not.toHaveBeenCalled();
     expect(hoisted.ingestPdf).not.toHaveBeenCalled();
+  });
+  it('a pre-download duplicate names its real folder and link', async () => {
+    vi.mocked(listFolders).mockResolvedValue([{ id: 'f1', name: 'Week 3' }] as never);
+    hoisted.findDuplicatePdf.mockResolvedValue({
+      id: 'docX',
+      title: 'Old',
+      pageCount: 3,
+      fileSize: 14,
+      folderId: 'f1',
+    });
+    const c = fakeClient(meta({ sha256Checksum: sha(pdfBytes) }));
+    const r = await run({}, c);
+    expect(r.folder).toBe('Week 3');
+    expect(r.openUrl).toMatch(/\/documents\/docX$/);
+    expect(r.next).toContain('It already exists in folder "Week 3"; nothing was moved.');
+    expect(r.next).toContain('get_file');
   });
   it('a match elsewhere is not a duplicate (the lookup is scoped to this course)', async () => {
     const c = fakeClient(meta({ sha256Checksum: sha(pdfBytes) }));
@@ -289,11 +335,22 @@ describe('ingest arguments', () => {
     ]);
   });
   it('propagates a note-title clash from ingestMarkdown', async () => {
-    hoisted.ingestMarkdown.mockRejectedValue(new Error('A note titled "T" already exists'));
+    hoisted.ingestMarkdown.mockRejectedValue(new UploadError('A note titled "T" already exists'));
     const c = fakeClient(meta({ mimeType: 'text/markdown', name: 'a.md', size: 5 }), {
       download: vi.fn(async () => new TextEncoder().encode('# T\n\nx')),
     });
-    await expect(run({ section: 'notes' }, c)).rejects.toThrow(/already exists/);
+    const e: unknown = await run({ section: 'notes' }, c).catch((x: unknown) => x);
+    expect(e).toBeInstanceOf(UploadError);
+    expect((e as Error).message).toMatch(/already exists/);
+  });
+  it('turns an unexpected error into a fixed message and logs only its name', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    hoisted.ingestPdf.mockRejectedValue(new Error('relation "documents" does not exist at /data/files/x'));
+    const e: unknown = await run({}, fakeClient(meta())).catch((x: unknown) => x);
+    expect(e).toBeInstanceOf(UploadError);
+    expect((e as Error).message).toContain('unexpected error importing that Drive file');
+    expect((e as Error).message).not.toContain('/data/files');
+    expect(JSON.stringify(log.mock.calls)).not.toContain('/data/files');
   });
 });
 
@@ -307,9 +364,17 @@ describe('result shape', () => {
       sizeBytes: pdfBytes.byteLength,
     });
     expect(r.trash).toEqual({ tool: 'trash_file', fileId: FID });
+    expect(r.next.startsWith('Imported.')).toBe(true);
     expect(r.inboxLeftovers).toBe(1);
     expect(r.next).toContain(`trash_file {fileId:"${FID}"}`);
     expect(r.next).toContain('1 other file(s) are still in the Quire Inbox');
+  });
+  it('a hanging Inbox listing does not delay a finished import', async () => {
+    const c = fakeClient(meta(), { listInbox: vi.fn(() => new Promise<DriveMeta[]>(() => {})) });
+    const r = await run({}, c, { leftoversTimeoutMs: 10, deadlineMs: 5_000 });
+    expect(r.status).toBe('created');
+    expect('inboxLeftovers' in r).toBe(false);
+    expect(c.listInbox).toHaveBeenCalledWith(expect.objectContaining({ maxPages: 1 }));
   });
   it('omits inboxLeftovers when the listing fails, and still succeeds', async () => {
     const c = fakeClient(meta(), {
@@ -448,5 +513,36 @@ describe('driveInboxStatus', () => {
     const c = fakeClient(meta(), { listInbox: vi.fn(async () => []) });
     const r = await driveInboxStatus({ config, client: c, now });
     expect(r).toMatchObject({ count: 0, next: 'The Quire Inbox is empty.' });
+  });
+});
+
+describe('shared Drive client', () => {
+  const pem = generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey.export({
+    type: 'pkcs8',
+    format: 'pem',
+  }) as string;
+  const realKeyConfig: EnabledDriveConfig = { ...config, privateKey: pem };
+  const now = () => Date.parse('2026-11-26T12:00:00Z');
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('signs one token for repeated calls and a new one for another service account', async () => {
+    const fetchMock = vi.fn(async (url: string | URL | Request) =>
+      String(url) === OAUTH_TOKEN_URL
+        ? Response.json({ access_token: 't', expires_in: 3600 })
+        : Response.json({ files: [] }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const tokenPosts = () => fetchMock.mock.calls.filter(([u]) => String(u) === OAUTH_TOKEN_URL).length;
+
+    await driveInboxStatus({ config: realKeyConfig, now });
+    await driveInboxStatus({ config: realKeyConfig, now });
+    expect(tokenPosts()).toBe(1);
+
+    await driveInboxStatus({
+      config: { ...realKeyConfig, clientEmail: 'other@quire-push.iam.gserviceaccount.com' },
+      now,
+    });
+    expect(tokenPosts()).toBe(2);
   });
 });

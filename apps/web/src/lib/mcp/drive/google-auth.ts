@@ -14,6 +14,8 @@ export type DriveErrorCode =
   | 'NETWORK'
   | 'TIMEOUT'
   | 'NOT_VISIBLE'
+  | 'DOWNLOAD_BLOCKED'
+  | 'FORBIDDEN'
   | 'TOO_LARGE'
   | 'EXPORT_TOO_LARGE'
   | 'BAD_RESPONSE';
@@ -25,6 +27,10 @@ const MESSAGES: Record<DriveErrorCode, string> = {
   NETWORK: 'Could not reach Google Drive; retry in a minute.',
   TIMEOUT: 'Google Drive took too long to answer; retry in a minute.',
   NOT_VISIBLE: 'Quire cannot see that Drive file.',
+  DOWNLOAD_BLOCKED:
+    "The file's owner has turned off downloading for viewers, so Quire cannot read it. Save an unrestricted copy in the Quire Inbox and retry with the new file id.",
+  FORBIDDEN:
+    'Google Drive refused to give Quire that file. If its owner or a Workspace policy restricts it, save an unrestricted copy in the Quire Inbox and retry with the new file id; otherwise retry later.',
   TOO_LARGE: 'The Drive file is larger than Quire accepts.',
   EXPORT_TOO_LARGE:
     "Google could not export that document as Markdown because it is over Google's 10 MB export limit.",
