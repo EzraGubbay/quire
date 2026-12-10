@@ -33,14 +33,14 @@ async function post(path: string, form: FormData, timeoutMs: number): Promise<Ui
   return new Uint8Array(await res.arrayBuffer());
 }
 
-/** Office document (pptx, docx, …) → PDF via LibreOffice. */
+/** Office document (pptx, docx, …) → PDF via LibreOffice. A file-backed Blob (`openAsBlob`) is read lazily, not held in memory. */
 export async function officeToPdf(
-  data: Uint8Array,
+  data: Uint8Array | Blob,
   fileName: string,
   timeoutMs = 180_000,
 ): Promise<Uint8Array> {
   const form = new FormData();
-  form.append('files', new Blob([data as BlobPart]), fileName);
+  form.append('files', data instanceof Blob ? data : new Blob([data as BlobPart]), fileName);
   return post('/forms/libreoffice/convert', form, timeoutMs);
 }
 

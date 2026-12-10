@@ -1,11 +1,13 @@
+import { openAsBlob } from 'node:fs';
 import type { BuiltinFolder, FolderScope } from '@quire/shared';
 import { and, asc, desc, eq, sql } from 'drizzle-orm';
 import { enqueueExtraction } from '@/core/extraction/enqueue';
+import type { SpooledFile } from '@/core/intake/ingest';
 import { documentTitle } from '@/core/intake/title';
 import { db } from '@/db/client';
 import { type Document, documentPages, documents, type Folder, folders, notes, projects } from '@/db/schema';
 import { ConvertUnavailable, officeToPdf } from './convert';
-import { removeStoredFile, sha256, storeFile } from './files';
+import { filePath, removeStoredFile, sha256, storeFile, storeSpooledFile } from './files';
 import { extractPdf } from './pdf';
 import { PdfReadError } from './pdf-read-error';
 
@@ -161,13 +163,16 @@ export async function createPdfDocument(projectId: string, upload: PdfUpload): P
   return stored;
 }
 
-export interface DeckUpload {
+export type DeckUpload = {
   fileName: string;
-  data: Uint8Array;
   sessionId?: string | null;
   folderId?: string | null;
   title?: string;
-}
+} & (
+  | { data: Uint8Array; spool?: undefined }
+  /** A non-PDF body already on disk (renamed into storage, streamed to conversion): never held in memory. */
+  | { data?: undefined; spool: SpooledFile }
+);
 
 const isPdfName = (name: string) => /\.pdf$/i.test(name);
 
@@ -178,6 +183,7 @@ const isPdfName = (name: string) => /\.pdf$/i.test(name);
  */
 export async function createDeckDocument(projectId: string, upload: DeckUpload): Promise<Document> {
   if (isPdfName(upload.fileName)) {
+    if (!upload.data) throw new Error('A PDF deck needs its bytes in memory');
     const doc = await createPdfDocument(projectId, {
       fileName: upload.fileName,
       data: upload.data,
@@ -198,18 +204,21 @@ export async function createDeckDocument(projectId: string, upload: DeckUpload):
       kind: 'pdf',
       title: documentTitle({ explicit: upload.title, fileName: upload.fileName }),
       originalName: upload.fileName,
-      fileSize: upload.data.byteLength,
+      fileSize: upload.data ? upload.data.byteLength : upload.spool.size,
     })
     .returning();
   if (!row) throw new Error('insert returned no row');
   const ext = upload.fileName.split('.').pop()?.toLowerCase() || 'pptx';
-  const originalPath = await storeFile(projectId, `${row.id}.original`, ext, upload.data);
+  const originalPath = upload.data
+    ? await storeFile(projectId, `${row.id}.original`, ext, upload.data)
+    : await storeSpooledFile(projectId, `${row.id}.original`, ext, upload.spool.path);
   await db
     .update(documents)
-    .set({ originalPath, contentHash: sha256(upload.data) })
+    .set({ originalPath, contentHash: upload.data ? sha256(upload.data) : upload.spool.hash })
     .where(eq(documents.id, row.id));
   try {
-    const pdf = await officeToPdf(upload.data, upload.fileName);
+    // From disk when spooled: Gotenberg gets a file-backed Blob rather than the whole deck as a Buffer.
+    const pdf = await officeToPdf(upload.data ?? (await openAsBlob(filePath(originalPath))), upload.fileName);
     await attachPdf(projectId, row.id, pdf);
     return { ...row, originalPath, filePath: `${projectId}/${row.id}.pdf` };
   } catch (err) {

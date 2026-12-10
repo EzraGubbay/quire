@@ -101,11 +101,18 @@ describe('POST /api/projects/:slug/documents/upload', () => {
     expect(h.createDeckDocument.mock.calls[0]?.[1]).toMatchObject({ fileName: 'הרצאה 1 – déck.pdf' });
   });
 
-  it('hands the spooled bytes to ingest', async () => {
-    await post();
+  it('hands a pdf to ingest as bytes (parsing needs them in memory)', async () => {
+    await post({}, 'deck.pdf');
     expect(Array.from((h.createDeckDocument.mock.calls[0]?.[1]?.data ?? []) as Uint8Array)).toEqual([
       1, 2, 3,
     ]);
+  });
+
+  it('hands an office deck to ingest as the spool file, not bytes', async () => {
+    await post();
+    const upload = h.createDeckDocument.mock.calls[0]?.[1];
+    expect(upload.data).toBeUndefined();
+    expect(upload.spool).toMatchObject({ size: 3 });
   });
 
   it('rejects a bad extension with 400 before reading the body', async () => {

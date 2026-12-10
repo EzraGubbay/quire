@@ -7,7 +7,7 @@ import { intakeDeps } from '@/lib/intake';
 import { deckErrorText, requestEffects } from '@/lib/intake-effects';
 import { getProjectBySlug, projectBase } from '@/lib/projects';
 import { attachWarning, getSession } from '@/lib/sessions';
-import { json, readDeckUpload } from '@/lib/upload-limits';
+import { deckFile, json, readDeckUpload } from '@/lib/upload-limits';
 import { discardSpool } from '@/lib/upload-spool';
 
 export const runtime = 'nodejs';
@@ -32,7 +32,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ slug: string; 
         folderId: null,
         sessionId: session.id,
         onDuplicate: 'create',
-        file: { kind: 'deck', fileName: name, data: await read.bytes() },
+        file: await deckFile(read),
       },
       intakeDeps(requestEffects(project)),
     );

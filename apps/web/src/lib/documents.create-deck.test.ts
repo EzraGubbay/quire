@@ -1,4 +1,7 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const sets = vi.hoisted(() => [] as Record<string, unknown>[]);
 const row = vi.hoisted(() => ({
@@ -9,11 +12,14 @@ const row = vi.hoisted(() => ({
   originalPath: null,
 }));
 const officeToPdf = vi.hoisted(() => vi.fn());
+const files = vi.hoisted(() => ({ stored: '' }));
 
 vi.mock('@/core/extraction/enqueue', () => ({ enqueueExtraction: vi.fn() }));
 vi.mock('@/lib/pdf', () => ({ extractPdf: vi.fn(), guessTitle: () => 'Title' }));
 vi.mock('@/lib/files', () => ({
   storeFile: async () => 'p1/d1.original.pptx',
+  storeSpooledFile: async () => 'p1/d1.original.pptx',
+  filePath: () => files.stored,
   removeStoredFile: vi.fn(),
   sha256: (b: Uint8Array) => `hash-of-${b.byteLength}-bytes`,
 }));
@@ -34,6 +40,9 @@ vi.mock('@/db/client', () => {
 
 import { createDeckDocument } from './documents';
 
+let dir = '';
+afterAll(() => (dir ? rm(dir, { recursive: true, force: true }) : undefined));
+
 describe('createDeckDocument', () => {
   beforeEach(() => {
     sets.length = 0;
@@ -45,5 +54,26 @@ describe('createDeckDocument', () => {
     const data = new Uint8Array([1, 2, 3, 4, 5]);
     await createDeckDocument('p1', { fileName: 'deck.pptx', data });
     expect(sets).toContainEqual({ originalPath: 'p1/d1.original.pptx', contentHash: 'hash-of-5-bytes' });
+  });
+
+  it('renames a spooled deck into storage and hands conversion a file-backed Blob, not a Buffer', async () => {
+    dir = await mkdtemp(path.join(os.tmpdir(), 'quire-deck-spool-'));
+    files.stored = path.join(dir, 'stored.pptx');
+    await writeFile(files.stored, new Uint8Array([9, 9, 9]));
+    officeToPdf.mockResolvedValue(new Uint8Array([1]));
+    await createDeckDocument('p1', {
+      fileName: 'deck.pptx',
+      spool: { path: '/spool/x', size: 3, hash: 'spool-hash' },
+    });
+    expect(sets).toContainEqual({ originalPath: 'p1/d1.original.pptx', contentHash: 'spool-hash' });
+    const sent = officeToPdf.mock.calls[0]?.[0];
+    expect(sent).not.toBeInstanceOf(Uint8Array); // a lazily read Blob, not the bytes
+    expect(sent.size).toBe(3);
+  });
+
+  it('refuses a spooled PDF deck (parsing needs the bytes)', async () => {
+    await expect(
+      createDeckDocument('p1', { fileName: 'deck.pdf', spool: { path: '/spool/x', size: 3, hash: 'h' } }),
+    ).rejects.toThrow(/bytes in memory/);
   });
 });

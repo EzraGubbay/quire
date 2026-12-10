@@ -68,6 +68,15 @@ describe('POST /api/projects/:slug/sessions/:id/deck', () => {
     expect(await incoming()).toEqual([]);
   });
 
+  it('hands a pptx to the deck store as the spool file, not as bytes', async () => {
+    const res = await post('Lecture 5.pptx');
+    expect(res.status).toBe(200);
+    const upload = h.createDeckDocument.mock.calls[0]?.[1];
+    expect(upload.data).toBeUndefined();
+    expect(upload.spool).toMatchObject({ size: 3 });
+    expect(await incoming()).toEqual([]);
+  });
+
   it('rejects a bad extension with 400 and an empty body with Choose a file.', async () => {
     const bad = await post('a.txt');
     expect(bad.status).toBe(400);

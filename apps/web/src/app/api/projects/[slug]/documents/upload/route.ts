@@ -5,7 +5,7 @@ import { assertRouteCaller } from '@/lib/assert-caller';
 import { intakeDeps } from '@/lib/intake';
 import { deckErrorText, requestEffects } from '@/lib/intake-effects';
 import { getProjectBySlug } from '@/lib/projects';
-import { json, readDeckUpload } from '@/lib/upload-limits';
+import { deckFile, json, readDeckUpload } from '@/lib/upload-limits';
 import { discardSpool } from '@/lib/upload-spool';
 
 export const runtime = 'nodejs';
@@ -29,12 +29,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ slug: string }
         projectId: project.id,
         folderId: UUID.test(rawFolder) ? rawFolder : null,
         onDuplicate: 'create',
-        file: {
-          kind: 'deck',
-          fileName: name,
-          data: await read.bytes(),
-          title: title || undefined,
-        },
+        file: await deckFile(read, title),
       },
       intakeDeps(requestEffects(project)),
     );
