@@ -766,6 +766,26 @@ describe('layout v2: 8-bit Hebrew fonts read as Latin-1', () => {
     }
   });
 
+  // A Unicode TeX body paints `(` word `)` left to right (bracket shapes); an 8-bit label is converted to logical
+  // order by readLatin1Hebrew, which already mirrors its brackets.
+  const body = (y: number) => [
+    make('(', 100, y, { rtl: true }),
+    make('אבג', 105, y, { rtl: true }),
+    make(')', 120, y, { rtl: true, eol: true }),
+  ];
+  const BODY = '(אבג)';
+  const boxLabel = (y: number) => make(`(${QUESTION_VIS})`, 200, y, { font: 'h8', eol: true });
+
+  it('does not mirror a converted 8-bit label again on a page with a Unicode body', () => {
+    const text = v2([...body(720), ...body(740), boxLabel(700)]).text;
+    expect(text).toBe(`${BODY}\n${BODY}\n(${QUESTION})`);
+  });
+
+  it('lets a converted label take no part in the page mirror vote (1:1 tie leaves the body as on its own)', () => {
+    expect(v2(body(720)).text).toBe(BODY);
+    expect(v2([...body(720), boxLabel(700)]).text).toBe(`${BODY}\n(${QUESTION})`);
+  });
+
   it('leaves Latin fonts with accents, and a font with too few such letters, alone', () => {
     expect(v2([label('caf\u00E9 \u00E9t\u00E9')]).text).toBe('caf\u00E9 \u00E9t\u00E9');
     expect(v2([label('\u00E0 \u00E0')]).text).toBe('\u00E0 \u00E0');
