@@ -18,6 +18,8 @@ export interface BackfillOptions {
   /** Called after each full batch (a job uses it to extend its lease). */
   onBatch?: () => Promise<unknown>;
   readFile?: (rel: string) => Promise<Uint8Array>;
+  /** Stop after reading this many rows (hashed plus unreadable), even mid-page. Omit for no limit. */
+  maxRows?: number;
 }
 
 export interface BackfillResult {
@@ -36,7 +38,8 @@ function throwIfAborted(signal: AbortSignal | undefined): void {
  * rows are done. Never overwrites a hash written concurrently.
  */
 export async function backfillContentHashes(exec: Db, opts: BackfillOptions = {}): Promise<BackfillResult> {
-  const batch = opts.batch ?? 50;
+  const maxRows = opts.maxRows ?? Number.POSITIVE_INFINITY;
+  const batch = Math.min(opts.batch ?? 50, maxRows);
   const read = opts.readFile ?? readStoredFile;
   let hashed = 0;
   let unreadable = 0;
@@ -56,6 +59,7 @@ export async function backfillContentHashes(exec: Db, opts: BackfillOptions = {}
       .orderBy(asc(documents.id))
       .limit(batch);
     for (const r of rows) {
+      if (hashed + unreadable >= maxRows) break;
       throwIfAborted(opts.signal);
       const rel = sourceRel(r);
       if (!rel) continue;
@@ -73,23 +77,27 @@ export async function backfillContentHashes(exec: Db, opts: BackfillOptions = {}
       hashed += 1;
     }
     const last = rows[rows.length - 1];
-    if (rows.length < batch || !last) break;
+    if (rows.length < batch || !last || hashed + unreadable >= maxRows) break;
     cursor = last.id;
     await opts.onBatch?.();
   }
   return { hashed, unreadable };
 }
 
+/** Most legacy rows one `findDuplicate` call hashes inline; the boot `hash-backfill` job does the rest. */
+export const FIND_DUPLICATE_BACKFILL_ROWS = 25;
+
 /**
- * An existing document in the project with the same source bytes. Hashes the project's legacy rows first
- * (so a deck added before hashing still matches), then looks the hash up.
+ * An existing document in the project with the same source bytes. Hashes up to FIND_DUPLICATE_BACKFILL_ROWS of
+ * the project's legacy rows first (so a recent deck added before hashing still matches), then looks the hash up.
+ * The cap keeps the upload request fast; the boot `hash-backfill` job is the completeness guarantee.
  */
 export async function findDuplicate(
   exec: Db,
   projectId: string,
   hash: string,
 ): Promise<Document | undefined> {
-  await backfillContentHashes(exec, { projectId });
+  await backfillContentHashes(exec, { projectId, maxRows: FIND_DUPLICATE_BACKFILL_ROWS });
   const [hit] = await exec
     .select()
     .from(documents)
