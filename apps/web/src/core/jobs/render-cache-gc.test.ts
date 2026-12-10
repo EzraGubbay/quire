@@ -114,6 +114,16 @@ describe('sweepRenderCaches', () => {
     expect(logs).toEqual(['[gc] render caches: removed 2 dir(s), freed 2.0 MB (orphan 1, old-version 1)']);
   });
 
+  it('only lists UUID-named project dirs and leaves a non-UUID dir alone', async () => {
+    const listEntries = vi.fn(async (p: string) =>
+      p === PROJ || p === 'not-a-uuid' ? [entry(`${docId(1)}.mcp3-1`)] : [],
+    );
+    const { deps, removed } = fakeDeps({ [PROJ]: [] }, {}, { listEntries });
+    await sweepRenderCaches(deps, opts());
+    expect(listEntries.mock.calls.map((c) => c[0])).toEqual([PROJ]);
+    expect(removed).toEqual([`${PROJ}/${docId(1)}.mcp3-1`]);
+  });
+
   it('stops at the dir cap', async () => {
     const entries = [1, 2, 3, 4].map((n) => entry(`${docId(n)}.mcp3-1`));
     const { deps, removed, logs } = fakeDeps({ [PROJ]: entries }, {});

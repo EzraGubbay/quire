@@ -81,3 +81,32 @@ describe('registerPruneEmptyThreadsJob', () => {
     expect(enqueue).not.toHaveBeenCalled();
   });
 });
+
+describe('next slot after a run', () => {
+  const runHandler = async (runAfter: Date) => {
+    jobsEnabled.mockReturnValue(false);
+    registerPruneEmptyThreadsJob();
+    const handler = registerJobHandler.mock.calls[0]?.[1] as (j: unknown, c: unknown) => Promise<void>;
+    await handler({ runAfter }, ctx());
+  };
+  afterEach(() => vi.useRealTimers());
+
+  it('is the day after a run slot that lies in the future', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-10T05:00:00Z'));
+    await runHandler(new Date('2026-12-20T01:00:00Z'));
+    expect(enqueue).toHaveBeenCalledOnce();
+    const opts = enqueue.mock.calls[0]?.[2] as { runAfter: Date; dedupeKey: string };
+    expect(opts.runAfter.toISOString()).toBe('2026-12-21T01:00:00.000Z');
+    expect(opts.dedupeKey).toBe('2026-12-21');
+  });
+
+  it('is the next slot after now when the run slot is in the past', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-10T05:00:00Z'));
+    await runHandler(new Date('2026-12-01T01:00:00Z'));
+    const opts = enqueue.mock.calls[0]?.[2] as { runAfter: Date; dedupeKey: string };
+    expect(opts.runAfter.toISOString()).toBe('2026-12-11T01:00:00.000Z');
+    expect(opts.dedupeKey).toBe('2026-12-11');
+  });
+});
