@@ -1,0 +1,22 @@
+\documentclass[10pt]{article}
+\usepackage{amsmath}
+\begin{document}
+\section*{74HC138 3-to-8 line decoder}
+The decoder has three enable inputs, $\overline{E_1}$, $\overline{E_2}$ and $E_3$; the outputs
+$\overline{Y_0}$ to $\overline{Y_7}$ are active low. An output goes low only when $\overline{E_1}$ and
+$\overline{E_2}$ are low and $E_3$ is high.
+\begin{center}
+\begin{tabular}{|c|c|c|c|c|c|c|c|}
+\hline
+$\overline{E_1}$ & $\overline{E_2}$ & $E_3$ & $A_2$ & $A_1$ & $A_0$ & $\overline{Y_0}$ & $\overline{Y_1}$ \\
+\hline
+H & X & X & X & X & X & H & H \\
+X & H & X & X & X & X & H & H \\
+L & L & H & L & L & L & L & H \\
+L & L & H & L & L & H & H & L \\
+\hline
+\end{tabular}
+\end{center}
+The output function is $\overline{Y_k} = \overline{E_3 \cdot \overline{E_1} \cdot \overline{E_2} \cdot m_k}$, where
+$m_k$ is the minterm of the address. Propagation delay is typically 12 ns at $V_{CC} = 5$ V.
+\end{document}

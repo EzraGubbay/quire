@@ -2,7 +2,10 @@
 // out with the layout of a base ref (origin/main by default, read with `git show` into a scratch module) and with the
 // working tree, on the same page-reader inputs, and prints every page whose text differs. Layout v1 must not differ
 // at all, so a v1 difference is printed too and fails the run.
-// Run from apps/web: pnpm exec tsx scripts/layout-v2-diff.mts [--base <ref>] [--json <file>] [name ...]
+// Every differing v2 page is looked up in the verdicts file (scripts/tex-corpus/verdicts.json, keyed by "doc pN" and
+// the first 12 hex digits of the sha256 of the working tree's text): a page judged WORSE than the base, or one with
+// no verdict for its current text, fails the run.
+// Run from apps/web: pnpm exec tsx scripts/layout-v2-diff.mts [--base <ref>] [--json <file>] [--verdicts <file>] [name ...]
 // The corpus is the .tex sources of src/core/extraction/__fixtures__/tex and scripts/tex-corpus. Pages are cached by
 // source hash under node_modules/.cache/layout-v2-diff (PDFLATEX overrides the binary).
 import { execFileSync } from 'node:child_process';
@@ -30,6 +33,7 @@ const option = (flag: string): string | undefined => {
 };
 const base = option('--base') ?? 'origin/main';
 const jsonOut = option('--json');
+const verdictFile = option('--verdicts') ?? path.join(web, 'scripts/tex-corpus/verdicts.json');
 const only = args;
 
 /** The base ref's pdf.ts and pdf-layout.ts, written next to each other with `@/` imports pointed at this tree. */
@@ -96,11 +100,21 @@ const sources = corpus.flatMap((dir) =>
 );
 sources.sort((p, q) => p.name.localeCompare(q.name));
 
+type Verdict = 'BETTER' | 'WORSE' | 'NEUTRAL';
+/** "doc pN" → sha12 of the working tree's text → [verdict, one-line reason]. */
+const verdicts = JSON.parse(readFileSync(verdictFile, 'utf8')) as Record<
+  string,
+  Record<string, [Verdict, string]>
+>;
+const sha12 = (text: string): string => createHash('sha256').update(text).digest('hex').slice(0, 12);
+const tally: Record<Verdict | 'UNREVIEWED', number> = { BETTER: 0, WORSE: 0, NEUTRAL: 0, UNREVIEWED: 0 };
+
 interface Diff {
   doc: string;
   page: number;
   base: string;
   head: string;
+  verdict: Verdict | 'UNREVIEWED';
 }
 const diffs: Diff[] = [];
 let pageCount = 0;
@@ -118,13 +132,20 @@ for (const { dir, name } of sources) {
     const before = mainLayout(p.items, opts).text;
     const after = headLayout(p.items, opts).text;
     if (before === after) return;
-    diffs.push({ doc: name, page: n + 1, base: before, head: after });
-    console.log(`== ${name} p${n + 1}`);
+    const key = `${name} p${n + 1}`;
+    const hash = sha12(after);
+    const [verdict, reason] = verdicts[key]?.[hash] ?? ['UNREVIEWED' as const, 'no verdict for this text'];
+    tally[verdict]++;
+    diffs.push({ doc: name, page: n + 1, base: before, head: after, verdict });
+    console.log(`== ${key} ${hash} ${verdict}: ${reason}`);
     for (const line of diffLines(before.split('\n'), after.split('\n'))) console.log(`   ${line}`);
   });
 }
 console.log(
   `\n${sources.length} sources, ${pageCount} pages: ${diffs.length} v2 page(s) differ from ${base}, ${v1Diffs} v1`,
 );
+console.log(
+  `verdicts: ${tally.BETTER} BETTER, ${tally.WORSE} WORSE, ${tally.NEUTRAL} NEUTRAL, ${tally.UNREVIEWED} UNREVIEWED`,
+);
 if (jsonOut) writeFileSync(jsonOut, `${JSON.stringify(diffs, null, 1)}\n`);
-if (v1Diffs > 0) process.exitCode = 1;
+if (v1Diffs > 0 || tally.WORSE > 0 || tally.UNREVIEWED > 0) process.exitCode = 1;

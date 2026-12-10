@@ -1,0 +1,14 @@
+\documentclass[11pt]{article}
+\usepackage{amsmath,amssymb}
+\begin{document}
+\section{Decimals and residues}
+Every rational has an eventually periodic expansion: $\frac{1}{7} = 0.\overline{142857}$, $\frac{1}{3} = 0.\overline{3}$,
+$\frac{5}{6} = 0.8\overline{3}$ and $\frac{22}{7} = 3.\overline{142857}$. Conversely $0.\overline{9} = 1$ and
+\[ 0.\overline{a_1 a_2 \dots a_k} = \frac{a_1 a_2 \dots a_k}{10^k - 1}. \]
+The Legendre symbol $\left( \frac{a}{p} \right)$ satisfies Euler's criterion $\left( \frac{a}{p} \right) \equiv a^{\frac{p-1}{2}} \pmod{p}$ and
+\[ \left( \frac{p}{q} \right) \left( \frac{q}{p} \right) = (-1)^{\frac{p-1}{2} \cdot \frac{q-1}{2}}. \]
+The residue class of $a$ modulo $n$ is $\overline{a} = a + n\mathbb{Z}$, so $\mathbb{Z}/n\mathbb{Z} = \{ \overline{0}, \overline{1}, \dots, \overline{n-1} \}$
+and $\overline{a} + \overline{b} = \overline{a+b}$, $\overline{a} \cdot \overline{b} = \overline{ab}$. In $\mathbb{Z}/7\mathbb{Z}$ we have $\overline{3}^{-1} = \overline{5}$.
+Euler's totient: $\varphi(n) = n \prod_{p \mid n} \left( 1 - \frac{1}{p} \right)$, and $\sum_{d \mid n} \varphi(d) = n$. The M\"obius inversion formula gives
+\[ \frac{\varphi(n)}{n} = \sum_{d \mid n} \frac{\mu(d)}{d}, \qquad \zeta(s) = \sum_{n \ge 1} \frac{1}{n^s} = \prod_p \frac{1}{1 - p^{-s}}. \]
+\end{document}

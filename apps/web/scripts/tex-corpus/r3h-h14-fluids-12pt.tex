@@ -1,0 +1,13 @@
+\documentclass[12pt]{article}
+\usepackage{amsmath}
+\usepackage[margin=2.2cm]{geometry}
+\begin{document}
+\section{Fluid statics and flow}
+The pressure at depth $h$ is $p = p_0 + \rho g h$. Bernoulli's equation along a streamline reads
+\[ p_1 + \frac{1}{2}\rho v_1^2 + \rho g h_1 = p_2 + \frac{1}{2}\rho v_2^2 + \rho g h_2 . \]
+Continuity gives $A_1 v_1 = A_2 v_2$, so $v_2 = v_1 \frac{A_1}{A_2}$. The Reynolds number is
+$\mathrm{Re} = \frac{\rho v D}{\mu}$, and in laminar pipe flow the volume flow rate is
+\[ Q = \frac{\pi R^4}{8 \mu} \frac{\Delta p}{L} \]
+(Poiseuille). The drag force at high speed is $F_D = \frac{1}{2} C_D \rho A v^2$, and the terminal speed of a
+small sphere in a viscous fluid is $v_t = \frac{2}{9}\frac{(\rho_s - \rho_f) g r^2}{\mu}$.
+\end{document}

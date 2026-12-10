@@ -1,0 +1,22 @@
+\documentclass[10pt]{article}
+\usepackage{amsmath}
+\begin{document}
+\section{Partial fractions}
+We integrate a rational function by splitting it:
+\begin{align*}
+\int \frac{3x + 5}{(x+1)(x+2)}\,dx
+  &= \int \left( \frac{2}{x+1} + \frac{1}{x+2} \right) dx \\
+  &= 2\ln|x+1| + \ln|x+2| + C.
+\end{align*}
+Similarly,
+\begin{align}
+\frac{1}{x^2 - 1} &= \frac{1}{2}\left( \frac{1}{x-1} - \frac{1}{x+1} \right), \\
+\sum_{k=1}^{n} \frac{1}{k(k+1)} &= \sum_{k=1}^{n} \left( \frac{1}{k} - \frac{1}{k+1} \right) = 1 - \frac{1}{n+1}.
+\end{align}
+The geometric series gives
+\begin{align*}
+S_n &= a + ar + \dots + ar^{n-1} \\
+    &= a\,\frac{1 - r^n}{1 - r}, \qquad r \neq 1,
+\end{align*}
+and for $|r| < 1$ the sum tends to $\frac{a}{1-r}$.
+\end{document}

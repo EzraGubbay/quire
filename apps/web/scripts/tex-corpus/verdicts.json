@@ -1,0 +1,227 @@
+{
+  "b2-one-column-table p1": {
+    "b908f482cb4a": ["BETTER", "one-column table cell no longer fused into a Name/beta fraction"]
+  },
+  "b3-underlined-code p1": {
+    "4f908cd272ef": ["BETTER", "underline of the link above no longer read as an overline of the next line"]
+  },
+  "b4-underline-descender p1": {
+    "c3b41fe17e13": ["BETTER", "descender-depth underline no longer invents overlines on the next line"]
+  },
+  "c2-inline-fractions-natural-11pt p1": {
+    "803d3ae1f97e": ["BETTER", "inline fractions no longer pull in the next line's subscripts"]
+  },
+  "c4-overlined-ratios-11pt p1": {
+    "3516c2bc687e": ["BETTER", "overlined numerators and denominators composed into fractions on one line"]
+  },
+  "c4-segment-ratios-10pt p1": {
+    "bec421652e86": ["BETTER", "segment ratios composed into fractions with their overlines"]
+  },
+  "c6-conjugates-11pt p1": {
+    "0340a9a076b8": ["BETTER", "conjugate fractions composed; stray overline on |w|^2 gone"]
+  },
+  "c6-nested-and-tables-11pt p1": {
+    "6b51c75cd547": ["BETTER", "(a-bar + b)/d-bar composed instead of (+)/d"]
+  },
+  "c6-overlines-and-boxes-12pt p1": {
+    "aeff38989cea": [
+      "BETTER",
+      "underlined phrase no longer overlined; z-bar/|z|^2 and quadratic formula composed"
+    ]
+  },
+  "c6-table-header-12pt p1": {
+    "e47f235175d0": ["BETTER", "table header and first row no longer fused into a fraction"]
+  },
+  "c6-underlined-words-11pt p1": {
+    "f3dbd4315435": ["BETTER", "underline no longer misread as overline cutting a word"]
+  },
+  "notes-prob-notes-12pt p1": {
+    "2d55e2ab75d4": ["BETTER", "Z_n fraction composed on one line"]
+  },
+  "notes-stats-12pt p1": {
+    "b1da3a286568": ["BETTER", "t statistic composed on one line"]
+  },
+  "notes-stats-table p1": {
+    "3e4a8a383fcc": ["BETTER", "1/2 in the last row composed; the other cells garbled as in main"]
+  },
+  "notes-underline-text-10pt p1": {
+    "676bfa802756": ["BETTER", "underline no longer misread as overline of the next line"]
+  },
+  "r3a-a03-matrices-frac-11pt p1": {
+    "d0af156f1d6b": ["BETTER", "1/2 in the augmented matrix composed without the row above"]
+  },
+  "r3a-a07-cfrac p1": {
+    "22bb9b60e950": ["NEUTRAL", "continued fraction misread by both, differently"]
+  },
+  "r3a-a08-sqrt-frac p1": {
+    "e95fa6e2d8e0": ["BETTER", "Z fraction and quadratic formula composed; T numerator no longer garbled"]
+  },
+  "r3a-a13-twocol p1": {
+    "aa2f53b8cd4d": ["BETTER", "Z_n fraction composed on one line (main splits it over two lines)"]
+  },
+  "r3a-a14-beamer-default p3": {
+    "1d91cf687aa7": ["NEUTRAL", "quotient rule misread by both: garbled fraction vs unstacked lines"]
+  },
+  "r3a-a15-beamer-madrid p3": {
+    "94ac2661487a": ["NEUTRAL", "quotient rule misread by both: garbled fraction vs unstacked lines"]
+  },
+  "r3a-a16-beamer-berlin p3": {
+    "d8f10cc48df0": ["NEUTRAL", "quotient rule misread by both: garbled fraction vs unstacked lines"]
+  },
+  "r3a-a18-table-fracs p1": {
+    "bc21b1bb672f": ["BETTER", "table fractions no longer pull in the next row (1/4, sigma^2/n)"]
+  },
+  "r3a-a19-table-fracs-10pt p1": {
+    "9655a76172c6": ["BETTER", "table rows no longer fused; 1/x, 1/4 and sigma^2/n composed"]
+  },
+  "r3a-a20-table-fracs-12pt p1": {
+    "8fc088023b1e": ["BETTER", "table fractions no longer pull in the next row"]
+  },
+  "r3a-b26-digital-logic p1": {
+    "2daeb1c8b9e8": [
+      "BETTER",
+      "misplaced word-cutting overlines become \\overline{CLEAR}/READ/WRITE/BUSREQ; De Morgan line no longer a bogus fraction"
+    ]
+  },
+  "r3a-b27-digital-logic-10pt p1": {
+    "f85fc373923d": [
+      "BETTER",
+      "misplaced overlines become \\overline{RESET}/READ/BUSACK/PRESET; none cut words"
+    ]
+  },
+  "r3a-b28-digital-logic-12pt p1": {
+    "eff3a58beca1": [
+      "BETTER",
+      "misplaced overlines become RESET/CLEAR/READ/WRITE/BUSREQ; De Morgan line no longer a bogus fraction"
+    ]
+  },
+  "r3a-b34-stats p1": {
+    "b239d0252d93": [
+      "BETTER",
+      "garbled t fraction replaced by its parts in order; stray brace and overline gone"
+    ]
+  },
+  "r3a-b37-underlines p1": {
+    "10764e8ff7b5": ["BETTER", "underlines no longer read as word-cutting overlines of the next lines"]
+  },
+  "r3a-b38-underlines-12pt p1": {
+    "6e93736fa4cb": ["BETTER", "underlines no longer read as word-cutting overlines of the next lines"]
+  },
+  "r3a-b44-ulem p1": {
+    "60e2813839b4": ["BETTER", "ulem underline no longer an overline on the next line"]
+  },
+  "r3a-b46-arraystretch p1": {
+    "ba6fde016f94": ["BETTER", "sqrt fractions composed with their bars; 1/2 composed"]
+  },
+  "r3a-b47-arraystretch-10pt p1": {
+    "ba6fde016f94": ["BETTER", "sqrt fractions composed with their bars; 1/2 composed"]
+  },
+  "r3a-b48-geometry p1": {
+    "60665e0071da": ["BETTER", "overlined segment ratios composed on one line; AM keeps its overline"]
+  },
+  "r3a-b49-geometry-12pt p1": {
+    "eb6ba95eb799": ["BETTER", "overlined segment ratios composed on one line; AM keeps its overline"]
+  },
+  "r3a-b50-xelatex-en p1": {
+    "415c93cf5a71": ["BETTER", "z w-bar/|w|^2 composed"]
+  },
+  "r3a-c04-pin-table p1": {
+    "28b6a3a3dcc8": ["BETTER", "pin table: overlined signal names kept per row instead of fused fractions"]
+  },
+  "r3a-c05-pin-table-10pt p1": {
+    "28b6a3a3dcc8": ["BETTER", "pin table: overlined signal names kept per row instead of fused fractions"]
+  },
+  "r3a-c06-pin-table-12pt p1": {
+    "28b6a3a3dcc8": ["BETTER", "pin table: overlined signal names kept per row instead of fused fractions"]
+  },
+  "r3a-c07-inline-ratios-12pt p1": {
+    "bd9489a06471": ["BETTER", "ratios composed on one line with their overlines and signs"]
+  },
+  "r3a-c08-inline-ratios-11pt p1": {
+    "aa46296b4028": ["BETTER", "sample-mean ratio composed on one line"]
+  },
+  "r3a-c09-inline-ratios-10pt p1": {
+    "aa46296b4028": ["BETTER", "sample-mean ratio composed on one line"]
+  },
+  "r3a-c10-deriv-table p1": {
+    "6cd9e1abf004": ["BETTER", "bogus x/21 fraction gone; sqrt(1-x^2) keeps its bar"]
+  },
+  "r3a-c11-deriv-table-10pt p1": {
+    "d4e757dae988": ["BETTER", "bogus x/21 fraction gone; stray braces in standard error and z-score gone"]
+  },
+  "r3a-d04-beamer-table p1": {
+    "8b74c11c233f": ["BETTER", "CLT fraction composed on one line"]
+  },
+  "r3b-overline-10 p1": {
+    "7945ee8a2140": [
+      "BETTER",
+      "as i\\overline{n RESET} becomes as in \\overline{RESET}; \\overline{Halting} recovered"
+    ]
+  },
+  "r3b-overline-11 p1": {
+    "8ebbb379cc55": [
+      "BETTER",
+      "as i\\overline{n RESET} becomes as in \\overline{RESET}; \\overline{Halting} recovered"
+    ]
+  },
+  "r3b-overline-12 p1": {
+    "8ebbb379cc55": [
+      "BETTER",
+      "as i\\overline{n RESET} becomes as in \\overline{RESET}; \\overline{Halting} recovered"
+    ]
+  },
+  "r3h-h04-datasheet-pins-11pt p1": {
+    "0f49763d6de9": ["BETTER", "HOLD keeps its overline in the prose under the pin table"]
+  },
+  "r3h-h11-beamer-table p1": {
+    "c9cd8e2db40f": ["BETTER", "t statistic composed; sigma^2/n no longer fused with the next row"]
+  },
+  "r3h-h16-underlined-notes-11pt p1": {
+    "0c5ff847508c": ["BETTER", "underlines no longer read as word-cutting overlines of the next lines"]
+  },
+  "r3h-h17-history-underlines-12pt p1": {
+    "d50c77668e74": ["BETTER", "underlines no longer read as word-cutting overlines of the next lines"]
+  },
+  "r3h-h18-signals-prose-11pt p1": {
+    "ab4b791ad56a": ["BETTER", "DTACK, BERR and HALT keep their overlines; misplaced RESET overline dropped"]
+  },
+  "r3h-h19-beamer-underlines p1": {
+    "26b6e235ff10": ["BETTER", "underlines no longer read as word-cutting overlines"]
+  },
+  "r3h-h20-stats-sheet-10pt p1": {
+    "9681d80c638e": ["BETTER", "z statistic composed on one line; standard error garbled differently"]
+  },
+  "r3h-h22-formula-sheet-11pt p1": {
+    "7f8227b92d5a": [
+      "BETTER",
+      "single-slit row keeps m lambda/a instead of lending m lambda to the row above"
+    ]
+  },
+  "r3h-h29-underlined-defs-10pt p1": {
+    "1e6144dd1919": ["BETTER", "underlines no longer read as word-cutting overlines of the next lines"]
+  },
+  "ra-beamerish p1": {
+    "a854e44c40f6": [
+      "BETTER",
+      "title, text line and remark no longer fused into a fraction; no invented overline"
+    ]
+  },
+  "ra-frac-display-10pt p1": {
+    "03c3d82d6573": ["NEUTRAL", "nested continued fraction misread by both, differently"]
+  },
+  "ra-frac-display-11pt p1": {
+    "f494ea983ee8": ["NEUTRAL", "nested continued fraction misread by both, differently"]
+  },
+  "ra-frac-display-12pt p1": {
+    "707ee01e3b5f": ["NEUTRAL", "nested continued fraction misread by both, differently"]
+  },
+  "ra-heb8 p1": {
+    "eeeff82277c0": ["BETTER", "quadratic formula composed"]
+  },
+  "ra-hebx p1": {
+    "2b5301a7462c": ["BETTER", "quadratic formula composed"]
+  },
+  "ra-over-10pt p1": {
+    "8bc892110d41": ["BETTER", "z-bar/|z|^2 and quadratic formula composed"]
+  }
+}

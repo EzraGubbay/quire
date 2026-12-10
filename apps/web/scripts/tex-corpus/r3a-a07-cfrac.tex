@@ -1,0 +1,16 @@
+\documentclass[11pt]{article}
+\usepackage{amsmath,amssymb}
+\begin{document}
+\section{Continued fractions}
+The golden ratio satisfies
+\[ \varphi = 1 + \cfrac{1}{1 + \cfrac{1}{1 + \cfrac{1}{1 + \cdots}}} \]
+and
+\[ \sqrt{2} = 1 + \cfrac{1}{2 + \cfrac{1}{2 + \cfrac{1}{2 + \dotsb}}}, \qquad
+\frac{415}{93} = 4 + \cfrac{1}{2 + \cfrac{1}{6 + \cfrac{1}{7}}}. \]
+The convergents $\frac{p_n}{q_n}$ satisfy $p_n q_{n-1} - p_{n-1} q_n = (-1)^{n-1}$ and
+\[ \left| \alpha - \frac{p_n}{q_n} \right| < \frac{1}{q_n q_{n+1}} < \frac{1}{q_n^2}. \]
+A nested ordinary fraction: $x = \dfrac{1}{1 + \dfrac{1}{x}}$, and in display
+\[ \frac{1}{1 + \frac{1}{1 + \frac{1}{x}}} = \frac{x+1}{2x+1}. \]
+The binomial coefficient is $\binom{n}{k} = \frac{n!}{k!(n-k)!}$ and
+\[ \binom{n}{k} = \binom{n-1}{k-1} + \binom{n-1}{k}, \qquad \sum_{k=0}^n \binom{n}{k} = 2^n. \]
+\end{document}

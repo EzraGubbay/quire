@@ -1,0 +1,21 @@
+\documentclass[11pt]{article}
+\usepackage{amsmath,amssymb}
+\begin{document}
+\section{Wave mechanics}
+The Schr\"odinger equation reads
+\[ i\hbar \frac{\partial \psi}{\partial t} = -\frac{\hbar^2}{2m} \frac{\partial^2 \psi}{\partial x^2} + V(x)\psi, \]
+and the probability current is $j = \frac{\hbar}{2mi}\left( \overline{\psi} \frac{\partial \psi}{\partial x} - \psi \frac{\partial \overline{\psi}}{\partial x} \right)$.
+Newton's second law $F = m \frac{d^2 x}{dt^2}$ gives for the oscillator
+\begin{align*}
+\frac{d^2 x}{dt^2} + \omega^2 x &= 0, & \omega &= \sqrt{\frac{k}{m}}, \\
+x(t) &= A \cos(\omega t + \phi), & T &= \frac{2\pi}{\omega}.
+\end{align*}
+The average kinetic energy is $\overline{E_k} = \frac{3}{2} k_B T$ and the mean free path $\overline{\ell} = \frac{1}{\sqrt{2}\, n \sigma}$.
+Maxwell's equations in vacuum:
+\begin{align}
+\nabla \cdot E &= \frac{\rho}{\varepsilon_0}, & \nabla \times E &= -\frac{\partial B}{\partial t}, \\
+\nabla \cdot B &= 0, & \nabla \times B &= \mu_0 J + \frac{1}{c^2} \frac{\partial E}{\partial t}.
+\end{align}
+Energy levels: $E_n = -\frac{13.6\,\mathrm{eV}}{n^2}$, so $\frac{1}{\lambda} = R \left( \frac{1}{n_1^2} - \frac{1}{n_2^2} \right)$.
+The time-averaged power is $\overline{P} = \frac{1}{T} \int_0^T P(t)\,dt = \frac{V_0^2}{2R}$ and $v_{rms} = \sqrt{\overline{v^2}}$.
+\end{document}

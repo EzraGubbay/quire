@@ -1,0 +1,15 @@
+\documentclass[12pt]{article}
+\usepackage{amsmath,amssymb}
+\begin{document}
+\section{Piecewise functions}
+The absolute value and the sign function are defined by cases:
+\[ |x| = \begin{cases} x & x \ge 0 \\ -x & x < 0 \end{cases} \qquad
+f(x) = \begin{cases} \frac{1}{x} & x \neq 0 \\ 0 & x = 0 \end{cases} \]
+The density of the uniform distribution on $[a,b]$ is
+\[ f_X(x) = \begin{cases} \frac{1}{b-a} & a \le x \le b \\ 0 & \text{otherwise} \end{cases} \]
+and its distribution function is
+\[ F_X(x) = \begin{cases} 0 & x < a \\ \frac{x-a}{b-a} & a \le x \le b \\ 1 & x > b \end{cases} \]
+For the Collatz map we set
+\[ T(n) = \begin{cases} \frac{n}{2} & n \text{ even} \\ \frac{3n+1}{2} & n \text{ odd} \end{cases} \]
+Finally the tent map is $g(x) = \begin{cases} 2x & x < \frac12 \\ 2 - 2x & x \ge \frac12 \end{cases}$ on the unit interval.
+\end{document}
