@@ -22,7 +22,12 @@ import {
 } from '@/lib/documents';
 import { downloadPdf, type PaperMeta, parseReference, resolveReference } from '@/lib/ingest';
 import { intakeDeps } from '@/lib/intake';
-import { ingestErrorText, requestEffects } from '@/lib/intake-effects';
+import {
+  attachPdfErrorText,
+  ingestErrorText,
+  referenceErrorText,
+  requestEffects,
+} from '@/lib/intake-effects';
 import { syncLinks } from '@/lib/notes';
 import { getProjectBySlug, projectBase } from '@/lib/projects';
 import { requireSession } from '@/lib/require-session';
@@ -219,7 +224,7 @@ export async function importReferenceAction(_prev: ActionState, formData: FormDa
   try {
     meta = await resolveReference(ref);
   } catch (err) {
-    return { error: (err as Error).message };
+    return { error: referenceErrorText(err) };
   }
   const base = {
     folderId,
@@ -234,7 +239,7 @@ export async function importReferenceAction(_prev: ActionState, formData: FormDa
       const { data, fileName } = await downloadPdf(meta.pdfUrl);
       doc = await createPdfDocument(project.id, { ...base, fileName, data });
     } catch (err) {
-      if (ref.kind === 'url') return { error: (err as Error).message };
+      if (ref.kind === 'url') return { error: referenceErrorText(err) };
       // Metadata is still worth keeping; the PDF can be attached by hand.
       doc = await createPaperStub(project.id, base);
     }
@@ -259,7 +264,7 @@ export async function attachPdfAction(_prev: ActionState, formData: FormData): P
     await attachPdf(project.id, documentId, new Uint8Array(await file.arrayBuffer()));
     after(() => indexOwner(project.id, 'document', documentId).catch(() => {}));
   } catch (err) {
-    return { error: `Could not read that PDF: ${(err as Error).message}` };
+    return { error: attachPdfErrorText(err) };
   }
   revalidatePath(`${projectBase(project)}/documents/${documentId}`);
   return { ok: true };

@@ -4,6 +4,7 @@ import { after } from 'next/server';
 import { indexOwner } from '@/lib/ai/index';
 import { assertRouteCaller } from '@/lib/assert-caller';
 import { attachPdf } from '@/lib/documents';
+import { attachPdfErrorText } from '@/lib/intake-effects';
 import { getProjectBySlug, projectBase } from '@/lib/projects';
 import { json, MAX_UPLOAD_BYTES } from '@/lib/upload-limits';
 
@@ -29,7 +30,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ slug: string; 
     await attachPdf(project.id, docId, new Uint8Array(await file.arrayBuffer()));
     after(() => indexOwner(project.id, 'document', docId).catch(() => {}));
   } catch (err) {
-    return json({ error: `Could not read that PDF: ${(err as Error).message}` }, 422);
+    return json({ error: attachPdfErrorText(err) }, 422);
   }
   revalidatePath(`${projectBase(project)}/documents/${docId}`);
   return json({ id: docId });

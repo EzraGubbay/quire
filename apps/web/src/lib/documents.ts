@@ -250,7 +250,12 @@ export async function createPaperStub(
 export async function attachPdf(projectId: string, id: string, data: Uint8Array): Promise<void> {
   const doc = await getDocument(projectId, id);
   if (!doc || doc.kind !== 'pdf') throw new Error('document not found');
-  const extracted = await extractPdf(data);
+  let extracted: Awaited<ReturnType<typeof extractPdf>>;
+  try {
+    extracted = await extractPdf(data);
+  } catch (err) {
+    throw new PdfReadError((err as Error).message, { cause: err });
+  }
   const rel = await storeFile(projectId, id, 'pdf', data);
   await db.delete(documentPages).where(eq(documentPages.documentId, id));
   if (extracted.pages.length > 0) {
