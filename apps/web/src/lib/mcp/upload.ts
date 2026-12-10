@@ -14,7 +14,7 @@ import { intakeDeps } from '@/lib/intake';
 import { PdfReadError } from '@/lib/pdf-read-error';
 import { projectBase } from '@/lib/projects';
 import { resolveInScope } from './resolve';
-import { fetchPublicPdf, hasPdfMagic } from './safe-fetch';
+import { FetchRefused, fetchPublicPdf, hasPdfMagic } from './safe-fetch';
 import { COURSE_SCOPE, type McpScope, mcpWriteEnabled } from './scope';
 
 // Re-exported for existing importers (drive/import.ts).
@@ -46,6 +46,24 @@ const MAX_TITLE = 200;
 
 /** A failure whose message is written for the user/model. Anything else is an internal error: log it, show a generic text. */
 export class UploadError extends Error {}
+
+const GENERIC_UPLOAD_FAILURE =
+  'The upload failed on the server. Try again; if it keeps failing, the server log has the details.';
+
+/**
+ * Runs an MCP upload tool body. Only `UploadError` and `FetchRefused` messages are written for the model and pass
+ * through; anything else (a database or filesystem error, a refused internal connection) is logged in full and
+ * replaced by a generic message.
+ */
+export async function userFacing<T>(tool: string, work: () => T | Promise<T>): Promise<T> {
+  try {
+    return await work();
+  } catch (err) {
+    if (err instanceof UploadError || err instanceof FetchRefused) throw err;
+    console.error(`[mcp ${tool}] failed:`, err);
+    throw new Error(GENERIC_UPLOAD_FAILURE);
+  }
+}
 
 type Owner = { slug: string; name: string };
 type UploadResultBase = {
@@ -470,7 +488,14 @@ export async function createUploadLinkTool(
     contentType,
     maxBytes: kind === 'pdf' ? cfg.maxPdfBytes : cfg.maxMarkdownBytes,
   };
-  const { token, uploadId, expiresAt } = createLink(binding);
+  let link: ReturnType<typeof createLink>;
+  try {
+    link = createLink(binding);
+  } catch (err) {
+    // createLink is in-memory; its only failure is the open-links cap, whose text is written for the user.
+    throw new UploadError((err as Error).message);
+  }
+  const { token, uploadId, expiresAt } = link;
   const uploadUrl = `${PUBLIC_BASE()}/api/upload-links/${token}`;
   return {
     uploadId,
@@ -515,7 +540,9 @@ export async function uploadPdfFromUrl(
   scope: McpScope,
 ): Promise<UploadResult> {
   if (!args.url?.trim())
-    throw new Error('Pass `url`: a public https link to a PDF. For a local file use create_upload_link.');
+    throw new UploadError(
+      'Pass `url`: a public https link to a PDF. For a local file use create_upload_link.',
+    );
   const title = args.title?.trim() ? checkTitle(args.title) : undefined;
   const project = await resolveUploadProject(args.course, scope);
   const folder = await resolveFolder(project, 'documents', args.folder);

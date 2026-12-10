@@ -28,7 +28,7 @@ vi.mock('./safe-fetch', async (orig) => ({
 
 const upload = await import('./upload');
 const { COURSE_SCOPE } = await import('./scope');
-const { raceDeadline, splitTitle, UploadError } = upload;
+const { raceDeadline, splitTitle, UploadError, userFacing } = upload;
 const { PdfReadError } = await import('@/lib/pdf-read-error');
 // The scope is now an explicit, required argument: these are the course-scope call forms the tests exercise.
 const createUploadLinkTool = (a: Parameters<typeof upload.createUploadLinkTool>[0]) =>
@@ -500,5 +500,33 @@ describe('uploadPdfFromUrl', () => {
     await vi.waitFor(() => expect(err).toHaveBeenCalled());
     err.mockRestore();
     delete process.env.MCP_UPLOAD_DEADLINE_MS;
+  });
+});
+
+describe('userFacing', () => {
+  it('lets UploadError and FetchRefused messages through verbatim', async () => {
+    const { FetchRefused } = await import('./safe-fetch');
+    await expect(
+      userFacing('t', () => {
+        throw new UploadError('title is empty.');
+      }),
+    ).rejects.toThrow('title is empty.');
+    await expect(
+      userFacing('t', async () => {
+        throw new FetchRefused('Only https URLs can be fetched.');
+      }),
+    ).rejects.toThrow('Only https URLs can be fetched.');
+  });
+  it('logs anything else in full and replaces it with a generic message', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const original = new Error('connect ECONNREFUSED 10.0.0.5:5432');
+    const err = await userFacing('upload_pdf', () => Promise.reject(original)).catch((e) => e);
+    expect(err.message).toMatch(/^The upload failed on the server/);
+    expect(err.message).not.toMatch(/ECONNREFUSED|10\.0\.0\.5/);
+    expect(log).toHaveBeenCalledWith('[mcp upload_pdf] failed:', original);
+    log.mockRestore();
+  });
+  it('returns the value on success', async () => {
+    expect(await userFacing('t', () => 7)).toBe(7);
   });
 });
