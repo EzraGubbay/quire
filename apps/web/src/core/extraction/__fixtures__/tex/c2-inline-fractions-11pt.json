@@ -1,0 +1,52 @@
+{
+"source": "c2-inline-fractions-11pt.tex",
+"pages": [
+  {
+    "styles": {"g_d0_f1":{"fontFamily":"sans-serif"},"g_d0_f2":{"fontFamily":"monospace"},"g_d0_f3":{"fontFamily":"sans-serif"}},
+    "fontNames": {"g_d0_f1":"PZFBHM+CMR10","g_d0_f2":"PXOHER+CMR8","g_d0_f3":"XHVSPK+CMMI8"},
+    "rules": [
+      {"x0":321.104,"x1":325.338,"y0":703.657,"y1":704.093},
+      {"x0":456.904,"x1":461.138,"y0":703.657,"y1":704.093},
+      {"x0":173.382,"x1":177.88,"y0":690.108,"y1":690.544},
+      {"x0":426.485,"x1":430.748,"y0":690.108,"y1":690.544},
+      {"x0":173.691,"x1":182.815,"y0":673.333,"y1":673.769},
+      {"x0":295.57,"x1":305.448,"y0":673.333,"y1":673.769}
+    ],
+    "items": [
+      {"str":"A fair coin lands heads with probability","dir":"ltr","transform":[10.909,0,0,10.909,125.798,701.148],"width":190.477,"fontName":"g_d0_f1","hasEOL":false},
+      {"str":" ","dir":"ltr","transform":[10.909,0,0,10.909,316.275,701.148],"width":4.829,"fontName":"g_d0_f1","hasEOL":false},
+      {"str":"1","dir":"ltr","transform":[7.97,0,0,7.97,321.104,705.443],"width":4.235,"fontName":"g_d0_f2","hasEOL":true},
+      {"str":"2","dir":"ltr","transform":[7.97,0,0,7.97,321.104,697.386],"width":4.235,"fontName":"g_d0_f2","hasEOL":false},
+      {"str":" ","dir":"ltr","transform":[7.97,0,0,7.97,325.339,697.386],"width":4.83,"fontName":"g_d0_f2","hasEOL":false},
+      {"str":"and tails with probability","dir":"ltr","transform":[10.909,0,0,10.909,330.169,701.148],"width":121.9,"fontName":"g_d0_f1","hasEOL":false},
+      {"str":" ","dir":"ltr","transform":[10.909,0,0,10.909,452.069,701.148],"width":4.835,"fontName":"g_d0_f1","hasEOL":false},
+      {"str":"1","dir":"ltr","transform":[7.97,0,0,7.97,456.904,705.443],"width":4.235,"fontName":"g_d0_f2","hasEOL":true},
+      {"str":"2","dir":"ltr","transform":[7.97,0,0,7.97,456.904,697.386],"width":4.235,"fontName":"g_d0_f2","hasEOL":false},
+      {"str":" ","dir":"ltr","transform":[7.97,0,0,7.97,461.139,697.386],"width":4.829,"fontName":"g_d0_f2","hasEOL":false},
+      {"str":"too.","dir":"ltr","transform":[10.909,0,0,10.909,465.968,701.148],"width":18.488,"fontName":"g_d0_f1","hasEOL":true},
+      {"str":"The ratio","dir":"ltr","transform":[10.909,0,0,10.909,125.798,687.598],"width":43.817,"fontName":"g_d0_f1","hasEOL":false},
+      {"str":" ","dir":"ltr","transform":[10.909,0,0,10.909,169.615,687.598],"width":3.767,"fontName":"g_d0_f1","hasEOL":false},
+      {"str":"a","dir":"ltr","transform":[7.97,0,0,7.97,173.382,691.894],"width":4.498,"fontName":"g_d0_f3","hasEOL":true},
+      {"str":"b","dir":"ltr","transform":[7.97,0,0,7.97,173.82,683.836],"width":3.622,"fontName":"g_d0_f3","hasEOL":false},
+      {"str":" ","dir":"ltr","transform":[7.97,0,0,7.97,177.442,683.836],"width":4.207,"fontName":"g_d0_f3","hasEOL":false},
+      {"str":"is in lowest terms when the numbers are coprime, so","dir":"ltr","transform":[10.909,0,0,10.909,181.649,687.598],"width":241.067,"fontName":"g_d0_f1","hasEOL":false},
+      {"str":" ","dir":"ltr","transform":[10.909,0,0,10.909,422.716,687.598],"width":3.769,"fontName":"g_d0_f1","hasEOL":false},
+      {"str":"p","dir":"ltr","transform":[7.97,0,0,7.97,426.485,692.53],"width":4.262,"fontName":"g_d0_f3","hasEOL":true},
+      {"str":"q","dir":"ltr","transform":[7.97,0,0,7.97,426.583,683.836],"width":3.781,"fontName":"g_d0_f3","hasEOL":false},
+      {"str":" ","dir":"ltr","transform":[7.97,0,0,7.97,430.364,683.836],"width":4.153,"fontName":"g_d0_f3","hasEOL":false},
+      {"str":"is reduced.","dir":"ltr","transform":[10.909,0,0,10.909,434.517,687.598],"width":49.939,"fontName":"g_d0_f1","hasEOL":true},
+      {"str":"We write","dir":"ltr","transform":[10.909,0,0,10.909,125.798,670.824],"width":43.06,"fontName":"g_d0_f1","hasEOL":false},
+      {"str":" ","dir":"ltr","transform":[10.909,0,0,10.909,168.858,670.824],"width":4.98,"fontName":"g_d0_f1","hasEOL":false},
+      {"str":"dy","dir":"ltr","transform":[7.97,0,0,7.97,173.838,675.756],"width":8.543,"fontName":"g_d0_f3","hasEOL":true},
+      {"str":"dx","dir":"ltr","transform":[7.97,0,0,7.97,173.691,667.062],"width":9.124,"fontName":"g_d0_f3","hasEOL":false},
+      {"str":" ","dir":"ltr","transform":[7.97,0,0,7.97,182.815,667.062],"width":4.832,"fontName":"g_d0_f3","hasEOL":false},
+      {"str":"for the derivative and","dir":"ltr","transform":[10.909,0,0,10.909,187.647,670.824],"width":103.087,"fontName":"g_d0_f1","hasEOL":false},
+      {"str":" ","dir":"ltr","transform":[10.909,0,0,10.909,290.734,670.824],"width":4.836,"fontName":"g_d0_f1","hasEOL":false},
+      {"str":"∂f","dir":"ltr","transform":[7.97,0,0,7.97,295.57,675.756],"width":8.999,"fontName":"g_d0_f3","hasEOL":true},
+      {"str":"∂x","dir":"ltr","transform":[7.97,0,0,7.97,295.66,667.062],"width":9.698,"fontName":"g_d0_f3","hasEOL":false},
+      {"str":" ","dir":"ltr","transform":[7.97,0,0,7.97,305.358,667.062],"width":4.922,"fontName":"g_d0_f3","hasEOL":false},
+      {"str":"for the partial derivative of it.","dir":"ltr","transform":[10.909,0,0,10.909,310.28,670.824],"width":143.425,"fontName":"g_d0_f1","hasEOL":false}
+    ]
+  }
+]
+}

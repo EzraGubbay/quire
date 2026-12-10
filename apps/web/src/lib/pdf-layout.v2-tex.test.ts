@@ -104,3 +104,141 @@ describe('layout v2 on real TeX: overlines under a line set close above, and und
     expect(text).toContain('\nif x is the next line');
   });
 });
+
+// Round-2 review (#282): each fixture is a page where the first rule-reading hardening read worse than main. The
+// differential check in scripts/layout-v2-diff.mts runs the whole synthetic corpus against main.
+describe('layout v2 on real TeX: a display fraction over a line with inline math is not a table (#282)', () => {
+  it('reads the fraction when only an inline formula of the next line lies under the bar', () => {
+    expect(lines('c1-display-math-under-11pt')).toEqual([
+      'The mean is',
+      'μ = (a + b)/2',
+      'and the variance is given in terms of a and b as well, see below.',
+    ]);
+  });
+
+  it('reads every display fraction of a page of them', () => {
+    const text = lines('c1-display-then-inline-11pt');
+    expect(text).toContain('μ = (a + b)/2');
+    expect(text).toContain('We get (x1 + x2 + · · · + xn)/n ≥^n√x_1x_2 · · · x_n');
+    expect(text).toContain('P(A | B) = (P(A ∩ B))/(P(B))');
+    expect(text).toContain('z = (x − μ)/σ');
+  });
+});
+
+describe('layout v2 on real TeX: inline fractions keep the em of the paragraph (#282)', () => {
+  it('reads script-size fractions in a paragraph as main did', () => {
+    expect(lines('c2-inline-fractions-11pt')).toEqual([
+      'A fair coin lands heads with probability 1/2 and tails with probability 1/2 too.',
+      'The ratio a/b is in lowest terms when the numbers are coprime, so p/q is reduced.',
+      'We write dy/dx for the derivative and (∂f)/(∂x) for the partial derivative of it.',
+    ]);
+  });
+
+  it('keeps sin π/6, σ²/n and a footnote fraction as main read them', () => {
+    const text = lines('c2-inline-fractions-mixed-11pt');
+    expect(text).toContain(
+      'bound. An angle of π/2 is a right angle, and^π is half of it; then sin π/6 = 1/2',
+    );
+    expect(text).toContain('holds. With x = 1/3 and y = 2/3 we get x + y = 1, and the variance is σ2/n for');
+    expect(text).toContain('The small ratio a/b is here and the step 1/n is there, with dy/dx too.');
+  });
+
+  it('reads σ²/(nε²) and 1/(4nε²) as fractions (main split them)', () => {
+    const text = lines('c2-inline-fractions-natural-11pt');
+    expect(text).toContain('the probability of a deviation of more than ϵ is at most σ2/nϵ2, which tends to');
+    expect(text).toContain(
+      'zero. For a fair coin p = 1/2 and σ^2 = 1/4, so the bound is 1/4nϵ2 here. The slope',
+    );
+  });
+});
+
+describe('layout v2 on real TeX: premises a quad apart are an inference rule, not table cells (#282)', () => {
+  it('reads each rule over its full bar as a fraction', () => {
+    const text = lines('c3-inference-rules-11pt');
+    expect(text).toContain('(P P → Q)/Q (A B)/(A ∧ B) (Γ ⊢ e1 : τ1 Γ ⊢ e2 : τ2)/(Γ ⊢ (e1, e2) : τ1 × τ2)');
+    expect(text).toContain('(Γ ⊢ f : A → B Γ ⊢ x : A)/(Γ ⊢ fx : B)');
+  });
+
+  it('reads modus ponens as a fraction', () => {
+    expect(lines('c3-modus-ponens-11pt')).toEqual(['Modus ponens: (P P → Q)/Q']);
+  });
+});
+
+describe('layout v2 on real TeX: a denominator keeps its own overline (#282)', () => {
+  it('reads an inline ratio of conjugates', () => {
+    expect(lines('c4-overlined-ratio-inline-11pt')).toEqual([
+      'Inline (\\overline{z})/(\\overline{w}) is the ratio of the conjugates.',
+    ]);
+  });
+
+  it('reads display ratios with overlined parts (main lost the fractions)', () => {
+    const text = tex('c4-overlined-ratios-11pt');
+    expect(text).toContain(
+      '(\\overline{a})/(\\overline{b}) = \\overline{c}, (\\overline{z1})/(\\overline{z2}), (\\overline{AB})/(\\overline{CD})',
+    );
+    expect(text).toContain('1/(\\overline{z}) = z/(|z|2)');
+    expect(text).toContain('x/(\\overline{y})');
+    expect(text).toContain('Inline (\\overline{z})/(\\overline{w}) and');
+  });
+
+  it('reads ratios of overlined segments', () => {
+    expect(lines('c4-segment-ratios-10pt')).toContain(
+      '(\\overline{AP})/(\\overline{PB}) = (\\overline{AQ})/(\\overline{QC})',
+    );
+  });
+});
+
+describe('layout v2 on real TeX: an overline over monospace text stays (#282)', () => {
+  it('overlines \\texttt{RESET}', () => {
+    expect(lines('c5-overline-code-11pt')).toEqual(['The pin \\overline{RESET} is active low.']);
+  });
+
+  it('overlines active-low signal names in a typewriter face', () => {
+    const text = tex('c5-active-low-signals-11pt');
+    expect(text).toContain(
+      'The chip select \\overline{CS} and the reset line \\overline{RESET} are active low',
+    );
+    expect(text).toContain('has the bit \\overline{OE} at position 3');
+    expect(tex('c4-overlined-ratios-11pt')).toContain(
+      'The signal \\overline{enable} is the negation of enable.',
+    );
+  });
+});
+
+describe('layout v2 on real TeX: what the hardening reads better than main (#282)', () => {
+  it('composes the quadratic formula and a ratio with an overlined numerator; leaves boxes and underlines', () => {
+    const text = lines('c6-overlines-and-boxes-12pt');
+    expect(text).toContain('x = (−b ± √\\overline{b2 − 4ac})/2a, √x + 1,');
+    expect(text).toContain(
+      '\\overline{z_1 + z_{2}} = \\overline{z_{1}} + \\overline{z_{2}}, (\\overline{z})/z = 1, 1/z = (\\overline{z})/(|z|2),',
+    );
+    expect(text).toContain('= (\\overline{z})/(\\overline{w})');
+    expect(text).toContain('important word, and a longer underlined phrase with gyp descenders appear');
+    expect(text).toContain('boxed text and E = mc^2 and x .');
+  });
+
+  it('reads a table header over its first row as rows', () => {
+    const text = lines('c6-table-header-12pt');
+    expect(text).toContain('Algorithm Average Worst');
+    expect(text).toContain('Merge sort n log n n log n');
+  });
+
+  it('never overlines the line under underlined words', () => {
+    const text = lines('c6-underlined-words-11pt');
+    expect(text).toContain('¯x nearby, then plain words again on this line. Definition. A word that is');
+    expect(text.join('\n')).not.toContain('\\overline{hen');
+  });
+
+  it('keeps the overlines inside display ratios of conjugates', () => {
+    expect(lines('c6-conjugates-11pt')).toContain(
+      'z/w = (z\\overline{w})/(|w|2), Re z = (z + \\overline{z})/2, Im z = (z − \\overline{z})/2i.',
+    );
+  });
+
+  it('composes an overlined numerator over an overlined denominator round an inner fraction', () => {
+    // Main read `\overline{a} (+)/d^{bc}`; the inner b/c is still not composed.
+    expect(lines('c6-nested-and-tables-11pt')).toContain(
+      '(x1 + y1)/(x1 − y1) = (y + x)/(y − x), (\\overline{a} + b)/(\\overline{d})^c',
+    );
+  });
+});

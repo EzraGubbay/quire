@@ -1,0 +1,45 @@
+{
+"source": "c6-underlined-words-11pt.tex",
+"pages": [
+  {
+    "styles": {"g_d0_f1":{"fontFamily":"sans-serif"},"g_d0_f2":{"fontFamily":"sans-serif"}},
+    "fontNames": {"g_d0_f1":"XNAFJJ+CMR10","g_d0_f2":"FFANCX+CMMI10"},
+    "rules": [
+      {"x0":220.267,"x1":472.419,"y0":697.281,"y1":697.717},
+      {"x0":387.281,"x1":430.433,"y0":670.183,"y1":670.619},
+      {"x0":125.798,"x1":141.859,"y0":656.634,"y1":657.07},
+      {"x0":148.702,"x1":154.46,"y0":656.634,"y1":657.07},
+      {"x0":179.59,"x1":233.863,"y0":656.634,"y1":657.07},
+      {"x0":399.14,"x1":405.375,"y0":666.506,"y1":666.942},
+      {"x0":418.896,"x1":424.636,"y0":666.506,"y1":666.942},
+      {"x0":357.334,"x1":407.486,"y0":645.206,"y1":645.642},
+      {"x0":125.798,"x1":159.737,"y0":631.656,"y1":632.092},
+      {"x0":324.92,"x1":352.193,"y0":629.535,"y1":629.971}
+    ],
+    "items": [
+      {"str":"This paragraph has an underlined phrase with descenders: gypsy jogging in","dir":"ltr","transform":[10.909,0,0,10.909,125.798,701.148],"width":358.656,"fontName":"g_d0_f1","hasEOL":true},
+      {"str":"the middle and continues on the next line so that the underline sits right","dir":"ltr","transform":[10.909,0,0,10.909,125.798,687.598],"width":358.656,"fontName":"g_d0_f1","hasEOL":true},
+      {"str":"over the text of the following line here.","dir":"ltr","transform":[10.909,0,0,10.909,125.798,674.049],"width":195.334,"fontName":"g_d0_f1","hasEOL":false},
+      {"str":" ","dir":"ltr","transform":[10.909,0,0,10.909,321.132,674.049],"width":8.924,"fontName":"g_d0_f1","hasEOL":false},
+      {"str":"It has also emphasis words like","dir":"ltr","transform":[10.909,0,0,10.909,330.056,674.049],"width":154.395,"fontName":"g_d0_f1","hasEOL":true},
+      {"str":"key, q and typography scattered around, with a formula","dir":"ltr","transform":[10.909,0,0,10.909,125.798,660.5],"width":269.561,"fontName":"g_d0_f1","hasEOL":false},
+      {"str":" ","dir":"ltr","transform":[10.909,0,0,10.909,395.359,660.5],"width":3.781,"fontName":"g_d0_f1","hasEOL":false},
+      {"str":"x","dir":"ltr","transform":[10.909,0,0,10.909,399.14,660.5],"width":6.235,"fontName":"g_d0_f2","hasEOL":false},
+      {"str":" ","dir":"ltr","transform":[10.909,0,0,10.909,405.375,660.5],"width":2.518,"fontName":"g_d0_f2","hasEOL":false},
+      {"str":"+","dir":"ltr","transform":[10.909,0,0,10.909,407.893,660.5],"width":8.485,"fontName":"g_d0_f1","hasEOL":false},
+      {"str":" ","dir":"ltr","transform":[10.909,0,0,10.909,416.378,660.5],"width":2.518,"fontName":"g_d0_f1","hasEOL":false},
+      {"str":"y","dir":"ltr","transform":[10.909,0,0,10.909,418.896,660.5],"width":5.349,"fontName":"g_d0_f2","hasEOL":false},
+      {"str":" ","dir":"ltr","transform":[10.909,0,0,10.909,424.245,660.5],"width":4.168,"fontName":"g_d0_f2","hasEOL":false},
+      {"str":"and a mean","dir":"ltr","transform":[10.909,0,0,10.909,428.413,660.5],"width":56.046,"fontName":"g_d0_f1","hasEOL":true},
+      {"str":"¯","dir":"ltr","transform":[10.909,0,0,10.909,126.491,646.951],"width":5.455,"fontName":"g_d0_f1","hasEOL":false},
+      {"str":"x","dir":"ltr","transform":[10.909,0,0,10.909,125.798,646.951],"width":6.235,"fontName":"g_d0_f2","hasEOL":false},
+      {"str":" ","dir":"ltr","transform":[10.909,0,0,10.909,132.033,646.951],"width":4.522,"fontName":"g_d0_f2","hasEOL":false},
+      {"str":"nearby, then plain words again on this line.","dir":"ltr","transform":[10.909,0,0,10.909,136.555,646.951],"width":213.275,"fontName":"g_d0_f1","hasEOL":false},
+      {"str":" ","dir":"ltr","transform":[10.909,0,0,10.909,349.83,646.951],"width":7.505,"fontName":"g_d0_f1","hasEOL":false},
+      {"str":"Definition. A word that is","dir":"ltr","transform":[10.909,0,0,10.909,357.336,646.951],"width":127.121,"fontName":"g_d0_f1","hasEOL":true},
+      {"str":"defined is underlined in these notes, as is gauge.","dir":"ltr","transform":[10.909,0,0,10.909,125.798,633.402],"width":229.425,"fontName":"g_d0_f1","hasEOL":true},
+      {"str":"1","dir":"ltr","transform":[10.909,0,0,10.909,302.398,142.841],"width":5.455,"fontName":"g_d0_f1","hasEOL":false}
+    ]
+  }
+]
+}
