@@ -115,7 +115,9 @@ describe.skipIf(!run)('readChanges (integration)', () => {
   });
 
   it('mixes the cluster system identifier into the epoch and resets a legacy oid-only cursor', async () => {
-    const [o] = await db.execute<{ oid: string }>(sql`select 'public.change_log'::regclass::oid::text as oid`);
+    const [o] = await db.execute<{ oid: string }>(
+      sql`select 'public.change_log'::regclass::oid::text as oid`,
+    );
     const legacy = Number(o?.oid);
     const head = await readChanges(db, { limit: 10 });
     const cur = parseCursor(head.next);
