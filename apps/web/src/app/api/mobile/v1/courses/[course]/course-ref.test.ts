@@ -53,7 +53,13 @@ vi.mock('@/lib/mobile/auth', () => ({
 }));
 const listNotes = vi.fn(async (_projectId: string) => [note]);
 const getNote = vi.fn(async (_projectId: string, _id: string) => note);
-vi.mock('@/lib/notes', () => ({ listNotes, getNote }));
+const resolveTarget = vi.fn(async (_projectId: string, _name: string) => undefined);
+vi.mock('@/lib/notes', () => ({
+  listNotes,
+  getNote,
+  resolveTarget,
+  splitWikiName: (n: string) => ({ name: n, anchor: null }),
+}));
 vi.mock('@/app/api/mobile/v1/courses/[course]/notes/context', () => ({
   noteContexts: vi.fn(async () => new Map()),
 }));

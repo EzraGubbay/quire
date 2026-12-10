@@ -66,6 +66,17 @@ describe('downloadPdf', () => {
     expect(out.fileName).toBe('routing.pdf');
     expect(out.data.byteLength).toBeGreaterThan(0);
   });
+  it('prefers filename* from Content-Disposition, decoded', async () => {
+    const pdf = (async () =>
+      new Response(new TextEncoder().encode('%PDF-1.4 fake'), {
+        status: 200,
+        headers: {
+          'content-disposition': `attachment; filename="____.pdf"; filename*=UTF-8''%D7%A9%D7%9C%D7%95%D7%9D.pdf`,
+        },
+      })) as typeof fetch;
+    const out = await downloadPdf('https://x.test/p', pdf);
+    expect(out.fileName).toBe('\u05E9\u05DC\u05D5\u05DD.pdf');
+  });
 });
 
 describe('findPdfUrl', () => {

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Quire Mobile API
-  version: 1.6.0
+  version: 1.9.0
   description: |
     HTTP contract between the Quire web app (`apps/web`) and the native mobile clients.
 
@@ -75,7 +75,10 @@ paths:
 
   /me:
     get:
-      summary: Current principal and API version
+      summary: Current principal, API version and upload limits
+      description: >-
+        `limits` reports the intake caps the server enforces (from 1.7.0). Clients should prefer these over built-in
+        constants and fall back to their own defaults when talking to an older server that omits `limits`.
       operationId: getMe
       tags: [auth]
       responses:
@@ -88,6 +91,7 @@ paths:
                 login: local
                 apiVersion: 1.2.0
                 device: { id: 9e8d7c6b-5a49-4382-b1a0-0f1e2d3c4b5a, name: Pixel 9, createdAt: '2026-11-01T08:00:00Z' }
+                limits: { uploadPdfMaxBytes: 104857600, uploadMarkdownMaxBytes: 2097152 }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '500': { $ref: '#/components/responses/Internal' }
 
@@ -453,6 +457,7 @@ paths:
       - $ref: '#/components/parameters/Course'
     get:
       summary: List notes (read-only)
+      description: '`updatedAt` changes on every edit; refetch the note with `If-None-Match` when it moves.'
       operationId: listNotes
       tags: [notes]
       responses:
@@ -482,11 +487,23 @@ paths:
         schema: { type: string }
     get:
       summary: Read a note as raw Markdown
+      description: >-
+        Answers a strong `ETag` and honours `If-None-Match` with 304 (from 1.8.0), so a note can be cached offline and
+        revalidated cheaply. The ETag is opaque and covers the whole JSON body, including `links`.
       operationId: getNote
       tags: [notes]
+      parameters:
+        - name: If-None-Match
+          in: header
+          required: false
+          description: ETag from an earlier response; a match answers 304 with no body. From 1.8.0.
+          schema: { type: string }
       responses:
         '200':
-          description: Note with Markdown body.
+          description: Note with Markdown body and resolved wiki-links.
+          headers:
+            ETag: { schema: { type: string }, description: Strong, opaque validator over the JSON body. From 1.8.0. }
+            Cache-Control: { schema: { type: string }, example: 'private, no-cache' }
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Note' }
@@ -495,7 +512,16 @@ paths:
                 slug: lecture-3-notes
                 title: Lecture 3 notes
                 updatedAt: '2026-11-02T12:00:00Z'
-                markdown: "# Lecture 3\n\nConvolution slides one signal over another."
+                markdown: "# Lecture 3\n\nConvolution \\(f * g\\) slides one signal over another.\n\n$$\\int f(\\tau) g(t-\\tau) d\\tau$$\n\nSee [[Lecture 2]], [[Problem Set 3#4]] and [[Unwritten idea]]."
+                bodyNormalized: "# Lecture 3\n\nConvolution $f * g$ slides one signal over another.\n\n$$\n\\int f(\\tau) g(t-\\tau) d\\tau\n$$\n\nSee [[Lecture 2]], [[Problem Set 3#4]] and [[Unwritten idea]]."
+                links:
+                  - { target: Lecture 2, resolvedId: 5b0c8f1e-2d3a-4e6f-9a7b-1c2d3e4f5a6b, kind: note }
+                  - { target: 'Problem Set 3#4', resolvedId: 7c1d9a2f-3e4b-4f70-8b8c-2d3e4f5a6b7c, kind: document }
+                  - { target: Unwritten idea, resolvedId: null, kind: null }
+        '304':
+          description: 'If-None-Match matched the current ETag; empty body.'
+          headers:
+            ETag: { schema: { type: string } }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '500': { $ref: '#/components/responses/Internal' }
@@ -1065,11 +1091,29 @@ components:
         device: { $ref: '#/components/schemas/Device' }
     Me:
       type: object
-      required: [login, apiVersion, device]
+      required: [login, apiVersion, device, limits]
       properties:
         login: { type: string }
         apiVersion: { type: string, pattern: '^1\.\d+\.\d+$' }
         device: { $ref: '#/components/schemas/Device' }
+        limits: { $ref: '#/components/schemas/Limits' }
+    Limits:
+      type: object
+      description: Intake size caps the server enforces. From 1.7.0.
+      required: [uploadPdfMaxBytes, uploadMarkdownMaxBytes]
+      properties:
+        uploadPdfMaxBytes:
+          type: integer
+          minimum: 1
+          description: >-
+            Largest accepted body in bytes for `POST /courses/{course}/uploads` with `Content-Type: application/pdf`;
+            larger answers 413 `invalid_request`. From 1.7.0.
+        uploadMarkdownMaxBytes:
+          type: integer
+          minimum: 1
+          description: >-
+            Largest accepted body in bytes for `POST /courses/{course}/uploads` with `Content-Type: text/markdown`;
+            larger answers 413 `invalid_request`. From 1.7.0.
     CourseSummary:
       type: object
       required: [slug, id, name, code, semester, type, fileCount, semesterKey]
@@ -1164,9 +1208,35 @@ components:
       allOf:
         - $ref: '#/components/schemas/NoteSummary'
         - type: object
-          required: [markdown]
+          required: [markdown, links, bodyNormalized]
           properties:
             markdown: { type: string }
+            bodyNormalized:
+              type: string
+              description: >-
+                `markdown` with math delimiters normalized exactly as the web app does before rendering: `\(...\)`
+                becomes `$...$`, `\[...\]` becomes `$$...$$`, and a single-line `$$...$$` is lifted onto its own
+                lines as display math (not on list or quote lines). Code spans and fenced code are untouched. Render
+                this; keep `markdown` for editing and export. Wiki-links are unchanged, so `links[].target` matches in
+                both. From 1.9.0.
+            links:
+              description: One entry per distinct `[[target]]` in `markdown`, in order of first appearance. From 1.8.0.
+              type: array
+              items: { $ref: '#/components/schemas/NoteLink' }
+    NoteLink:
+      type: object
+      description: A wiki-link in a note, resolved with the same rules as the web app. From 1.8.0.
+      required: [target, resolvedId, kind]
+      properties:
+        target:
+          type: string
+          description: The raw wiki name as written between the brackets, label dropped, anchor kept (`Lecture 2#14`).
+        resolvedId:
+          description: Id of the note or file the link opens (a document id is a file id); null when unresolved.
+          type: [string, 'null']
+        kind:
+          description: Open string set; clients ignore kinds they cannot open. Today `note`, `document`, `source`. Null when unresolved.
+          type: [string, 'null']
     Thread:
       type: object
       required: [id, courseSlug, title, documentId, createdAt, updatedAt]

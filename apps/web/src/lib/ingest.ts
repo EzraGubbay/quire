@@ -1,5 +1,6 @@
 // Turning a pasted reference (arXiv id/URL, DOI, direct PDF URL) into metadata and PDF bytes.
 import { XMLParser } from 'fast-xml-parser';
+import { dispositionFileName } from '@/core/http/disposition';
 
 export type Reference =
   | { kind: 'arxiv'; id: string }
@@ -214,9 +215,7 @@ export async function downloadPdf(
       `That link did not return a PDF (${type}). Paste a direct PDF link, an arXiv id, or a DOI.`,
     );
   }
-  const fromDisposition = res.headers
-    .get('content-disposition')
-    ?.match(/filename\*?=(?:UTF-8'')?"?([^";]+)/i)?.[1];
+  const fromDisposition = dispositionFileName(res.headers.get('content-disposition'));
   const fromPath = decodeURIComponent(new URL(res.url || url).pathname.split('/').pop() ?? '');
   const fileName = (
     fromDisposition ?? (fromPath.endsWith('.pdf') ? fromPath : `${fromPath || 'document'}.pdf`)

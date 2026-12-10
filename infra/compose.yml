@@ -36,6 +36,8 @@ services:
       AUTH_GITHUB_SECRET: ${AUTH_GITHUB_SECRET:-}
       ALLOWED_GITHUB_LOGIN: ${ALLOWED_GITHUB_LOGIN:?set in .env}
       QUIRE_API_KEY: ${QUIRE_API_KEY:-}
+      # The only public ingress is cloudflared, and Cloudflare sets CF-Connecting-IP; the pairing limiter trusts it only here.
+      QUIRE_TRUSTED_PROXY: ${QUIRE_TRUSTED_PROXY:-cloudflare}
       # Research MCP connector key (/research/mcp only). Managed by deploy.yml from the QUIRE_RESEARCH_API_KEY secret.
       QUIRE_RESEARCH_API_KEY: ${QUIRE_RESEARCH_API_KEY:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}

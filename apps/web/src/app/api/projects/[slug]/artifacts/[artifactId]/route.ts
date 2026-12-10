@@ -1,6 +1,5 @@
-import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
-import { Readable } from 'node:stream';
+import { respondWithFile } from '@/core/http/file-response';
 import { apiError, projectFromSlug } from '@/lib/api';
 import { assertRouteCaller } from '@/lib/assert-caller';
 import { getArtifact, getRun } from '@/lib/experiments';
@@ -19,11 +18,13 @@ export async function GET(req: Request, ctx: { params: Promise<{ slug: string; a
   const abs = filePath(art.filePath);
   const info = await stat(abs).catch(() => null);
   if (!info) return apiError('file missing', 404);
-  return new Response(Readable.toWeb(createReadStream(abs)) as ReadableStream, {
-    headers: {
-      'content-type': art.contentType,
-      'content-length': String(info.size),
-      'content-disposition': `attachment; filename="${encodeURIComponent(art.name)}"`,
-    },
+  return respondWithFile({
+    req,
+    body: { absPath: abs, size: info.size, mtimeMs: info.mtimeMs },
+    contentType: art.contentType,
+    fileName: art.name,
+    disposition: 'attachment',
   });
 }
+
+export const HEAD = GET;

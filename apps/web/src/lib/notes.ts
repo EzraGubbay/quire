@@ -84,10 +84,18 @@ export interface Target {
   title: string;
 }
 
+/**
+ * True when the name ends in an odd run of backslashes. Used as an ILIKE pattern, such a name ends with a dangling
+ * escape character and Postgres rejects the whole query, so it can never match a title and is treated as unresolved.
+ */
+export function endsWithLikeEscape(name: string): boolean {
+  return /(?:^|[^\\])(?:\\\\)*\\$/.test(name);
+}
+
 /** Resolves a wiki-link name to a note or document in the project, by title (case-insensitive) or note slug. */
 export async function resolveTarget(projectId: string, name: string): Promise<Target | undefined> {
   const clean = name.trim();
-  if (!clean) return undefined;
+  if (!clean || endsWithLikeEscape(clean)) return undefined;
   const [note] = await db
     .select({ id: notes.id, title: notes.title })
     .from(notes)

@@ -23,7 +23,7 @@
 - No JSX.
 - No `'use client'` or `'use server'` directives.
 
-Allowed: `@/db/*`, Drizzle, `node:*`, `zod`, `@quire/shared`, Web-standard `Request`, `Response`, `Headers` and `URL`, and `@/lib/*` **only if that module is itself Next-free**. The guard checks direct imports only, so that last rule is on you and the reviewer.
+Allowed: `@/db/*`, Drizzle, `node:*`, `zod`, `@quire/shared`, Web-standard `Request`, `Response`, `Headers` and `URL`, and `@/lib/*` **only if that module is itself Next-free**. The guard follows every import (type-only included) from non-test core files into `src/**` and fails on any reachable module that breaks the fence, printing the import chain. `TRANSITIVE_ALLOWLIST` in `architecture.guard.test.ts` lists today's exceptions and only shrinks. Core tests get the per-file check (including `vi.mock` of Next modules) but are not graph roots. JS module extensions (`.js`, `.jsx`, `.mjs`, `.cjs`) are covered; workspace packages such as `@quire/shared` are not walked.
 
 ## Inject, don't import
 
