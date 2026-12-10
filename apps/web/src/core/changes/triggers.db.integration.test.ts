@@ -37,7 +37,6 @@ const summary = (rows: { entity: string; op: string }[]) => rows.map((r) => `${r
 describe.skipIf(!run)('change_log triggers (integration)', () => {
   afterAll(async () => {
     if (projectIds.length) await db.delete(projects).where(inArray(projects.id, projectIds));
-    if (projectIds.length) await db.delete(changeLog).where(inArray(changeLog.projectId, projectIds));
     await getSql().end();
   });
 

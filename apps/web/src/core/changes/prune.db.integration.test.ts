@@ -1,11 +1,11 @@
 // @vitest-environment node
 // pruneChangeLog against a real, migrated Postgres. Opt-in:
 //   QUIRE_DB_TESTS=1 DATABASE_URL=postgres://… pnpm --filter web exec vitest run src/core/changes
-// The table is shared and the prune is global, so this file asserts on its own rows only and cleans them up.
-// Rows are inserted with a random project id and removed afterwards; nothing else is touched.
+// The table is shared and the prune is global, so this file asserts on its own rows only. Its leftover rows are
+// not deleted by hand (a delete could move the feed head under a concurrent feed test); the daily prune ages them out.
 import { randomUUID } from 'node:crypto';
 import { eq, sql } from 'drizzle-orm';
-import { afterAll, afterEach, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'vitest';
 import { db, getSql } from '@/db/client';
 import { changeLog } from '@/db/schema';
 import { pruneChangeLog } from './prune';
@@ -26,9 +26,6 @@ describe.skipIf(!run)('pruneChangeLog (integration)', () => {
   afterAll(async () => {
     await getSql().end();
   });
-  afterEach(async () => {
-    await db.delete(changeLog).where(eq(changeLog.projectId, projectId));
-  });
 
   it('removes rows older than 30 days and keeps fresh ones', async () => {
     await db.insert(changeLog).values([row(31), row(45), row(1)]);
@@ -47,6 +44,6 @@ describe.skipIf(!run)('pruneChangeLog (integration)', () => {
     const [head] = await db.execute<{ max: string }>(sql`select max(id)::text as max from change_log`);
     const left = await mine();
     expect(Number(head?.max)).toBeGreaterThanOrEqual(newest?.id ?? 0);
-    if (Number(head?.max) === newest?.id) expect(left).toHaveLength(1);
+    if (Number(head?.max) === newest?.id) expect(left.some((r) => r.id === newest?.id)).toBe(true);
   });
 });
