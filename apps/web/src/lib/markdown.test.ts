@@ -30,6 +30,21 @@ describe('normalizeMathDelimiters', () => {
     expect(out).toContain('$$\n\\int f\n$$'); // display \[…\] → block $$ on its own lines
     expect(out).toContain('`\\(keep\\)`'); // code span untouched
   });
+  it('does not read a TeX line break before [ as a display delimiter', () => {
+    expect(normalizeMathDelimiters('$$\na \\\\[2pt] b\n$$\n\n\\[x\\]')).toBe(
+      '$$\na \\\\[2pt] b\n$$\n\n$$\nx\n$$\n\n',
+    );
+    const src = '$$\na \\\\[2pt] b\n$$';
+    expect(normalizeMathDelimiters(src)).toBe(src);
+  });
+  it('does not read a TeX line break before ( as an inline delimiter', () => {
+    expect(normalizeMathDelimiters('a \\\\(b\\) c')).toBe('a \\\\(b\\) c');
+    const full = '$$\na \\\\[2pt] b \\\\(c) d\n$$';
+    expect(normalizeMathDelimiters(full)).toBe(full);
+    expect(normalizeMathDelimiters('\\begin{aligned} a \\\\[4pt] b \\end{aligned} then \\(y\\)')).toBe(
+      '\\begin{aligned} a \\\\[4pt] b \\end{aligned} then $y$',
+    );
+  });
   it('promotes a single-line $$…$$ into a display block', () => {
     expect(normalizeMathDelimiters('see $$E=mc^2$$ now')).toContain('$$\nE=mc^2\n$$');
   });
