@@ -1188,8 +1188,8 @@ function bracketsPair(s: string, mirror: boolean): boolean {
   return stack.length === 0;
 }
 
-/** A letter or digit: the text a bracket encloses. */
-const CONTENT = /[\p{L}\p{Nd}]/u;
+/** A letter or digit: the text a bracket encloses. `÷` is qof (byte 0xF7) as Latin-1 reads it. */
+const CONTENT = /[\p{L}\p{Nd}\u00F7]/u;
 
 /** The last (`after` false) or first character of the item on `it`'s line that touches it on that side. */
 function touching(it: PdfTextItem, all: PdfTextItem[], after: boolean): string {
@@ -1219,8 +1219,11 @@ function textSide(row: PdfTextItem[], all: PdfTextItem[], kind: RegExp): number 
       if (!bracket.test(c)) return;
       const left = k > 0 ? (chars[k - 1] as string) : touching(it, all, false);
       const right = k < chars.length - 1 ? (chars[k + 1] as string) : touching(it, all, true);
-      const onLeft = CONTENT.test(left) && !CONTENT.test(right);
-      const onRight = CONTENT.test(right) && !CONTENT.test(left);
+      // The side without text must be blank (a space, or nothing touching): a mark or a bracket there (`כל(!)`, `f()`)
+      // means the word outside is not what the bracket encloses.
+      const blank = (ch: string): boolean => ch === '' || /^\s$/u.test(ch);
+      const onLeft = CONTENT.test(left) && blank(right);
+      const onRight = CONTENT.test(right) && blank(left);
       if (!onLeft && !onRight) return;
       const opening = c === '(' || c === '[' || c === '{';
       side += opening === onRight ? 1 : -1;

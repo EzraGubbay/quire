@@ -214,6 +214,51 @@ describe('layout v2: 8-bit Hebrew brackets on pages with several fonts (ground t
     }
   });
 
+  it('does not read a pair holding only a mark, or nothing, that touches a word as text beside its brackets', () => {
+    // `כל(!)`, `ב(*)`, `f()`: the inside neighbour is a mark, so the word outside must not count as what it encloses.
+    // Raw items as classic HE8 paints them, then the NHE8 twin; and such lines outnumbering an ordinary pair.
+    const raw = (strs: string[]) =>
+      strs.map((str, k) => ({
+        str,
+        y: 720 - 15 * k,
+        fontName: 'body',
+        fontSize: 10,
+        rtl: false,
+        x: 200,
+        eol: true,
+        width: (str.length * 10) / 2,
+      }));
+    const v2 = (strs: string[]) => layoutPage(raw(strs), { version: 2 }).text.split('\n');
+    expect(v2(['(!)äìàù'])).toEqual(['שאלה(!)']);
+    expect(v2([')!(äìàù'])).toEqual(['שאלה(!)']);
+    expect(v2(['()äìàù'])).toEqual(['שאלה()']);
+    expect(v2(['(äìàù) íåìù', '(!)äìàù', 'íåìù (*)äìàù'])).toEqual([
+      'שלום (שאלה)',
+      'שאלה(!)',
+      'שאלה(*) שלום',
+    ]);
+    for (const convention of ['shapes', 'codes'] as const) {
+      for (const split of ['line', 'word'] as const) {
+        const marks = ['כל(!) הפונקציות', 'נציב ב(*) ונקבל', 'הדפס() בסוף', 'הריבית(%) עלתה'];
+        const lines = [...at('body', PAIRS[0] as string, ...marks), ...at('small', 'הערה החשובה(!) ביותר')];
+        expect(read(page('marks', lines, convention, split))).toEqual(lines.map((l) => l.text));
+      }
+    }
+  });
+
+  it('counts a qof beside a bracket as text', () => {
+    // Qof is byte 0xF7, which Latin-1 reads as `÷`, not a letter: a pair whose only text beside it is qof is backed.
+    for (const split of ['line', 'word'] as const) {
+      for (const [one, two] of [
+        ['shapes', 'codes'],
+        ['codes', 'shapes'],
+      ] as const) {
+        const lines = [...at('body', PAIRS[0] as string), ...at('body2', 'ראו (קצב של חלק) כאן')];
+        expect(read(page('qof', lines, one, split, two))).toEqual(lines.map((l) => l.text));
+      }
+    }
+  });
+
   it('still reads a lone pair beside math by its own font', () => {
     // A pair whose brackets touch only math is backed by it: a body font of the other encoding does not override it.
     for (const split of ['line', 'word'] as const) {
