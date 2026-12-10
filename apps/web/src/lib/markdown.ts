@@ -380,7 +380,10 @@ const processor = unified()
   .use(rehypeDirAuto)
   .use(rehypeStringify);
 
-/** LaTeX-style delimiters `\\[…\\]` and `\\(…\\)` become `$$…$$` and `$…$`; Markdown would otherwise eat the backslashes. */
+/**
+ * LaTeX-style delimiters `\\[…\\]` and `\\(…\\)` become `$$…$$` and `$…$`; Markdown would otherwise eat the backslashes.
+ * A backslash right before the delimiter means a TeX line break (`\\[2pt]`), not a delimiter, as in the Android port.
+ */
 export function normalizeMathDelimiters(md: string): string {
   const parts = md.split(/(```[\s\S]*?```|`[^`\n]*`)/);
   return parts
@@ -389,8 +392,9 @@ export function normalizeMathDelimiters(md: string): string {
         ? part
         : promoteDisplayMath(
             part
-              .replace(/\\\[([\s\S]*?)\\\]/g, (_, t) => `$$${t}$$`)
-              .replace(/\\\(([\s\S]*?)\\\)/g, (_, t) => `$${t}$`),
+              // A backslash before `\[` or `\]` is a TeX line break (`\\[2pt]`), not a delimiter.
+              .replace(/(?<!\\)\\\[([\s\S]*?)(?<!\\)\\\]/g, (_, t) => `$$${t}$$`)
+              .replace(/(?<!\\)\\\(([\s\S]*?)(?<!\\)\\\)/g, (_, t) => `$${t}$`),
           ),
     )
     .join('');

@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, exists, gt, isNotNull, isNull, lt, not, or, sql } from 'drizzle-orm';
-import { findEmptyThread } from '@/core/chat/document-thread';
+import { findEmptyThread, NEW_CHAT_TITLE } from '@/core/chat/document-thread';
 import { db } from '@/db/client';
 import { type ChatMessage, type ChatThread, chatMessages, chatThreads, projects } from '@/db/schema';
 
@@ -84,8 +84,9 @@ export async function getThread(projectId: string, id: string): Promise<ChatThre
 }
 
 /**
- * Reuses an empty chat in the same scope (project, document, question, mode) so repeated New chat
- * never piles up untitled rows. An explicit `title` always inserts.
+ * Reuses the newest empty chat in the same scope (project, document, question, mode) whose title is
+ * still `New chat`, so repeated New chat never piles up untitled rows. An explicit `title` always
+ * inserts and is never reused.
  */
 export async function createThread(
   projectId: string,
@@ -117,7 +118,7 @@ export async function createThread(
     .insert(chatThreads)
     .values({
       projectId,
-      title: opts.title ?? 'New chat',
+      title: opts.title ?? NEW_CHAT_TITLE,
       documentId: opts.documentId ?? null,
       mode: opts.mode ?? 'default',
       assignmentQuestionId: opts.assignmentQuestionId ?? null,

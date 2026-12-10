@@ -81,9 +81,14 @@ test('chat: an unsent New chat is not listed and is reused', async ({ page }) =>
   await expect(page.locator('[class*="itemTitle"]').first()).toContainText('New chat');
 
   // New chat again reuses the same empty thread.
-  await page.getByRole('button', { name: 'New chat' }).click();
-  await page.waitForTimeout(500);
-  await expect(page).toHaveURL(url);
+  const newChat = page.getByRole('button', { name: 'New chat' });
+  const action = page.waitForResponse(
+    async (r) => r.request().method() === 'POST' && (await r.request().headerValue('next-action')) !== null,
+  );
+  await newChat.click();
+  await action;
+  await expect(newChat).toBeEnabled();
+  expect(page.url()).toBe(url); // non-retrying: the redirect has already been applied
 
   // Leaving without a message leaves nothing in the list.
   await page.goto(url.replace(/\/chat\/[0-9a-f-]{36}$/, '/chat'));

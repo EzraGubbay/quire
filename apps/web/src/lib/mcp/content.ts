@@ -24,7 +24,7 @@ import type { Document } from '@/db/schema';
 import { getDocument, getDocumentPages } from '@/lib/documents';
 import { filePath, readStoredFile } from '@/lib/files';
 import { openPdfAnalyzer } from '@/lib/pdf';
-import { renderPages } from '@/lib/slides';
+import { MCP_IMAGE_CACHE, renderPages } from '@/lib/slides';
 import { resolveInScope } from './resolve';
 import { COURSE_SCOPE, type McpScope } from './scope';
 
@@ -239,7 +239,7 @@ export async function loadPageImages(
   // guard and the bundled-font fix.
   const blanks: number[] = [];
   const imgs = await renderPages(doc, pageNos, {
-    cacheName: `mcp3-${doc.fileSize ?? 0}`,
+    cacheName: `${MCP_IMAGE_CACHE}-${doc.fileSize ?? 0}`,
     maxWidth: 1024,
     maxHeight: 1568,
     quality: 60,

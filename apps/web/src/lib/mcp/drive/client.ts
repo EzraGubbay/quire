@@ -58,11 +58,20 @@ export function classifyDriveFile(m: Pick<DriveMeta, 'mimeType' | 'name'>): Driv
 
 type Fetch = typeof globalThis.fetch;
 
+/** 403 reasons that mean the service account simply cannot see the file (an empty reason included). */
+const NOT_VISIBLE_REASONS = new Set([
+  '',
+  'notFound',
+  'insufficientFilePermissions',
+  'appNotAuthorizedToFile',
+  'forbidden',
+]);
+
 export interface DriveClient {
   getMeta(fileId: string): Promise<DriveMeta>;
   download(fileId: string, maxBytes: number): Promise<Uint8Array>;
   exportMarkdown(fileId: string, maxBytes: number): Promise<Uint8Array>;
-  listInbox(): Promise<DriveMeta[]>;
+  listInbox(opts?: { maxPages?: number; timeoutMs?: number }): Promise<DriveMeta[]>;
 }
 
 function toMeta(raw: unknown): DriveMeta {
@@ -124,7 +133,9 @@ export function driveClient(
         if (reason === 'exportSizeLimitExceeded') throw new DriveError('EXPORT_TOO_LARGE');
         if (reason === 'rateLimitExceeded' || reason === 'userRateLimitExceeded')
           throw new DriveError('UNAVAILABLE');
-        throw new DriveError('NOT_VISIBLE');
+        if (reason === 'cannotDownloadFile') throw new DriveError('DOWNLOAD_BLOCKED');
+        if (NOT_VISIBLE_REASONS.has(reason)) throw new DriveError('NOT_VISIBLE');
+        throw new DriveError('FORBIDDEN');
       }
       if (res.status === 429 || res.status >= 500) throw new DriveError('UNAVAILABLE');
       throw new DriveError('BAD_RESPONSE');
@@ -181,10 +192,10 @@ export function driveClient(
       const qs = new URLSearchParams({ mimeType: 'text/markdown' });
       return readCapped(await get(`${fileUrl(fileId, '/export')}?${qs}`, DOWNLOAD_TIMEOUT_MS), maxBytes);
     },
-    async listInbox() {
+    async listInbox({ maxPages = MAX_LIST_PAGES, timeoutMs = META_TIMEOUT_MS } = {}) {
       const out: DriveMeta[] = [];
       let pageToken: string | undefined;
-      for (let page = 0; page < MAX_LIST_PAGES; page++) {
+      for (let page = 0; page < maxPages; page++) {
         const qs = new URLSearchParams({
           q: `'${config.inboxFolderId}' in parents and trashed=false`,
           fields: `nextPageToken,files(${META_FIELDS})`,
@@ -194,7 +205,7 @@ export function driveClient(
           includeItemsFromAllDrives: 'true',
         });
         if (pageToken) qs.set('pageToken', pageToken);
-        const res = await get(`${API}/files?${qs}`, META_TIMEOUT_MS);
+        const res = await get(`${API}/files?${qs}`, timeoutMs);
         const j = (await res.json().catch(() => null)) as {
           files?: unknown[];
           nextPageToken?: string;
