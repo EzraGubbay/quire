@@ -2,8 +2,9 @@
 // pruneChangeLog against a real, migrated Postgres. Opt-in:
 //   QUIRE_DB_TESTS=1 DATABASE_URL=postgres://… pnpm --filter web exec vitest run src/core/changes
 // The table is shared and the prune is global. Every case runs inside one transaction that first takes the same
-// advisory lock the capture triggers take, so no concurrent writer can add a newer row, and that is rolled back
-// at the end, so the test leaves no rows behind and cannot move the feed head for other tests.
+// advisory lock the capture triggers take, so no concurrent writer can add a newer row. It empties the table inside
+// that transaction and rolls back at the end, so the outcome is deterministic, no rows are left behind and the feed
+// head is untouched for other tests.
 import { randomUUID } from 'node:crypto';
 import { eq, sql } from 'drizzle-orm';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -20,6 +21,9 @@ async function scoped(fn: (tx: Db, projectId: string) => Promise<void>) {
   await db
     .transaction(async (t) => {
       await t.execute(sql`select pg_advisory_xact_lock(hashtextextended('change_log', 0))`);
+      // The prune is global and prefix-based, so rows of other tests would make the outcome depend on timing.
+      // Clear them inside this transaction only: the rollback restores them.
+      await t.execute(sql`delete from change_log`);
       await fn(t as unknown as Db, projectId);
       throw ROLLBACK;
     })

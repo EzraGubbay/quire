@@ -91,15 +91,20 @@ describe.skipIf(!run)('readChanges (integration)', () => {
     const c = await newCourse();
     await addDoc(c.id);
     await addDoc(c.id);
-    const all = await readChanges(db, { since, limit: 1000 });
-    const total = all.changes.length;
-    expect(total).toBeGreaterThanOrEqual(3);
-    const exact = await readChanges(db, { since, limit: total });
-    expect(exact.hasMore).toBe(false);
-    expect(exact.changes).toHaveLength(total);
-    const short = await readChanges(db, { since, limit: total - 1 });
-    expect(short.hasMore).toBe(true);
-    expect(short.changes).toHaveLength(total - 1);
+    // Other test files write to the shared table, so retry until three reads agree on the row count.
+    for (let attempt = 0; attempt < 20; attempt++) {
+      const total = (await readChanges(db, { since, limit: 1000 })).changes.length;
+      expect(total).toBeGreaterThanOrEqual(3);
+      const exact = await readChanges(db, { since, limit: total });
+      const short = await readChanges(db, { since, limit: total - 1 });
+      const again = (await readChanges(db, { since, limit: 1000 })).changes.length;
+      if (again !== total || exact.changes.length !== total) continue;
+      expect(exact.hasMore).toBe(false);
+      expect(short.hasMore).toBe(true);
+      expect(short.changes).toHaveLength(total - 1);
+      return;
+    }
+    throw new Error('change_log never settled');
   });
 
   it('resets on a foreign epoch and on a cursor ahead of the head', async () => {
