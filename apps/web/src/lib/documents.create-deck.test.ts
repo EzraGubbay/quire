@@ -1,7 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const sets = vi.hoisted(() => [] as Record<string, unknown>[]);
-const row = vi.hoisted(() => ({ id: 'd1', projectId: 'p1', kind: 'pdf', filePath: null, originalPath: null }));
+const row = vi.hoisted(() => ({
+  id: 'd1',
+  projectId: 'p1',
+  kind: 'pdf',
+  filePath: null,
+  originalPath: null,
+}));
 const officeToPdf = vi.hoisted(() => vi.fn());
 
 vi.mock('@/core/extraction/enqueue', () => ({ enqueueExtraction: vi.fn() }));

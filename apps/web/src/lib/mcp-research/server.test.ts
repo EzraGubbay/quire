@@ -59,7 +59,9 @@ describe('research upload tools hide internal errors', () => {
       resource: vi.fn(),
     } as never);
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const err = await handlers.get(name)?.(args as never).catch((e: Error) => e);
+    const err = await handlers
+      .get(name)?.(args as never)
+      .catch((e: Error) => e);
     expect((err as Error).message).toMatch(/^The upload failed on the server/);
     expect((err as Error).message).not.toMatch(/ECONNREFUSED/);
     expect(log).toHaveBeenCalled();
