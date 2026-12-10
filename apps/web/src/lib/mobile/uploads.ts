@@ -202,7 +202,8 @@ export interface RunJob {
 
 /**
  * Background job body: processing -> ingest() (create + index + revalidate) -> done | failed. Indexing finishes
- * before `done`, and an indexing failure still ends `done`. Never throws.
+ * before `done`, and an indexing failure still ends `done`. So does a failed revalidate: the document or note
+ * already exists, and failing the job would invite a client retry that creates a duplicate. Never throws.
  */
 export async function runUploadJob(job: RunJob, deps: RunDeps) {
   const { id, projectId, target, format, fileName, data } = job;
@@ -224,7 +225,16 @@ export async function runUploadJob(job: RunJob, deps: RunDeps) {
     try {
       result = await ingest(
         { projectId, folderId: null, sessionId: null, file, onDuplicate: 'create' },
-        deps.intake({ defer: (t) => tasks.push(t), revalidate: deps.revalidate }),
+        deps.intake({
+          defer: (t) => tasks.push(t),
+          revalidate: (scope) => {
+            try {
+              deps.revalidate(scope);
+            } catch (err) {
+              console.warn('[mobile-upload] revalidate failed', (err as Error)?.name ?? 'Error');
+            }
+          },
+        }),
       );
     } catch (err) {
       const message = (err as Error).message;

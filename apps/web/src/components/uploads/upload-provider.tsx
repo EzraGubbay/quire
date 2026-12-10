@@ -7,9 +7,11 @@ import { type Upload, uploadReducer } from './upload-reducer';
 export interface EnqueueArgs {
   /** Shown in the tray. */
   name: string;
-  /** Route handler to POST the multipart body to. */
+  /** Route handler to POST the body to. */
   url: string;
-  body: FormData;
+  body: FormData | Blob;
+  /** Extra request headers (a raw File body carries its metadata here). */
+  headers?: Record<string, string>;
   /**
    * New-document uploads: where to open the result (given the new id). Only followed if the user is still on the
    * page they started from; otherwise the upload just refreshes in the background.
@@ -46,13 +48,14 @@ export function UploadProvider({ children }: { children: ReactNode }) {
   const xhrs = useRef(new Map<string, XMLHttpRequest>());
   const seq = useRef(0);
 
-  const enqueue = useCallback(({ name, url, body, openOnDone }: EnqueueArgs) => {
+  const enqueue = useCallback(({ name, url, body, headers, openOnDone }: EnqueueArgs) => {
     const id = `up-${Date.now()}-${++seq.current}`;
     dispatch({ type: 'enqueue', id, name });
     const originPath = window.location.pathname;
     const xhr = new XMLHttpRequest();
     xhrs.current.set(id, xhr);
     xhr.open('POST', url);
+    for (const [k, v] of Object.entries(headers ?? {})) xhr.setRequestHeader(k, v);
     xhr.upload.onprogress = (e) => {
       if (e.lengthComputable && e.total > 0) dispatch({ type: 'progress', id, progress: e.loaded / e.total });
     };

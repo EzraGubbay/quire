@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
-import { mkdir, symlink, utimes, writeFile } from 'node:fs/promises';
+import { chmod, lutimes, mkdir, symlink, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -52,7 +52,10 @@ describe('render cache GC against a real directory tree', () => {
     const pdf = path.join(tmp, PROJ, `${LIVE}.pdf`);
     await writeFile(pdf, 'pdf');
     await writeFile(path.join(outside, 'precious.txt'), 'keep me');
-    await symlink(outside, path.join(tmp, PROJ, `${LINKED}.mcp2-1`));
+    const link = path.join(tmp, PROJ, `${LINKED}.mcp2-1`);
+    await symlink(outside, link);
+    // Age the link itself, so the grace period no longer protects it: only the real-directory check does.
+    await lutimes(link, old, old);
 
     const docs = new Map([
       [LIVE, { projectId: PROJ, fileSize: 100 }],
@@ -84,6 +87,34 @@ describe('render cache GC against a real directory tree', () => {
     expect(res.bytesFreed).toBe(1700);
     expect(logs[0]).toContain('removed 3 dir(s)');
   });
+
+  it.skipIf(process.getuid?.() === 0)(
+    'skips an unreadable project dir and still sweeps the others',
+    async () => {
+      const BAD_PROJ = '66666666-6666-4666-8666-666666666666';
+      const badDir = path.join(tmp, BAD_PROJ);
+      await mkdir(badDir, { recursive: true });
+      const orphan = await cacheDir(`${GONE}.mcp2-777`, { '1.jpg': 'x' });
+      await chmod(badDir, 0o000);
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      try {
+        const deps = { ...realDeps(async () => new Map()), log: () => {} };
+        await expect(
+          sweepRenderCaches(deps, {
+            now: Date.now(),
+            signal: new AbortController().signal,
+            currentMcpVersion: 3,
+            slidesStamp,
+          }),
+        ).resolves.toBeDefined();
+        expect(existsSync(orphan)).toBe(false);
+        expect(warn).toHaveBeenCalledWith('[gc] skipped unreadable project dir', expect.any(String));
+      } finally {
+        await chmod(badDir, 0o755);
+        warn.mockRestore();
+      }
+    },
+  );
 });
 
 describe('createRenderCacheGcHandler', () => {

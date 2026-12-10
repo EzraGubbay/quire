@@ -309,6 +309,31 @@ describe('runUploadJob', () => {
     expect(d.setDone).toHaveBeenCalledWith('job1', { fileId: 'doc1' });
   });
 
+  it('still marks done when revalidate throws, for a document and for a note', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const d = mk();
+    d.revalidate.mockImplementationOnce(() => {
+      throw new Error('no store');
+    });
+    await runUploadJob(job(), d);
+    expect(d.setDone).toHaveBeenCalledWith('job1', { fileId: 'doc1' });
+    expect(d.setFailed).not.toHaveBeenCalled();
+    expect(d.stores.index).toHaveBeenCalledWith('proj1', 'document', 'doc1');
+    expect(console.warn).toHaveBeenCalledWith('[mobile-upload] revalidate failed', 'Error');
+
+    const n = mk();
+    n.revalidate.mockImplementationOnce(() => {
+      throw new Error('no store');
+    });
+    await runUploadJob(
+      job({ target: 'note', format: 'markdown', fileName: 'week1.md', data: text('body') }),
+      n,
+    );
+    expect(n.setDone).toHaveBeenCalledWith('job1', { noteId: 'note1' });
+    expect(n.setFailed).not.toHaveBeenCalled();
+    expect(n.stores.index).toHaveBeenCalledWith('proj1', 'note', 'note1');
+  });
+
   it('Markdown + document creates a Markdown document and is done with a fileId', async () => {
     const d = mk();
     await runUploadJob(job({ format: 'markdown', fileName: 'week_1.md', data: text('# W1') }), d);

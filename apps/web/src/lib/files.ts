@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 const root = path.resolve(process.env.FILES_DIR ?? './data/files');
@@ -21,6 +21,20 @@ export async function storeFile(
   const abs = filePath(rel);
   await mkdir(path.dirname(abs), { recursive: true });
   await writeFile(abs, data);
+  return rel;
+}
+
+/** Moves an already-written spool file into storage (same filesystem, so a rename). Returns the rel path. */
+export async function storeSpooledFile(
+  projectId: string,
+  documentId: string,
+  ext: string,
+  spoolPath: string,
+): Promise<string> {
+  const rel = path.join(projectId, `${documentId}.${ext}`);
+  const abs = filePath(rel);
+  await mkdir(path.dirname(abs), { recursive: true });
+  await rename(spoolPath, abs);
   return rel;
 }
 

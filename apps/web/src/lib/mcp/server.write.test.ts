@@ -18,7 +18,6 @@ vi.mock('./upload-store', () => ({
   findNoteByTitle: vi.fn(),
   findMarkdownDoc: vi.fn(),
   findDuplicatePdf: vi.fn(),
-  setContentHash: vi.fn(),
 }));
 vi.mock('./courses', () => ({
   resolveCourse: vi.fn(async () => ({ id: 'p1', slug: 'c1', name: 'C1', kind: 'course' })),

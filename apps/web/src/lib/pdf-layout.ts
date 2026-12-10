@@ -1527,6 +1527,8 @@ function applyRules(items: PdfTextItem[], rules: PdfRule[]): { items: PdfTextIte
   // Items split by an overline, keyed by index: the pieces go back in place (buildLines is content-ordered).
   const split = new Map<number, PdfTextItem[]>();
   const used = new Set<number>();
+  // Indices consumed by a fraction (not by an overline): a bar over one of these is the next fraction out.
+  const stackedParts = new Set<number>();
   let stacked = 0;
   const sorted = rules.slice().sort((a, b) => a.x1 - a.x0 - (b.x1 - b.x0));
   for (const rule of sorted) {
@@ -1610,13 +1612,24 @@ function applyRules(items: PdfTextItem[], rules: PdfRule[]): { items: PdfTextIte
           eol: false,
         };
         for (const i of [...above.slice(1), ...below]) out[i] = { ...(items[i] as PdfTextItem), str: '' };
-        for (const i of [...above, ...below]) used.add(i);
+        for (const i of [...above, ...below]) {
+          used.add(i);
+          stackedParts.add(i);
+        }
         stacked++;
         done = true;
       }
     }
     if (done) continue;
     // ---- overline
+    // A stacked fraction sitting in the numerator band means this bar belongs to a fraction nested over the text
+    // below it, not to an overline. Nested fractions are not composed; the text is left as it reads.
+    const overStacked = near(ry, ry + reach).some((i) => {
+      if (!stackedParts.has(i)) return false;
+      const d = (items[i] as PdfTextItem).y - ry;
+      return d > RULE_ABOVE_MIN * em && d <= RULE_ABOVE_MAX * em && touches(i);
+    });
+    if (overStacked) continue;
     const underlined = near(ry - 0.05 * em, ry + UNDERLINE_REACH * em).some(
       (i) => !used.has(i) && touches(i),
     );

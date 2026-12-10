@@ -12,7 +12,6 @@ vi.mock('./upload-store', () => ({
   findMarkdownDoc,
   findNoteByTitle: vi.fn(),
   findDuplicatePdf: vi.fn(),
-  setContentHash: vi.fn(),
 }));
 const getProjectBySlug = vi.fn();
 vi.mock('@/lib/projects', () => ({

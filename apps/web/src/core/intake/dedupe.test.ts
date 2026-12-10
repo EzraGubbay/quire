@@ -1,7 +1,13 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db/client';
-import { backfillContentHashes, findDuplicate, sourceRel } from './dedupe';
+import { backfillContentHashes, FIND_DUPLICATE_BACKFILL_ROWS, findDuplicate, sourceRel } from './dedupe';
+
+const readStoredFile = vi.hoisted(() => vi.fn(async (_rel: string) => new Uint8Array([1])));
+vi.mock('@/lib/files', async (orig) => ({
+  ...(await orig<typeof import('@/lib/files')>()),
+  readStoredFile,
+}));
 
 type Row = { id: string; originalPath: string | null; filePath: string | null };
 
@@ -74,6 +80,25 @@ describe('backfillContentHashes', () => {
     expect(onBatch).toHaveBeenCalledTimes(2);
   });
 
+  it('stops after maxRows reads, even in the middle of a page', async () => {
+    const { db, updates } = fakeDb([[row('a'), row('b'), row('c'), row('d'), row('e')]]);
+    const readFile = vi.fn(async () => new Uint8Array([1]));
+    const out = await backfillContentHashes(db, { maxRows: 3, readFile });
+    expect(out).toEqual({ hashed: 3, unreadable: 0 });
+    expect(readFile).toHaveBeenCalledTimes(3);
+    expect(updates).toHaveLength(3);
+  });
+
+  it('counts unreadable rows toward maxRows', async () => {
+    const { db } = fakeDb([[row('a'), row('b'), row('c')]]);
+    const readFile = vi.fn(async () => {
+      throw new Error('ENOENT');
+    });
+    const out = await backfillContentHashes(db, { maxRows: 2, readFile });
+    expect(out).toEqual({ hashed: 0, unreadable: 2 });
+    expect(readFile).toHaveBeenCalledTimes(2);
+  });
+
   it('stops when aborted', async () => {
     const ctl = new AbortController();
     const { db, updates } = fakeDb([[row('a'), row('b')]]);
@@ -91,6 +116,14 @@ describe('findDuplicate', () => {
     const hit = { id: 'doc-1' };
     const { db } = fakeDb([[], [hit as never]] as never);
     expect((await findDuplicate(db, 'proj', 'h'))?.id).toBe('doc-1');
+  });
+  it('reads at most FIND_DUPLICATE_BACKFILL_ROWS legacy rows and still looks the hash up', async () => {
+    readStoredFile.mockClear();
+    const full = Array.from({ length: 50 }, (_, i) => row(`r${i}`));
+    const hit = { id: 'doc-1' };
+    const { db } = fakeDb([full, [hit as never]] as never);
+    expect((await findDuplicate(db, 'proj', 'h'))?.id).toBe('doc-1');
+    expect(readStoredFile).toHaveBeenCalledTimes(FIND_DUPLICATE_BACKFILL_ROWS);
   });
   it('returns undefined on a miss', async () => {
     const { db } = fakeDb([[], []]);

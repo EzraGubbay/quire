@@ -208,12 +208,15 @@ function NoDeck({
     const el = input.current;
     if (!el?.files) return;
     for (const file of Array.from(el.files)) {
-      const body = new FormData();
-      body.set('file', file);
       enqueue({
         name: file.name,
         url: `/api/projects/${encodeURIComponent(slug)}/sessions/${encodeURIComponent(session.id)}/deck`,
-        body,
+        // Raw body, not multipart: the server streams it to disk instead of parsing it in memory.
+        body: file,
+        headers: {
+          'content-type': 'application/octet-stream',
+          'x-upload-name': encodeURIComponent(file.name),
+        },
       });
     }
     el.value = '';

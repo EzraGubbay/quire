@@ -16,8 +16,7 @@ vi.mock('next/cache', () => ({ revalidatePath }));
 const findNoteByTitle = vi.fn();
 const findMarkdownDoc = vi.fn();
 const findDuplicatePdf = vi.fn();
-const setContentHash = vi.fn();
-vi.mock('./upload-store', () => ({ findNoteByTitle, findMarkdownDoc, findDuplicatePdf, setContentHash }));
+vi.mock('./upload-store', () => ({ findNoteByTitle, findMarkdownDoc, findDuplicatePdf }));
 const resolveCourse = vi.fn();
 vi.mock('./courses', () => ({ resolveCourse }));
 const fetchPublicPdf = vi.fn();
@@ -411,7 +410,7 @@ describe('ingestPdf', () => {
     findDuplicatePdf.mockResolvedValue(pdfDoc({ id: 'old' }));
     const r = await ingestPdf(project as never, { data: pdfBytes, fileName: 'a.pdf', folder });
     expect(r).toMatchObject({ status: 'duplicate', fileId: 'old' });
-    expect(findDuplicatePdf).toHaveBeenCalledWith('p1', sha(pdfBytes), pdfBytes.length);
+    expect(findDuplicatePdf).toHaveBeenCalledWith('p1', sha(pdfBytes));
   });
   it('does not present a storage failure as an unreadable PDF', async () => {
     createPdfDocument.mockRejectedValueOnce(new Error("ENOSPC: no space left, open '/data/files/x'"));

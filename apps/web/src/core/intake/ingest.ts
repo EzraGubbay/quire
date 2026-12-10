@@ -7,6 +7,13 @@ import type { DeckUpload, PdfUpload } from '@/lib/documents';
 import { sha256 } from '@/lib/files';
 import { hasPdfMagic } from '@/lib/mcp/safe-fetch';
 
+/** A request body already written to disk, with its size and sha256 computed while streaming. */
+export interface SpooledFile {
+  path: string;
+  size: number;
+  hash: string;
+}
+
 export type IngestFile =
   | {
       kind: 'pdf';
@@ -40,7 +47,7 @@ export interface IngestEffects {
 }
 
 export interface IngestStores {
-  findDuplicate(projectId: string, hash: string, size: number): Promise<Document | undefined>;
+  findDuplicate(projectId: string, hash: string): Promise<Document | undefined>;
   findMarkdownDoc(projectId: string, title: string, body: string): Promise<Document | undefined>;
   findNoteByTitle(projectId: string, title: string): Promise<Note | undefined>;
   createPdf(projectId: string, upload: PdfUpload): Promise<Document>;
@@ -121,7 +128,7 @@ export async function ingest(req: IngestRequest, deps: IngestDeps): Promise<Inge
     file.kind === 'pdf' && !/\.pdf$/i.test(file.fileName) ? `${file.fileName}.pdf` : file.fileName;
   if (dedupe) {
     const hash = file.hash ?? sha256(file.data);
-    const existing = await deps.findDuplicate(projectId, hash, file.data.byteLength);
+    const existing = await deps.findDuplicate(projectId, hash);
     if (existing) return { status: 'duplicate', section: 'documents', document: existing };
   }
 

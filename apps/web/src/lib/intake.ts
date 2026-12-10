@@ -9,7 +9,7 @@ import { createNote } from '@/lib/notes';
 export function intakeDeps(effects: IngestEffects): IngestDeps {
   return {
     ...effects,
-    findDuplicate: (projectId, hash, size) => findDuplicatePdf(projectId, hash, size),
+    findDuplicate: (projectId, hash) => findDuplicatePdf(projectId, hash),
     findMarkdownDoc: (projectId, title, body) => findMarkdownDoc(projectId, title, body),
     findNoteByTitle: (projectId, title) => findNoteByTitle(projectId, title),
     createPdf: (projectId, upload) => createPdfDocument(projectId, upload),

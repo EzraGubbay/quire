@@ -26,7 +26,6 @@ vi.mock('../upload-store', () => ({
   findNoteByTitle: vi.fn(),
   findMarkdownDoc: vi.fn(),
   findDuplicatePdf: hoisted.findDuplicatePdf,
-  setContentHash: vi.fn(),
 }));
 vi.mock('./store', () => ({ findDocsByHashes: hoisted.findDocsByHashes }));
 vi.mock('../upload', async (orig) => ({
