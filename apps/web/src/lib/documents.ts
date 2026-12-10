@@ -217,7 +217,8 @@ export async function createDeckDocument(projectId: string, upload: DeckUpload):
     .set({ originalPath, contentHash: upload.data ? sha256(upload.data) : upload.spool.hash })
     .where(eq(documents.id, row.id));
   try {
-    // From disk when spooled: Gotenberg gets a file-backed Blob rather than the whole deck as a Buffer.
+    // From disk when spooled: Gotenberg gets a file-backed Blob rather than the whole deck as a Buffer (streamed,
+    // so memory stays well below the deck size).
     const pdf = await officeToPdf(upload.data ?? (await openAsBlob(filePath(originalPath))), upload.fileName);
     await attachPdf(projectId, row.id, pdf);
     return { ...row, originalPath, filePath: `${projectId}/${row.id}.pdf` };
