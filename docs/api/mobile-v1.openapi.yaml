@@ -545,6 +545,12 @@ paths:
 
         An `entity` of `course` with `op: delete` means the course is gone (or no longer a course): drop it with
         its pins and downloads. For the other entities `delete` means that resource was removed.
+
+        Archiving a course is reported as `course` with `op: upsert`, not as a delete. After the refetch of the
+        course list, drop any local course the list no longer contains. Refetch a named resource by `courseId`; a
+        404 means it is gone, so drop it. On `reset: true`, reconcile fully: refetch the course list, then each
+        course's sessions, files and notes, and drop what is missing. A pinned file that changed is re-downloaded
+        with `If-None-Match` set to the stored ETag, so an unchanged file costs a 304.
       operationId: getChanges
       tags: [sync]
       parameters:
