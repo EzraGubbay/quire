@@ -404,9 +404,11 @@ describe('ingestPdf', () => {
   });
   it('wraps extractor failures and returns duplicates', async () => {
     createPdfDocument.mockRejectedValueOnce(new PdfReadError('bad xref'));
-    await expect(ingestPdf(project as never, { data: pdfBytes, fileName: 'a.pdf', folder })).rejects.toThrow(
-      'Could not read that PDF: bad xref',
+    const readErr = await ingestPdf(project as never, { data: pdfBytes, fileName: 'a.pdf', folder }).catch(
+      (e) => e,
     );
+    expect(readErr).toBeInstanceOf(UploadError);
+    expect(readErr.message).toBe('Could not read that PDF: bad xref');
     findDuplicatePdf.mockResolvedValue(pdfDoc({ id: 'old' }));
     const r = await ingestPdf(project as never, { data: pdfBytes, fileName: 'a.pdf', folder });
     expect(r).toMatchObject({ status: 'duplicate', fileId: 'old' });

@@ -36,7 +36,8 @@ async function load(env?: string) {
   };
 }
 
-describe('get_file description states the real text budget', () => {
+// Each case re-imports both MCP servers from scratch, which can pass 5 s on a loaded machine.
+describe('get_file description states the real text budget', { timeout: 30_000 }, () => {
   it('defaults to 20,000 and never says 30k', async () => {
     const r = await load();
     expect(r.budget).toBe(20000);
