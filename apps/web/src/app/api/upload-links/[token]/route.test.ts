@@ -93,6 +93,27 @@ afterEach(() => {
 });
 
 describe('PUT /api/upload-links/<token>', () => {
+  // This path is excluded from the proxy matcher (the proxy would buffer the body); the token is the only gate.
+  describe('without the proxy', () => {
+    it.each(['abc', 'x'.repeat(43), '../etc'])(
+      'token %s that was never minted -> 410, no body read, no write',
+      async (t) => {
+        const req = new Request(`http://x/api/upload-links/${t}`, {
+          method: 'PUT',
+          body: pdf as never,
+          headers: { 'content-type': 'application/pdf', 'content-length': String(pdf.length) },
+        });
+        const res = await route.PUT(req, { params: Promise.resolve({ token: t }) });
+        expect(res.status).toBe(410);
+        expect(req.bodyUsed).toBe(false);
+        expect(createPdfDocument).not.toHaveBeenCalled();
+      },
+    );
+    it('exports only PUT, so any other verb is a 405', () => {
+      expect(Object.keys(route).filter((k) => /^(GET|POST|DELETE|PATCH|HEAD|OPTIONS)$/.test(k))).toEqual([]);
+    });
+  });
+
   it('only exports PUT', () => {
     const r = route as Record<string, unknown>;
     expect(r.PUT).toBeDefined();
