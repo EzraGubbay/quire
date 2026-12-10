@@ -27,6 +27,8 @@ export interface PdfTextItem {
   symbol?: boolean;
   /** The font is a TeX math-italic face, which never writes a real word space (v2 only). */
   mathItalic?: boolean;
+  /** Already in logical order with its brackets mirrored (a converted 8-bit Hebrew run): never mirrored again. */
+  logical?: boolean;
 }
 
 export interface PageLayout {
@@ -120,6 +122,8 @@ interface Token {
   /** A word gap precedes the token (in the order the tokens were listed). */
   space: boolean;
   rtl: boolean;
+  /** Every item is already in logical order, brackets included. */
+  logical?: boolean;
   fonts: string[];
   /** v2: a footnote marker, always set apart from the text next to it. */
   marker?: boolean;
@@ -138,6 +142,8 @@ export interface Seq {
   letters?: number;
   /** A word gap touches the token (so it cannot be a separator inside a number). */
   loose?: boolean;
+  /** Already in logical order with its brackets mirrored: its piece is never mirrored again. */
+  logical?: boolean;
 }
 
 /** A stretch of output text; `r` marks text at a right-to-left level (its brackets may need mirroring). */
@@ -465,6 +471,7 @@ function tokenize(ordered: Item[], line: Line, stats: Stats, rules: Rules = V1_R
       text,
       space: space || forceSpace,
       rtl: items.some((it) => it.rtl),
+      ...(items.every((it) => it.logical) ? { logical: true } : {}),
       fonts: items.map((it) => it.fontName),
       left: items.reduce((a, b) => (b.x < a.x ? b : a)),
       right: items.reduce((a, b) => (b.right > a.right ? b : a)),
@@ -609,7 +616,7 @@ export function resolveLevels(seq: Seq[], base: Dir, opts: { n0?: boolean } = {}
 
 /** A neutral item keeps its glyphs in visual order (".)" for logical ")."): reversed at an R level. */
 const pieceOf = (t: Seq, level: number, neutral: boolean): Piece => {
-  const r = level % 2 === 1;
+  const r = level % 2 === 1 && !t.logical;
   return { text: r && neutral ? codePoints(t.text).reverse().join('') : t.text, r };
 };
 
@@ -672,7 +679,7 @@ export function visualToLogical(tokens: Seq[], base: Dir): Piece[] {
 
 function classify(t: Token, ctx: PageContext): Seq {
   const letters = codePoints(t.text).filter((c) => LETTER.test(c)).length;
-  if (t.rtl) return { text: t.text, cls: 'R', letters };
+  if (t.rtl) return { text: t.text, cls: 'R', letters, ...(t.logical ? { logical: true } : {}) };
   if (letters > 0) return { text: t.text, cls: 'L', letters };
   // TeX sets Latin and math in fonts of their own, and math is a hard left-to-right island.
   if (ctx.visualOrder && t.fonts.every((f) => !ctx.rtlFonts.has(f))) {
@@ -1128,12 +1135,23 @@ const LATIN1_HEBREW = /[\u00E0-\u00FA]/gu;
 const LATIN1_HEBREW_MIN_CHARS = 4;
 const LATIN1_HEBREW_MIN_DISTINCT = 3;
 
-/** Visual order (as painted, left to right) → logical order: digit groups keep their order. Local on purpose. */
+/**
+ * Visual order (as painted, left to right) → logical order: digit groups (with `.,:/-` between digits, as in
+ * `1,2` or `1998-2001`) keep their order. Bracket glyphs are stored as the shapes that were painted, so
+ * reversing the run also mirrors them. Local on purpose.
+ */
 function visualToLogicalText(visual: string): string {
-  const parts = visual.match(/\p{Nd}+(?:[.:/]\p{Nd}+)*|[^\p{Nd}]+/gu) ?? [];
+  const parts = visual.match(/\p{Nd}+(?:[.,:/-]\p{Nd}+)*|[^\p{Nd}]+/gu) ?? [];
   return parts
     .reverse()
-    .map((p) => (/^\p{Nd}/u.test(p) ? p : Array.from(p).reverse().join('')))
+    .map((p) =>
+      /^\p{Nd}/u.test(p)
+        ? p
+        : Array.from(p)
+            .reverse()
+            .map((c) => MIRROR[c] ?? c)
+            .join(''),
+    )
     .join('');
 }
 
@@ -1164,9 +1182,12 @@ function readLatin1Hebrew(items: PdfTextItem[]): PdfTextItem[] {
   }
   if (hebrew.size === 0) return items;
   return items.map((it) => {
-    if (!hebrew.has(it.fontName) || !/[\u00E0-\u00FA]/u.test(it.str)) return it;
+    if (!hebrew.has(it.fontName)) return it;
+    // An item with no Hebrew letter converts only when it is brackets and punctuation (a split-bracket line):
+    // with a digit in it, it is a number like `[3, 5]`, left as main read it.
+    if (!/[\u00E0-\u00FA]/u.test(it.str) && (!BRACKET.test(it.str) || DIGIT.test(it.str))) return it;
     const mapped = it.str.replace(LATIN1_HEBREW, (c) => String.fromCharCode(0x05d0 + c.charCodeAt(0) - 0xe0));
-    return { ...it, str: visualToLogicalText(mapped), rtl: true };
+    return { ...it, str: visualToLogicalText(mapped), rtl: true, logical: true };
   });
 }
 
