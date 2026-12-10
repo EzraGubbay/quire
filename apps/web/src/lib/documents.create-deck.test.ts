@@ -69,8 +69,11 @@ describe('createDeckDocument', () => {
   it('keeps the deliberate text when conversion is not configured', async () => {
     const { ConvertUnavailable } = await import('@/lib/convert');
     officeToPdf.mockRejectedValue(new ConvertUnavailable());
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
     const row = await createDeckDocument('p1', { fileName: 'deck.pptx', data: new Uint8Array([1]) });
     expect(row.conversionError).toMatch(/^No conversion service/);
+    expect(log).toHaveBeenCalledWith('[documents] deck conversion failed:', expect.any(ConvertUnavailable));
+    log.mockRestore();
   });
 
   it('renames a spooled deck into storage and hands conversion a file-backed Blob, not a Buffer', async () => {

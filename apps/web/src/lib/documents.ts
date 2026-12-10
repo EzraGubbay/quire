@@ -224,8 +224,9 @@ export async function createDeckDocument(projectId: string, upload: DeckUpload):
     await attachPdf(projectId, row.id, pdf);
     return { ...row, originalPath, filePath: `${projectId}/${row.id}.pdf` };
   } catch (err) {
-    // The stored text is shown to the user: only the deliberate not-configured message is specific, the cause is logged.
-    if (!(err instanceof ConvertUnavailable)) console.error('[documents] deck conversion failed:', err);
+    // The stored text is shown to the user: only the deliberate not-configured message is specific, the cause is
+    // always logged (unreachable, timeout and redirect all surface as ConvertUnavailable).
+    console.error('[documents] deck conversion failed:', err);
     const message =
       err instanceof ConvertUnavailable
         ? 'No conversion service: export the deck to PDF from PowerPoint and add it as the rendering.'
