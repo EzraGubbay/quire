@@ -1,0 +1,155 @@
+\documentclass[11pt]{article}
+\usepackage{amsmath,amssymb,booktabs}
+\pagestyle{empty}
+\begin{document}
+\noindent One column:
+
+\begin{tabular}{l}
+\toprule
+Item \\
+\midrule
+x \\
+y \\
+z \\
+\bottomrule
+\end{tabular}
+\quad
+\begin{tabular}{|c|}
+\hline
+n \\
+\hline
+1 \\
+\hline
+2 \\
+\hline
+3 \\
+\hline
+\end{tabular}
+\quad
+\begin{tabular}{c}
+\hline
+$x$ \\
+\hline
+$y$ \\
+$z$ \\
+\hline
+\end{tabular}
+
+\medskip
+\noindent Two columns:
+
+\begin{tabular}{lr}
+\toprule
+Name & Value \\
+\midrule
+a & 1 \\
+b & 2 \\
+c & 3 \\
+\bottomrule
+\end{tabular}
+\quad
+\begin{tabular}{|c|c|}
+\hline
+$x$ & $f(x)$ \\
+\hline
+0 & 1 \\
+\hline
+1 & 2 \\
+\hline
+2 & 5 \\
+\hline
+\end{tabular}
+\quad
+\begin{tabular}{c|c}
+$p$ & $\neg p$ \\
+\hline
+T & F \\
+F & T \\
+\end{tabular}
+
+\medskip
+\noindent Three columns:
+
+\begin{tabular}{lcr}
+\toprule
+Alg & Time & Space \\
+\midrule
+BFS & $O(n)$ & $O(n)$ \\
+DFS & $O(n)$ & $O(h)$ \\
+\midrule
+Sum & 12 & 7 \\
+\bottomrule
+\end{tabular}
+\quad
+\begin{tabular}{|l|c|c|}
+\hline
+$p$ & $q$ & $p \land q$ \\
+\hline
+T & T & T \\
+T & F & F \\
+F & T & F \\
+F & F & F \\
+\hline
+\end{tabular}
+
+\medskip
+\noindent Four columns:
+
+\begin{tabular}{cccc}
+\toprule
+$n$ & $n^2$ & $n^3$ & $2^n$ \\
+\midrule
+1 & 1 & 1 & 2 \\
+2 & 4 & 8 & 4 \\
+3 & 9 & 27 & 8 \\
+\bottomrule
+\end{tabular}
+\quad
+\begin{tabular}{|c|c|c|c|}
+\hline
++ & 0 & 1 & 2 \\
+\hline
+0 & 0 & 1 & 2 \\
+\hline
+1 & 1 & 2 & 0 \\
+\hline
+2 & 2 & 0 & 1 \\
+\hline
+\end{tabular}
+
+\medskip
+\noindent With cmidrule and fractions:
+
+\begin{tabular}{lcc}
+\toprule
+ & \multicolumn{2}{c}{Rate} \\
+\cmidrule{2-3}
+Id & A & B \\
+\midrule
+u & $\frac{1}{2}$ & $\frac{3}{4}$ \\
+v & 0.5 & 0.7 \\
+\bottomrule
+\end{tabular}
+\quad
+$\left(\begin{array}{cc|c} 1 & 2 & 3 \\ 4 & 5 & 6 \\ \hline 7 & 8 & 9 \end{array}\right)$
+\quad
+\begin{tabular}{r}
+12 \\
++ 7 \\
+\hline
+19 \\
+\end{tabular}
+\quad
+\begin{tabular}{r}
+345 \\
+$\times$ 12 \\
+\hline
+690 \\
+3450 \\
+\hline
+4140 \\
+\end{tabular}
+
+\medskip
+\noindent Text after the tables to close the page, with $x$ and $y$.
+\end{document}
