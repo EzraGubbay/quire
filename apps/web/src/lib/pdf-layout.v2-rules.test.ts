@@ -271,6 +271,41 @@ describe('layout v2: rules that are not fractions or overlines (#282)', () => {
       const plain = Array.from('abcdefgh').map((c, i) => make(c, 72 + i * 5, 700, { eol: i === 7 }));
       expect(v2([above, ...plain], bar(8)).text).not.toContain('\\overline');
     });
+
+    // Glyph by glyph in a plain face, except the glyphs listed in `faces`.
+    const plainRun = (glyphs: string, faces: Record<string, Partial<PdfTextItem>> = {}) =>
+      Array.from(glyphs).map((c, i) => ({
+        ...make(c, 72 + i * 5, 700, { eol: i === Array.from(glyphs).length - 1 }),
+        ...(faces[c] ?? {}),
+      }));
+    // A full line above, as in a paragraph (a word as narrow as the run would make the bar a fraction bar).
+    const line = make('a full line of text set above it', 40, 712, { eol: true });
+    const barred = (run: PdfTextItem[]) => v2([line, ...run], bar(run.length)).text;
+
+    it('keeps the bar over a text-face name with one math-italic letter (`\\mathrm{span}(v)`)', () => {
+      expect(barred(plainRun('span(v)', { v: { mathItalic: true } }))).toContain('\\overline{span(v)}');
+    });
+
+    it('keeps the bar over a run with a math symbol, every glyph in a text face (`ℚ∩[0,1]`)', () => {
+      expect(barred(plainRun('Q\u2229[0,1]'))).toContain('\\overline{Q\u2229[0,1]}');
+    });
+
+    it('keeps the bar over one Word item in a text face (`A∪B∪C`)', () => {
+      const word = [make('A\u222AB\u222AC', 72, 700, { eol: true })];
+      expect(v2([line, ...word], bar(5)).text).toContain('\\overline{A\u222AB\u222AC}');
+    });
+
+    it('keeps the bar over a letter in a Symbol face (`f(α)`, Word)', () => {
+      expect(barred(plainRun('ef(\u03B1)', { '\u03B1': { symbol: true } }))).toContain('\\overline{');
+    });
+
+    it('keeps the bar over digits only (`\\overline{142857}`): no word to underline', () => {
+      expect(barred(plainRun('142857'))).toContain('\\overline{142857}');
+    });
+
+    it('drops the bar over plain text with a hyphen (not a math symbol)', () => {
+      expect(barred(plainRun('ab-cdef'))).not.toContain('\\overline');
+    });
   });
 
   it('ignores rules over and between monospace code lines', () => {

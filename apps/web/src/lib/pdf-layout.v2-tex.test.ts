@@ -87,3 +87,20 @@ describe('layout v2 on real TeX: a display fraction over the next paragraph line
     expect(lines('b2-one-column-table')).toEqual(['Name', 'beta', 'alfa', 'Name', 'beta', 'alfa']);
   });
 });
+
+describe('layout v2 on real TeX: overlines under a line set close above, and underlines under descenders (#282)', () => {
+  it('keeps the overlines main kept in a paragraph line under a full line', () => {
+    expect(lines('b4-overline-under-text')).toEqual([
+      'Overlines in a paragraph: this line of text sits right above the next one, with',
+      'some words to fill the line so that the closure \\overline{span(v)} and the set \\overline{Q ∩ [0, 1]} and',
+      '\\overline{conv(S)} and A + B + C are all under text, and more words to fill.',
+    ]);
+  });
+
+  it('reads an underline under a word with descenders as an underline, not an overline of the next line', () => {
+    const text = tex('b4-underline-descender');
+    expect(text).not.toContain('\\overline');
+    expect(text).toContain('\nabcdefghijklmnopqrstuvwxyz is the next line');
+    expect(text).toContain('\nif x is the next line');
+  });
+});

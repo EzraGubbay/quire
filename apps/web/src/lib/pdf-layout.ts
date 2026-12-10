@@ -1494,7 +1494,9 @@ const OVERLINE_MAX_EM = 15;
 const UNDERLINE_REACH = 0.25;
 /**
  * Text this close above a rule (em) makes it an underline too (TeX's `\underline` sits under the descenders),
- * unless the run under it is math (a math font) or short: an overline under a line set close above it.
+ * unless the run under it is short or not plain text: an overline under a line set close above it. A
+ * cap-height or bracket-height bar under a paragraph line is about as far below that line as an underline is
+ * below descenders, so only the run under the bar tells them apart.
  */
 const UNDERLINE_DESCENDER_REACH = 0.45;
 const OVERLINE_SHORT_RUN = 4;
@@ -1754,16 +1756,16 @@ function applyRules(items: PdfTextItem[], rules: PdfRule[]): { items: PdfTextIte
     const textAbove = (reachEm: number): boolean =>
       near(ry - 0.05 * lineEm, ry + reachEm * lineEm).some((i) => !used.has(i) && touches(i));
     if (textAbove(UNDERLINE_REACH)) continue;
-    // A run is math when some box is in a math face and every letter is (operators, digits and brackets of a
-    // formula are set in text faces).
-    const isMathRun = (run: CharBox[]): boolean => {
+    // A run is plain text when it has letters and nothing of a formula: no glyph in a math face and no math
+    // symbol. `\mathrm{span}(v)` and `\operatorname{conv}(S)` set their names in the text face, so one math
+    // glyph is enough; a run of digits and brackets (`\overline{142857}`) has no word to underline.
+    const isPlainText = (run: CharBox[]): boolean => {
+      const char = (bx: CharBox) => Array.from((items[bx.item] as PdfTextItem).str)[bx.index] ?? '';
       const math = (bx: CharBox) => {
         const it = items[bx.item] as PdfTextItem;
-        return Boolean(it.mathItalic || it.symbol);
+        return Boolean(it.mathItalic || it.symbol) || IS_MATH_SYMBOL.test(char(bx));
       };
-      const letter = (bx: CharBox) =>
-        /\p{L}/u.test(Array.from((items[bx.item] as PdfTextItem).str)[bx.index] ?? '');
-      return run.some(math) && run.filter(letter).every(math);
+      return run.some((bx) => LETTER.test(char(bx))) && !run.some(math);
     };
     const boxes: CharBox[] = [];
     for (const i of around) {
@@ -1781,7 +1783,7 @@ function applyRules(items: PdfTextItem[], rules: PdfRule[]): { items: PdfTextIte
     if (boxes.length === 0) continue;
     const ys = boxes.map((bx) => (items[bx.item] as PdfTextItem).y);
     if (Math.max(...ys) - Math.min(...ys) > OVERLINE_BASELINE * lineEm) continue;
-    if (textAbove(UNDERLINE_DESCENDER_REACH) && boxes.length > OVERLINE_SHORT_RUN && !isMathRun(boxes))
+    if (textAbove(UNDERLINE_DESCENDER_REACH) && boxes.length > OVERLINE_SHORT_RUN && isPlainText(boxes))
       continue;
     boxes.sort((p, q) => p.x0 - q.x0);
     const first = boxes[0] as CharBox;
