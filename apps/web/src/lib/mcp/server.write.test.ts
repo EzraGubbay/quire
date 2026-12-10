@@ -189,6 +189,24 @@ describe('internal upload errors through the SDK', () => {
   });
 });
 
+describe('internal errors on the other upload tools', () => {
+  it.each([
+    ['upload_pdf', { course: 'c1', url: 'https://example.com/x.pdf' }],
+    ['create_upload_link', { course: 'c1', section: 'documents', filename: 'x.pdf' }],
+  ])('%s answers a generic isError text when the course lookup fails', async (name, args) => {
+    const courses = await import('./courses');
+    vi.mocked(courses.resolveCourse).mockRejectedValueOnce(new Error('connect ECONNREFUSED 10.0.0.5:5432'));
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const res = await (await connect()).callTool({ name, arguments: args });
+    expect(res.isError).toBe(true);
+    const content = res.content as { type: string; text: string }[];
+    expect(content[0]?.text).not.toMatch(/ECONNREFUSED|10\.0\.0\.5/);
+    expect(content[0]?.text).toMatch(/upload failed on the server/);
+    expect(log).toHaveBeenCalled();
+    log.mockRestore();
+  });
+});
+
 describe('create_upload_link through the SDK', () => {
   it('rejects a .docx with a single isError text item', async () => {
     const res = await (await connect()).callTool({
