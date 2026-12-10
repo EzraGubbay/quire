@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { IngestDeps, IngestEffects } from '@/core/intake/ingest';
+import { PdfReadError } from '@/lib/pdf-read-error';
 import { UploadJob } from './schema';
 import {
   decodeMarkdown,
@@ -266,6 +267,7 @@ describe('runUploadJob', () => {
     const d = mk();
     const order: string[] = [];
     d.stores.index.mockImplementation(async () => {
+      await new Promise((r) => setTimeout(r, 5));
       order.push('index');
     });
     d.setDone.mockImplementation(async () => {
@@ -295,11 +297,18 @@ describe('runUploadJob', () => {
 
   it('marks failed with the error when the PDF cannot be read', async () => {
     const d = mk();
-    d.stores.createPdf.mockRejectedValueOnce(new Error('bad xref'));
+    d.stores.createPdf.mockRejectedValueOnce(new PdfReadError('bad xref'));
     await runUploadJob(job(), d);
     expect(d.setFailed).toHaveBeenCalledWith('job1', 'Could not read the PDF: bad xref');
     expect(d.stores.index).not.toHaveBeenCalled();
     expect(d.setDone).not.toHaveBeenCalled();
+  });
+
+  it('does not leak a storage failure as an unreadable PDF', async () => {
+    const d = mk();
+    d.stores.createPdf.mockRejectedValueOnce(new Error("ENOSPC: no space left, open '/data/files/x'"));
+    await runUploadJob(job(), d);
+    expect(d.setFailed).toHaveBeenCalledWith('job1', 'Could not save the PDF.');
   });
 
   it('still marks done when indexing fails (same as the web route)', async () => {
@@ -368,7 +377,7 @@ describe('runUploadJob', () => {
     d.stores.createNote.mockRejectedValueOnce(new Error('db down'));
     const n = job({ target: 'note', format: 'markdown', data: text('x') });
     await runUploadJob(n, d);
-    expect(d.setFailed).toHaveBeenCalledWith('job1', 'Could not create the note: db down');
+    expect(d.setFailed).toHaveBeenCalledWith('job1', 'Could not create the note.');
     expect(d.setDone).not.toHaveBeenCalled();
     const d2 = mk();
     d2.stores.index.mockRejectedValueOnce(new Error('ai down'));

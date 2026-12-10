@@ -9,6 +9,7 @@ import {
   ingest,
 } from '@/core/intake/ingest';
 import { capTitle, titleFromFileName } from '@/core/intake/title';
+import { PdfReadError } from '@/lib/pdf-read-error';
 import { MAX_MARKDOWN_UPLOAD_BYTES, MAX_UPLOAD_BYTES } from '@/lib/upload-limits';
 import type { UploadJob } from './schema';
 
@@ -237,12 +238,18 @@ export async function runUploadJob(job: RunJob, deps: RunDeps) {
         }),
       );
     } catch (err) {
-      const message = (err as Error).message;
-      if (err instanceof IngestError && err.code === 'not_pdf') await deps.setFailed(id, message);
+      // Only a PDF-parser failure is safe to show; a database or filesystem error is an internal one.
+      if (err instanceof IngestError && err.code === 'not_pdf') await deps.setFailed(id, err.message);
+      else if (format === 'pdf' && err instanceof IngestError && err.cause instanceof PdfReadError)
+        await deps.setFailed(id, `Could not read the PDF: ${err.message}`);
       else
         await deps.setFailed(
           id,
-          `${format === 'pdf' ? 'Could not read the PDF' : target === 'note' ? 'Could not create the note' : 'Could not create the document'}: ${message}`,
+          format === 'pdf'
+            ? 'Could not save the PDF.'
+            : target === 'note'
+              ? 'Could not create the note.'
+              : 'Could not create the document.',
         );
       return;
     }
@@ -252,6 +259,6 @@ export async function runUploadJob(job: RunJob, deps: RunDeps) {
       result.section === 'notes' ? { noteId: result.note.id } : { fileId: result.document.id },
     );
   } catch (err) {
-    await deps.setFailed(id, (err as Error).message).catch(() => {});
+    await deps.setFailed(id, 'The upload failed.').catch(() => {});
   }
 }
