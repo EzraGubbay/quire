@@ -99,6 +99,7 @@ describe('layout v2 on real TeX: a display fraction over a line with inline math
   it('reads every display fraction of a page of them', () => {
     const text = lines('c1-display-then-inline-11pt');
     expect(text).toContain('μ = (a + b)/2');
+    // main's (wrong) reading; see #288
     expect(text).toContain('We get (x1 + x2 + · · · + xn)/n ≥^n√x_1x_2 · · · x_n');
     expect(text).toContain('P(A | B) = (P(A ∩ B))/(P(B))');
     expect(text).toContain('z = (x − μ)/σ');
@@ -116,6 +117,7 @@ describe('layout v2 on real TeX: inline fractions keep the em of the paragraph (
 
   it('keeps sin π/6, σ²/n and a footnote fraction as main read them', () => {
     const text = lines('c2-inline-fractions-mixed-11pt');
+    // main's (wrong) reading; see #288
     expect(text).toContain(
       'bound. An angle of π/2 is a right angle, and^π is half of it; then sin π/6 = 1/2',
     );
@@ -167,6 +169,7 @@ describe('layout v2 on real TeX: an overline over monospace text stays (#282)', 
 
 describe('layout v2 on real TeX: overlines and boxes (#282)', () => {
   it('reads an \\fbox top rule under a line set close above as an overline, as main does', () => {
+    // main's (wrong) reading; see #288
     expect(lines('c6-overlines-and-boxes-12pt')).toContain('\\overline{boxed text} and E = mc^2 and x .');
   });
 });
@@ -182,15 +185,18 @@ describe('layout v2 on real TeX: pages a change once read worse than main (#282)
 
   it('never takes a footnote fraction across a line', () => {
     const text = lines('r3a-b30-footnotes');
+    // main's (wrong) reading; see #288
     expect(text).toContain(
       '[3] Some authors write \\overline{x}_n or ˆμ; the variance estimator is s^2 = 1/(n−1) P(x_i − \\overline{x})^2.',
     );
+    // main's (wrong) reading; see #288
     expect(text).toContain('[5] For example 1/7 = 0.\\overline{142857} and 1/3 = 0.3.');
   });
 
   it('keeps a filled fraction in its table row', () => {
     const text = lines('r3a-b31-heb8-notes');
     expect(text).toContain('ln x 1/x (0, ∞)');
+    // main's (wrong) reading; see #288
     expect(text).toContain('2√_{\\overline{x}} [0, ∞)');
   });
 

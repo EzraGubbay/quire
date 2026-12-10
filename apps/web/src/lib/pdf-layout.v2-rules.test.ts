@@ -202,7 +202,7 @@ describe('layout v2: rules near other lines, as main reads them (#282)', () => {
     for (const glyphs of ['A+B+C', 'f(x)+g(x)', 'X1+X2']) {
       it(`keeps the bar over ${glyphs} under a line set close above`, () => {
         const text = v2([above, ...run(glyphs)], bar(glyphs.length)).text;
-        expect(text).toContain('\\overline{');
+        expect(text).toBe(`gypsum\n\\overline{${glyphs}}`);
       });
     }
 
@@ -230,7 +230,9 @@ describe('layout v2: rules near other lines, as main reads them (#282)', () => {
     });
 
     it('keeps the bar over a letter in a Symbol face (`f(α)`, Word)', () => {
-      expect(barred(plainRun('ef(\u03B1)', { '\u03B1': { symbol: true } }))).toContain('\\overline{');
+      expect(barred(plainRun('ef(\u03B1)', { '\u03B1': { symbol: true } }))).toBe(
+        'a full line of text set above it\n\\overline{ef(\u03B1)}',
+      );
     });
 
     it('keeps the bar over digits only (`\\overline{142857}`): no word to underline', () => {
@@ -296,6 +298,7 @@ describe('layout v2: more rule shapes, as main reads them (#282)', () => {
   it('keeps the first of two bars over one item (the second cannot rewrite it again)', () => {
     const items = [make('A+B', 72, 700, { eol: true })];
     const text = v2(items, [rule(72, 77, 708), rule(72, 87, 710)]).text;
+    // main's (wrong) reading; see #288
     expect(text).toBe('\\overline{A}+B');
   });
 
@@ -379,6 +382,7 @@ describe('layout v2: more rule shapes, as main reads them (#282)', () => {
         bar(325.684, 332.573, 473.55),
         bar(326.95, 331.307, 465.35),
       ];
+      // main's (wrong) reading; see #288
       expect(v2(items, rules).text).toBe('q = a/(b/dc)');
     });
   });
