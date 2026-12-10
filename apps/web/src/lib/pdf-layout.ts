@@ -27,7 +27,7 @@ export interface PdfTextItem {
   symbol?: boolean;
   /** The font is a TeX math-italic face, which never writes a real word space (v2 only). */
   mathItalic?: boolean;
-  /** Already in logical order with its brackets mirrored (a converted 8-bit Hebrew run): never mirrored again. */
+  /** Already in logical order, brackets included (a converted 8-bit Hebrew run): never mirrored again. */
   logical?: boolean;
 }
 
@@ -142,7 +142,7 @@ export interface Seq {
   letters?: number;
   /** A word gap touches the token (so it cannot be a separator inside a number). */
   loose?: boolean;
-  /** Already in logical order with its brackets mirrored: its piece is never mirrored again. */
+  /** Already in logical order, brackets included: its piece is never mirrored again. */
   logical?: boolean;
 }
 
@@ -1137,10 +1137,10 @@ const LATIN1_HEBREW_MIN_DISTINCT = 3;
 
 /**
  * Visual order (as painted, left to right) → logical order: digit groups (with `.,:/-` between digits, as in
- * `1,2` or `1998-2001`) keep their order. Bracket glyphs are stored as the shapes that were painted, so
- * reversing the run also mirrors them. Local on purpose.
+ * `1,2` or `1998-2001`) keep their order. With `mirror` (a font that stores bracket shapes) reversing the run
+ * also mirrors its brackets. Local on purpose.
  */
-function visualToLogicalText(visual: string): string {
+function visualToLogicalText(visual: string, mirror: boolean): string {
   const parts = visual.match(/\p{Nd}+(?:[.,:/-]\p{Nd}+)*|[^\p{Nd}]+/gu) ?? [];
   return parts
     .reverse()
@@ -1149,10 +1149,55 @@ function visualToLogicalText(visual: string): string {
         ? p
         : Array.from(p)
             .reverse()
-            .map((c) => MIRROR[c] ?? c)
+            .map((c) => (mirror ? (MIRROR[c] ?? c) : c))
             .join(''),
     )
     .join('');
+}
+
+/** The brackets of `s` pair up when read as they are or, with `mirror`, each one flipped. */
+function bracketsPair(s: string, mirror: boolean): boolean {
+  const stack: string[] = [];
+  for (const raw of s) {
+    if (!BRACKET.test(raw)) continue;
+    const c = mirror ? (MIRROR[raw] as string) : raw;
+    if (c === '(' || c === '[' || c === '{') stack.push(c);
+    else if (stack.pop() !== MIRROR[c]) return false;
+  }
+  return stack.length === 0;
+}
+
+/**
+ * How an 8-bit Hebrew font stores its brackets, from the lines it paints. Classic HE8 fonts store the shapes
+ * (a painted `(…)` pairs up as it is: reversing must mirror them); NHE8 fonts swap the glyphs and pdf.js reads the
+ * codes (a painted `)…(`: reversing alone gives the logical text). Each kind of bracket on a line counts for the
+ * reading under which it pairs up and the other does not; a font with no such count, or a tie, has no evidence.
+ */
+function bracketConvention(items: PdfTextItem[]): 'shapes' | 'codes' | undefined {
+  const sorted = items.filter((it) => BRACKET.test(it.str)).sort((a, b) => b.y - a.y || a.x - b.x);
+  let shapes = 0;
+  let codes = 0;
+  for (let i = 0; i < sorted.length; ) {
+    const first = sorted[i] as PdfTextItem;
+    let j = i + 1;
+    while (j < sorted.length && first.y - (sorted[j] as PdfTextItem).y <= first.fontSize * 0.3) j++;
+    const line = sorted
+      .slice(i, j)
+      .sort((a, b) => a.x - b.x)
+      .map((it) => it.str)
+      .join('');
+    // Each kind on its own, so one glyph read as something else (dvips shows a `]` as `℄`) spoils only its kind.
+    for (const kind of [/[()]/gu, /[[\]]/gu, /[{}]/gu]) {
+      const marks = (line.match(kind) ?? []).join('');
+      if (marks === '') continue;
+      const asIs = bracketsPair(marks, false);
+      const mirrored = bracketsPair(marks, true);
+      if (asIs && !mirrored) shapes++;
+      if (mirrored && !asIs) codes++;
+    }
+    i = j;
+  }
+  return shapes > codes ? 'shapes' : codes > shapes ? 'codes' : undefined;
 }
 
 /**
@@ -1181,13 +1226,21 @@ function readLatin1Hebrew(items: PdfTextItem[]): PdfTextItem[] {
     }
   }
   if (hebrew.size === 0) return items;
+  const conventions = new Map<string, 'shapes' | 'codes' | undefined>();
+  for (const font of hebrew)
+    conventions.set(font, bracketConvention(items.filter((it) => it.fontName === font)));
   return items.map((it) => {
     if (!hebrew.has(it.fontName)) return it;
-    // An item with no Hebrew letter converts only when it is brackets and punctuation (a split-bracket line):
-    // with a digit in it, it is a number like `[3, 5]`, left as main read it.
-    if (!/[\u00E0-\u00FA]/u.test(it.str) && (!BRACKET.test(it.str) || DIGIT.test(it.str))) return it;
+    const convention = conventions.get(it.fontName);
+    // With no evidence of how the font stores brackets, its runs are only reversed: the page's mirror vote
+    // decides their brackets. With evidence, a converted run is final (`logical`), and an item with no Hebrew
+    // letter converts too when it is brackets and punctuation (a split-bracket line); with a digit in it, it is
+    // a number like `[3, 5]`, left as it is.
+    const letters = /[\u00E0-\u00FA]/u.test(it.str);
+    if (!letters && (convention === undefined || !BRACKET.test(it.str) || DIGIT.test(it.str))) return it;
     const mapped = it.str.replace(LATIN1_HEBREW, (c) => String.fromCharCode(0x05d0 + c.charCodeAt(0) - 0xe0));
-    return { ...it, str: visualToLogicalText(mapped), rtl: true, logical: true };
+    if (convention === undefined) return { ...it, str: visualToLogicalText(mapped, false), rtl: true };
+    return { ...it, str: visualToLogicalText(mapped, convention === 'shapes'), rtl: true, logical: true };
   });
 }
 
