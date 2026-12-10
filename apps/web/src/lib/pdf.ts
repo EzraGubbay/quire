@@ -1,8 +1,16 @@
 // Server-side PDF text extraction with pdf.js (legacy build runs in Node without a DOM).
 import type { PdfV2Source } from '@/core/extraction/job';
+import { horizontalRules, type PdfRule } from '@/core/extraction/pdf-rules';
 import type { FigurePlacement } from '@/core/extraction/pdf-v2';
 import { openPdf } from '@/core/pdf/open';
-import { isSymbolFont, type LayoutLine, layoutPage, MATH_HEAVY_SCORE, type PdfTextItem } from './pdf-layout';
+import {
+  isMathItalicFont,
+  isSymbolFont,
+  type LayoutLine,
+  layoutPage,
+  MATH_HEAVY_SCORE,
+  type PdfTextItem,
+} from './pdf-layout';
 
 export interface ExtractedPdf {
   pageCount: number;
@@ -32,6 +40,8 @@ export interface LayoutItemsOptions {
   lines?: boolean;
   /** v2 only: font name → BaseFont (from `commonObjs`, so only known after the operator list was read). */
   fontNames?: Record<string, string | undefined>;
+  /** v2 only: thin horizontal rules of the page (from the operator list), for overlines and fraction bars. */
+  rules?: PdfRule[];
 }
 
 interface RawTextItem {
@@ -104,6 +114,7 @@ export function layoutItems(
         ? {
             mono: opts.styles?.[it.fontName ?? '']?.fontFamily === 'monospace',
             ...(isSymbolFont(opts.fontNames?.[it.fontName ?? ''] ?? '') ? { symbol: true } : {}),
+            ...(isMathItalicFont(opts.fontNames?.[it.fontName ?? ''] ?? '') ? { mathItalic: true } : {}),
           }
         : {}),
     });
@@ -111,7 +122,7 @@ export function layoutItems(
   // Positions only mean "left to right along a baseline" for upright text; rotated pages keep the plain join.
   if (sideways <= upright) {
     try {
-      const page = layoutPage(placed, { version: opts.version, lines: opts.lines });
+      const page = layoutPage(placed, { version: opts.version, lines: opts.lines, rules: opts.rules });
       return {
         text: tidy(page.text),
         mathScore: page.mathScore,
@@ -355,9 +366,15 @@ export async function openPdfV2Reader(data: Uint8Array, minFigureChars = 0): Pro
         let coverage = 0;
         const placements: FigurePlacement[] = [];
         let fontNames: Record<string, string | undefined> = {};
+        let rules: PdfRule[] = [];
         try {
           const list = await page.getOperatorList();
           fontNames = baseFontNames(page, content.items);
+          rules = horizontalRules(
+            list.fnArray,
+            list.argsArray,
+            pdfjs.OPS as unknown as Record<string, number>,
+          );
           coverage = imageCoverage(
             list.fnArray,
             list.argsArray,
@@ -369,8 +386,15 @@ export async function openPdfV2Reader(data: Uint8Array, minFigureChars = 0): Pro
           placements.length = 0;
           coverage = 0;
           fontNames = {};
+          rules = [];
         }
-        const v2 = layoutItems(content.items, { version: 2, styles: content.styles, fontNames, lines: true });
+        const v2 = layoutItems(content.items, {
+          version: 2,
+          styles: content.styles,
+          fontNames,
+          rules,
+          lines: true,
+        });
         return {
           baseline: {
             text: v1.text,

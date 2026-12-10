@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
+import { horizontalRules } from '@/core/extraction/pdf-rules';
 import { openPdf } from '@/core/pdf/open';
 import { layoutItems } from './pdf';
 import { glitchPdf } from './testing/glitch-pdf';
@@ -189,6 +190,107 @@ describe('layout v2 lines on real pdf.js output', () => {
       } finally {
         await doc.destroy();
       }
+    }
+  });
+});
+
+describe('layout v2: TeX math italic kerns through pdf.js', () => {
+  it('joins a letter pair that pdf.js split with a fake space inside a math-italic font', async () => {
+    // Two runs of one font with a 0.14 em gap between them (an italic-correction kern).
+    const bytes = tinyPdf([{ runs: [run('mi', 72, 'N'), run('mi', 72 + 5 + 1.4, 'P')] }], {
+      fonts: { mi: { fontName: 'ABCDEF+CMMI10' } },
+    });
+    const doc = await openPdf(bytes);
+    try {
+      const page = await doc.getPage(1);
+      const content = await page.getTextContent();
+      const strs = (content.items as { str: string }[]).map((it) => it.str).filter((t) => t !== '');
+      // Records the mechanism: pdf.js puts a space inside the item, or splits it into two items.
+      expect(strs.join('|')).toMatch(/^(N P|N\|P)$/);
+      await page.getOperatorList();
+      const fontNames: Record<string, string | undefined> = {};
+      for (const it of content.items as { fontName: string }[]) {
+        fontNames[it.fontName] = page.commonObjs.has(it.fontName)
+          ? page.commonObjs.get(it.fontName).name
+          : undefined;
+      }
+      const v2 = layoutItems(content.items, { version: 2, styles: content.styles, fontNames });
+      expect(v2.text).toBe('NP');
+    } finally {
+      await doc.destroy();
+    }
+  });
+});
+
+describe('thin rules through pdf.js', () => {
+  it('reads a filled rule and a stroked rule from the operator list, and not a tall box', async () => {
+    const bytes = tinyPdf(
+      [
+        {
+          runs: [run('a', 72, 'S')],
+          rules: [
+            { x: 72, y: 708, width: 8, height: 0.5 },
+            { x: 200, y: 600, width: 8, height: 30 },
+          ],
+          strokes: [{ x0: 100, x1: 140, y: 500, lineWidth: 0.8 }],
+        },
+      ],
+      {},
+    );
+    const doc = await openPdf(bytes);
+    try {
+      const page = await doc.getPage(1);
+      const { OPS } = await import('pdfjs-dist/legacy/build/pdf.mjs');
+      const list = await page.getOperatorList();
+      const rules = horizontalRules(list.fnArray, list.argsArray, OPS as unknown as Record<string, number>);
+      expect(rules).toHaveLength(2);
+      expect(rules[0]).toMatchObject({ x0: 72, x1: 80 });
+      expect(rules[1]?.x0).toBeCloseTo(100);
+      expect(rules[1]?.x1).toBeCloseTo(140);
+      expect((rules[1]?.y1 ?? 0) - (rules[1]?.y0 ?? 0)).toBeCloseTo(0.8);
+    } finally {
+      await doc.destroy();
+    }
+  });
+});
+
+describe('layout v2: overline from a drawn rule through pdf.js', () => {
+  it('writes \\overline{S} for a bar over S and plain S without it', async () => {
+    const page = {
+      runs: [run('a', 72, 'S\u2264'), run('b', 90, 'S')],
+      rules: [{ x: 90, y: 708, width: 5, height: 0.5 }],
+    };
+    const doc = await openPdf(tinyPdf([page], {}));
+    try {
+      const pg = await doc.getPage(1);
+      const content = await pg.getTextContent();
+      const { OPS } = await import('pdfjs-dist/legacy/build/pdf.mjs');
+      const list = await pg.getOperatorList();
+      const rules = horizontalRules(list.fnArray, list.argsArray, OPS as unknown as Record<string, number>);
+      const withRules = layoutItems(content.items, { version: 2, styles: content.styles, rules });
+      const without = layoutItems(content.items, { version: 2, styles: content.styles });
+      expect(withRules.text).toContain('\\overline{S}');
+      expect(without.text).not.toContain('overline');
+    } finally {
+      await doc.destroy();
+    }
+  });
+});
+
+describe('layout v2: 8-bit Hebrew label through pdf.js', () => {
+  it('reads glyphs that map to Latin-1 as the Hebrew word they were painted as', async () => {
+    const bytes = tinyPdf([{ runs: [run('h8', 72, 'abcd')] }], {
+      fonts: { h8: { toUnicode: { a: '\u00E4', b: '\u00EC', c: '\u00E0', d: '\u00F9' } } },
+    });
+    const doc = await openPdf(bytes);
+    try {
+      const content = await (await doc.getPage(1)).getTextContent();
+      const v1 = layoutItems(content.items);
+      const v2 = layoutItems(content.items, { version: 2, styles: content.styles });
+      expect(v1.text).toBe('\u00E4\u00EC\u00E0\u00F9');
+      expect(v2.text).toBe('\u05E9\u05D0\u05DC\u05D4');
+    } finally {
+      await doc.destroy();
     }
   });
 });

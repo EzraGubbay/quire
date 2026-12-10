@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isSymbolFont, layoutPage, type PdfTextItem } from './pdf-layout';
+import { isMathItalicFont, isSymbolFont, layoutPage, type PdfTextItem, resolveLevels } from './pdf-layout';
 
 // Hand-built pdf.js text items for the opt-in layout v2. Every glyph is half an em wide unless `width` is given.
 type Spec = {
@@ -8,6 +8,7 @@ type Spec = {
   font?: string;
   mono?: boolean;
   symbol?: boolean;
+  mathItalic?: boolean;
   width?: number;
   eol?: boolean;
 };
@@ -24,6 +25,7 @@ const make = (str: string, x: number, y: number, o: Spec = {}): PdfTextItem => {
     eol: o.eol ?? false,
     ...(o.mono ? { mono: true } : {}),
     ...(o.symbol ? { symbol: true } : {}),
+    ...(o.mathItalic ? { mathItalic: true } : {}),
   };
 };
 const v1 = (items: PdfTextItem[]) => layoutPage(items);
@@ -638,5 +640,118 @@ describe('layout v2: lines with geometry (opt-in)', () => {
       const page = withLines(items);
       expect(page.lines?.map((l) => l.text).join('\n')).toBe(page.text);
     }
+  });
+});
+
+describe('layout v2: TeX math italic runs', () => {
+  const text = (str: string, mathItalic = true) => [make(str, 72, 700, { mathItalic, eol: true })];
+
+  it('recognises math-italic BaseFont names', () => {
+    for (const n of [
+      'ABCDEF+CMMI10',
+      'CMMIB10',
+      'ABCDEF+LMMathItalic10-Regular',
+      'EURM10',
+      'txmiaX',
+      'pxmiaX',
+    ])
+      expect(isMathItalicFont(n)).toBe(true);
+    for (const n of ['CMR10', 'ABCDEF+Symbol', 'Times-Roman', '']) expect(isMathItalicFont(n)).toBe(false);
+  });
+
+  it('removes the fake spaces pdf.js puts inside a math-italic item', () => {
+    expect(v2(text('DSP ACE')).text).toBe('DSPACE');
+    expect(v2(text('DT IM E')).text).toBe('DTIME');
+    expect(v2(text('P oly')).text).toBe('Poly');
+    expect(v2(text('N P')).text).toBe('NP');
+  });
+
+  it('keeps the space after a punctuation mark', () => {
+    expect(v2(text('x, y')).text).toBe('x, y');
+  });
+
+  it('changes nothing when the flag is off, and v1 ignores it', () => {
+    expect(v2(text('DSP ACE', false)).text).toBe('DSP ACE');
+    expect(v1(text('DSP ACE')).text).toBe('DSP ACE');
+  });
+});
+
+describe('layout v2: 8-bit Hebrew fonts read as Latin-1', () => {
+  const label = (str: string, font = 'h8') => make(str, 200, 700, { font, eol: true });
+
+  it('maps and reverses a label whose font holds only 0xE0-0xFA letters', () => {
+    const body = make('\u05D0\u05D1\u05D2', 300, 700, { rtl: true, font: 'hebrew' });
+    const page = v2([body, label('\u00E4\u00EC\u00E0\u00F9')]);
+    expect(page.text).toContain('\u05E9\u05D0\u05DC\u05D4');
+    expect(page.text).toContain('\u05D0\u05D1\u05D2');
+  });
+
+  it('leaves Latin fonts with accents, and a font with too few such letters, alone', () => {
+    expect(v2([label('caf\u00E9 \u00E9t\u00E9')]).text).toBe('caf\u00E9 \u00E9t\u00E9');
+    expect(v2([label('\u00E0 \u00E0')]).text).toBe('\u00E0 \u00E0');
+  });
+
+  it('leaves v1 alone', () => {
+    expect(v1([label('\u00E4\u00EC\u00E0\u00F9')]).text).toBe('\u00E4\u00EC\u00E0\u00F9');
+  });
+});
+
+describe('layout v2: paired brackets in logical right-to-left lines (N0)', () => {
+  const heb = (str: string, x: number, y = 700, extra: Spec = {}) => make(str, x, y, { rtl: true, ...extra });
+  const paragraph = [heb('תרגיל מיון שלב', 400, 740, { eol: true })];
+
+  it('keeps f(x) intact in a Word line', () => {
+    // Logical order: Hebrew word, then f ( x ) as separate items, then another Hebrew word to the left.
+    const line = [
+      heb('הפונקציה', 330),
+      make('f', 300, 700),
+      make('(', 305, 700),
+      make('x', 310, 700),
+      make(')', 315, 700),
+      heb('גדלה', 250, 700, { eol: true }),
+    ];
+    expect(v2([...paragraph, ...line]).text.split('\n')[1]).toContain('f(x)');
+  });
+
+  it('gives the closing bracket of a Latin call the direction of its contents (N0)', () => {
+    const seq = () =>
+      [
+        { text: 'f', cls: 'L' },
+        { text: '(', cls: 'N' },
+        { text: 'x', cls: 'L' },
+        { text: ')', cls: 'N' },
+        { text: '\u05D0', cls: 'R' },
+      ] as const;
+    // Without N0 the `)` is between L and R, so it takes the base direction (level 1); with it, it joins f(x).
+    expect(
+      resolveLevels(
+        seq().map((t) => ({ ...t })),
+        'R',
+      )[3],
+    ).toBe(1);
+    expect(
+      resolveLevels(
+        seq().map((t) => ({ ...t })),
+        'R',
+        { n0: true },
+      ),
+    ).toEqual([2, 2, 2, 2, 1]);
+  });
+
+  it('keeps brackets around Hebrew in the embedding direction', () => {
+    const seq = [
+      { text: '\u05D0', cls: 'R' },
+      { text: '(', cls: 'N' },
+      { text: 'x', cls: 'L' },
+      { text: ')', cls: 'N' },
+      { text: '\u05D1', cls: 'R' },
+    ] as const;
+    expect(
+      resolveLevels(
+        seq.map((t) => ({ ...t })),
+        'R',
+        { n0: true },
+      ),
+    ).toEqual([1, 1, 2, 1, 1]);
   });
 });

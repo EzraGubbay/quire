@@ -6,6 +6,8 @@
 // levels at item granularity), and keeps a little math structure (sub/superscripts, stacked inline fractions,
 // overlaid combining marks) instead of flattening it.
 
+import type { PdfRule } from '@/core/extraction/pdf-rules';
+
 export interface PdfTextItem {
   /** Item text as pdf.js returns it: logical order inside the item. */
   str: string;
@@ -23,6 +25,8 @@ export interface PdfTextItem {
   mono?: boolean;
   /** The font is Adobe's Symbol, whose characters Word maps into U+F020-F0FF (v2 only). */
   symbol?: boolean;
+  /** The font is a TeX math-italic face, which never writes a real word space (v2 only). */
+  mathItalic?: boolean;
 }
 
 export interface PageLayout {
@@ -57,6 +61,8 @@ export interface LayoutOptions {
   version?: 1 | 2;
   /** v2 only: also return the lines with their geometry (`PageLayout.lines`). */
   lines?: boolean;
+  /** v2 only: thin horizontal rules of the page (overlines, fraction bars). v1 ignores it. */
+  rules?: PdfRule[];
 }
 
 /** A page whose mathScore reaches this is flagged as math-heavy (its formulas are flattened in text). */
@@ -510,7 +516,67 @@ function tokenize(ordered: Item[], line: Line, stats: Stats, rules: Rules = V1_R
  * W7 (a number after left-to-right text continues it), N1/N2 (neutrals take the direction both neighbours
  * agree on — numbers count as R — else the base direction). Mutates the classes of `seq`.
  */
-function resolveLevels(seq: Seq[], base: Dir): number[] {
+/** UAX#9 BD16: bracket pairs stop being tracked past this nesting depth. */
+const MAX_BRACKET_DEPTH = 63;
+
+/**
+ * UAX#9 N0 at token granularity: a pair of single-character brackets takes the embedding direction when a strong
+ * token inside matches it (a number counts as right-to-left); when only the opposite direction is inside, it
+ * takes that direction if the strong token before the pair is opposite too, else the embedding direction.
+ * Only for lines written in logical order: in visual order the characters are bracket *shapes*, so pairing
+ * them there is ambiguous.
+ */
+function resolveBrackets(seq: Seq[], base: Dir): void {
+  const opposite: Dir = base === 'L' ? 'R' : 'L';
+  const strongOf = (t: Seq): Dir | undefined =>
+    t.cls === 'L' ? 'L' : t.cls === 'R' || t.cls === 'EN' ? 'R' : undefined;
+  const isBracket = (t: Seq): boolean => t.cls === 'N' && t.text.length === 1 && BRACKET.test(t.text);
+  const stack: { ch: string; at: number }[] = [];
+  const pairs: [number, number][] = [];
+  for (let i = 0; i < seq.length; i++) {
+    const t = seq[i] as Seq;
+    if (!isBracket(t)) continue;
+    if (t.text === '(' || t.text === '[' || t.text === '{') {
+      if (stack.length >= MAX_BRACKET_DEPTH) break;
+      stack.push({ ch: t.text, at: i });
+      continue;
+    }
+    for (let k = stack.length - 1; k >= 0; k--) {
+      if ((stack[k] as { ch: string }).ch === MIRROR[t.text]) {
+        pairs.push([(stack[k] as { at: number }).at, i]);
+        stack.length = k;
+        break;
+      }
+    }
+  }
+  pairs.sort((a, b) => a[0] - b[0]);
+  for (const [open, close] of pairs) {
+    let embedding = false;
+    let other = false;
+    for (let i = open + 1; i < close; i++) {
+      const d = strongOf(seq[i] as Seq);
+      if (d === base) embedding = true;
+      else if (d === opposite) other = true;
+    }
+    let dir: Dir;
+    if (embedding) dir = base;
+    else if (other) {
+      let context: Dir = base;
+      for (let i = open - 1; i >= 0; i--) {
+        const d = strongOf(seq[i] as Seq);
+        if (d) {
+          context = d;
+          break;
+        }
+      }
+      dir = context === opposite ? opposite : base;
+    } else continue;
+    (seq[open] as Seq).cls = dir;
+    (seq[close] as Seq).cls = dir;
+  }
+}
+
+export function resolveLevels(seq: Seq[], base: Dir, opts: { n0?: boolean } = {}): number[] {
   for (let i = 1; i < seq.length - 1; i++) {
     const t = seq[i] as Seq;
     if (t.cls !== 'N' || t.loose || !NUMBER_SEPARATOR.test(t.text)) continue;
@@ -521,6 +587,7 @@ function resolveLevels(seq: Seq[], base: Dir): number[] {
     if (t.cls === 'L' || t.cls === 'R') strong = t.cls;
     else if (t.cls === 'EN' && strong === 'L') t.cls = 'L';
   }
+  if (opts.n0) resolveBrackets(seq, base);
   const side = (t: Seq | undefined): Dir => (!t ? base : t.cls === 'L' ? 'L' : 'R');
   for (let i = 0; i < seq.length; ) {
     if ((seq[i] as Seq).cls !== 'N') {
@@ -665,7 +732,7 @@ function layoutLogicalLine(items: Item[], line: Line, ctx: PageContext, stats: S
   }
   const seq = tokens.map((t, i) => ({ ...classify(t, ctx), loose: gapLeft[i] || gapRight[i] }));
   const neutral = seq.map((t) => t.cls === 'N');
-  const levels = resolveLevels(seq, ascending > 0 ? 'L' : 'R');
+  const levels = resolveLevels(seq, ascending > 0 ? 'L' : 'R', { n0: rules.v2 });
   const odd = (i: number) => (levels[i] as number) % 2 === 1;
   const pieces: Piece[] = [];
   seq.forEach((t, i) => {
@@ -749,7 +816,7 @@ function pageContext(lines: Line[]): PageContext {
 
 /** Page text in reading order from pdf.js text items (content order, with positions). */
 export function layoutPage(items: PdfTextItem[], opts: LayoutOptions = {}): PageLayout {
-  if (opts.version === 2) return layoutPageV2(items, opts.lines === true);
+  if (opts.version === 2) return layoutPageV2(items, opts.lines === true, opts.rules);
   return layoutLines(buildLines(items), V1_RULES);
 }
 
@@ -820,11 +887,17 @@ function lineGeometry(line: Line, text: string, ctx: PageContext): LayoutLine {
 }
 
 /** Layout v2: the v1 pipeline plus the repairs below (each one is opt-in through `version: 2`). */
-function layoutPageV2(items: PdfTextItem[], withLines = false): PageLayout {
-  const repaired = repairGlyphs(mapSymbolPua(items));
-  const fractions = stackFractions(repaired.items);
+function layoutPageV2(items: PdfTextItem[], withLines = false, rules: PdfRule[] = []): PageLayout {
+  const repaired = repairGlyphs(mapSymbolPua(readLatin1Hebrew(joinMathItalicRuns(items))));
+  const barred = applyRules(repaired.items, rules);
+  const fractions = stackFractions(barred.items);
   return {
-    ...layoutLines(rejoinSplits(buildLines(fractions.items)), V2_RULES, fractions.stacked, withLines),
+    ...layoutLines(
+      rejoinSplits(attachLeadingLimits(buildLines(fractions.items))),
+      V2_RULES,
+      fractions.stacked + barred.stacked,
+      withLines,
+    ),
     unmapped: repaired.unmapped,
   };
 }
@@ -1028,6 +1101,75 @@ const SYMBOL_PUA_G = /[\uF020-\uF0FF]/g;
 export const isSymbolFont = (name: string): boolean =>
   /^Symbol(?:MT)?(?:[,-].*)?$/i.test(name.replace(/^[A-Z]{6}\+/, ''));
 
+/**
+ * TeX math italic (Computer Modern / Latin Modern / Euler / txfonts / pxfonts) by its BaseFont name, an optional
+ * subset prefix ignored. These faces add each letter's italic correction as a kern, which pdf.js reads as a
+ * space inside the item (`DSP ACE`); the font never writes a real word space.
+ */
+export const isMathItalicFont = (name: string): boolean =>
+  /^(?:CMMIB?\d+|LMMathItalic\d+-(?:Regular|Bold)|EUR[MB]\d+|[rn]?txmi\w*|[rn]?pxmi\w*|zxmi\w*)$/i.test(
+    name.replace(/^[A-Z]{6}\+/, ''),
+  );
+
+/** One space between two non-space characters, not after a punctuation mark that takes a space (`x, y`). */
+const FAKE_MATH_SPACE = /(?<=[^\s,;:.]) (?=\S)/g;
+
+function joinMathItalicRuns(items: PdfTextItem[]): PdfTextItem[] {
+  if (!items.some((it) => it.mathItalic && it.str.includes(' '))) return items;
+  return items.map((it) =>
+    it.mathItalic && it.str.includes(' ') ? { ...it, str: it.str.replace(FAKE_MATH_SPACE, '') } : it,
+  );
+}
+
+// ---- v2: 8-bit Hebrew fonts shown as Latin-1 ----------------------------------------------------------------
+
+/** ISO-8859-8 / cp1255 put the Hebrew letters at 0xE0-0xFA; a font without a ToUnicode map shows them as `à…ú`. */
+const LATIN1_HEBREW = /[\u00E0-\u00FA]/gu;
+const LATIN1_HEBREW_MIN_CHARS = 4;
+const LATIN1_HEBREW_MIN_DISTINCT = 3;
+
+/** Visual order (as painted, left to right) → logical order: digit groups keep their order. Local on purpose. */
+function visualToLogicalText(visual: string): string {
+  const parts = visual.match(/\p{Nd}+(?:[.:/]\p{Nd}+)*|[^\p{Nd}]+/gu) ?? [];
+  return parts
+    .reverse()
+    .map((p) => (/^\p{Nd}/u.test(p) ? p : Array.from(p).reverse().join('')))
+    .join('');
+}
+
+/**
+ * A font whose letters are all in U+00E0-U+00FA (at least 4 of them, 3 distinct, no other letter) is an 8-bit
+ * Hebrew font with no ToUnicode map: pdf.js shows its glyph codes as Latin-1, in the visual order they were
+ * painted. Map them to Hebrew, put them in logical order and mark the items right-to-left. A font with any other
+ * letter (`café`, `été`) is Latin and untouched.
+ */
+function readLatin1Hebrew(items: PdfTextItem[]): PdfTextItem[] {
+  if (!items.some((it) => /[\u00E0-\u00FA]/u.test(it.str))) return items;
+  const stats = new Map<string, { count: number; seen: Set<string>; other: boolean }>();
+  for (const it of items) {
+    const st = stats.get(it.fontName) ?? { count: 0, seen: new Set<string>(), other: false };
+    for (const c of it.str) {
+      if (c >= '\u00E0' && c <= '\u00FA') {
+        st.count++;
+        st.seen.add(c);
+      } else if (LETTER.test(c)) st.other = true;
+    }
+    stats.set(it.fontName, st);
+  }
+  const hebrew = new Set<string>();
+  for (const [font, st] of stats) {
+    if (!st.other && st.count >= LATIN1_HEBREW_MIN_CHARS && st.seen.size >= LATIN1_HEBREW_MIN_DISTINCT) {
+      hebrew.add(font);
+    }
+  }
+  if (hebrew.size === 0) return items;
+  return items.map((it) => {
+    if (!hebrew.has(it.fontName) || !/[\u00E0-\u00FA]/u.test(it.str)) return it;
+    const mapped = it.str.replace(LATIN1_HEBREW, (c) => String.fromCharCode(0x05d0 + c.charCodeAt(0) - 0xe0));
+    return { ...it, str: visualToLogicalText(mapped), rtl: true };
+  });
+}
+
 function mapSymbolPua(items: PdfTextItem[]): PdfTextItem[] {
   if (!items.some((it) => it.symbol && SYMBOL_PUA.test(it.str))) return items;
   return items.map((it) =>
@@ -1108,6 +1250,63 @@ function centrePieces(repaired: PdfTextItem[], original: PdfTextItem[]): PdfText
     if (BOTTOM_PIECE.test(p.it.str)) flush();
   }
   flush();
+  return out;
+}
+
+// ---- v2: an upper limit painted before its big operator ----------------------------------------------------
+
+/** A small line (all items at most this share of the operator line's size) over a big operator is its upper limit. */
+const LIMIT_SIZE = 0.85;
+const LIMIT_MAX_CHARS = 4;
+const LIMIT_ABOVE_MIN = 0.5;
+const LIMIT_ABOVE_MAX = 2;
+const LIMIT_CENTRE = 0.5;
+const SINGLE_BIG_OPERATOR = /^[∑∏∐∫∬∭∮⋃⋂⨁⨂⋁⋀]$/u;
+
+/**
+ * TeX paints a limit box from the top: `\sum_{i=1}^{n}` arrives as `n`, `∑`, `i=1`, so the upper limit comes out
+ * as a line of its own before the operator's line, which then looks like a fraction. Put such a small line back
+ * after its operator as a limit (the lower limit already attaches that way).
+ */
+function attachLeadingLimits(lines: Line[]): Line[] {
+  const out: Line[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    const small = lines[i] as Line;
+    const next = lines[i + 1];
+    if (next && small.items.every((it) => !it.limit && it.fontSize <= LIMIT_SIZE * next.fs)) {
+      const chars = small.items.reduce((n, it) => n + codePoints(it.str.trim()).length, 0);
+      const above = small.y - next.y;
+      const centre = (small.minX + small.maxX) / 2;
+      const at =
+        chars <= LIMIT_MAX_CHARS
+          ? next.items.findIndex((it) => {
+              const t = it.str.trim();
+              return (
+                SINGLE_BIG_OPERATOR.test(t) &&
+                !it.limit &&
+                centre >= it.x - LIMIT_CENTRE * next.fs &&
+                centre <= it.right + LIMIT_CENTRE * next.fs
+              );
+            })
+          : -1;
+      if (at >= 0 && above >= LIMIT_ABOVE_MIN * next.fs && above <= LIMIT_ABOVE_MAX * next.fs) {
+        const items = [
+          ...next.items.slice(0, at + 1),
+          ...small.items.map((it) => ({ ...it, limit: true })),
+          ...next.items.slice(at + 1),
+        ];
+        out.push({
+          ...next,
+          items,
+          minX: Math.min(small.minX, next.minX),
+          maxX: Math.max(small.maxX, next.maxX),
+        });
+        i++;
+        continue;
+      }
+    }
+    out.push(small);
+  }
   return out;
 }
 
@@ -1252,6 +1451,236 @@ function layoutBoxes(boxes: Item[][], ctx: PageContext, stats: Stats, rules: Rul
     }
   }
   return pieces;
+}
+
+// ---- v2: overlines and fraction bars from the page's thin rules -----------------------------------------------
+
+/** A rule's numerator sits this far above it (em), at least `RULE_ABOVE_MIN`, and the denominator this far below. */
+const RULE_ABOVE_MIN = 0.25;
+const RULE_ABOVE_MAX = 1.3;
+const RULE_BELOW_MIN = 0.3;
+const RULE_BELOW_MAX = 1.4;
+/** Both sides of a fraction fit inside the rule by this much (em) and are centred on it by this much. */
+const RULE_FIT = 0.3;
+const RULE_CENTRE = 0.4;
+/** A rule may be at most this much (em) wider than the wider side of its fraction. */
+const RULE_SLACK = 1;
+/** Numerator and denominator parts at least this far apart (em) are separate words. */
+const RULE_PART_GAP = 0.2;
+/** An overline's characters sit this far below the rule (em), cover this share of it and it overhangs this much. */
+const OVERLINE_BELOW_MIN = 0.5;
+const OVERLINE_BELOW_MAX = 1.2;
+const OVERLINE_COVER = 0.8;
+const OVERLINE_OVERHANG = 0.3;
+const OVERLINE_MAX_EM = 15;
+/** Text this close above a rule (em) makes it an underline. */
+const UNDERLINE_REACH = 0.25;
+
+interface CharBox {
+  item: number;
+  index: number;
+  x0: number;
+  x1: number;
+}
+
+/**
+ * Thin horizontal rules in the page's operator list are what TeX and Word draw for `\overline` and fraction
+ * bars; no text item carries them. Narrowest rule first: a rule with a numerator-like group above it and a
+ * denominator-like group below, both centred on it, is a fraction (`num/den` at the height of what stands
+ * beside it); a rule right above a run of characters covering most of it is an overline, written
+ * `\overline{…}`. Anything else (underlines, table borders, header rules) is ignored.
+ */
+function applyRules(items: PdfTextItem[], rules: PdfRule[]): { items: PdfTextItem[]; stacked: number } {
+  if (rules.length === 0 || items.length === 0) return { items, stacked: 0 };
+  const bucket = (y: number) => Math.floor(y / 4);
+  const byHeight = new Map<number, number[]>();
+  items.forEach((it, i) => {
+    if (it.rtl || it.str.trim() === '') return;
+    const k = bucket(it.y);
+    const list = byHeight.get(k);
+    if (list) list.push(i);
+    else byHeight.set(k, [i]);
+  });
+  const pc = (i: number): number => {
+    const it = items[i] as PdfTextItem;
+    return it.width / Math.max(Array.from(it.str).length, 1);
+  };
+  const visible = (i: number): { x0: number; x1: number } => {
+    const it = items[i] as PdfTextItem;
+    const chars = Array.from(it.str);
+    const first = chars.findIndex((c) => c.trim() !== '');
+    let last = chars.length - 1;
+    while (last > first && (chars[last] as string).trim() === '') last--;
+    return { x0: it.x + first * pc(i), x1: it.x + (last + 1) * pc(i) };
+  };
+  const near = (y0: number, y1: number): number[] => {
+    const found: number[] = [];
+    for (let k = bucket(y0); k <= bucket(y1); k++) {
+      for (const i of byHeight.get(k) ?? []) {
+        const y = (items[i] as PdfTextItem).y;
+        if (y >= y0 && y <= y1) found.push(i);
+      }
+    }
+    return found;
+  };
+  const out = items.slice();
+  const extra: PdfTextItem[] = [];
+  const used = new Set<number>();
+  let stacked = 0;
+  const sorted = rules.slice().sort((a, b) => a.x1 - a.x0 - (b.x1 - b.x0));
+  for (const rule of sorted) {
+    const w = rule.x1 - rule.x0;
+    const ry = (rule.y0 + rule.y1) / 2;
+    // The local em: the biggest text near the rule that stands over or under it.
+    let em = 0;
+    for (const i of near(ry - 25, ry + 25)) {
+      const v = visible(i);
+      if (used.has(i) || v.x1 <= rule.x0 || v.x0 >= rule.x1) continue;
+      em = Math.max(em, (items[i] as PdfTextItem).fontSize);
+    }
+    if (em === 0) continue;
+    const reach = em * (RULE_ABOVE_MAX + 0.5);
+    const around = near(ry - em * (RULE_BELOW_MAX + 0.5), ry + reach).filter((i) => !used.has(i));
+    const lo = rule.x0 - RULE_FIT * em;
+    const hi = rule.x1 + RULE_FIT * em;
+    const touches = (i: number): boolean => {
+      const v = visible(i);
+      return v.x1 > rule.x0 && v.x0 < rule.x1;
+    };
+    // ---- fraction
+    const above = around.filter((i) => {
+      const d = (items[i] as PdfTextItem).y - ry;
+      return (
+        d > RULE_ABOVE_MIN * em &&
+        d <= RULE_ABOVE_MAX * em &&
+        (touches(i) || (visible(i).x1 > lo && visible(i).x0 < hi))
+      );
+    });
+    const below = around.filter((i) => {
+      const d = ry - (items[i] as PdfTextItem).y;
+      return (
+        d > RULE_BELOW_MIN * em &&
+        d <= RULE_BELOW_MAX * em &&
+        (touches(i) || (visible(i).x1 > lo && visible(i).x0 < hi))
+      );
+    });
+    const span = (list: number[]) => ({
+      x0: Math.min(...list.map((i) => visible(i).x0)),
+      x1: Math.max(...list.map((i) => visible(i).x1)),
+    });
+    let done = false;
+    if (above.length > 0 && below.length > 0) {
+      const a = span(above);
+      const b = span(below);
+      const fits = (s: { x0: number; x1: number }) =>
+        s.x0 >= lo && s.x1 <= hi && Math.abs((s.x0 + s.x1) / 2 - (rule.x0 + rule.x1) / 2) <= RULE_CENTRE * em;
+      if (fits(a) && fits(b) && w <= Math.max(a.x1 - a.x0, b.x1 - b.x0) + RULE_SLACK * em) {
+        const join = (list: number[]): string => {
+          const ordered = list
+            .slice()
+            .sort((p, q) => (items[p] as PdfTextItem).x - (items[q] as PdfTextItem).x);
+          let str = '';
+          let prevEnd: number | undefined;
+          for (const i of ordered) {
+            const v = visible(i);
+            if (prevEnd !== undefined && v.x0 - prevEnd >= RULE_PART_GAP * em) str += ' ';
+            str += (items[i] as PdfTextItem).str.trim();
+            prevEnd = v.x1;
+          }
+          return str;
+        };
+        const top = items[above[0] as number] as PdfTextItem;
+        const beside = around.find((i) => {
+          if (above.includes(i) || below.includes(i)) return false;
+          const v = visible(i);
+          return (
+            Math.abs((items[i] as PdfTextItem).y - ry) <= 0.35 * em &&
+            (v.x1 <= rule.x0 + 0.1 * em || v.x0 >= rule.x1 - 0.1 * em)
+          );
+        });
+        const y = beside === undefined ? ry - 0.25 * em : (items[beside] as PdfTextItem).y;
+        out[above[0] as number] = {
+          ...top,
+          str: `${fractionPart(join(above))}/${fractionPart(join(below))}`,
+          x: rule.x0,
+          y,
+          width: w,
+          fontSize: em,
+          eol: false,
+        };
+        for (const i of [...above.slice(1), ...below]) out[i] = { ...(items[i] as PdfTextItem), str: '' };
+        for (const i of [...above, ...below]) used.add(i);
+        stacked++;
+        done = true;
+      }
+    }
+    if (done) continue;
+    // ---- overline
+    const underlined = near(ry - 0.05 * em, ry + UNDERLINE_REACH * em).some(
+      (i) => !used.has(i) && touches(i),
+    );
+    if (underlined) continue;
+    const boxes: CharBox[] = [];
+    for (const i of around) {
+      const it = items[i] as PdfTextItem;
+      const d = ry - it.y;
+      if (d < OVERLINE_BELOW_MIN * em || d > OVERLINE_BELOW_MAX * em) continue;
+      const step = pc(i);
+      Array.from(it.str).forEach((c, index) => {
+        if (c.trim() === '') return;
+        const x0 = it.x + index * step;
+        const mid = x0 + step / 2;
+        if (mid >= rule.x0 && mid <= rule.x1) boxes.push({ item: i, index, x0, x1: x0 + step });
+      });
+    }
+    if (boxes.length === 0) continue;
+    boxes.sort((p, q) => p.x0 - q.x0);
+    const first = boxes[0] as CharBox;
+    const last = boxes[boxes.length - 1] as CharBox;
+    let covered = 0;
+    let edge = rule.x0;
+    for (const bx of boxes) {
+      const s = Math.max(bx.x0, edge, rule.x0);
+      const e = Math.min(bx.x1, rule.x1);
+      if (e > s) covered += e - s;
+      edge = Math.max(edge, e);
+    }
+    if (covered < OVERLINE_COVER * w) continue;
+    if (first.x0 - rule.x0 > OVERLINE_OVERHANG * em || rule.x1 - last.x1 > OVERLINE_OVERHANG * em) continue;
+    if (w > OVERLINE_MAX_EM * em) continue;
+    // Rewrite the covered characters of each item: split it, the covered run becomes \overline{…}.
+    const perItem = new Map<number, number[]>();
+    for (const bx of boxes) perItem.set(bx.item, [...(perItem.get(bx.item) ?? []), bx.index]);
+    const order = [...perItem.keys()].sort(
+      (p, q) => (items[p] as PdfTextItem).x - (items[q] as PdfTextItem).x,
+    );
+    order.forEach((i, n) => {
+      const it = items[i] as PdfTextItem;
+      const chars = Array.from(it.str);
+      const idx = perItem.get(i) as number[];
+      const lo2 = Math.min(...idx);
+      const hi2 = Math.max(...idx);
+      const step = pc(i);
+      const piece = (from: number, to: number, str: string, eol: boolean): PdfTextItem => ({
+        ...it,
+        str,
+        x: it.x + from * step,
+        width: (to - from) * step,
+        eol,
+      });
+      const body = chars.slice(lo2, hi2 + 1).join('');
+      const mid = `${n === 0 ? '\\overline{' : ''}${body}${n === order.length - 1 ? '}' : ''}`;
+      const pieces: PdfTextItem[] = [];
+      if (lo2 > 0) pieces.push(piece(0, lo2, chars.slice(0, lo2).join(''), false));
+      pieces.push(piece(lo2, hi2 + 1, mid, hi2 + 1 >= chars.length ? it.eol : false));
+      if (hi2 + 1 < chars.length)
+        pieces.push(piece(hi2 + 1, chars.length, chars.slice(hi2 + 1).join(''), it.eol));
+      out[i] = pieces[0] as PdfTextItem;
+      extra.push(...pieces.slice(1));
+      used.add(i);
+    });
+  }
+  return { items: extra.length > 0 ? [...out, ...extra] : out, stacked };
 }
 
 // ---- v2: full-size stacked fractions -------------------------------------------------------------------------

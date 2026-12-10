@@ -106,6 +106,7 @@ export function buildTextResult(input: {
   const sections: string[] = [];
   let used = 0;
   let k = 0;
+  let cutPage: number | undefined;
   for (; k < input.wanted.length; k++) {
     const n = input.wanted[k] as number;
     const body = input.pageTexts(n).trim();
@@ -115,6 +116,7 @@ export function buildTextResult(input: {
       // Don't split a surrogate pair (math alphanumerics like 𝑥 are outside the BMP).
       const end = /[\uD800-\uDBFF]/.test(block.charAt(budget - 1)) ? budget - 1 : budget;
       block = `${block.slice(0, end)}\n[… page ${n} cut at ${budget} characters]\n`;
+      cutPage = n;
     }
     sections.push(block);
     used += block.length;
@@ -124,16 +126,25 @@ export function buildTextResult(input: {
     if (input.mathPages?.(n)) math.push(n);
   }
   const remaining = input.wanted.slice(k);
+  // Said in the header as well as the footer: a client that keeps only the head (or only the tail) still sees it.
+  const leftOut =
+    remaining.length > 0
+      ? ` · NOT shown (text budget): page${remaining.length === 1 ? '' : 's'} ${formatRanges(remaining)}; call get_file again with pages="${formatRanges(remaining)}"`
+      : '';
+  const cutNote = cutPage === undefined ? '' : ` · page ${cutPage} cut at ${budget} characters`;
   const lines = [
     `# ${input.title}`,
     `Course: ${input.courseName} · ${input.pageCount} page${input.pageCount === 1 ? '' : 's'} · showing ${
       shown.length === 0 ? 'no pages' : `page${shown.length === 1 ? '' : 's'} ${formatRanges(shown)}`
-    }`,
+    }${leftOut}${cutNote}`,
     '',
     ...sections,
   ];
   if (remaining.length > 0) {
-    lines.push(`[More pages: call get_file again with pages="${formatRanges(remaining)}".]`);
+    lines.push(
+      `[More pages: page${remaining.length === 1 ? '' : 's'} ${formatRanges(remaining)} left out for the text budget. ` +
+        `Call get_file again with pages="${formatRanges(remaining)}".]`,
+    );
   }
   if (sparse.length > 0) {
     lines.push(
