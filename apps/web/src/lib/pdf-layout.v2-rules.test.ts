@@ -33,6 +33,15 @@ describe('layout v2: overlines from rules', () => {
     expect(v2(word, [rule(82, 87, 708)]).text).toBe('S\u2264\\overline{S}');
   });
 
+  it('keeps the split pieces in place on a page with lines before and after', () => {
+    const items = [
+      make('the line before', 72, 720, { eol: true }),
+      make('ABC', 72, 700, { eol: true }),
+      make('the line after', 72, 680, { eol: true }),
+    ];
+    expect(v2(items, [rule(77, 82, 708)]).text).toBe('the line before\nA\\overline{B}C\nthe line after');
+  });
+
   it('wraps a bar across items into one overline', () => {
     const items = [make('x', 72, 700), make('\u2227', 77, 700), make('y', 82, 700, { eol: true })];
     expect(v2(items, [rule(72, 87, 708)]).text).toBe('\\overline{x\u2227y}');

@@ -1524,7 +1524,8 @@ function applyRules(items: PdfTextItem[], rules: PdfRule[]): { items: PdfTextIte
     return found;
   };
   const out = items.slice();
-  const extra: PdfTextItem[] = [];
+  // Items split by an overline, keyed by index: the pieces go back in place (buildLines is content-ordered).
+  const split = new Map<number, PdfTextItem[]>();
   const used = new Set<number>();
   let stacked = 0;
   const sorted = rules.slice().sort((a, b) => a.x1 - a.x0 - (b.x1 - b.x0));
@@ -1676,11 +1677,11 @@ function applyRules(items: PdfTextItem[], rules: PdfRule[]): { items: PdfTextIte
       if (hi2 + 1 < chars.length)
         pieces.push(piece(hi2 + 1, chars.length, chars.slice(hi2 + 1).join(''), it.eol));
       out[i] = pieces[0] as PdfTextItem;
-      extra.push(...pieces.slice(1));
+      split.set(i, pieces);
       used.add(i);
     });
   }
-  return { items: extra.length > 0 ? [...out, ...extra] : out, stacked };
+  return { items: split.size > 0 ? out.flatMap((it, i) => split.get(i) ?? [it]) : out, stacked };
 }
 
 // ---- v2: full-size stacked fractions -------------------------------------------------------------------------

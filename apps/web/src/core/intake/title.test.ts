@@ -10,6 +10,9 @@ describe('titleFromFileName', () => {
     ['.pdf', 'Untitled'],
     ['', 'Untitled'],
     ['שיעור_3.pdf', 'שיעור 3'],
+    ['Lecture 2.1', 'Lecture 2.1'],
+    ['Lecture 2.1.pdf', 'Lecture 2.1'],
+    ['slides.mp4', 'slides'],
   ])('%s -> %s', (name, want) => {
     expect(titleFromFileName(name)).toBe(want);
   });

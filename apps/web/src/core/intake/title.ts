@@ -14,7 +14,8 @@ export function capTitle(s: string): string {
  */
 export function titleFromFileName(fileName: string, fallback = 'Untitled'): string {
   const stem = fileName
-    .replace(/\.(markdown|[A-Za-z0-9]{1,5})$/i, '')
+    // A digits-only suffix is a version or section number ("Lecture 2.1"), not an extension.
+    .replace(/\.(markdown|(?=\d*[A-Za-z])[A-Za-z0-9]{1,5})$/i, '')
     .replace(/_+/g, ' ')
     .replace(/(?<=\S)-+(?=\S)/g, ' ')
     .replace(/\s+/g, ' ')
