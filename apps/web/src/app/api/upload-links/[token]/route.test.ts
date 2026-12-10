@@ -10,12 +10,10 @@ vi.mock('@/lib/notes', () => ({ createNote }));
 vi.mock('@/lib/ai/index', () => ({ indexOwner: vi.fn(async () => {}) }));
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
 const findDuplicatePdf = vi.fn();
-const setContentHash = vi.fn();
 const findNoteByTitle = vi.fn();
 const findMarkdownDoc = vi.fn();
 vi.mock('@/lib/mcp/upload-store', () => ({
   findDuplicatePdf,
-  setContentHash,
   findNoteByTitle,
   findMarkdownDoc,
 }));

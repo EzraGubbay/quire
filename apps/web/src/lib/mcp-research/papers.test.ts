@@ -21,7 +21,6 @@ const findPaperByRef = vi.fn();
 vi.mock('@/lib/mcp/upload-store', () => ({
   findPaperByRef,
   findDuplicatePdf: vi.fn(async () => undefined),
-  setContentHash: vi.fn(),
   findNoteByTitle: vi.fn(),
   findMarkdownDoc: vi.fn(),
 }));

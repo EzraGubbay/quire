@@ -12,7 +12,6 @@ vi.mock('@/lib/ai/index', () => ({ indexOwner: vi.fn(async () => {}) }));
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
 vi.mock('@/lib/mcp/upload-store', () => ({
   findDuplicatePdf: vi.fn(async () => undefined),
-  setContentHash: vi.fn(),
   findNoteByTitle: vi.fn(),
   findMarkdownDoc: vi.fn(),
 }));

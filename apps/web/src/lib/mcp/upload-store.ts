@@ -17,10 +17,6 @@ export async function findDuplicatePdf(
   return findDuplicate(db, projectId, hash);
 }
 
-export async function setContentHash(documentId: string, hash: string): Promise<void> {
-  await db.update(documents).set({ contentHash: hash }).where(eq(documents.id, documentId));
-}
-
 /** A note with this title (case-insensitive: wiki links resolve that way). */
 export async function findNoteByTitle(projectId: string, title: string): Promise<Note | undefined> {
   const [row] = await db
