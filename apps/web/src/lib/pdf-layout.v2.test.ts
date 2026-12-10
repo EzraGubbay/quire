@@ -805,6 +805,30 @@ describe('layout v2: 8-bit Hebrew fonts read as Latin-1', () => {
     expect(v2([label('\u00E4\u00EC\u00E0\u00E4')]).text).toBe('\u05D4\u05D0\u05DC\u05D4');
   });
 
+  describe('numbers in an 8-bit Hebrew font keep their order (#282)', () => {
+    // A first line makes h8 an 8-bit Hebrew font; the second line is a word and a number item painted right of it.
+    const first = h8(`${QUESTION_VIS} ${FUNCTION_VIS}`, 200, 720, true);
+    const second = (num: string) =>
+      v2([first, h8(QUESTION_VIS, 200), h8(num, 225, 700, true)]).text.split('\n')[1];
+
+    it('leaves a bracketed number item with no Hebrew letter as it is', () => {
+      expect(second('(1,2)')).toBe(`(1,2) ${QUESTION}`);
+      expect(second('(1998-2001)')).toBe(`(1998-2001) ${QUESTION}`);
+      expect(second('[3, 5]')).toBe(`[3, 5] ${QUESTION}`);
+    });
+
+    it('still converts a bracket-only item (control)', () => {
+      expect(second('(')).toBe(`) ${QUESTION}`);
+    });
+
+    it('keeps `1,2` and `1998-2001` whole when reversing an item with Hebrew letters', () => {
+      const line = (str: string) => v2([first, h8(str, 200, 700, true)]).text.split('\n')[1];
+      expect(line(`(1,2) ${QUESTION_VIS}`)).toBe(`${QUESTION} (1,2)`);
+      expect(line(`1998-2001 ${QUESTION_VIS}`)).toBe(`${QUESTION} 1998-2001`);
+      expect(line(`12:30 ${QUESTION_VIS}`)).toBe(`${QUESTION} 12:30`);
+    });
+  });
+
   it('leaves v1 alone', () => {
     expect(v1([label('\u00E4\u00EC\u00E0\u00F9')]).text).toBe('\u00E4\u00EC\u00E0\u00F9');
   });

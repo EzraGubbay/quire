@@ -1136,11 +1136,12 @@ const LATIN1_HEBREW_MIN_CHARS = 4;
 const LATIN1_HEBREW_MIN_DISTINCT = 3;
 
 /**
- * Visual order (as painted, left to right) → logical order: digit groups keep their order. Bracket glyphs are
- * stored as the shapes that were painted, so reversing the run also mirrors them. Local on purpose.
+ * Visual order (as painted, left to right) → logical order: digit groups (with `.,:/-` between digits, as in
+ * `1,2` or `1998-2001`) keep their order. Bracket glyphs are stored as the shapes that were painted, so
+ * reversing the run also mirrors them. Local on purpose.
  */
 function visualToLogicalText(visual: string): string {
-  const parts = visual.match(/\p{Nd}+(?:[.:/]\p{Nd}+)*|[^\p{Nd}]+/gu) ?? [];
+  const parts = visual.match(/\p{Nd}+(?:[.,:/-]\p{Nd}+)*|[^\p{Nd}]+/gu) ?? [];
   return parts
     .reverse()
     .map((p) =>
@@ -1181,7 +1182,10 @@ function readLatin1Hebrew(items: PdfTextItem[]): PdfTextItem[] {
   }
   if (hebrew.size === 0) return items;
   return items.map((it) => {
-    if (!hebrew.has(it.fontName) || !/[\u00E0-\u00FA()[\]{}]/u.test(it.str)) return it;
+    if (!hebrew.has(it.fontName)) return it;
+    // An item with no Hebrew letter converts only when it is brackets and punctuation (a split-bracket line):
+    // with a digit in it, it is a number like `[3, 5]`, left as main read it.
+    if (!/[\u00E0-\u00FA]/u.test(it.str) && (!BRACKET.test(it.str) || DIGIT.test(it.str))) return it;
     const mapped = it.str.replace(LATIN1_HEBREW, (c) => String.fromCharCode(0x05d0 + c.charCodeAt(0) - 0xe0));
     return { ...it, str: visualToLogicalText(mapped), rtl: true, logical: true };
   });
