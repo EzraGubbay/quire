@@ -14,22 +14,24 @@ const MAX_ATTEMPTS = 3;
 
 export interface PruneJobDeps {
   prune(): Promise<number>;
-  scheduleNext(): Promise<unknown>;
+  scheduleNext(slot?: Date): Promise<unknown>;
   log(msg: string): void;
 }
 
 export function createPruneEmptyThreadsHandler(deps: PruneJobDeps): JobHandler {
-  return async (_job, ctx) => {
+  return async (job, ctx) => {
     if (ctx.signal.aborted) throw new Error('prune-empty-threads aborted');
-    await deps.scheduleNext();
+    await deps.scheduleNext(job.runAfter);
     const removed = await deps.prune();
     if (removed > 0) deps.log(`[chat] daily prune removed ${removed} empty chat(s)`);
   };
 }
 
-const scheduleNext = () =>
+// Base the next slot on this run's own slot too, so a clock stepped back cannot re-pick the same slot.
+const scheduleNext = (slot?: Date) =>
   scheduleDaily(jobQueue(db), PRUNE_EMPTY_THREADS_JOB, {
     hourUtc: PRUNE_HOUR_UTC,
+    now: new Date(Math.max(Date.now(), slot?.getTime() ?? 0)),
     maxAttempts: MAX_ATTEMPTS,
   });
 
