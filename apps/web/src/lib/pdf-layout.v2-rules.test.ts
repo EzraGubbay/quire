@@ -436,3 +436,108 @@ describe('layout v2: each rule guard on its own', () => {
     expect(v2(items, [rule(72, 82, 708)]).text).toBe('אב');
   });
 });
+
+// More one-guard cases (#282 review): each shape sits on one side of one threshold.
+describe('layout v2: rule thresholds, one case each side', () => {
+  // A full paragraph line 0.33 em over a bar at 708.7 (where `\underline` sits under descenders), the run under it.
+  const bar = (n: number, y0 = 708.45) => [{ x0: 72, x1: 72 + n * 5, y0, y1: y0 + 0.5 }];
+  const line = (y = 712) => make('a full line of text set above it', 40, y, { eol: true });
+  const plain = (str: string) => make(str, 72, 700, { eol: true });
+
+  it('OVERLINE_SHORT_RUN: 4 plain glyphs under a line set close above keep their bar', () => {
+    expect(v2([line(), plain('abcd')], bar(4)).text).toContain('\\overline{abcd}');
+  });
+
+  it('OVERLINE_SHORT_RUN: 5 plain glyphs under a line set close above are underlined text', () => {
+    expect(v2([line(), plain('abcde')], bar(5)).text).not.toContain('\\overline');
+  });
+
+  it('UNDERLINE_DESCENDER_REACH: a line 0.6 em above the bar leaves a plain run overlined', () => {
+    expect(v2([line(714.7), plain('abcdefgh')], bar(8)).text).toContain('\\overline{abcdefgh}');
+  });
+
+  it('OVERLINE_BASELINE: a subscript 0.3 em under its base stays under the same overline', () => {
+    const items = [make('x', 72, 700), make('2', 77, 697, { size: 7, eol: true })];
+    expect(v2(items, [{ x0: 72, x1: 80.5, y0: 708, y1: 708.5 }]).text).toContain('\\overline{x');
+  });
+
+  it('keeps the first of two bars over one item (the second cannot rewrite it again)', () => {
+    const items = [make('A+B', 72, 700, { eol: true })];
+    const text = v2(items, [rule(72, 77, 708), rule(72, 87, 710)]).text;
+    expect(text).toBe('\\overline{A}+B');
+  });
+
+  describe('RULE_CELL_GAP', () => {
+    // Two cells a row, 1.5 em apart, over and under a rule spanning them: table cells, not a fraction.
+    it('a 1.5 em gap on both sides is a table', () => {
+      const items = [
+        make('ab', 72, 706),
+        make('cd', 97, 706, { eol: true }),
+        make('ef', 72, 694),
+        make('gh', 97, 694, { eol: true }),
+      ];
+      expect(v2(items, [rule(72, 107, 703)]).text).toBe('ab cd\nef gh');
+    });
+
+    it('a cell gap over the rule alone is a table', () => {
+      const items = [
+        make('ab', 72, 706),
+        make('cd', 97, 706, { eol: true }),
+        make('efghijk', 72, 694, { eol: true }),
+      ];
+      expect(v2(items, [rule(72, 107, 703)]).text).toBe('ab cd\nefghijk');
+    });
+
+    it('a cell gap under the rule alone is a table', () => {
+      const items = [
+        make('efghijk', 72, 706, { eol: true }),
+        make('ab', 72, 694),
+        make('cd', 97, 694, { eol: true }),
+      ];
+      expect(v2(items, [rule(72, 107, 703)]).text).toBe('efghijk\nab cd');
+    });
+
+    it('a 0.5 em gap inside a numerator is part of the formula', () => {
+      const items = [
+        make('a', 72, 706),
+        make('+b', 82, 706, { eol: true }),
+        make('2', 79, 694, { eol: true }),
+      ];
+      expect(v2(items, [rule(72, 92, 703)]).text).toBe('(a +b)/2');
+    });
+  });
+
+  describe('the local em comes from the nearest row on each side', () => {
+    it('a big heading two rows over a fraction does not stretch its bands', () => {
+      const items = [
+        make('Head', 72, 723, { size: 24, eol: true }),
+        make('a', 72, 706, { eol: true }),
+        make('b', 72, 694, { eol: true }),
+      ];
+      expect(v2(items, [rule(70, 80, 703)]).text).toContain('a/b');
+    });
+
+    it('a big line two rows under a fraction does not stretch its bands', () => {
+      const items = [
+        make('a', 72, 706, { eol: true }),
+        make('b', 72, 694, { eol: true }),
+        make('Foot', 72, 680, { size: 24, eol: true }),
+      ];
+      expect(v2(items, [rule(70, 80, 703)]).text).toContain('a/b');
+    });
+  });
+
+  describe('an overline is measured against the text under it, not a big line over it', () => {
+    // The nearest row over the bar is a 24 pt heading, wider than the bar (so it is no numerator).
+    const heading = make('Heading text here ok', 72, 725, { size: 24, eol: true });
+
+    it('OVERLINE_OVERHANG in the run em: 0.4 em of overhang is too much', () => {
+      expect(v2([heading, plain('abcdefgh')], [rule(72, 116, 708)]).text).not.toContain('\\overline');
+    });
+
+    it('OVERLINE_MAX_EM in the run em: a 16 em bar is too wide', () => {
+      const run = plain('x'.repeat(32));
+      expect(v2([heading, run], [rule(72, 232, 708)]).text).not.toContain('\\overline');
+    });
+  });
+});
