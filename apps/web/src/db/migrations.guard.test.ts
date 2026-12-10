@@ -63,6 +63,16 @@ describe('findContractOperations: flagged', () => {
     ],
     ['column with unique', 'ALTER TABLE "t" ADD COLUMN "k" text UNIQUE;', ['add-column-with-unique']],
     ['truncate', 'TRUNCATE "t";', ['truncate']],
+    [
+      'constraint trigger on an existing table',
+      'CREATE CONSTRAINT TRIGGER "t_log" AFTER INSERT OR UPDATE OR DELETE ON "documents" DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION f(\'x\');',
+      ['trigger-on-existing-table'],
+    ],
+    [
+      'plain trigger on an existing table, schema-qualified, lowercase',
+      'create trigger t_log before update of "a", "b" on public.sessions for each row execute function f();',
+      ['trigger-on-existing-table'],
+    ],
     ['delete', 'DELETE FROM "t" WHERE a = 1;', ['data-rewrite']],
     ['update', 'UPDATE "documents" SET "a" = 1;', ['data-rewrite']],
     ['cte delete', 'WITH x AS (DELETE FROM "t" RETURNING *) SELECT 1;', ['data-rewrite']],
@@ -107,6 +117,10 @@ describe('findContractOperations: allowed', () => {
     [
       'new table and its foreign key',
       'CREATE TABLE "jobs" ("id" uuid, "p" uuid);--> statement-breakpoint\nALTER TABLE "jobs" ADD CONSTRAINT "j_fk" FOREIGN KEY ("p") REFERENCES "projects"("id") ON DELETE cascade ON UPDATE no action;',
+    ],
+    [
+      'trigger on a table created in the same file',
+      'CREATE TABLE "logs" ("id" uuid);--> statement-breakpoint\nCREATE TRIGGER "l_t" AFTER INSERT ON "logs" FOR EACH ROW EXECUTE FUNCTION f();',
     ],
     ['non-unique index on an existing table', 'CREATE INDEX "d_idx" ON "documents" USING btree ("a");'],
     ['nullable column', 'ALTER TABLE "t" ADD COLUMN "k" text;'],
