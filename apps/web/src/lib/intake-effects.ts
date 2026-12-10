@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { after } from 'next/server';
 import { type IngestEffects, IngestError } from '@/core/intake/ingest';
 import type { Project } from '@/db/schema';
+import { DocumentNotFoundError } from '@/lib/document-not-found-error';
 import { PdfReadError } from '@/lib/pdf-read-error';
 import { projectBase } from '@/lib/projects';
 import { RefLookupError } from '@/lib/ref-lookup-error';
@@ -39,8 +40,9 @@ export function deckErrorText(err: unknown, name: string): string {
   return `${name}: Could not save that file. Try again.`;
 }
 
-/** The user-facing text of a failed PDF attach. Only a PDF-parser failure is shown verbatim. */
+/** The user-facing text of a failed PDF attach. Only a PDF-parser failure or a missing document is shown verbatim. */
 export function attachPdfErrorText(err: unknown): string {
+  if (err instanceof DocumentNotFoundError) return err.message;
   if (err instanceof PdfReadError) return `Could not read that PDF: ${err.message}`;
   console.error('[attach-pdf] attach failed:', err);
   return 'Could not save that PDF. Try again.';

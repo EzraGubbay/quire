@@ -3,6 +3,7 @@ import { revalidatePath } from 'next/cache';
 import { after } from 'next/server';
 import { indexOwner } from '@/lib/ai/index';
 import { assertRouteCaller } from '@/lib/assert-caller';
+import { DocumentNotFoundError } from '@/lib/document-not-found-error';
 import { attachPdf } from '@/lib/documents';
 import { attachPdfErrorText } from '@/lib/intake-effects';
 import { getProjectBySlug, projectBase } from '@/lib/projects';
@@ -30,7 +31,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ slug: string; 
     await attachPdf(project.id, docId, new Uint8Array(await file.arrayBuffer()));
     after(() => indexOwner(project.id, 'document', docId).catch(() => {}));
   } catch (err) {
-    return json({ error: attachPdfErrorText(err) }, 422);
+    return json({ error: attachPdfErrorText(err) }, err instanceof DocumentNotFoundError ? 404 : 422);
   }
   revalidatePath(`${projectBase(project)}/documents/${docId}`);
   return json({ id: docId });

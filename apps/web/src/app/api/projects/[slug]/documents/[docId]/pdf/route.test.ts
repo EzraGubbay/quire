@@ -16,6 +16,7 @@ vi.mock('@/db/client', () => ({ db: {} }));
 
 const { POST } = await import('./route');
 const { PdfReadError } = await import('@/lib/pdf-read-error');
+const { DocumentNotFoundError } = await import('@/lib/document-not-found-error');
 
 const post = () => {
   const fd = new FormData();
@@ -37,6 +38,14 @@ describe('document pdf route errors', () => {
     const res = await post();
     expect(res.status).toBe(422);
     expect(await res.json()).toEqual({ error: 'Could not read that PDF: bad xref' });
+    expect(log).not.toHaveBeenCalled();
+  });
+
+  it('answers 404 with the not-found message for a missing document, without logging', async () => {
+    h.attachPdf.mockRejectedValue(new DocumentNotFoundError());
+    const res = await post();
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ error: 'Document not found.' });
     expect(log).not.toHaveBeenCalled();
   });
 

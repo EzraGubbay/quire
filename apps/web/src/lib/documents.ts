@@ -7,6 +7,7 @@ import { documentTitle } from '@/core/intake/title';
 import { db } from '@/db/client';
 import { type Document, documentPages, documents, type Folder, folders, notes, projects } from '@/db/schema';
 import { ConvertUnavailable, officeToPdf } from './convert';
+import { DocumentNotFoundError } from './document-not-found-error';
 import { filePath, removeStoredFile, sha256, storeFile, storeSpooledFile } from './files';
 import { extractPdf } from './pdf';
 import { PdfReadError } from './pdf-read-error';
@@ -259,7 +260,7 @@ export async function createPaperStub(
 /** Stores a PDF for an existing stub and extracts its text. Keeps the metadata already on the row. */
 export async function attachPdf(projectId: string, id: string, data: Uint8Array): Promise<void> {
   const doc = await getDocument(projectId, id);
-  if (!doc || doc.kind !== 'pdf') throw new Error('document not found');
+  if (!doc || doc.kind !== 'pdf') throw new DocumentNotFoundError();
   let extracted: Awaited<ReturnType<typeof extractPdf>>;
   try {
     extracted = await extractPdf(data);

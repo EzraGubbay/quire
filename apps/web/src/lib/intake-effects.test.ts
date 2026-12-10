@@ -8,6 +8,7 @@ vi.mock('@/lib/projects', () => ({ projectBase: (p: { slug: string }) => `/c/${p
 import { IngestError } from '@/core/intake/ingest';
 import { PdfReadError } from '@/lib/pdf-read-error';
 import { RefLookupError } from '@/lib/ref-lookup-error';
+import { DocumentNotFoundError } from './document-not-found-error';
 import {
   attachPdfErrorText,
   deckErrorText,
@@ -78,6 +79,7 @@ describe('deckErrorText / attachPdfErrorText / referenceErrorText', () => {
   it('keeps PDF-parser text and hides the rest on attach', () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
     expect(attachPdfErrorText(new PdfReadError('bad xref'))).toBe('Could not read that PDF: bad xref');
+    expect(attachPdfErrorText(new DocumentNotFoundError())).toBe('Document not found.');
     expect(log).not.toHaveBeenCalled();
     expect(attachPdfErrorText(new Error('db down'))).toBe('Could not save that PDF. Try again.');
     expect(log).toHaveBeenCalledTimes(1);
