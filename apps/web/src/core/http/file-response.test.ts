@@ -3,7 +3,14 @@ import { mkdtemp, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { contentDisposition, contentEtag, etagFor, type FileBody, respondWithFile } from './file-response';
+import {
+  contentDisposition,
+  contentEtag,
+  dispositionFileName,
+  etagFor,
+  type FileBody,
+  respondWithFile,
+} from './file-response';
 
 const TEXT = Buffer.from('0123456789ABCDEFGHIJ', 'utf8'); // 20 bytes
 let dir: string;
@@ -179,6 +186,16 @@ describe('contentDisposition', () => {
   });
 });
 
+describe('contentDisposition cap', () => {
+  it('keeps a 5000-char name small and keeps the extension in both params', () => {
+    const h = contentDisposition('attachment', `${'\u05D0'.repeat(5000)}.pdf`);
+    expect(h.length).toBeLessThan(2500);
+    expect(h).toContain(`filename="${'_'.repeat(176)}.pdf"`);
+    const star = /filename\*=UTF-8''([^;]+)/.exec(h)?.[1] ?? '';
+    expect(decodeURIComponent(star).endsWith('.pdf')).toBe(true);
+  });
+});
+
 describe('HEAD and weak If-Range', () => {
   const head = (body: FileBody, h: Record<string, string> = {}) =>
     respondWithFile({
@@ -222,5 +239,33 @@ describe('HEAD and weak If-Range', () => {
     expect(res.status).toBe(200);
     expect(res.headers.get('content-length')).toBe('20');
     expect(res.body).toBeNull();
+  });
+});
+
+describe('dispositionFileName', () => {
+  it.each(['report.pdf', '\u05E9\u05DC\u05D5\u05DD.pdf', "a'b(c)d*e.txt"])('round-trips %s', (name) => {
+    expect(dispositionFileName(contentDisposition('attachment', name))).toBe(name);
+  });
+
+  it('prefers filename* wherever it sits in the header', () => {
+    expect(dispositionFileName(`attachment; filename*=UTF-8''%D7%A9.pdf; filename="_.pdf"`)).toBe(
+      '\u05E9.pdf',
+    );
+    expect(dispositionFileName(`attachment; filename="_.pdf"; filename*=UTF-8''%D7%A9.pdf`)).toBe(
+      '\u05E9.pdf',
+    );
+  });
+
+  it('falls back to filename= when filename* is malformed', () => {
+    expect(dispositionFileName(`attachment; filename*=UTF-8''%E0%A4; filename="plain.pdf"`)).toBe(
+      'plain.pdf',
+    );
+  });
+
+  it('reads token and escaped-quote forms, and returns undefined when absent', () => {
+    expect(dispositionFileName('attachment; filename=x.pdf')).toBe('x.pdf');
+    expect(dispositionFileName('attachment; filename="a\\"b.pdf"')).toBe('a"b.pdf');
+    expect(dispositionFileName('attachment')).toBeUndefined();
+    expect(dispositionFileName(null)).toBeUndefined();
   });
 });

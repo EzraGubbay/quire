@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
 import type { z } from 'zod';
+import { normalizeMathDelimiters } from '@/lib/markdown';
 import {
   API_VERSION,
   ChatMessage,
@@ -12,6 +13,8 @@ import {
   ERROR_STATUS,
   ErrorEnvelope,
   Me,
+  Note,
+  NoteLink,
   PairRequest,
   PostMessageRequest,
   PostMessageRetryRequest,
@@ -225,10 +228,31 @@ describe('response examples vs zod (drift guard)', () => {
 
 describe('zod schemas', () => {
   it('Me requires a 1.x apiVersion', () => {
-    const good = { login: 'local', apiVersion: '1.0.0', device: { id: 'd1', name: 'Pixel' } };
+    const good = {
+      login: 'local',
+      apiVersion: '1.0.0',
+      device: { id: 'd1', name: 'Pixel' },
+      limits: { uploadPdfMaxBytes: 100, uploadMarkdownMaxBytes: 2 },
+    };
     expect(Me.safeParse(good).success).toBe(true);
     expect(Me.safeParse({ ...good, apiVersion: '2.0.0' }).success).toBe(false);
     expect(Me.safeParse({ login: 'local' }).success).toBe(false);
+  });
+
+  it('Me requires limits with positive integers (1.7.0)', () => {
+    const good = {
+      login: 'local',
+      apiVersion: '1.7.0',
+      device: { id: 'd1', name: 'Pixel' },
+      limits: { uploadPdfMaxBytes: 100, uploadMarkdownMaxBytes: 2 },
+    };
+    expect(Me.safeParse(good).success).toBe(true);
+    const { limits: _omit, ...noLimits } = good;
+    expect(Me.safeParse(noLimits).success).toBe(false);
+    expect(Me.safeParse({ ...good, limits: { ...good.limits, uploadPdfMaxBytes: 0 } }).success).toBe(false);
+    expect(Me.safeParse({ ...good, limits: { ...good.limits, uploadMarkdownMaxBytes: 1.5 } }).success).toBe(
+      false,
+    );
   });
 
   it('PairRequest rejects malformed codes and empty device names', () => {
@@ -413,6 +437,37 @@ describe('contract enums are frozen (docs/api/CONTRACT.md)', () => {
       'utf8',
     );
     expect(doc).toContain('`SemesterKey.term`');
+  });
+
+  it('NoteLink.kind stays an open string, not an enum', () => {
+    expect(spec.components.schemas.NoteLink.properties.kind.enum).toBeUndefined();
+    expect(NoteLink.safeParse({ target: 'A', resolvedId: 'x', kind: 'whiteboard' }).success).toBe(true);
+    expect(NoteLink.safeParse({ target: 'A', resolvedId: null, kind: null }).success).toBe(true);
+    const doc = readFileSync(
+      fileURLToPath(new URL('../../../../../docs/api/CONTRACT.md', import.meta.url)),
+      'utf8',
+    );
+    expect(doc).toContain('`NoteLink.kind`');
+  });
+
+  it('the getNote example bodyNormalized is the web normalizer applied to its markdown', () => {
+    const ex = spec.paths['/courses/{course}/notes/{noteId}'].get.responses['200'].content['application/json']
+      .example as { markdown: string; bodyNormalized: string };
+    expect(ex.bodyNormalized).not.toBe(ex.markdown);
+    expect(normalizeMathDelimiters(ex.markdown)).toBe(ex.bodyNormalized);
+  });
+
+  it('Note requires links', () => {
+    const base = {
+      id: 'n1',
+      slug: 's',
+      title: 't',
+      updatedAt: '2026-11-02T12:00:00Z',
+      markdown: 'm',
+      bodyNormalized: 'm',
+    };
+    expect(Note.safeParse({ ...base, links: [] }).success).toBe(true);
+    expect(Note.safeParse(base).success).toBe(false);
   });
 
   it('error responses use the default status of their code', () => {

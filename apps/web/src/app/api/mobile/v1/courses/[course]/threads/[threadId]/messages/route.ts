@@ -11,6 +11,8 @@ import { readIdempotencyKey } from '@/lib/mobile/uploads';
 
 export const dynamic = 'force-dynamic';
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 type Ctx = { params: Promise<{ course: string; threadId: string }> };
 
 const bodySchema = z.union([
@@ -22,7 +24,8 @@ async function lookup(ctx: Ctx) {
   const { course, threadId } = await ctx.params;
   const project = await resolveCourse(course);
   if (project?.kind !== 'course') return { response: fail('not_found', 'Course not found') };
-  const thread = await getThread(project.id, threadId);
+  // threadId is a uuid column: a malformed id must 404 here, not raise a database error.
+  const thread = UUID.test(threadId) ? await getThread(project.id, threadId) : undefined;
   if (!thread) return { response: fail('not_found', 'Thread not found') };
   return { project, thread };
 }

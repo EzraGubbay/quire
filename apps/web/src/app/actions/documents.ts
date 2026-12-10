@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { after } from 'next/server';
 import { z } from 'zod';
+import { documentMarkdown } from '@/core/markdown/document';
 import type { Document } from '@/db/schema';
 import { indexOwner, removeOwner } from '@/lib/ai/index';
 import {
@@ -86,7 +87,7 @@ export async function createMarkdownAction(_prev: ActionState, formData: FormDat
   const doc = await createMarkdownDocument(
     project.id,
     parsed.data.title,
-    `# ${parsed.data.title}\n\n`,
+    documentMarkdown(parsed.data.title),
     parsed.data.folderId,
   );
   after(() => indexOwner(project.id, 'document', doc.id).catch(() => {}));
