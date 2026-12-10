@@ -114,7 +114,9 @@ export async function renderPageImages(
         continue;
       }
       if (isBlankCached(dir, i)) continue;
-      if ((await renderPageTo(pdf, canvas.createCanvas, i, target, maxWidth, opts.quality ?? 80)) === 'blank') {
+      if (
+        (await renderPageTo(pdf, canvas.createCanvas, i, target, maxWidth, opts.quality ?? 80)) === 'blank'
+      ) {
         markBlank(dir, i);
         continue;
       }
