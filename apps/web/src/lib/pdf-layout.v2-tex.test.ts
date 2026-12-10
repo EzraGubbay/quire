@@ -245,3 +245,116 @@ describe('layout v2 on real TeX: what the hardening reads better than main (#282
     );
   });
 });
+
+// Each page below once read worse than main under some layout v2 change of #282. They pin the reading that fixed it:
+// main's reading where main was right, the better reading where it was not.
+describe('layout v2 on real TeX: pages a change once read worse than main (#282)', () => {
+  it('keeps products of display fractions apart', () => {
+    const text = lines('r3a-c01-pde-11pt');
+    expect(text).toContain('(∂2u)/(∂t2) = (∂2u)/(∂x2), (∂u)/(∂t) = α (∂2u)/(∂x2).');
+    expect(text).toContain('d2ψ/dx2 + Vψ = Eψ.');
+    expect(text).toContain('(∂L)/(∂q˙) − (∂L)/(∂q) = 0. (1)');
+  });
+
+  it('never takes a footnote fraction across a line', () => {
+    const text = lines('r3a-b30-footnotes');
+    expect(text).toContain(
+      '[3] Some authors write \\overline{x}_n or ˆμ; the variance estimator is s^2 = 1/(n−1) P(x_i − \\overline{x})^2.',
+    );
+    expect(text).toContain('[5] For example 1/7 = 0.\\overline{142857} and 1/3 = 0.3.');
+  });
+
+  it('never stacks a table cell over the row below', () => {
+    const text = tex('r3a-a18-table-fracs');
+    // Main read `0/14 1/34`, taking the next row's digits as denominators, and fused two variance cells.
+    expect(text).not.toContain('0/14');
+    expect(text).not.toContain('1/34');
+    expect(text).not.toContain('2nσ4');
+    expect(text.split('\n')).toContain('8/8 38/8 1');
+  });
+
+  it('keeps a filled fraction in its table row', () => {
+    const text = lines('r3a-b31-heb8-notes');
+    expect(text).toContain('ln x 1/x (0, ∞)');
+    expect(text).toContain('2√_{\\overline{x}} [0, ∞)');
+  });
+
+  it('overlines the signals of a pin table with no rules', () => {
+    expect(lines('r3a-c04-pin-table').slice(1, 5)).toEqual([
+      'Pin Signal Function',
+      '1 \\overline{RESET} Clears the counter',
+      '2 \\overline{WRITE} Write strobe',
+      '3 \\overline{ENABLE} Output enable',
+    ]);
+  });
+
+  it('composes inline ratios of overlined terms', () => {
+    const at12 = lines('r3a-c07-inline-ratios-12pt');
+    expect(at12).toContain(
+      'Sample means: x/y and (\\overline{X}n)/(Y n) and (\\overline{x}−\\overline{y})/(\\overline{x}+y).',
+    );
+    expect(at12).toContain('Similar triangles give AB/DE = (\\overline{BC})/(\\overline{EF}) as required.');
+    expect(lines('r3a-c08-inline-ratios-11pt')).toContain(
+      'Sample means: x/y and (\\overline{X}n)/(Y n) and (\\overline{x}−y)/(\\overline{x}+y).',
+    );
+  });
+
+  it('composes ratios of segments and Ceva-style products', () => {
+    const text = lines('r3a-b48-geometry');
+    expect(text).toContain(
+      '(\\overline{AB})/(\\overline{DE}) = (\\overline{BC})/(\\overline{EF}) = (\\overline{AC})/(\\overline{DF}) = k.',
+    );
+    expect(text).toContain('S = ((\\overline{PQ} + \\overline{RS}) · \\overline{QR})/2.');
+    expect(text).toContain('at C with AB/AC = (\\overline{AC})/(\\overline{CB}) = φ.');
+  });
+
+  it('never overlines the line under an underlined word', () => {
+    expect(lines('r3a-b44-ulem')).toContain(
+      'is false; the correct statement is that every bounded monotone sequence',
+    );
+  });
+
+  it('overlines whole signal names, set in \\mathrm or \\text', () => {
+    const text = lines('r3a-b27-digital-logic-10pt');
+    expect(text).toContain(
+      'a write enable WE. When \\overline{RESET} is asserted the counter clears, and CLEAR',
+    );
+    expect(text).toContain(
+      'when \\overline{READ} goes low and ends when READY is released by the device; a write',
+    );
+    expect(text).toContain(
+      'BUSREQ has been seen. The flip-flop has outputs Q and \\overline{Q}, with \\overline{PRESET} and',
+    );
+  });
+
+  it('reads one-column display fractions as main did', () => {
+    expect(lines('r3b-align-10')).toContain('f(x) = (x2 − 1)/(x − 1)');
+    const gather = lines('r3b-gather-10');
+    expect(gather).toContain('f(x) = (x3 + 3x2 + 3x + 1)/(x + 1)');
+    expect(gather).toContain('(a + b + c + d + e)/f');
+    expect(lines('r3b-underbrace-10')).toContain('(a + b)/(c + d)');
+  });
+
+  it('overlines a word in text that a capital starts', () => {
+    const text = lines('r3b-overline-10');
+    expect(text).toContain(
+      'top of the name, as in \\overline{RESET} and \\overline{WRITE} and the complement of the language',
+    );
+    expect(text).toContain(
+      'is HALTS or \\overline{Halting} while the closure of the set is Image and the repeating',
+    );
+  });
+
+  it('never stacks an underlined title under a display fraction', () => {
+    const text = lines('ra-beamerish');
+    expect(text).toContain('Big underlined title');
+    expect(text).toContain('small text under it with z.');
+    expect(text).toContain('Remark: \\overline{AB}.');
+  });
+
+  it('keeps a table row out of the denominator of the row above', () => {
+    const text = lines('r3h-h20-stats-sheet-10pt');
+    expect(text).toContain('Standard error s/n√');
+    expect(text.some((l) => l.startsWith('z statistic z = (\\overline{x}−μ)/'))).toBe(true);
+  });
+});
