@@ -32,6 +32,7 @@ import { useUploads } from '@/components/uploads/upload-provider';
 import type { Document, Session } from '@/db/schema';
 import type { SessionWithDocuments } from '@/lib/sessions';
 import { MoveDeckDialog } from './move-deck-dialog';
+import { runSequentially } from './sequential-uploads';
 import s from './sessions.module.css';
 
 const LABEL: Record<SessionKind, { one: string; many: string; tab: string }> = {
@@ -92,7 +93,8 @@ export function SessionsList({
     const picked = Array.from(files).sort((a, b) =>
       a.name.localeCompare(b.name, undefined, { numeric: true }),
     );
-    for (const file of picked) {
+    // One at a time: the route numbers unnumbered names in finish order, so a big week1 must not lose to a small week2.
+    runSequentially(picked, (file, settled) => {
       enqueue({
         name: file.name,
         url: `/api/projects/${encodeURIComponent(slug)}/sessions/from-deck`,
@@ -104,8 +106,9 @@ export function SessionsList({
         },
         // A single dropped file opens its new session.
         openOnDone: picked.length === 1 ? (id) => `${base}/${label.tab}/${id}` : undefined,
+        onSettled: settled,
       });
-    }
+    });
   };
   const onDrop = (e: DragEvent) => {
     e.preventDefault();
