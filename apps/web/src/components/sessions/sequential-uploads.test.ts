@@ -16,6 +16,16 @@ describe('runSequentially', () => {
     expect(started).toEqual(['week1.pdf', 'week2.pdf', 'week10.pdf']);
   });
 
+  it('a start that throws synchronously counts as settled and the queue moves on', () => {
+    const started: number[] = [];
+    runSequentially([1, 2, 3], (item, settled) => {
+      started.push(item);
+      if (item === 1) throw new Error('boom');
+      settled();
+    });
+    expect(started).toEqual([1, 2, 3]);
+  });
+
   it('a settle callback fired twice does not skip ahead', () => {
     const started: number[] = [];
     const settle: Array<() => void> = [];
