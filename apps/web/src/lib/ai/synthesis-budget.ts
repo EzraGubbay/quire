@@ -15,6 +15,11 @@ const CEILING_FACTOR = 1.25; // never more than a quarter over the target
 const TOKENS_PER_WORD = 1.4;
 const TOKEN_SLACK = 1.5; // so a slightly long answer is not cut mid-sentence
 const REASONING_HEADROOM = 4_000; // reasoning tokens count against max_completion_tokens
+/**
+ * Floor on completion tokens. Reasoning models spend a variable share of max_completion_tokens before answering,
+ * so a tight cap on a short note can cut the answer mid-sentence or leave it empty on every retry.
+ */
+const MIN_OUTPUT_TOKENS = 8_000;
 
 export interface SynthesisBudget {
   rawWords: number;
@@ -32,7 +37,7 @@ export function synthesisBudget(rawBody: string): SynthesisBudget {
   const ceilingWords = Math.ceil(targetWords * CEILING_FACTOR);
   const maxOutputTokens = Math.min(
     SYNTHESIS_MAX_OUTPUT_TOKENS,
-    Math.ceil(ceilingWords * TOKENS_PER_WORD * TOKEN_SLACK) + REASONING_HEADROOM,
+    Math.max(MIN_OUTPUT_TOKENS, Math.ceil(ceilingWords * TOKENS_PER_WORD * TOKEN_SLACK) + REASONING_HEADROOM),
   );
   return { rawWords, targetWords, ceilingWords, maxOutputTokens };
 }

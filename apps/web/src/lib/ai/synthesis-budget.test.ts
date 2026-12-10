@@ -43,3 +43,13 @@ describe('synthesisMetrics', () => {
     expect(synthesisMetrics(raw, '## Week 3: Routing\n\n## Extra\n\nbody').newSections).toBe(1);
   });
 });
+
+describe('synthesisBudget output floor', () => {
+  it('never caps a short note below 8000 completion tokens (reasoning shares the cap)', () => {
+    expect(synthesisBudget('a few words only').maxOutputTokens).toBe(8_000);
+    expect(synthesisBudget('word '.repeat(200)).maxOutputTokens).toBe(8_000);
+  });
+  it('still never exceeds the hard cap', () => {
+    expect(synthesisBudget('word '.repeat(20_000)).maxOutputTokens).toBe(12_000);
+  });
+});
