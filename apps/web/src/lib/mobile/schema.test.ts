@@ -6,6 +6,7 @@ import type { z } from 'zod';
 import { normalizeMathDelimiters } from '@/lib/markdown';
 import {
   API_VERSION,
+  Change,
   ChatMessage,
   ChatStreamEvent,
   ERROR_CODES,
@@ -41,6 +42,7 @@ const EXPECTED_OPERATIONS = [
   'HEAD /courses/{course}/files/{fileId}/content',
   'GET /courses/{course}/notes',
   'GET /courses/{course}/notes/{noteId}',
+  'GET /changes',
   'GET /threads',
   'GET /courses/{course}/threads',
   'POST /courses/{course}/threads',
@@ -377,6 +379,7 @@ const FROZEN_ENUMS: Record<string, string[]> = {
   '/components/schemas/ChatMessage/properties/role': ['user', 'assistant'],
   '/components/schemas/UploadJob/properties/status': ['queued', 'processing', 'done', 'failed'],
   '/components/schemas/UploadJob/properties/kind': ['document', 'note'],
+  '/components/schemas/Change/properties/op': ['upsert', 'delete'],
   '/components/schemas/PushCategory': ['files', 'deadlines', 'notes'],
   '/components/schemas/PushRegistrationRequest/properties/platform': ['android'],
   '/components/schemas/PushRegistration/properties/platform': ['android'],
@@ -403,6 +406,7 @@ const ENUM_LABELS: Record<string, string> = {
   '/components/schemas/ChatMessage/properties/role': 'ChatMessage.role',
   '/components/schemas/UploadJob/properties/status': 'UploadJob.status',
   '/components/schemas/UploadJob/properties/kind': 'UploadJob.kind',
+  '/components/schemas/Change/properties/op': 'Change.op',
   '/components/schemas/PushCategory': 'PushCategory',
   '/components/schemas/PushRegistrationRequest/properties/platform': 'platform',
   '/components/schemas/PushRegistration/properties/platform': 'platform',
@@ -459,6 +463,24 @@ describe('contract enums are frozen (docs/api/CONTRACT.md)', () => {
       'utf8',
     );
     expect(doc).toContain('`NoteLink.kind`');
+  });
+
+  it('Change.entity stays an open string, not an enum', () => {
+    expect(spec.components.schemas.Change.properties.entity.enum).toBeUndefined();
+    const c = {
+      entity: 'whiteboard',
+      id: 'x',
+      op: 'upsert',
+      courseId: 'c',
+      courseSlug: 's',
+      changedAt: '2026-11-03T10:00:00Z',
+    };
+    expect(Change.safeParse(c).success).toBe(true);
+    const doc = readFileSync(
+      fileURLToPath(new URL('../../../../../docs/api/CONTRACT.md', import.meta.url)),
+      'utf8',
+    );
+    expect(doc).toContain('`Change.entity`');
   });
 
   it('the getNote example bodyNormalized is the web normalizer applied to its markdown', () => {

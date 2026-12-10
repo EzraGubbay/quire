@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Quire Mobile API
-  version: 1.10.0
+  version: 1.11.0
   description: |
     HTTP contract between the Quire web app (`apps/web`) and the native mobile clients.
 
@@ -46,6 +46,7 @@ tags:
   - name: chat
   - name: uploads
   - name: push
+  - name: sync
 
 paths:
   /auth/pair:
@@ -524,6 +525,73 @@ paths:
             ETag: { schema: { type: string } }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /changes:
+    get:
+      summary: Course change feed
+      description: |
+        A cursor feed of course-scope changes (courses, sessions, files and notes), so a client can find what
+        changed without refetching everything. Rows are hints: the client refetches the named resource. The same
+        resource may appear more than once; handling a duplicate is harmless. Research projects never appear.
+
+        Client loop: call without `since` on first sync. The answer is `reset: true` with an empty `changes` and
+        a `next` cursor; store `next` first, then do a full refresh. Afterwards call with `since` set to the
+        stored cursor, apply `changes`, store `next`, and repeat while `hasMore` is true.
+
+        `reset: true` also answers a cursor that is too old (changes are kept for 30 days), ahead of the server
+        (rewound) or from before a restore. It returns no changes: do a full refresh, then continue from `next`.
+        A malformed `since` answers 400. Treat `since` and `next` as opaque strings.
+
+        An `entity` of `course` with `op: delete` means the course is gone (or no longer a course): drop it with
+        its pins and downloads. For the other entities `delete` means that resource was removed.
+      operationId: getChanges
+      tags: [sync]
+      parameters:
+        - name: since
+          in: query
+          required: false
+          description: Opaque cursor from a previous `next`; omit on first sync.
+          schema: { type: string }
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 1000, default: 200 }
+      responses:
+        '200':
+          description: One page of changes, oldest first.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ChangesPage' }
+              examples:
+                page:
+                  summary: Two changes after the cursor
+                  value:
+                    changes:
+                      - entity: file
+                        id: 6f1c2a52-8b0e-4c6a-9d63-2a3a7c1d9e10
+                        op: upsert
+                        courseId: 3b2a1c0d-9e8f-4a7b-8c6d-5e4f3a2b1c0d
+                        courseSlug: signals-and-systems
+                        changedAt: '2026-11-03T10:00:00Z'
+                      - entity: note
+                        id: 8e7d6c5b-4a39-4281-b0a9-8f7e6d5c4b3a
+                        op: delete
+                        courseId: 3b2a1c0d-9e8f-4a7b-8c6d-5e4f3a2b1c0d
+                        courseSlug: signals-and-systems
+                        changedAt: '2026-11-03T10:02:00Z'
+                    next: '16384.42'
+                    reset: false
+                    hasMore: false
+                reset:
+                  summary: First sync, or a cursor the server cannot continue from
+                  value:
+                    changes: []
+                    next: '16384.42'
+                    reset: true
+                    hasMore: false
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
         '500': { $ref: '#/components/responses/Internal' }
 
   /threads:
@@ -1250,6 +1318,32 @@ components:
         kind:
           description: Open string set; clients ignore kinds they cannot open. Today `note`, `document`, `source`. Null when unresolved.
           type: [string, 'null']
+    Change:
+      type: object
+      required: [entity, id, op, courseId, courseSlug, changedAt]
+      properties:
+        entity:
+          type: string
+          description: Open set; clients ignore entities they do not know. Today `course`, `session`, `file`, `note`.
+        id: { type: string, description: Id of the changed resource (a course id for `course`). }
+        op:
+          type: string
+          enum: [upsert, delete]
+        courseId: { type: string }
+        courseSlug:
+          type: string
+          description: The course slug when the change was made; a deleted course still has one.
+        changedAt: { type: string, format: date-time }
+    ChangesPage:
+      type: object
+      required: [changes, next, reset, hasMore]
+      properties:
+        changes:
+          type: array
+          items: { $ref: '#/components/schemas/Change' }
+        next: { type: string, description: Opaque cursor to pass as `since` next time. }
+        reset: { type: boolean, description: When true, do a full refresh, then continue from `next`. }
+        hasMore: { type: boolean, description: More changes are waiting; call again with `next` right away. }
     Thread:
       type: object
       required: [id, courseSlug, title, documentId, createdAt, updatedAt]
