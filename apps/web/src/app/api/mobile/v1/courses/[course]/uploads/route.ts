@@ -1,5 +1,5 @@
-// POST /api/mobile/v1/courses/{course}/uploads — raw PDF or Markdown body (?kind=document|note, ?name=), idempotent,
-// processed in after() (QMOB-E1-S8; Markdown + kind in API 1.2.0).
+// POST /api/mobile/v1/courses/{course}/uploads — raw PDF or Markdown body (?kind=document|note or ?autoKind=true, ?name=), idempotent,
+// processed in after() (QMOB-E1-S8; Markdown + kind in API 1.2.0, autoKind in 1.10.0).
 import { revalidatePath } from 'next/cache';
 import { after } from 'next/server';
 import { intakeDeps } from '@/lib/intake';

@@ -123,6 +123,33 @@ describe('readUpload', () => {
     expect(await readUpload(md('x', '', 'text/plain'))).toMatchObject({ ok: false, code: 'invalid_request' });
     expect(await readUpload(md('x', '', 'image/png'))).toMatchObject({ ok: false, code: 'invalid_request' });
   });
+  it('autoKind=true picks note for Markdown and document for a PDF', async () => {
+    expect(await readUpload(md('# hi', '?autoKind=true'))).toMatchObject({ ok: true, target: 'note' });
+    expect(await readUpload(pdf('x', {}, '?autoKind=true'))).toMatchObject({
+      ok: true,
+      format: 'pdf',
+      target: 'document',
+    });
+  });
+  it('autoKind=false behaves like no autoKind', async () => {
+    expect(await readUpload(md('# hi', '?autoKind=false'))).toMatchObject({ ok: true, target: 'document' });
+    expect(await readUpload(md('# hi', '?autoKind=false&kind=note'))).toMatchObject({
+      ok: true,
+      target: 'note',
+    });
+  });
+  it('rejects autoKind=true together with kind, and a non-boolean autoKind', async () => {
+    expect(await readUpload(md('x', '?autoKind=true&kind=note'))).toMatchObject({
+      ok: false,
+      code: 'invalid_request',
+      message: 'Pass kind or autoKind=true, not both',
+    });
+    expect(await readUpload(md('x', '?autoKind=yes'))).toMatchObject({
+      ok: false,
+      code: 'invalid_request',
+      message: 'autoKind must be true or false',
+    });
+  });
   it('rejects an empty body', async () => {
     expect(await readUpload(md(''))).toMatchObject({ ok: false, code: 'invalid_request' });
   });

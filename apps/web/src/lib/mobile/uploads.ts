@@ -105,7 +105,8 @@ export function ensurePdfName(name: string): string {
 
 /**
  * Reads a mobile upload: the content type picks the format (PDF or Markdown), `?kind=document|note` the target
- * (default document; notes are Markdown only) and `?name=` the original file name. No params = the original
+ * (default document; notes are Markdown only), `?autoKind=true` lets the server pick the kind instead (Markdown ->
+ * note, PDF -> document; not combinable with `kind`) and `?name=` the original file name. No params = the original
  * PDF-to-document behaviour.
  */
 export async function readUpload(
@@ -118,7 +119,13 @@ export async function readUpload(
     type === 'application/pdf' ? 'pdf' : MARKDOWN_TYPES.has(type) ? 'markdown' : null;
   if (!format) return bad('Content-Type must be application/pdf or text/markdown');
   const params = new URL(req.url).searchParams;
-  const kind = params.get('kind') ?? 'document';
+  const autoKind = params.get('autoKind');
+  if (autoKind !== null && autoKind !== 'true' && autoKind !== 'false')
+    return bad('autoKind must be true or false');
+  if (autoKind === 'true' && params.has('kind')) return bad('Pass kind or autoKind=true, not both');
+  // autoKind=true: the server picks the kind from the body type (Markdown -> note, PDF -> document).
+  const kind =
+    autoKind === 'true' ? (format === 'markdown' ? 'note' : 'document') : (params.get('kind') ?? 'document');
   if (kind !== 'document' && kind !== 'note') return bad('kind must be document or note');
   if (kind === 'note' && format === 'pdf') return bad('Notes accept Markdown only');
   const cleaned = sanitizeUploadName(
