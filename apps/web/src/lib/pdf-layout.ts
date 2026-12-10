@@ -1128,12 +1128,22 @@ const LATIN1_HEBREW = /[\u00E0-\u00FA]/gu;
 const LATIN1_HEBREW_MIN_CHARS = 4;
 const LATIN1_HEBREW_MIN_DISTINCT = 3;
 
-/** Visual order (as painted, left to right) → logical order: digit groups keep their order. Local on purpose. */
+/**
+ * Visual order (as painted, left to right) → logical order: digit groups keep their order. Bracket glyphs are
+ * stored as the shapes that were painted, so reversing the run also mirrors them. Local on purpose.
+ */
 function visualToLogicalText(visual: string): string {
   const parts = visual.match(/\p{Nd}+(?:[.:/]\p{Nd}+)*|[^\p{Nd}]+/gu) ?? [];
   return parts
     .reverse()
-    .map((p) => (/^\p{Nd}/u.test(p) ? p : Array.from(p).reverse().join('')))
+    .map((p) =>
+      /^\p{Nd}/u.test(p)
+        ? p
+        : Array.from(p)
+            .reverse()
+            .map((c) => MIRROR[c] ?? c)
+            .join(''),
+    )
     .join('');
 }
 
