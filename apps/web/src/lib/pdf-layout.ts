@@ -1174,7 +1174,7 @@ function readLatin1Hebrew(items: PdfTextItem[]): PdfTextItem[] {
   }
   if (hebrew.size === 0) return items;
   return items.map((it) => {
-    if (!hebrew.has(it.fontName) || !/[\u00E0-\u00FA]/u.test(it.str)) return it;
+    if (!hebrew.has(it.fontName) || !/[\u00E0-\u00FA()[\]{}]/u.test(it.str)) return it;
     const mapped = it.str.replace(LATIN1_HEBREW, (c) => String.fromCharCode(0x05d0 + c.charCodeAt(0) - 0xe0));
     return { ...it, str: visualToLogicalText(mapped), rtl: true };
   });
