@@ -56,6 +56,7 @@ import { notifyNoteSynthesized } from '@/lib/mobile/push/triggers';
 import { getNote, syncLinks, updateNote } from '@/lib/notes';
 import { chat } from './provider';
 import { failStaleGenerating, runSynthesis } from './synthesis';
+import { synthesisBudget } from './synthesis-budget';
 
 const notify = vi.mocked(notifyNoteSynthesized);
 const readyAt = new Date('2026-11-24T09:05:00.000Z');
@@ -127,5 +128,32 @@ describe('failStaleGenerating', () => {
     h.state.dbRows = [{ id: 'n-1' }, { id: 'n-2' }];
     expect(await failStaleGenerating(20)).toBe(2);
     expect(notify).not.toHaveBeenCalled();
+  });
+});
+
+describe('runSynthesis length budget', () => {
+  it('caps the completion tokens from the raw note length', async () => {
+    await runSynthesis('p-1', 'n-1');
+    expect(chat).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ maxTokens: synthesisBudget('raw body').maxOutputTokens }),
+    );
+  });
+
+  it('fails the note on empty model output instead of saving it ready', async () => {
+    vi.mocked(chat).mockResolvedValueOnce({ text: '  ', model: 'm', usage: {} } as never);
+    await runSynthesis('p-1', 'n-1');
+    expect(h.calls).toEqual(['updateNote:failed', 'notify:failed']);
+  });
+
+  it('logs the length ratio with numbers only', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    await runSynthesis('p-1', 'n-1');
+    const line = log.mock.calls
+      .map((c) => String(c[0]))
+      .find((l) => l.startsWith('[synthesis] length ratio'));
+    expect(line).toMatch(/^\[synthesis\] length ratio \d+\.\dx, \d+ new section\(s\)$/);
+    expect(line).not.toContain('synthesized');
+    log.mockRestore();
   });
 });

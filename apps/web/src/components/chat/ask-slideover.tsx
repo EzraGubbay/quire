@@ -17,7 +17,7 @@ import s from './chat.module.css';
 import { SpendBanner } from './spend-banner';
 import { ThreadView } from './thread-view';
 
-const tutorMode = (mode: ThreadMode, questionId?: string | null): ThreadMode =>
+const initialMode = (mode: ThreadMode, questionId?: string | null): ThreadMode =>
   mode !== 'default' || questionId ? 'tutor-hint' : 'default';
 
 /**
@@ -55,9 +55,9 @@ export function AskSlideover({
   const [threadId, setThreadId] = useState<string | null>(draft ? null : (context.threads[0]?.id ?? null));
   const [messages, setMessages] = useState<ChatMessage[]>(draft ? [] : context.messages);
   const [view, setView] = useState(0);
-  const [pendingMode, setPendingMode] = useState<ThreadMode>(tutorMode(mode, questionId));
+  const [pendingMode, setPendingMode] = useState<ThreadMode>(initialMode(mode, questionId));
   useEffect(() => {
-    setPendingMode(tutorMode(mode, questionId));
+    setPendingMode(initialMode(mode, questionId));
     setThreads(context.threads);
     setThreadId(draft ? null : (context.threads[0]?.id ?? null));
     setMessages(draft ? [] : context.messages);
@@ -80,7 +80,7 @@ export function AskSlideover({
   const startNew = () => {
     setThreadId(null);
     setMessages([]);
-    setPendingMode(tutorMode(mode, questionId));
+    setPendingMode(initialMode(mode, questionId));
     setView((v) => v + 1);
   };
   const ensure = useCallback(async () => {

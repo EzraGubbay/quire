@@ -189,6 +189,22 @@ missing or invalid, the Drive tools are not registered and the log shows one lin
 **Fallbacks.** Without the Drive route: `create_upload_link` (PUT with curl) where a shell exists, or share the file to
 the Quire Android app (its upload feature) for files generated on the phone.
 
+If the service account is not viable, a PDF can go through `upload_pdf {url}` instead: Claude calls the Drive
+connector's `share_file {fileId, permissionId: "anyoneWithLink", role: "reader"}`, then
+`upload_pdf {url: "https://drive.usercontent.google.com/download?id=<id>&export=download&confirm=t"}` (`confirm=t`
+skips the virus-scan page that large files get), then `trash_file {fileId}`. PDF only, within `upload_pdf`'s 50 MB cap;
+the file is readable by anyone with the link until it is trashed or unshared, so use it only when needed. Markdown
+needs no Drive: Claude writes it with `upload_markdown`.
+
+**Open checks after deploy** (run once on a real phone; record the results in the tracking issue)
+- OC1: ask Claude to make a one-page PDF and save it to the Quire Inbox, in a text chat and in a voice chat. Note
+  whether it saves, whether it lands in the Inbox (`parentId`), whether the tool call carries a file reference or a
+  long base64 string emitted by the model, and the largest PDF that works. If it is model-emitted base64, only small
+  PDFs will work and larger generated files need the Android share route.
+- OC2: is the Drive connector available in voice mode on mobile, and does `import_from_drive` get called there?
+- OC3: does a file saved with `create_file` without the disable-conversion flag arrive as a Google Doc, and does the
+  export path import it as Markdown?
+
 **Verify.** `drive_inbox_status {}` proves auth and the folder share. Then save a small PDF into the Inbox with
 `create_file`, call `import_from_drive` (expect `created`, then `duplicate`), and trash the Drive file with the id the
 result names. Also check: a file outside the Inbox -> "Quire can't see that Drive file"; a `.docx` -> unsupported;

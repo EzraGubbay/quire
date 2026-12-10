@@ -208,13 +208,13 @@ const ownerOf = (p: Project, scope: McpScope) => {
   const owner = { slug: p.slug, name: p.name };
   return scope.kind === 'course' ? { course: owner } : { project: owner };
 };
-const docUrl = (p: Project, id: string) => `${PUBLIC_BASE()}${projectBase(p)}/documents/${id}`;
+export const docUrl = (p: Project, id: string) => `${PUBLIC_BASE()}${projectBase(p)}/documents/${id}`;
 const noteUrl = (p: Project, slug: string) => `${PUBLIC_BASE()}${projectBase(p)}/notes/${slug}`;
 const readBack = (p: Project, id: string, scope: McpScope) =>
   `Read it back with get_file {${scope.arg}:"${p.slug}", fileId:"${id}"}.`;
 
 /** Where an existing item really lives (the requested folder is ignored by the duplicate lookups). */
-async function placeOf(
+export async function placeOf(
   project: Project,
   scope: 'notes' | 'documents',
   folderId: string | null,

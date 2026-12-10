@@ -73,6 +73,19 @@ describe('getMeta', () => {
     await expect(client.getMeta(ID)).rejects.toMatchObject({ code: 'NOT_VISIBLE' });
   });
 
+  it.each([
+    ['', 'NOT_VISIBLE'],
+    ['notFound', 'NOT_VISIBLE'],
+    ['insufficientFilePermissions', 'NOT_VISIBLE'],
+    ['appNotAuthorizedToFile', 'NOT_VISIBLE'],
+    ['forbidden', 'NOT_VISIBLE'],
+    ['cannotDownloadFile', 'DOWNLOAD_BLOCKED'],
+    ['somethingNew', 'FORBIDDEN'],
+  ])('maps 403 reason %j to %s', async (reason, code) => {
+    const { client } = setup(() => jsonRes({ error: { errors: reason ? [{ reason }] : [] } }, 403));
+    await expect(client.getMeta(ID)).rejects.toMatchObject({ code });
+  });
+
   it('clears the token and retries once on 401, then gives AUTH_REJECTED', async () => {
     const ok = setup((_u, init) =>
       (init.headers as Record<string, string>).authorization === 'Bearer tok1'
@@ -153,6 +166,14 @@ describe('listInbox', () => {
     expect(await client.listInbox()).toHaveLength(5);
     expect(fetch).toHaveBeenCalledTimes(5);
     expect(new URL(String(fetch.mock.calls[1]?.[0])).searchParams.get('pageToken')).toBe('more');
+  });
+});
+
+describe('listInbox bounds', () => {
+  it('maxPages: 1 makes one request even when a next page exists', async () => {
+    const { client, fetch } = setup(() => jsonRes({ files: [{ id: 'f' }], nextPageToken: 'more' }));
+    expect(await client.listInbox({ maxPages: 1 })).toHaveLength(1);
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 });
 

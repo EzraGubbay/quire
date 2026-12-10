@@ -2,11 +2,20 @@
 
 /** A one-page 720x405 PDF with the given content stream and Helvetica as /F1. */
 export function rawPdf(content: string): Uint8Array {
+  return rawPdfPages([content]);
+}
+
+/** A PDF with one 720x405 page per content stream, Helvetica as /F1. */
+export function rawPdfPages(contents: string[]): Uint8Array {
+  const n = contents.length;
+  const fontNo = 3 + 2 * n;
   const objs = [
     '<< /Type /Catalog /Pages 2 0 R >>',
-    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
-    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 720 405] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>',
-    `<< /Length ${content.length} >>\nstream\n${content}\nendstream`,
+    `<< /Type /Pages /Kids [${contents.map((_, i) => `${3 + 2 * i} 0 R`).join(' ')}] /Count ${n} >>`,
+    ...contents.flatMap((content, i) => [
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 720 405] /Contents ${4 + 2 * i} 0 R /Resources << /Font << /F1 ${fontNo} 0 R >> >> >>`,
+      `<< /Length ${content.length} >>\nstream\n${content}\nendstream`,
+    ]),
     '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
   ];
   let out = '%PDF-1.4\n';
