@@ -1,6 +1,14 @@
 // Pure parts of the mobile upload endpoint (QMOB-E1-S8): header/raw-body readers, job mapping and the job runner.
-// The DB job store lives in uploads-store.ts. The runner takes the SAME ingestion functions the web upload route
-// uses (createDeckDocument + indexOwner) as injected deps; nothing is re-implemented here.
+// The DB job store lives in uploads-store.ts. The runner creates through the shared ingest() pipeline (the same one
+// the web, MCP and Lemida paths use) with its stores injected; nothing is re-implemented here.
+import {
+  type IngestDeps,
+  type IngestEffects,
+  IngestError,
+  type IngestFile,
+  ingest,
+} from '@/core/intake/ingest';
+import { capTitle, titleFromFileName } from '@/core/intake/title';
 import { MAX_MARKDOWN_UPLOAD_BYTES, MAX_UPLOAD_BYTES } from '@/lib/upload-limits';
 import type { UploadJob } from './schema';
 
@@ -140,15 +148,13 @@ export function decodeMarkdown(bytes: Uint8Array): string | null {
   }
 }
 
-/** Title from the file name (extension dropped, `_`/`-` runs to spaces), else the first `# ` heading, else Untitled. */
+/**
+ * Title from the file name (the shared stem rule: extension dropped, `_` and in-word `-` to spaces), else the first
+ * `# ` heading, else Untitled.
+ */
 export function titleFromUpload(fileName: string | null, markdown?: string): string {
-  const fromName = (fileName ?? '')
-    .replace(/\.(md|markdown|txt|text|pdf)$/i, '')
-    .replace(/[_-]+/g, ' ')
-    .trim();
-  if (fromName) return fromName.slice(0, 200);
   const heading = markdown?.match(/^#[ \t]+(.+?)[ \t#]*$/m)?.[1]?.trim();
-  return heading ? heading.slice(0, 200) : 'Untitled';
+  return titleFromFileName(fileName ?? '', heading ? capTitle(heading) : 'Untitled');
 }
 
 export function toUploadJob(row: {
@@ -173,14 +179,9 @@ export interface RunDeps {
   setProcessing(jobId: string): Promise<void>;
   setDone(jobId: string, result: { fileId?: string; noteId?: string }): Promise<void>;
   setFailed(jobId: string, error: string): Promise<void>;
-  createDoc(
-    projectId: string,
-    upload: { fileName: string; data: Uint8Array },
-  ): Promise<{ id: string; filePath: string | null }>;
-  createMarkdownDoc(projectId: string, title: string, body: string): Promise<{ id: string }>;
-  createNote(projectId: string, title: string, body: string): Promise<{ id: string }>;
-  index(projectId: string, kind: 'document' | 'note', id: string): Promise<unknown>;
-  revalidate(target: UploadTarget): void;
+  /** The intake pipeline's stores, wired to the given effects. */
+  intake(effects: IngestEffects): IngestDeps;
+  revalidate(section: 'documents' | 'notes'): void;
 }
 
 export interface RunJob {
@@ -193,55 +194,46 @@ export interface RunJob {
 }
 
 /**
- * Background job body: processing -> create the document / Markdown document / note -> indexOwner -> done | failed.
- * Never throws.
+ * Background job body: processing -> ingest() (create + index + revalidate) -> done | failed. Indexing finishes
+ * before `done`, and an indexing failure still ends `done`. Never throws.
  */
 export async function runUploadJob(job: RunJob, deps: RunDeps) {
   const { id, projectId, target, format, fileName, data } = job;
   try {
     await deps.setProcessing(id);
+    let file: IngestFile;
     if (format === 'pdf') {
-      let doc: { id: string; filePath: string | null };
-      try {
-        doc = await deps.createDoc(projectId, { fileName, data });
-      } catch (err) {
-        await deps.setFailed(id, `Could not read the PDF: ${(err as Error).message}`);
+      file = { kind: 'pdf', fileName, data };
+    } else {
+      const body = decodeMarkdown(data);
+      if (body === null) {
+        await deps.setFailed(id, 'Markdown must be UTF-8 text');
         return;
       }
-      if (doc.filePath) await deps.index(projectId, 'document', doc.id).catch(() => {});
-      await deps.setDone(id, { fileId: doc.id });
-      deps.revalidate('document');
-      return;
+      file = { kind: target === 'note' ? 'note' : 'markdown', title: titleFromUpload(fileName, body), body };
     }
-    const body = decodeMarkdown(data);
-    if (body === null) {
-      await deps.setFailed(id, 'Markdown must be UTF-8 text');
-      return;
-    }
-    const title = titleFromUpload(fileName, body);
-    if (target === 'note') {
-      let note: { id: string };
-      try {
-        note = await deps.createNote(projectId, title, body);
-      } catch (err) {
-        await deps.setFailed(id, `Could not create the note: ${(err as Error).message}`);
-        return;
-      }
-      await deps.index(projectId, 'note', note.id).catch(() => {});
-      await deps.setDone(id, { noteId: note.id });
-      deps.revalidate('note');
-      return;
-    }
-    let doc: { id: string };
+    const tasks: Array<() => Promise<unknown>> = [];
+    let result: Awaited<ReturnType<typeof ingest>>;
     try {
-      doc = await deps.createMarkdownDoc(projectId, title, body);
+      result = await ingest(
+        { projectId, folderId: null, sessionId: null, file, onDuplicate: 'create' },
+        deps.intake({ defer: (t) => tasks.push(t), revalidate: deps.revalidate }),
+      );
     } catch (err) {
-      await deps.setFailed(id, `Could not create the document: ${(err as Error).message}`);
+      const message = (err as Error).message;
+      if (err instanceof IngestError && err.code === 'not_pdf') await deps.setFailed(id, message);
+      else
+        await deps.setFailed(
+          id,
+          `${format === 'pdf' ? 'Could not read the PDF' : target === 'note' ? 'Could not create the note' : 'Could not create the document'}: ${message}`,
+        );
       return;
     }
-    await deps.index(projectId, 'document', doc.id).catch(() => {});
-    await deps.setDone(id, { fileId: doc.id });
-    deps.revalidate('document');
+    await Promise.allSettled(tasks.map((t) => t()));
+    await deps.setDone(
+      id,
+      result.section === 'notes' ? { noteId: result.note.id } : { fileId: result.document.id },
+    );
   } catch (err) {
     await deps.setFailed(id, (err as Error).message).catch(() => {});
   }

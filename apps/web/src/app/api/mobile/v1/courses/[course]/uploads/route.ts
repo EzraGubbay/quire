@@ -2,8 +2,7 @@
 // processed in after() (QMOB-E1-S8; Markdown + kind in API 1.2.0).
 import { revalidatePath } from 'next/cache';
 import { after } from 'next/server';
-import { indexOwner } from '@/lib/ai/index';
-import { createDeckDocument, createMarkdownDocument } from '@/lib/documents';
+import { intakeDeps } from '@/lib/intake';
 import { resolveCourse } from '@/lib/mcp/courses';
 import { requireDevice } from '@/lib/mobile/device-auth';
 import { fail, ok } from '@/lib/mobile/respond';
@@ -16,7 +15,6 @@ import {
   toUploadJob,
 } from '@/lib/mobile/uploads';
 import { createOrGetJob, jobStore } from '@/lib/mobile/uploads-store';
-import { createNote } from '@/lib/notes';
 import { projectBase } from '@/lib/projects';
 
 export const runtime = 'nodejs';
@@ -54,12 +52,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ course: string
         },
         {
           ...jobStore,
-          createDoc: createDeckDocument,
-          createMarkdownDoc: (p, title, body) => createMarkdownDocument(p, title, body, null),
-          createNote: (p, title, body) => createNote(p, title, body),
-          index: indexOwner,
-          revalidate: (target) =>
-            revalidatePath(`${projectBase(project)}/${target === 'note' ? 'notes' : 'documents'}`),
+          intake: intakeDeps,
+          revalidate: (section) => revalidatePath(`${projectBase(project)}/${section}`),
         },
       ),
     );
