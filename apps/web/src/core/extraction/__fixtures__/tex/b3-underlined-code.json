@@ -2,32 +2,32 @@
 "source": "b3-underlined-code.tex",
 "pages": [
   {
-    "styles": {"g_d5_f1":{"fontFamily":"sans-serif"},"g_d5_f2":{"fontFamily":"monospace"}},
-    "fontNames": {"g_d5_f1":"RKTHFQ+CMR10","g_d5_f2":"QFPULC+CMTT10"},
+    "styles": {"g_d0_f1":{"fontFamily":"sans-serif"},"g_d0_f2":{"fontFamily":"monospace"}},
+    "fontNames": {"g_d0_f1":"RKTHFQ+CMR10","g_d0_f2":"QFPULC+CMTT10"},
     "rules": [
       {"x0":151.48,"x1":240.396,"y0":703.318,"y1":703.716},
       {"x0":151.48,"x1":240.347,"y0":670.064,"y1":670.462},
       {"x0":155.492,"x1":212.976,"y0":634.199,"y1":634.597}
     ],
     "items": [
-      {"str":"See","dir":"ltr","transform":[9.963,0,0,9.963,133.768,707.125],"width":14.39,"fontName":"g_d5_f1","hasEOL":false},
-      {"str":" ","dir":"ltr","transform":[9.963,0,0,9.963,148.158,707.125],"width":3.322,"fontName":"g_d5_f1","hasEOL":false},
-      {"str":"example.com/abcde","dir":"ltr","transform":[9.963,0,0,9.963,151.48,707.125],"width":88.916,"fontName":"g_d5_f2","hasEOL":false},
-      {"str":" ","dir":"ltr","transform":[9.963,0,0,9.963,240.396,707.125],"width":3.32,"fontName":"g_d5_f2","hasEOL":false},
-      {"str":"for it","dir":"ltr","transform":[9.963,0,0,9.963,243.716,707.125],"width":21.888,"fontName":"g_d5_f1","hasEOL":true},
-      {"str":"abcdefghijklmnopqrstuvwxyz is the line under the underlined link.","dir":"ltr","transform":[9.963,0,0,9.963,133.768,695.17],"width":290.216,"fontName":"g_d5_f1","hasEOL":true},
-      {"str":"See","dir":"ltr","transform":[9.963,0,0,9.963,133.768,671.26],"width":14.39,"fontName":"g_d5_f1","hasEOL":false},
-      {"str":" ","dir":"ltr","transform":[9.963,0,0,9.963,148.158,671.26],"width":3.322,"fontName":"g_d5_f1","hasEOL":false},
-      {"str":"example.com/abcde","dir":"ltr","transform":[9.963,0,0,9.963,151.48,671.26],"width":88.916,"fontName":"g_d5_f2","hasEOL":false},
-      {"str":" ","dir":"ltr","transform":[9.963,0,0,9.963,240.396,671.26],"width":3.32,"fontName":"g_d5_f2","hasEOL":false},
-      {"str":"for the details of it","dir":"ltr","transform":[9.963,0,0,9.963,243.716,671.26],"width":81.996,"fontName":"g_d5_f1","hasEOL":true},
-      {"str":"The proof of the statement is by induction on the number of terms.","dir":"ltr","transform":[9.963,0,0,9.963,133.768,659.304],"width":295.253,"fontName":"g_d5_f1","hasEOL":true},
-      {"str":"Run","dir":"ltr","transform":[9.963,0,0,9.963,133.768,635.394],"width":18.404,"fontName":"g_d5_f1","hasEOL":false},
-      {"str":" ","dir":"ltr","transform":[9.963,0,0,9.963,152.172,635.394],"width":3.32,"fontName":"g_d5_f1","hasEOL":false},
-      {"str":"make deploy","dir":"ltr","transform":[9.963,0,0,9.963,155.492,635.394],"width":57.534,"fontName":"g_d5_f2","hasEOL":false},
-      {"str":" ","dir":"ltr","transform":[9.963,0,0,9.963,213.026,635.394],"width":3.321,"fontName":"g_d5_f2","hasEOL":false},
-      {"str":"to ship it and then","dir":"ltr","transform":[9.963,0,0,9.963,216.347,635.394],"width":81.969,"fontName":"g_d5_f1","hasEOL":true},
-      {"str":"wait for the pipeline to finish before you merge anything else.","dir":"ltr","transform":[9.963,0,0,9.963,133.768,623.439],"width":268.353,"fontName":"g_d5_f1","hasEOL":false}
+      {"str":"See","dir":"ltr","transform":[9.963,0,0,9.963,133.768,707.125],"width":14.39,"fontName":"g_d0_f1","hasEOL":false},
+      {"str":" ","dir":"ltr","transform":[9.963,0,0,9.963,148.158,707.125],"width":3.322,"fontName":"g_d0_f1","hasEOL":false},
+      {"str":"example.com/abcde","dir":"ltr","transform":[9.963,0,0,9.963,151.48,707.125],"width":88.916,"fontName":"g_d0_f2","hasEOL":false},
+      {"str":" ","dir":"ltr","transform":[9.963,0,0,9.963,240.396,707.125],"width":3.32,"fontName":"g_d0_f2","hasEOL":false},
+      {"str":"for it","dir":"ltr","transform":[9.963,0,0,9.963,243.716,707.125],"width":21.888,"fontName":"g_d0_f1","hasEOL":true},
+      {"str":"abcdefghijklmnopqrstuvwxyz is the line under the underlined link.","dir":"ltr","transform":[9.963,0,0,9.963,133.768,695.17],"width":290.216,"fontName":"g_d0_f1","hasEOL":true},
+      {"str":"See","dir":"ltr","transform":[9.963,0,0,9.963,133.768,671.26],"width":14.39,"fontName":"g_d0_f1","hasEOL":false},
+      {"str":" ","dir":"ltr","transform":[9.963,0,0,9.963,148.158,671.26],"width":3.322,"fontName":"g_d0_f1","hasEOL":false},
+      {"str":"example.com/abcde","dir":"ltr","transform":[9.963,0,0,9.963,151.48,671.26],"width":88.916,"fontName":"g_d0_f2","hasEOL":false},
+      {"str":" ","dir":"ltr","transform":[9.963,0,0,9.963,240.396,671.26],"width":3.32,"fontName":"g_d0_f2","hasEOL":false},
+      {"str":"for the details of it","dir":"ltr","transform":[9.963,0,0,9.963,243.716,671.26],"width":81.996,"fontName":"g_d0_f1","hasEOL":true},
+      {"str":"The proof of the statement is by induction on the number of terms.","dir":"ltr","transform":[9.963,0,0,9.963,133.768,659.304],"width":295.253,"fontName":"g_d0_f1","hasEOL":true},
+      {"str":"Run","dir":"ltr","transform":[9.963,0,0,9.963,133.768,635.394],"width":18.404,"fontName":"g_d0_f1","hasEOL":false},
+      {"str":" ","dir":"ltr","transform":[9.963,0,0,9.963,152.172,635.394],"width":3.32,"fontName":"g_d0_f1","hasEOL":false},
+      {"str":"make deploy","dir":"ltr","transform":[9.963,0,0,9.963,155.492,635.394],"width":57.534,"fontName":"g_d0_f2","hasEOL":false},
+      {"str":" ","dir":"ltr","transform":[9.963,0,0,9.963,213.026,635.394],"width":3.321,"fontName":"g_d0_f2","hasEOL":false},
+      {"str":"to ship it and then","dir":"ltr","transform":[9.963,0,0,9.963,216.347,635.394],"width":81.969,"fontName":"g_d0_f1","hasEOL":true},
+      {"str":"wait for the pipeline to finish before you merge anything else.","dir":"ltr","transform":[9.963,0,0,9.963,133.768,623.439],"width":268.353,"fontName":"g_d0_f1","hasEOL":false}
     ]
   }
 ]

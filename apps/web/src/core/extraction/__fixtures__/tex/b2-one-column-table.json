@@ -2,19 +2,19 @@
 "source": "b2-one-column-table.tex",
 "pages": [
   {
-    "styles": {"g_d1_f1":{"fontFamily":"sans-serif"}},
-    "fontNames": {"g_d1_f1":"GCTYRG+CMR10"},
+    "styles": {"g_d0_f1":{"fontFamily":"sans-serif"}},
+    "fontNames": {"g_d0_f1":"GCTYRG+CMR10"},
     "rules": [
       {"x0":133.768,"x1":158.951,"y0":704.734,"y1":705.132},
       {"x0":133.768,"x1":170.907,"y0":655.519,"y1":655.917}
     ],
     "items": [
-      {"str":"Name","dir":"ltr","transform":[9.963,0,0,9.963,133.768,708.719],"width":25.182,"fontName":"g_d1_f1","hasEOL":true},
-      {"str":"beta","dir":"ltr","transform":[9.963,0,0,9.963,133.768,696.366],"width":19.097,"fontName":"g_d1_f1","hasEOL":true},
-      {"str":"alfa","dir":"ltr","transform":[9.963,0,0,9.963,133.768,684.41],"width":15.775,"fontName":"g_d1_f1","hasEOL":true},
-      {"str":"Name","dir":"ltr","transform":[9.963,0,0,9.963,139.746,659.504],"width":25.182,"fontName":"g_d1_f1","hasEOL":true},
-      {"str":"beta","dir":"ltr","transform":[9.963,0,0,9.963,139.746,647.15],"width":19.097,"fontName":"g_d1_f1","hasEOL":true},
-      {"str":"alfa","dir":"ltr","transform":[9.963,0,0,9.963,139.746,635.195],"width":15.775,"fontName":"g_d1_f1","hasEOL":false}
+      {"str":"Name","dir":"ltr","transform":[9.963,0,0,9.963,133.768,708.719],"width":25.182,"fontName":"g_d0_f1","hasEOL":true},
+      {"str":"beta","dir":"ltr","transform":[9.963,0,0,9.963,133.768,696.366],"width":19.097,"fontName":"g_d0_f1","hasEOL":true},
+      {"str":"alfa","dir":"ltr","transform":[9.963,0,0,9.963,133.768,684.41],"width":15.775,"fontName":"g_d0_f1","hasEOL":true},
+      {"str":"Name","dir":"ltr","transform":[9.963,0,0,9.963,139.746,659.504],"width":25.182,"fontName":"g_d0_f1","hasEOL":true},
+      {"str":"beta","dir":"ltr","transform":[9.963,0,0,9.963,139.746,647.15],"width":19.097,"fontName":"g_d0_f1","hasEOL":true},
+      {"str":"alfa","dir":"ltr","transform":[9.963,0,0,9.963,139.746,635.195],"width":15.775,"fontName":"g_d0_f1","hasEOL":false}
     ]
   }
 ]
