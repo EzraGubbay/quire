@@ -63,6 +63,16 @@ describe('findContractOperations: flagged', () => {
     ],
     ['column with unique', 'ALTER TABLE "t" ADD COLUMN "k" text UNIQUE;', ['add-column-with-unique']],
     ['truncate', 'TRUNCATE "t";', ['truncate']],
+    [
+      'constraint trigger on an existing table',
+      'CREATE CONSTRAINT TRIGGER "t_log" AFTER INSERT OR UPDATE OR DELETE ON "documents" DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION f(\'x\');',
+      ['trigger-on-existing-table'],
+    ],
+    [
+      'plain trigger on an existing table, schema-qualified, lowercase',
+      'create trigger t_log before update of "a", "b" on public.sessions for each row execute function f();',
+      ['trigger-on-existing-table'],
+    ],
     ['delete', 'DELETE FROM "t" WHERE a = 1;', ['data-rewrite']],
     ['update', 'UPDATE "documents" SET "a" = 1;', ['data-rewrite']],
     ['cte delete', 'WITH x AS (DELETE FROM "t" RETURNING *) SELECT 1;', ['data-rewrite']],
@@ -107,6 +117,10 @@ describe('findContractOperations: allowed', () => {
     [
       'new table and its foreign key',
       'CREATE TABLE "jobs" ("id" uuid, "p" uuid);--> statement-breakpoint\nALTER TABLE "jobs" ADD CONSTRAINT "j_fk" FOREIGN KEY ("p") REFERENCES "projects"("id") ON DELETE cascade ON UPDATE no action;',
+    ],
+    [
+      'trigger on a table created in the same file',
+      'CREATE TABLE "logs" ("id" uuid);--> statement-breakpoint\nCREATE TRIGGER "l_t" AFTER INSERT ON "logs" FOR EACH ROW EXECUTE FUNCTION f();',
     ],
     ['non-unique index on an existing table', 'CREATE INDEX "d_idx" ON "documents" USING btree ("a");'],
     ['nullable column', 'ALTER TABLE "t" ADD COLUMN "k" text;'],
@@ -170,20 +184,23 @@ describe('checkMigrations on a synthetic journal', () => {
   const bad = 'ALTER TABLE "documents" DROP COLUMN "abstract";';
   const read = (tag: string) => (tag === '0015_synthetic' ? bad : readSql(tag));
   const base = { entries, readSql: read, grandfatheredThroughIdx: GRANDFATHERED_THROUGH.idx };
+  // Real migrations that are allowlisted stay allowlisted in these synthetic runs.
+  const real = () => parseAllowlist(readFileSync(path.join(DRIZZLE, 'CONTRACT_ALLOWLIST'), 'utf8'));
+  const withReal = (...extra: [string, string][]) => new Map([...real(), ...extra]);
 
   it('fails a new migration that drops a column', () => {
-    const failures = checkMigrations({ ...base, allowlist: new Map() });
+    const failures = checkMigrations({ ...base, allowlist: withReal() });
     expect(failures).toHaveLength(1);
     expect(failures[0]).toMatch(/0015_synthetic/);
     expect(failures[0]).toMatch(/drop/);
   });
   it('passes when the tag is allowlisted', () => {
     expect(
-      checkMigrations({ ...base, allowlist: new Map([['0015_synthetic', 'owner approved test']]) }),
+      checkMigrations({ ...base, allowlist: withReal(['0015_synthetic', 'owner approved test']) }),
     ).toEqual([]);
   });
   it('fails when the sql file is missing', () => {
-    const failures = checkMigrations({ ...base, readSql: () => undefined, allowlist: new Map() });
+    const failures = checkMigrations({ ...base, readSql: () => undefined, allowlist: withReal() });
     expect(failures.some((f) => /0015_synthetic.*missing/.test(f))).toBe(true);
   });
   it('fails a stale allowlist entry', () => {
@@ -191,7 +208,7 @@ describe('checkMigrations on a synthetic journal', () => {
       ...base,
       readSql: readSql,
       entries: journal.entries,
-      allowlist: new Map([['0099_nope', 'owner approved test']]),
+      allowlist: withReal(['0099_nope', 'owner approved test']),
     });
     expect(failures).toHaveLength(1);
     expect(failures[0]).toMatch(/stale or misspelt/);
@@ -201,7 +218,7 @@ describe('checkMigrations on a synthetic journal', () => {
       ...base,
       entries: journal.entries,
       readSql,
-      allowlist: new Map([[GRANDFATHERED_THROUGH.tag, 'owner approved test']]),
+      allowlist: withReal([GRANDFATHERED_THROUGH.tag, 'owner approved test']),
     });
     expect(failures).toHaveLength(1);
     expect(failures[0]).toMatch(/grandfathered/);

@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { PUSH_CATEGORIES } from './push/events';
 
 /** Semver of the v1 contract. Additive-only within v1; breaking changes ship as /v2. */
-export const API_VERSION = '1.10.0';
+export const API_VERSION = '1.11.0';
 
 // ── Error envelope ──────────────────────────────────────────────────────────────────────────────────
 
@@ -305,6 +305,27 @@ export const TestPushOutcome = z.enum(['sent', 'unregistered', 'retryable', 'fai
 export const TestPushResult = z.object({ eventId: Id, outcome: TestPushOutcome });
 export type TestPushResult = z.infer<typeof TestPushResult>;
 
+// ── Change feed ─────────────────────────────────────────────────────────────────────────────────────
+
+export const ChangeOp = z.enum(['upsert', 'delete']);
+/** `entity` is an open set (today `course`, `session`, `file`, `note`): clients ignore entities they do not know. */
+export const Change = z.object({
+  entity: z.string().min(1),
+  id: Id,
+  op: ChangeOp,
+  courseId: Id,
+  courseSlug: z.string().min(1),
+  changedAt: Iso,
+});
+export type Change = z.infer<typeof Change>;
+export const ChangesPage = z.object({
+  changes: z.array(Change),
+  next: z.string().min(1),
+  reset: z.boolean(),
+  hasMore: z.boolean(),
+});
+export type ChangesPage = z.infer<typeof ChangesPage>;
+
 // ── Registry: success response schema per operation (drift test + handlers) ─────────────────────────
 
 /** Keyed `"METHOD /path status"` exactly as in the OpenAPI document (path relative to /api/mobile/v1). */
@@ -318,6 +339,7 @@ export const responseSchemas = {
   'GET /courses/{course}/files/{fileId} 200': CourseFile,
   'GET /courses/{course}/notes 200': z.array(NoteSummary),
   'GET /courses/{course}/notes/{noteId} 200': Note,
+  'GET /changes 200': ChangesPage,
   'GET /threads 200': z.array(Thread),
   'GET /courses/{course}/threads 200': z.array(Thread),
   'POST /courses/{course}/threads 201': Thread,
