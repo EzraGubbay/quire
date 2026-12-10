@@ -141,7 +141,7 @@ export async function dropSessionFilesAction(_prev: ActionState, formData: FormD
         intakeDeps(requestEffects(project)),
       );
     } catch (err) {
-      return { error: `${file.name}: ${deckErrorText(err)}`, created };
+      return { error: deckErrorText(err, file.name), created };
     }
     const w = attached ? attachWarning(attached, file.name) : undefined;
     if (w) warnings.push(w);

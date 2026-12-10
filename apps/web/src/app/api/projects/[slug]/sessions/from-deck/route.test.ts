@@ -3,6 +3,7 @@ import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { PdfReadError } from '@/lib/pdf-read-error';
 
 const tmp = await mkdtemp(path.join(os.tmpdir(), 'quire-from-deck-'));
 process.env.FILES_DIR = tmp; // lib/files.ts reads it at module load
@@ -101,12 +102,27 @@ describe('POST /api/projects/:slug/sessions/from-deck', () => {
   });
 
   it('422 removes the empty session and the spool when the deck fails', async () => {
-    h.createDeckDocument.mockRejectedValue(new Error('bad file'));
+    const cause = new Error('bad file');
+    h.createDeckDocument.mockRejectedValue(cause);
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
     const res = await post('Lecture 7.pdf');
     expect(res.status).toBe(422);
-    expect(await res.json()).toEqual({ error: 'Lecture 7.pdf: bad file' });
+    expect(await res.json()).toEqual({ error: 'Lecture 7.pdf: Could not save that file. Try again.' });
+    expect(log).toHaveBeenCalledWith('[intake] deck create failed:', cause);
+    log.mockRestore();
     expect(h.deleteSession).toHaveBeenCalledWith('p1', 's7');
     expect(await incoming()).toEqual([]);
+  });
+
+  it('422 keeps a PdfReadError as read-error text and does not log it', async () => {
+    h.createDeckDocument.mockRejectedValue(new PdfReadError('Invalid PDF structure.'));
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const res = await post('broken.pdf');
+    expect(res.status).toBe(422);
+    expect(await res.json()).toEqual({ error: 'Could not read broken.pdf: Invalid PDF structure.' });
+    expect(log).not.toHaveBeenCalled();
+    log.mockRestore();
+    expect(h.deleteSession).toHaveBeenCalledWith('p1', 's7');
   });
 
   it('github mode without credentials -> 401 before any work', async () => {

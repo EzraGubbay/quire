@@ -6,7 +6,7 @@ import { ingest } from '@/core/intake/ingest';
 import type { Document, Session } from '@/db/schema';
 import { assertRouteCaller } from '@/lib/assert-caller';
 import { intakeDeps } from '@/lib/intake';
-import { requestEffects } from '@/lib/intake-effects';
+import { deckErrorText, requestEffects } from '@/lib/intake-effects';
 import { getProjectBySlug, projectBase } from '@/lib/projects';
 import {
   attachWarning,
@@ -69,7 +69,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ slug: string }
   } catch (err) {
     // A failed deck must not leave an empty session behind.
     if (session) await deleteSession(project.id, session.id).catch(() => {});
-    return json({ error: `${name}: ${(err as Error).message}` }, 422);
+    return json({ error: deckErrorText(err, name) }, 422);
   } finally {
     await discardSpool(spool);
   }

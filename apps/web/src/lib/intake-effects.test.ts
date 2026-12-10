@@ -56,13 +56,23 @@ describe('ingestErrorText', () => {
 });
 
 describe('deckErrorText / attachPdfErrorText / referenceErrorText', () => {
-  it('logs the unwrapped cause and returns generic deck text', () => {
+  it('logs the unwrapped cause and returns generic name-prefixed deck text', () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
     const cause = new Error('boom');
-    expect(deckErrorText(new IngestError('unreadable', 'boom', { cause }))).toBe(
-      'Could not save that file. Try again.',
+    expect(deckErrorText(new IngestError('unreadable', 'boom', { cause }), 'a.pptx')).toBe(
+      'a.pptx: Could not save that file. Try again.',
     );
     expect(log).toHaveBeenCalledWith('[intake] deck create failed:', cause);
+    log.mockRestore();
+  });
+  it('keeps a PdfReadError (bare or wrapped) as read-error text without logging', () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const bad = new PdfReadError('Invalid PDF structure.');
+    expect(deckErrorText(bad, 'broken.pdf')).toBe('Could not read broken.pdf: Invalid PDF structure.');
+    expect(deckErrorText(new IngestError('unreadable', 'x', { cause: bad }), 'broken.pdf')).toBe(
+      'Could not read broken.pdf: Invalid PDF structure.',
+    );
+    expect(log).not.toHaveBeenCalled();
     log.mockRestore();
   });
   it('keeps PDF-parser text and hides the rest on attach', () => {

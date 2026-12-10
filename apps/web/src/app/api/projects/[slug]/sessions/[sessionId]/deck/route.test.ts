@@ -3,6 +3,7 @@ import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { PdfReadError } from '@/lib/pdf-read-error';
 
 const tmp = await mkdtemp(path.join(os.tmpdir(), 'quire-deck-route-'));
 process.env.FILES_DIR = tmp; // lib/files.ts reads it at module load
@@ -120,6 +121,16 @@ describe('POST /api/projects/:slug/sessions/:id/deck', () => {
     expect(log).toHaveBeenCalledWith('[intake] deck create failed:', cause);
     log.mockRestore();
     expect(await incoming()).toEqual([]);
+  });
+
+  it('422 keeps a PdfReadError as read-error text and does not log it', async () => {
+    h.createDeckDocument.mockRejectedValue(new PdfReadError('Invalid PDF structure.'));
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const res = await post('broken.pdf');
+    expect(res.status).toBe(422);
+    expect(await res.json()).toEqual({ error: 'Could not read broken.pdf: Invalid PDF structure.' });
+    expect(log).not.toHaveBeenCalled();
+    log.mockRestore();
   });
 
   describe('caller check', () => {

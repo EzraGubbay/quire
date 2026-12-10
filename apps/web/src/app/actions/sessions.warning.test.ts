@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { PdfReadError } from '@/lib/pdf-read-error';
 
 const h = vi.hoisted(() => ({
   createSession: vi.fn(),
@@ -168,6 +169,15 @@ describe('dropSessionFilesAction deck failures', () => {
     expect(res.error).toBe('Lecture 5.pdf: Could not save that file. Try again.');
     expect(res.error).not.toMatch(/ENOSPC/);
     expect(log).toHaveBeenCalledWith('[intake] deck create failed:', cause);
+    log.mockRestore();
+  });
+
+  it('keeps a PdfReadError as read-error text and does not log it', async () => {
+    h.createDeckDocument.mockRejectedValue(new PdfReadError('Invalid PDF structure.'));
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const res = await drop('broken.pdf');
+    expect(res.error).toBe('Could not read broken.pdf: Invalid PDF structure.');
+    expect(log).not.toHaveBeenCalled();
     log.mockRestore();
   });
 

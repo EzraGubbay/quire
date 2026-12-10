@@ -27,10 +27,16 @@ export function ingestErrorText(err: unknown): string {
   return 'Could not save that PDF. Try again.';
 }
 
-/** The user-facing text of a failed deck create. Conversion trouble is stored on the row, so any throw here is internal. */
-export function deckErrorText(err: unknown): string {
-  console.error('[intake] deck create failed:', err instanceof IngestError ? (err.cause ?? err) : err);
-  return 'Could not save that file. Try again.';
+/**
+ * The full user-facing text of a failed deck create for file `name`. A PDF-parser failure (`PdfReadError`, possibly
+ * wrapped in an `IngestError`) is the user's file and is shown verbatim without logging; anything else (database,
+ * filesystem, conversion crash) is internal: logged, with generic text.
+ */
+export function deckErrorText(err: unknown, name: string): string {
+  const cause = err instanceof IngestError ? (err.cause ?? err) : err;
+  if (cause instanceof PdfReadError) return `Could not read ${name}: ${cause.message}`;
+  console.error('[intake] deck create failed:', cause);
+  return `${name}: Could not save that file. Try again.`;
 }
 
 /** The user-facing text of a failed PDF attach. Only a PDF-parser failure is shown verbatim. */
