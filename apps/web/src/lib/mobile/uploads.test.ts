@@ -307,8 +307,21 @@ describe('runUploadJob', () => {
   it('does not leak a storage failure as an unreadable PDF', async () => {
     const d = mk();
     d.stores.createPdf.mockRejectedValueOnce(new Error("ENOSPC: no space left, open '/data/files/x'"));
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
     await runUploadJob(job(), d);
     expect(d.setFailed).toHaveBeenCalledWith('job1', 'Could not save the PDF.');
+    expect(log).toHaveBeenCalledWith('[mobile-upload] ingest failed:', expect.any(Error));
+    log.mockRestore();
+  });
+
+  it('logs an unexpected job failure and shows only a generic message', async () => {
+    const d = mk();
+    d.setProcessing.mockRejectedValueOnce(new Error('connection refused to 10.0.0.1:5432'));
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await runUploadJob(job(), d);
+    expect(d.setFailed).toHaveBeenCalledWith('job1', 'The upload failed.');
+    expect(log).toHaveBeenCalledWith('[mobile-upload] job failed:', expect.any(Error));
+    log.mockRestore();
   });
 
   it('still marks done when indexing fails (same as the web route)', async () => {

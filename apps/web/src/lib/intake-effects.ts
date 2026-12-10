@@ -22,5 +22,6 @@ export function ingestErrorText(err: unknown): string {
   if (err instanceof IngestError && err.code === 'not_pdf') return err.message;
   const cause = err instanceof IngestError ? err.cause : err;
   if (cause instanceof PdfReadError) return `Could not read that PDF: ${cause.message}`;
+  console.error('[intake] create failed:', cause);
   return 'Could not save that PDF. Try again.';
 }
