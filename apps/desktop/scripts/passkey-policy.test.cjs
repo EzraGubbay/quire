@@ -12,6 +12,7 @@ const {
   launchCommand,
   parseDevToolsActivePort,
   profileProcessPattern,
+  passkeyProfileName,
   WATCHDOG_SCRIPT,
   watchdogEnv,
   pageTargets,
@@ -414,4 +415,14 @@ test('only the host-only Moodle session cookie of the Lemida host is imported', 
 test('nothing is imported for an unknown host or an empty jar', () => {
   assert.deepEqual(cookiesToImport([cdp()], ''), []);
   assert.deepEqual(cookiesToImport([], HOST), []);
+});
+
+test('dev and packaged builds use different passkey profiles, so one sweep cannot kill the other build', () => {
+  assert.equal(passkeyProfileName(true), 'passkey-browser');
+  assert.notEqual(passkeyProfileName(false), passkeyProfileName(true));
+  const dir = (name) => path.join('/tmp/userData', name);
+  const packaged = new RegExp(profileProcessPattern(dir(passkeyProfileName(true))));
+  const dev = new RegExp(profileProcessPattern(dir(passkeyProfileName(false))));
+  assert.equal(packaged.test(`browser --user-data-dir=${dir(passkeyProfileName(false))} --foo`), false);
+  assert.equal(dev.test(`browser --user-data-dir=${dir(passkeyProfileName(true))} --foo`), false);
 });

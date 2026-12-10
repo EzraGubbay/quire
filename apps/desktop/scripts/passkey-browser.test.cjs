@@ -222,7 +222,7 @@ test('a browser left running on the profile by an earlier run is replaced, not j
   // the new launch just exits and the hand-off never gets an endpoint.
   const p = run('sign-in', { startTimeoutMs: 2000 }, tmp);
   assert.equal((await p).outcome, 'signed-in'); // answered by the new browser, not the signed-out orphan
-  await orphanGone;
+  await within(orphanGone, 10_000, 'the orphan browser to exit');
   assert.equal(p.stillRunning, '');
 });
 
@@ -288,6 +288,14 @@ test('a browser that comes up after the hand-off was cancelled is still closed',
 // --- the app dies mid-sign-in ---------------------------------------------------------------------------
 const HOST_SCRIPT = path.join(__dirname, 'passkey-host.cjs');
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+/** Fail fast instead of hanging the suite when a promise never settles. */
+function within(promise, ms, what) {
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new assert.AssertionError({ message: `timed out waiting for ${what}` })), ms);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
 async function until(what, fn, timeoutMs) {
   const deadline = Date.now() + timeoutMs;
   while (!fn()) {
@@ -346,7 +354,7 @@ test('the sweep closes a browser nobody is watching (no app, no watchdog)', asyn
   const orphanGone = new Promise((resolve) => orphan.once('exit', resolve));
   await until('the orphan to open its endpoint', () => fs.existsSync(portFile), 10_000);
   await sweepPasskeyBrowser(profileDir);
-  await orphanGone;
+  await within(orphanGone, 10_000, 'the orphan browser to exit');
   assert.equal(runningOn(profileDir), '');
   assert.equal(fs.existsSync(portFile), false);
   fs.rmSync(tmp, { recursive: true, force: true });
@@ -366,4 +374,8 @@ test('a finished hand-off leaves no watchdog behind', async () => {
     watchdogs().filter((pid) => !before.has(pid)),
     [],
   );
+});
+
+test('within rejects when the promise never settles', async () => {
+  await assert.rejects(within(new Promise(() => {}), 50, 'x'), /timed out waiting for x/);
 });

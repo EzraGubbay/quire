@@ -39,7 +39,7 @@ import {
   type Resource,
 } from './moodle';
 import { signInInBrowser, sweepPasskeyBrowser } from './passkey-browser';
-import { findBrowser } from './passkey-policy';
+import { findBrowser, passkeyProfileName } from './passkey-policy';
 import { type CourseStats, reconcileResources, type UploadOutcome } from './reconcile';
 import type { CourseRecords, FileRecord } from './seen';
 import {
@@ -417,7 +417,7 @@ export type PasskeyFailure =
 
 /** The profile the borrowed browser runs on: owned by this app, never the user's own browser profile. */
 function passkeyProfileDir(): string {
-  return path.join(app.getPath('userData'), 'passkey-browser');
+  return path.join(app.getPath('userData'), passkeyProfileName(app.isPackaged));
 }
 
 /**

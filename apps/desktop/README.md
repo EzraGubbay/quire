@@ -34,7 +34,7 @@ That folder (`app.getPath('userData')`) is shared by the installed app and `pnpm
 - `lemida-cookies.enc`: the Moodle session cookie, encrypted with the Keychain, mode 0600
 - `lemida-credentials.enc`: the Lemida credential vault (Keychain-encrypted)
 - `lemida-seen.json`: which Lemida files were already pulled
-- `passkey-browser/`: the browser profile used only by **Sign in with passkey / Touch ID** (see below), mode 0700
+- `passkey-browser/`: the browser profile used only by **Sign in with passkey / Touch ID** (see below), mode 0700; dev builds use `passkey-browser-dev/` instead so each build's start-up sweep only touches its own browser
 
 To test against a throwaway profile (so your real Lemida session and cookie file are never touched), set
 `QUIRE_USER_DATA_DIR` to an empty folder:
