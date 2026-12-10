@@ -1,5 +1,13 @@
 // @vitest-environment node
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { mkdtemp, readdir, rm } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const tmp = await mkdtemp(path.join(os.tmpdir(), 'quire-upload-route-'));
+process.env.FILES_DIR = tmp; // lib/files.ts reads it at module load
+afterAll(() => rm(tmp, { recursive: true, force: true }));
+const incoming = () => readdir(path.join(tmp, '.incoming')).catch(() => [] as string[]);
 
 const h = vi.hoisted(() => ({
   createDeckDocument: vi.fn(),
@@ -17,19 +25,37 @@ vi.mock('@/lib/projects', () => ({
 }));
 vi.mock('@/lib/assert-caller', () => ({ assertRouteCaller: async () => null }));
 vi.mock('@/db/client', () => ({ db: {} }));
+vi.mock('@/core/intake/limits', async (orig) => ({
+  ...(await orig<typeof import('@/core/intake/limits')>()),
+  MAX_UPLOAD_BYTES: 10,
+}));
 
 const { POST } = await import('./route');
 const { revalidatePath } = await import('next/cache');
 
 const FOLDER = '11111111-1111-4111-8111-111111111111';
-const post = (fields: Record<string, string> = {}) => {
-  const fd = new FormData();
-  fd.append('file', new File([new Uint8Array([1, 2, 3])], 'deck.pptx'));
-  for (const [k, v] of Object.entries(fields)) fd.append(k, v);
-  return POST(new Request('http://x/upload', { method: 'POST', body: fd }), {
-    params: Promise.resolve({ slug: 'algo' }),
+const bytes = new Uint8Array([1, 2, 3]);
+/** Raw-body upload: metadata rides in x-upload-* headers (each encodeURIComponent'd). */
+const postRaw = (
+  headers: Record<string, string>,
+  body: BodyInit | null = bytes,
+  init: Record<string, unknown> = {},
+) =>
+  POST(
+    new Request('http://x/upload', {
+      method: 'POST',
+      body,
+      headers: { 'content-type': 'application/octet-stream', ...headers },
+      ...init,
+    }),
+    { params: Promise.resolve({ slug: 'algo' }) },
+  );
+const post = (fields: Record<string, string> = {}, name = 'deck.pptx') =>
+  postRaw({
+    'x-upload-name': encodeURIComponent(name),
+    ...(fields.folderId !== undefined ? { 'x-upload-folder': encodeURIComponent(fields.folderId) } : {}),
+    ...(fields.title !== undefined ? { 'x-upload-title': encodeURIComponent(fields.title) } : {}),
   });
-};
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -63,5 +89,93 @@ describe('POST /api/projects/:slug/documents/upload', () => {
     const res = await post();
     expect(res.status).toBe(422);
     expect(await res.json()).toEqual({ error: 'Could not read deck.pptx: bad file' });
+  });
+
+  it('round-trips a unicode file name', async () => {
+    const res = await post({}, 'הרצאה 1 – déck.pdf');
+    expect(res.status).toBe(200);
+    expect(h.createDeckDocument.mock.calls[0]?.[1]).toMatchObject({ fileName: 'הרצאה 1 – déck.pdf' });
+  });
+
+  it('hands the spooled bytes to ingest', async () => {
+    await post();
+    expect(Array.from((h.createDeckDocument.mock.calls[0]?.[1]?.data ?? []) as Uint8Array)).toEqual([
+      1, 2, 3,
+    ]);
+  });
+
+  it('rejects a bad extension with 400 before reading the body', async () => {
+    const req = new Request('http://x/upload', {
+      method: 'POST',
+      body: bytes,
+      headers: { 'x-upload-name': 'notes.txt' },
+    });
+    const res = await POST(req, { params: Promise.resolve({ slug: 'algo' }) });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: 'Only PDF, PPTX, KEY or ODP files are accepted.' });
+    expect(req.bodyUsed).toBe(false);
+  });
+
+  it('rejects a missing name and a zero content-length with Choose a file.', async () => {
+    for (const res of [
+      await postRaw({}),
+      await postRaw({ 'x-upload-name': 'a.pdf', 'content-length': '0' }),
+    ]) {
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({ error: 'Choose a file.' });
+    }
+  });
+
+  it('rejects a declared length over the cap with 413 before reading the body', async () => {
+    const res = await postRaw({ 'x-upload-name': 'big.pdf', 'content-length': '11' });
+    expect(res.status).toBe(413);
+    expect(await res.json()).toEqual({ error: 'big.pdf is larger than 100 MB.' });
+    expect(h.createDeckDocument).not.toHaveBeenCalled();
+  });
+
+  it('rejects a body that outgrows the cap while streaming with 413 and leaves no spool', async () => {
+    const big = new ReadableStream<Uint8Array>({
+      pull(c) {
+        c.enqueue(new Uint8Array(6));
+      },
+    });
+    const res = await postRaw({ 'x-upload-name': 'big.pdf' }, big, { duplex: 'half' });
+    expect(res.status).toBe(413);
+    expect(await res.json()).toEqual({ error: 'big.pdf is larger than 100 MB.' });
+    expect(await incoming()).toEqual([]);
+  });
+
+  it('rejects an empty body with Choose a file.', async () => {
+    const res = await postRaw({ 'x-upload-name': 'a.pdf' }, null);
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: 'Choose a file.' });
+  });
+
+  it('rejects an undecodable header with 400', async () => {
+    const res = await postRaw({ 'x-upload-name': '%E0%A4%A.pdf' });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: 'Could not read the upload.' });
+  });
+
+  it('still accepts a legacy multipart upload', async () => {
+    const fd = new FormData();
+    fd.append('file', new File([bytes], 'deck.pptx'));
+    fd.append('folderId', FOLDER);
+    const res = await POST(new Request('http://x/upload', { method: 'POST', body: fd }), {
+      params: Promise.resolve({ slug: 'algo' }),
+    });
+    expect(await res.json()).toEqual({ id: 'd1' });
+    expect(h.createDeckDocument.mock.calls[0]?.[1]).toMatchObject({
+      fileName: 'deck.pptx',
+      folderId: FOLDER,
+    });
+  });
+
+  it('leaves .incoming empty after success and after a 422', async () => {
+    await post();
+    expect(await incoming()).toEqual([]);
+    h.createDeckDocument.mockRejectedValue(new Error('bad file'));
+    expect((await post()).status).toBe(422);
+    expect(await incoming()).toEqual([]);
   });
 });
