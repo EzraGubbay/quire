@@ -27,6 +27,7 @@ vi.mock('@/lib/projects', () => ({
 }));
 
 const route = await import('./route');
+const { PdfReadError } = await import('@/lib/pdf-read-error');
 const realLinks = await import('@/lib/mcp/upload-links');
 // The scope is an explicit, required argument; these tests exercise the course scope.
 const links = {
@@ -256,6 +257,22 @@ describe('PUT /api/upload-links/<token>', () => {
     const text = JSON.stringify(await res.json());
     expect(text).not.toMatch(/ECONNREFUSED|10\.0\.0\.5/);
     expect(links.getStatus(uploadId)?.state).toBe('failed');
+    err.mockRestore();
+  });
+
+  it('a database or filesystem failure creating the PDF is a generic 500; a parser failure is a 422', async () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    createPdfDocument.mockRejectedValueOnce(new Error("ENOSPC: no space left, open '/data/files/x'"));
+    const a = mint();
+    const res = await put(a.token, pdf);
+    expect(res.status).toBe(500);
+    expect(JSON.stringify(await res.json())).not.toMatch(/\/data\/|ENOSPC/);
+    expect(links.getStatus(a.uploadId)?.state).toBe('failed');
+    createPdfDocument.mockRejectedValueOnce(new PdfReadError('bad xref'));
+    const b = mint();
+    const res2 = await put(b.token, pdf);
+    expect(res2.status).toBe(422);
+    expect(await res2.json()).toMatchObject({ error: 'Could not read that PDF: bad xref' });
     err.mockRestore();
   });
 

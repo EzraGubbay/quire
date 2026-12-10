@@ -28,7 +28,8 @@ vi.mock('./safe-fetch', async (orig) => ({
 
 const upload = await import('./upload');
 const { COURSE_SCOPE } = await import('./scope');
-const { raceDeadline, splitTitle } = upload;
+const { raceDeadline, splitTitle, UploadError } = upload;
+const { PdfReadError } = await import('@/lib/pdf-read-error');
 // The scope is now an explicit, required argument: these are the course-scope call forms the tests exercise.
 const createUploadLinkTool = (a: Parameters<typeof upload.createUploadLinkTool>[0]) =>
   upload.createUploadLinkTool(a, COURSE_SCOPE);
@@ -403,7 +404,7 @@ describe('ingestPdf', () => {
     expect(r).toMatchObject({ status: 'created', fileId: 'd1', pageCount: 3 });
   });
   it('wraps extractor failures and returns duplicates', async () => {
-    createPdfDocument.mockRejectedValueOnce(new Error('bad xref'));
+    createPdfDocument.mockRejectedValueOnce(new PdfReadError('bad xref'));
     await expect(ingestPdf(project as never, { data: pdfBytes, fileName: 'a.pdf', folder })).rejects.toThrow(
       'Could not read that PDF: bad xref',
     );
@@ -411,6 +412,15 @@ describe('ingestPdf', () => {
     const r = await ingestPdf(project as never, { data: pdfBytes, fileName: 'a.pdf', folder });
     expect(r).toMatchObject({ status: 'duplicate', fileId: 'old' });
     expect(findDuplicatePdf).toHaveBeenCalledWith('p1', sha(pdfBytes), pdfBytes.length);
+  });
+  it('does not present a storage failure as an unreadable PDF', async () => {
+    createPdfDocument.mockRejectedValueOnce(new Error("ENOSPC: no space left, open '/data/files/x'"));
+    const err = await ingestPdf(project as never, { data: pdfBytes, fileName: 'a.pdf', folder }).catch(
+      (e) => e,
+    );
+    expect(err).toBeInstanceOf(Error);
+    expect(err).not.toBeInstanceOf(UploadError);
+    expect(err.message).not.toMatch(/Could not read that PDF/);
   });
   it('two concurrent identical calls create one document', async () => {
     let release!: () => void;

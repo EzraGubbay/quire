@@ -7,6 +7,7 @@ import { type Document, documentPages, documents, type Folder, folders, notes, p
 import { ConvertUnavailable, officeToPdf } from './convert';
 import { removeStoredFile, sha256, storeFile } from './files';
 import { extractPdf } from './pdf';
+import { PdfReadError } from './pdf-read-error';
 
 export async function listFolders(projectId: string, scope: FolderScope = 'documents'): Promise<Folder[]> {
   return db
@@ -103,7 +104,12 @@ export interface PdfUpload {
 
 /** Stores the PDF, extracts page text, and creates the document row. */
 export async function createPdfDocument(projectId: string, upload: PdfUpload): Promise<Document> {
-  const extracted = await extractPdf(upload.data);
+  let extracted: Awaited<ReturnType<typeof extractPdf>>;
+  try {
+    extracted = await extractPdf(upload.data);
+  } catch (err) {
+    throw new PdfReadError((err as Error).message, { cause: err });
+  }
   const title = documentTitle({
     explicit: upload.meta?.title,
     fileName: upload.fileName,

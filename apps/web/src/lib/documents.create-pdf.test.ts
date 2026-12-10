@@ -1,13 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const enqueueExtraction = vi.hoisted(() => vi.fn());
+const extractPdf = vi.hoisted(() => vi.fn());
 const projectLookup = vi.hoisted(() => vi.fn());
 const sets = vi.hoisted(() => [] as Record<string, unknown>[]);
 const row = vi.hoisted(() => ({ id: 'd1', projectId: 'p1', kind: 'pdf', filePath: null, pageCount: 2 }));
 
 vi.mock('@/core/extraction/enqueue', () => ({ enqueueExtraction }));
 vi.mock('@/lib/pdf', () => ({
-  extractPdf: async () => ({ pages: ['a', 'b'], pageCount: 2 }),
+  extractPdf,
   guessTitle: () => 'Title',
 }));
 vi.mock('@/lib/files', () => ({
@@ -34,6 +35,7 @@ vi.mock('@/db/client', () => {
 });
 
 import { createPdfDocument } from './documents';
+import { PdfReadError } from './pdf-read-error';
 
 const upload = { fileName: 'lecture.pdf', data: new Uint8Array([1]) };
 
@@ -41,8 +43,27 @@ describe('createPdfDocument extraction enqueue', () => {
   beforeEach(() => {
     enqueueExtraction.mockReset();
     projectLookup.mockReset();
+    extractPdf.mockReset();
+    extractPdf.mockResolvedValue({ pages: ['a', 'b'], pageCount: 2 });
     sets.length = 0;
     vi.spyOn(console, 'warn').mockImplementation(() => {});
+  });
+
+  it('wraps an extractor failure in a PdfReadError that keeps the message and cause', async () => {
+    const cause = new Error('bad xref');
+    extractPdf.mockRejectedValueOnce(cause);
+    const err = await createPdfDocument('p1', upload).catch((e) => e);
+    expect(err).toBeInstanceOf(PdfReadError);
+    expect(err.message).toBe('bad xref');
+    expect(err.cause).toBe(cause);
+  });
+
+  it('does not wrap a storage failure as a PdfReadError', async () => {
+    const files = await import('@/lib/files');
+    vi.spyOn(files, 'storeFile').mockRejectedValueOnce(new Error("ENOSPC: open '/data/files/x'"));
+    const err = await createPdfDocument('p1', upload).catch((e) => e);
+    expect(err).toBeInstanceOf(Error);
+    expect(err).not.toBeInstanceOf(PdfReadError);
   });
 
   it('enqueues a course PDF with its stored path and never a research one', async () => {

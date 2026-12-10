@@ -11,6 +11,7 @@ import type { Project } from '@/db/schema';
 import { listFolders, type PdfUpload } from '@/lib/documents';
 import { sha256 } from '@/lib/files';
 import { intakeDeps } from '@/lib/intake';
+import { PdfReadError } from '@/lib/pdf-read-error';
 import { projectBase } from '@/lib/projects';
 import { resolveInScope } from './resolve';
 import { fetchPublicPdf, hasPdfMagic } from './safe-fetch';
@@ -353,9 +354,11 @@ export function ingestPdf(
       );
     } catch (err) {
       if (err instanceof IngestError) {
-        throw new UploadError(
-          err.code === 'unreadable' ? `Could not read that PDF: ${err.message}` : err.message,
-        );
+        if (err.code === 'not_pdf') throw new UploadError(err.message);
+        // Only a PDF-parser failure is safe to show; a database or filesystem error is an internal one.
+        if (err.cause instanceof PdfReadError)
+          throw new UploadError(`Could not read that PDF: ${err.message}`);
+        throw err.cause ?? err;
       }
       throw err;
     }
