@@ -3,7 +3,7 @@
 import { backfillContentHashes } from '@/core/intake/dedupe';
 import { createHashBackfillHandler, HASH_BACKFILL_JOB } from '@/core/intake/hash-backfill';
 import { jobQueue } from '@/core/jobs/queue';
-import { registerJobHandler } from '@/core/jobs/worker';
+import { jobsEnabled, registerJobHandler } from '@/core/jobs/worker';
 import { db } from '@/db/client';
 
 export function registerHashBackfillJob(): void {
@@ -14,6 +14,7 @@ export function registerHashBackfillJob(): void {
       log: (message) => console.warn(message),
     }),
   );
+  if (!jobsEnabled()) return;
   // Deduped on a live run; a finished run does not block the next boot's enqueue.
   jobQueue(db)
     .enqueue(HASH_BACKFILL_JOB, {}, { dedupeKey: 'hash-backfill', maxAttempts: 3 })
