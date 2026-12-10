@@ -587,3 +587,123 @@ describe('layout v2: rule thresholds, one case each side', () => {
     });
   });
 });
+
+describe('layout v2: the #282 hardening guards, one case each side', () => {
+  // A single long word 0.4 em over a bar at 708.7: close enough to be a line over an underline, with no word edge
+  // near the bar's ends.
+  const bar = (x0: number, x1: number, y0 = 708.45): PdfRule[] => [{ x0, x1, y0, y1: y0 + 0.5 }];
+  const word = (y = 712.7) => make('abcdefghijklmnopqrstuvwxyzabcdefghij', 40, y, { eol: true });
+  const under = (str: string) => make(str, 72, 700, { eol: true });
+
+  it('tableRow: a row run grown leftwards item by item past the bar is a paragraph line, not a table row', () => {
+    // `hi g` alone lies inside the bar's columns; `jklm` joins only once `hi` has, and runs out past the bar.
+    const fraction = [make('abc', 85, 706, { eol: true }), make('def', 85, 694, { eol: true })];
+    const read = (row: PdfTextItem[]) => v2([...fraction, ...row], [rule(82, 103, 703)]).text.split('\n')[0];
+    expect(read([make('jklm', 53, 682), make('hi', 83, 682), make('g', 95, 682, { eol: true })])).toBe(
+      'abc/def',
+    );
+    expect(read([make('hi', 83, 682), make('g', 95, 682, { eol: true })])).toBe('abc');
+  });
+
+  it('UNDERLINE_DESCENDER_SURE: a line 0.34 em over the bar underlines a whole-word run', () => {
+    expect(v2([word(712.1), under('abcdefgh')], bar(72, 112)).text).not.toContain('\\overline');
+  });
+
+  it('UNDERLINE_DESCENDER_SURE: a line 0.36 em over the bar leaves a whole-word run overlined', () => {
+    expect(v2([word(712.3), under('abcdefgh')], bar(72, 112)).text).toContain('\\overline{abcdefgh}');
+  });
+
+  it('UNDERLINE_WORD_EDGE: a bar from 0.45 em off a word start to 0.45 em off its end is that word’s underline', () => {
+    const above = (d: number) => make('xxxxxxx abcdefgh xxxxxxxxxx', 32 + d, 712.7, { eol: true });
+    expect(v2([above(4.5), under('abcdefgh')], bar(72, 112)).text).not.toContain('\\overline');
+    expect(v2([above(5.5), under('abcdefgh')], bar(72, 112)).text).toContain('\\overline{abcdefgh}');
+  });
+
+  it('CAPITAL: a misplaced bar over a capitalised name snaps to it; a lower-case word stays as it reads', () => {
+    // The bar sits 1.5 characters left of RESET (equal-width estimates of a proportional face).
+    expect(v2([word(), under('as in RESET and')], bar(94.5, 119.5)).text).toContain(
+      'as in \\overline{RESET} and',
+    );
+    expect(v2([word(), under('as in reset and')], bar(94.5, 119.5)).text).toContain('as in reset and');
+  });
+
+  it('OVERLINE_SNAP_WIDTH: a word 0.61 of the bar snaps to it; 0.595 does not', () => {
+    expect(v2([word(), under('as in RESET and')], bar(92, 133)).text).toContain(
+      'as in \\overline{RESET} and',
+    );
+    expect(v2([word(), under('as in RESET and')], bar(92, 134)).text).toContain('as in RESET and');
+  });
+
+  it('snaps only to a word the run covers all but one character of, and only to one such word', () => {
+    // RESETXY has four of seven characters under the bar; ABCD and EFGH have three each.
+    expect(v2([word(), under('as in RESETXY and')], bar(94.5, 122)).text).toContain('as in RESETXY and');
+    expect(v2([word(), under('x ABCD EFGH y')], bar(88, 120)).text).toContain('x ABCD EFGH y');
+  });
+
+  it('snaps only a run inside one item', () => {
+    const items = [word(), make('as in RES', 72, 700), make('ET and', 117, 700, { eol: true })];
+    expect(v2(items, bar(94.5, 119.5)).text).toContain('as in RESET and');
+  });
+
+  it('counts a prose line above as text after another bar overlined a word of it', () => {
+    const above = make('go abcdefghijklmnopqrstuvwxyzabcdef', 40, 712.1, { eol: true });
+    expect(v2([above, under('abcdefgh')], [rule(40, 50, 719.75), ...bar(72, 112)]).text).toBe(
+      '\\overline{go} abcdefghijklmnopqrstuvwxyzabcdef\nabcdefgh',
+    );
+  });
+
+  it('RULE_SAME_EDGE: text standing on a bar as long as the rule under it is not that rule’s line above', () => {
+    // `ab` right over a bar at 701 and the rule at 700: only a bar of the same length (82) carries it.
+    const read = (x1: number) =>
+      v2(
+        [make('ab', 72, 702, { eol: true }), make('cd', 72, 692, { eol: true })],
+        [rule(72, 82, 699.75), rule(72, x1, 700.75)],
+      ).text;
+    expect(read(82)).toBe('ab\n\\overline{cd}');
+    expect(read(78)).toBe('ab\ncd');
+  });
+
+  it('leaves the bar alone when the denominator left after the next row is off centre', () => {
+    // `cd` sits on a bar of its own under `b`; `b` alone is not centred under the bar.
+    const items = [
+      make('ab', 95, 706, { eol: true }),
+      make('b', 90, 696, { eol: true }),
+      make('cd', 100, 690, { eol: true }),
+    ];
+    expect(v2(items, [rule(90, 110, 702.75), rule(80, 120, 684.75)]).text).toBe('ab\nb cd');
+  });
+
+  it('takes a line out of the denominator only when it is nearer the bar under it than this bar', () => {
+    // `cd` is 12 under this bar: 11.5 over the bar under it is the next row, 12.5 is not.
+    const items = [
+      make('ab', 95, 706, { eol: true }),
+      make('b', 97.5, 696.5, { eol: true }),
+      make('cd', 95, 691, { eol: true }),
+    ];
+    const read = (y: number) => v2(items, [rule(90, 110, 702.75), rule(80, 120, y)]).text;
+    expect(read(679.25)).toBe('ab/b\ncd');
+    // Not the next row: `cd` stays in the denominator, so the fraction is the one line left.
+    expect(read(678.25).split('\n')).toHaveLength(1);
+  });
+
+  it('PROSE: two words under the bar are prose even with a math glyph in the run', () => {
+    const read = (str: string) =>
+      v2([word(712.1), under(str)], bar(72, 72 + Array.from(str).length * 5)).text;
+    expect(read('small text∂')).not.toContain('\\overline');
+    expect(read('small t∂xt')).toContain('\\overline{small t∂xt}');
+  });
+
+  it('RULE_NESTED_MAX: a stacked denominator 0.95 em over a bar makes it a nested bar; 1.075 em does not', () => {
+    const read = (ry: number) =>
+      v2(
+        [
+          make('a', 95, 706, { eol: true }),
+          make('b', 95, 694, { eol: true }),
+          make('cd', 93, ry - 8, { eol: true }),
+        ],
+        [rule(94, 101, 703), rule(93, 103, ry)],
+      ).text;
+    expect(read(684.25)).toBe('a/b\ncd');
+    expect(read(683.25)).toBe('a/b\n\\overline{cd}');
+  });
+});

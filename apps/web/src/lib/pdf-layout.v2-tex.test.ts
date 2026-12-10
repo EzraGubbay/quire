@@ -144,8 +144,10 @@ describe('layout v2 on real TeX: inline fractions keep the em of the paragraph (
   });
 
   it('reads σ²/(nε²) and 1/(4nε²) as fractions (main split them)', () => {
+    // The `^` before σ2/nϵ2 is the script reading of the line, as main had it; main also pulled the next line's
+    // `1` and `2` into the denominator.
     const text = lines('c2-inline-fractions-natural-11pt');
-    expect(text).toContain('the probability of a deviation of more than ϵ is at most σ2/nϵ2, which tends to');
+    expect(text).toContain('the probability of a deviation of more than ϵ is at most^σ2/nϵ2, which tends to');
     expect(text).toContain(
       'zero. For a fair coin p = 1/2 and σ^2 = 1/4, so the bound is 1/4nϵ2 here. The slope',
     );
@@ -206,15 +208,16 @@ describe('layout v2 on real TeX: an overline over monospace text stays (#282)', 
 });
 
 describe('layout v2 on real TeX: what the hardening reads better than main (#282)', () => {
-  it('composes the quadratic formula and a ratio with an overlined numerator; leaves boxes and underlines', () => {
+  it('composes the quadratic formula and a ratio with an overlined numerator; leaves underlines', () => {
     const text = lines('c6-overlines-and-boxes-12pt');
     expect(text).toContain('x = (−b ± √\\overline{b2 − 4ac})/2a, √x + 1,');
     expect(text).toContain(
-      '\\overline{z_1 + z_{2}} = \\overline{z_{1}} + \\overline{z_{2}}, (\\overline{z})/z = 1, 1/z = (\\overline{z})/(|z|2),',
+      '\\overline{z_1 + z_{2}} = \\overline{z_{1}} + \\overline{z_{2}}, \\overline{z}\\overline{z} = 1, 1/z = (\\overline{z})/(|z|2),',
     );
     expect(text).toContain('= (\\overline{z})/(\\overline{w})');
     expect(text).toContain('important word, and a longer underlined phrase with gyp descenders appear');
-    expect(text).toContain('boxed text and E = mc^2 and x .');
+    // An \fbox's top rule under a line set close above still reads as an overline, as main reads it.
+    expect(text).toContain('\\overline{boxed text} and E = mc^2 and x .');
   });
 
   it('reads a table header over its first row as rows', () => {

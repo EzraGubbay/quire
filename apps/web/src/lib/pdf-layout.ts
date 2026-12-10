@@ -1504,6 +1504,14 @@ const UNDERLINE_REACH = 0.25;
  */
 const UNDERLINE_DESCENDER_REACH = 0.45;
 const OVERLINE_SHORT_RUN = 4;
+/** Text above a rule at most this far (em) is underlined however the run under the rule looks. */
+const UNDERLINE_DESCENDER_SURE = 0.35;
+/** An underline's ends are this close (em) to word edges of the line above (character places are estimates). */
+const UNDERLINE_WORD_EDGE = 0.5;
+/** A name: what a misplaced overline is snapped to starts with a capital (`RESET`, `Halting`). */
+const CAPITAL = /^\p{Lu}$/u;
+/** A misplaced run is read as the word it cuts when that word's estimated width is the rule's within this share. */
+const OVERLINE_SNAP_WIDTH = 0.4;
 /** Covered characters of one overline sit on one baseline, give or take a script shift (em). */
 const OVERLINE_BASELINE = 0.5;
 /** A gap this wide (em) inside a numerator or denominator splits table cells, not the parts of a formula. */
@@ -1512,6 +1520,14 @@ const RULE_CELL_GAP = 1;
 const RULE_ROW_LEADING = 0.2;
 /** A part this close (em) to both ends of a bar fills it, as a numerator or denominator does. */
 const RULE_FILL = 0.25;
+/** Text this much (em) nearer a bar than the nearest part of one side is not on that part's line (a script is). */
+const RULE_CROWD = 0.4;
+/** Two words in one text item: a line of prose. */
+const PROSE = /\p{L}{2,}\s+\p{L}{2,}/u;
+/** A fraction nested over a bar has its denominator at most this far (em) above it. */
+const RULE_NESTED_MAX = 1;
+/** An item that is just a radical sign. */
+const RADICAL = /^\s*\u221A\s*$/u;
 /** Rules whose ends are this close (em) are as long as each other. */
 const RULE_SAME_EDGE = 0.1;
 
@@ -1566,9 +1582,9 @@ function applyRules(items: PdfTextItem[], rules: PdfRule[]): { items: PdfTextIte
   // Items split by an overline, keyed by index: the pieces go back in place (buildLines is content-ordered).
   const split = new Map<number, PdfTextItem[]>();
   const used = new Set<number>();
-  // Indices rewritten by an overline: not available to another overline, but still to a wider fraction bar
-  // (whose part then keeps the overline).
-  const overlined = new Set<number>();
+  // Indices rewritten by an overline, with that overline: not available to another overline, but still to a
+  // fraction bar the overline lies within (whose part then keeps the overline); to any other rule they are used.
+  const overlined = new Map<number, PdfRule>();
   // Indices consumed by a fraction (not by an overline): a bar over one of these is the next fraction out.
   const stackedParts = new Set<number>();
   let stacked = 0;
@@ -1577,18 +1593,27 @@ function applyRules(items: PdfTextItem[], rules: PdfRule[]): { items: PdfTextIte
   const deferred = new Set<PdfRule>();
   while (queue.length > 0) {
     const rule = queue.shift() as PdfRule;
+    // Not taken for this rule: used, or overlined by a rule that does not lie within this one (the overline of
+    // a neighbouring formula, or of a table cell in another row).
+    const taken = (i: number): boolean => {
+      if (used.has(i)) return true;
+      const o = overlined.get(i);
+      if (o === undefined) return false;
+      const tol = RULE_FIT * (items[i] as PdfTextItem).fontSize;
+      return o.x0 < rule.x0 - tol || o.x1 > rule.x1 + tol;
+    };
     const w = rule.x1 - rule.x0;
     const ry = (rule.y0 + rule.y1) / 2;
     // The local em: the biggest text near the rule that stands over or under it.
     let em = 0;
     for (const i of near(ry - 25, ry + 25)) {
       const v = visible(i);
-      if (used.has(i) || v.x1 <= rule.x0 || v.x0 >= rule.x1) continue;
+      if (taken(i) || v.x1 <= rule.x0 || v.x0 >= rule.x1) continue;
       em = Math.max(em, (items[i] as PdfTextItem).fontSize);
     }
     if (em === 0) continue;
     const reach = em * (RULE_ABOVE_MAX + 0.5);
-    const around = near(ry - em * (RULE_BELOW_MAX + 0.5), ry + reach).filter((i) => !used.has(i));
+    const around = near(ry - em * (RULE_BELOW_MAX + 0.5), ry + reach).filter((i) => !taken(i));
     const lo = rule.x0 - RULE_FIT * em;
     const hi = rule.x1 + RULE_FIT * em;
     const touches = (i: number): boolean => {
@@ -1599,6 +1624,20 @@ function applyRules(items: PdfTextItem[], rules: PdfRule[]): { items: PdfTextIte
     // An item over a bar at least as long as this rule, set right on it (no text between), is that bar's
     // numerator: this rule is the overline of the denominator under it (`\frac{\overline{z}}{\overline{w}}`).
     // A nested fraction's bar has its own numerator between it and the bar over it.
+    const numeratorLine = (r: PdfRule, i: number): boolean => {
+      const ry2 = (r.y0 + r.y1) / 2;
+      const y = (items[i] as PdfTextItem).y;
+      return near(ry2 + RULE_ABOVE_MIN * em, ry2 + RULE_ABOVE_MAX * em).some((j) => {
+        const v = visible(j);
+        return (
+          j !== i &&
+          !taken(j) &&
+          Math.abs((items[j] as PdfTextItem).y - y) <= OVERLINE_BASELINE * em &&
+          v.x1 > r.x0 &&
+          v.x0 < r.x1
+        );
+      });
+    };
     const barBetween = (i: number): boolean => {
       const v = visible(i);
       const y = (items[i] as PdfTextItem).y;
@@ -1608,6 +1647,9 @@ function applyRules(items: PdfTextItem[], rules: PdfRule[]): { items: PdfTextIte
           r !== rule &&
           ry2 > ry &&
           ry2 < y &&
+          // That bar can take the item as its numerator (see overlinedOver), or as a script on its numerator's line;
+          // one too close to it on its own stays this rule's.
+          (y - ry2 > RULE_ABOVE_MIN * em || overlined.has(i) || numeratorLine(r, i)) &&
           r.x0 <= rule.x0 + RULE_SAME_EDGE * em &&
           r.x1 >= rule.x1 - RULE_SAME_EDGE * em &&
           v.x1 > r.x0 &&
@@ -1616,10 +1658,27 @@ function applyRules(items: PdfTextItem[], rules: PdfRule[]): { items: PdfTextIte
         );
       });
     };
+    // A numerator under an overline sits closer to the bar than a plain one: TeX keeps the numerator's depth, not
+    // its baseline, clear of the bar (`\frac{\overline{BD}}{\overline{DC}}` inline). The overline lies within
+    // this bar (or the item would be taken).
+    const overlinedOver = (i: number): boolean => {
+      const o = overlined.get(i);
+      return o !== undefined && (o.y0 + o.y1) / 2 > ry;
+    };
+    // So does the rest of that numerator's line: the sign between two overlined letters (`\overline{x} - \overline{y}`).
+    const besideOverlinedOver = (i: number): boolean => {
+      const y = (items[i] as PdfTextItem).y;
+      return (
+        touches(i) &&
+        around.some(
+          (j) => j !== i && overlinedOver(j) && Math.abs((items[j] as PdfTextItem).y - y) <= 0.05 * em,
+        )
+      );
+    };
     const above = around.filter((i) => {
       const d = (items[i] as PdfTextItem).y - ry;
       return (
-        d > RULE_ABOVE_MIN * em &&
+        (d > RULE_ABOVE_MIN * em || (d > 0 && (overlinedOver(i) || besideOverlinedOver(i)))) &&
         d <= RULE_ABOVE_MAX * em &&
         (touches(i) || (visible(i).x1 > lo && visible(i).x0 < hi)) &&
         !barBetween(i)
@@ -1643,6 +1702,9 @@ function applyRules(items: PdfTextItem[], rules: PdfRule[]): { items: PdfTextIte
       const b = span(below);
       const fits = (s: { x0: number; x1: number }) =>
         s.x0 >= lo && s.x1 <= hi && Math.abs((s.x0 + s.x1) / 2 - (rule.x0 + rule.x1) / 2) <= RULE_CENTRE * em;
+      // A formula fills its bar: the wider of numerator and denominator spans it end to end, gaps and all (an
+      // inference rule spaces its premises a quad apart). A table rule runs past its cells by the column padding.
+      const filled = [a, b].some((s) => s.x0 - rule.x0 <= RULE_FILL * em && rule.x1 - s.x1 <= RULE_FILL * em);
       // Table cells, not a formula: a wide gap inside either side, or another row under the "denominator" at the
       // same distance.
       const cellGap = (list: number[]): boolean => {
@@ -1664,22 +1726,45 @@ function applyRules(items: PdfTextItem[], rules: PdfRule[]): { items: PdfTextIte
         const step = topY - bottomY;
         const nextY = bottomY - step;
         const row = near(nextY - RULE_ROW_LEADING * em, nextY + RULE_ROW_LEADING * em)
-          .filter((j) => !used.has(j))
+          .filter((j) => !taken(j))
           .sort((p, q) => visible(p).x0 - visible(q).x0);
-        const runOn = (j: number): boolean => {
+        // The run of row items around j with no cell gap between them, grown until it stops changing (a run
+        // reaches left one item at a time: `= x + 1` under a fraction set in an align).
+        const runOf = (j: number): { x0: number; x1: number } => {
           let { x0, x1 } = visible(j);
-          for (const k of row) {
-            const v = visible(k);
-            if (v.x0 <= x1 + RULE_CELL_GAP * em && v.x1 >= x0 - RULE_CELL_GAP * em) {
-              x0 = Math.min(x0, v.x0);
-              x1 = Math.max(x1, v.x1);
+          for (let grown = true; grown; ) {
+            grown = false;
+            for (const k of row) {
+              const v = visible(k);
+              if (
+                v.x0 <= x1 + RULE_CELL_GAP * em &&
+                v.x1 >= x0 - RULE_CELL_GAP * em &&
+                (v.x0 < x0 || v.x1 > x1)
+              ) {
+                x0 = Math.min(x0, v.x0);
+                x1 = Math.max(x1, v.x1);
+                grown = true;
+              }
             }
           }
-          return x0 < lo || x1 > hi;
+          return { x0, x1 };
+        };
+        // Under a bar its parts fill, a row is a table's only when it lines up with both parts on one edge of a
+        // column (`@{}l@{}` has no padding to tell the rule from a fraction bar); a formula centres them.
+        const edge = RULE_SAME_EDGE * em;
+        const column = (c: { x0: number; x1: number }): boolean => {
+          const left = Math.abs(a.x0 - b.x0) <= edge && Math.abs(c.x0 - b.x0) <= edge;
+          const right = Math.abs(a.x1 - b.x1) <= edge && Math.abs(c.x1 - b.x1) <= edge;
+          const mid = (s: { x0: number; x1: number }) => (s.x0 + s.x1) / 2;
+          const centred = Math.abs(mid(a) - mid(b)) <= edge && Math.abs(mid(c) - mid(b)) <= edge;
+          // Parts and row as wide as each other line up on both edges and on the centre: a column of cells.
+          return (left && right) || ((left || right) && !centred);
         };
         return row.some((j) => {
           const v = visible(j);
-          if (v.x0 < lo || v.x1 > hi || runOn(j)) return false;
+          if (v.x0 < lo || v.x1 > hi) return false;
+          const run = runOf(j);
+          if (run.x0 < lo || run.x1 > hi || (filled && !column(run))) return false;
           const jy = (items[j] as PdfTextItem).y;
           // Another bar between that row and the denominator, or right under that row, makes it part of a
           // nested or a next fraction.
@@ -1693,10 +1778,69 @@ function applyRules(items: PdfTextItem[], rules: PdfRule[]): { items: PdfTextIte
           );
         });
       };
-      const shape = fits(a) && fits(b) && w <= Math.max(a.x1 - a.x0, b.x1 - b.x0) + RULE_SLACK * em;
-      // A formula fills its bar: the wider of numerator and denominator spans it end to end, gaps and all (an
-      // inference rule spaces its premises a quad apart). A table rule runs past its cells by the column padding.
-      const filled = [a, b].some((s) => s.x0 - rule.x0 <= RULE_FILL * em && rule.x1 - s.x1 <= RULE_FILL * em);
+      // With an overlined part, other text set between the bar and either part (a script-size numerator right on
+      // the bar, under the cell of the row above) means the parts are not this bar's own.
+      const crowded = (): boolean => {
+        if (![...above, ...below].some((i) => overlined.has(i))) return false;
+        const nearest = (list: number[]) =>
+          Math.min(...list.map((i) => Math.abs((items[i] as PdfTextItem).y - ry)));
+        const up = nearest(above);
+        const down = nearest(below);
+        return near(ry - down, ry + up).some((j) => {
+          // A radical sign hangs from its vinculum, below the baseline of what it covers.
+          if (
+            taken(j) ||
+            above.includes(j) ||
+            below.includes(j) ||
+            !touches(j) ||
+            RADICAL.test(items[j]?.str ?? '')
+          )
+            return false;
+          const d = (items[j] as PdfTextItem).y - ry;
+          return (d > 0 && d < up - RULE_CROWD * em) || (d < 0 && -d < down - RULE_CROWD * em);
+        });
+      };
+      // Under a numerator whose overline is about as long as the rule, a plain denominator the rule covers the way
+      // an overline covers its text may be that overline: a column of overlined names (`\overline{RESET}` over
+      // `\overline{CLEAR}`) reads as one. A denominator with an overline of its own between it and the rule is not.
+      const overlineOfBelow = (): boolean => {
+        const long = (o: PdfRule | undefined) => o !== undefined && o.x1 - o.x0 >= OVERLINE_COVER * w;
+        if (!above.some((i) => long(overlined.get(i))) || below.some((i) => overlined.has(i))) return false;
+        const lowest = Math.max(...below.map((i) => ry - (items[i] as PdfTextItem).y));
+        const own = rules.some((r) => {
+          const ry2 = (r.y0 + r.y1) / 2;
+          return (
+            r !== rule &&
+            ry2 < ry &&
+            ry2 > ry - lowest &&
+            Math.abs(r.x0 - rule.x0) <= RULE_SAME_EDGE * em &&
+            Math.abs(r.x1 - rule.x1) <= RULE_SAME_EDGE * em
+          );
+        });
+        return (
+          !own &&
+          lowest >= OVERLINE_BELOW_MIN * em &&
+          lowest <= OVERLINE_BELOW_MAX * em &&
+          b.x1 - b.x0 >= OVERLINE_COVER * w &&
+          b.x0 - rule.x0 <= OVERLINE_OVERHANG * em &&
+          rule.x1 - b.x1 <= OVERLINE_OVERHANG * em
+        );
+      };
+      // With an overlined part, a part that runs words together like a sentence is a line of text, and the rule
+      // under the line above it an underline (`\uline{...}` over `with $\overline{\lim}$`).
+      const prose = (): boolean =>
+        [...above, ...below].some((i) => overlined.has(i)) &&
+        [...above, ...below].some((i) => {
+          const it = items[i] as PdfTextItem;
+          return !it.mathItalic && PROSE.test(it.str);
+        });
+      const shape =
+        fits(a) &&
+        fits(b) &&
+        w <= Math.max(a.x1 - a.x0, b.x1 - b.x0) + RULE_SLACK * em &&
+        !crowded() &&
+        !overlineOfBelow() &&
+        !prose();
       const table = shape && ((!filled && (cellGap(above) || cellGap(below))) || tableRow());
       // A header rule over table rows is neither a fraction bar nor an overline of the row under it.
       if (table) continue;
@@ -1736,6 +1880,29 @@ function applyRules(items: PdfTextItem[], rules: PdfRule[]): { items: PdfTextIte
           }
           return str;
         };
+        // A line under the denominator's line that sits on a bar of its own is that bar's numerator (the next row of
+        // a formula sheet): it stays out of this denominator.
+        const denominatorTop = Math.max(...below.map((i) => (items[i] as PdfTextItem).y));
+        const onBarBelow = (i: number): boolean => {
+          const y = (items[i] as PdfTextItem).y;
+          const v = visible(i);
+          return rules.some((r) => {
+            const ry2 = (r.y0 + r.y1) / 2;
+            return (
+              r !== rule &&
+              ry2 < y &&
+              y - ry2 <= RULE_ABOVE_MAX * em &&
+              y - ry2 < ry - y &&
+              v.x1 > r.x0 &&
+              v.x0 < r.x1
+            );
+          });
+        };
+        const denominator = below.filter(
+          (i) => !(denominatorTop - (items[i] as PdfTextItem).y > OVERLINE_BASELINE * em && onBarBelow(i)),
+        );
+        // What is left must still be centred under the bar, or the rows are not told apart: leave the bar alone.
+        if (denominator.length < below.length && !fits(span(denominator))) continue;
         const top = items[above[0] as number] as PdfTextItem;
         const beside = around.find((i) => {
           if (above.includes(i) || below.includes(i)) return false;
@@ -1748,15 +1915,16 @@ function applyRules(items: PdfTextItem[], rules: PdfRule[]): { items: PdfTextIte
         const y = beside === undefined ? ry - 0.25 * em : (items[beside] as PdfTextItem).y;
         out[above[0] as number] = {
           ...top,
-          str: `${fractionPart(join(above))}/${fractionPart(join(below))}`,
+          str: `${fractionPart(join(above))}/${fractionPart(join(denominator))}`,
           x: rule.x0,
           y,
           width: w,
           fontSize: em,
           eol: false,
         };
-        for (const i of [...above.slice(1), ...below]) out[i] = { ...(items[i] as PdfTextItem), str: '' };
-        for (const i of [...above, ...below]) {
+        for (const i of [...above.slice(1), ...denominator])
+          out[i] = { ...(items[i] as PdfTextItem), str: '' };
+        for (const i of [...above, ...denominator]) {
           used.add(i);
           stackedParts.add(i);
           split.delete(i);
@@ -1769,14 +1937,35 @@ function applyRules(items: PdfTextItem[], rules: PdfRule[]): { items: PdfTextIte
     // ---- overline
     // A stacked fraction sitting in the numerator band means this bar belongs to a fraction nested over the text
     // below it, not to an overline. Nested fractions are not composed; the text is left as it reads.
+    // Its denominator sits right on this bar (a fraction on the line above is further off).
     const overStacked = near(ry, ry + reach).some((i) => {
       if (!stackedParts.has(i)) return false;
       const d = (items[i] as PdfTextItem).y - ry;
-      return d > RULE_ABOVE_MIN * em && d <= RULE_ABOVE_MAX * em && touches(i);
+      return d > RULE_ABOVE_MIN * em && d <= RULE_NESTED_MAX * em && touches(i);
     });
     if (overStacked) continue;
+    // Text over another bar as long as this rule, set right above it (a numerator over the fraction bar on the
+    // overline of its denominator: `\frac{\overline{BC}}{\overline{EF}}`), stands on that bar, not on this rule.
+    const onBar = (i: number): boolean => {
+      const y = (items[i] as PdfTextItem).y;
+      const v = visible(i);
+      return rules.some((r) => {
+        const ry2 = (r.y0 + r.y1) / 2;
+        return (
+          r !== rule &&
+          ry2 > ry &&
+          ry2 < y &&
+          Math.abs(r.x0 - rule.x0) <= RULE_SAME_EDGE * em &&
+          Math.abs(r.x1 - rule.x1) <= RULE_SAME_EDGE * em &&
+          r.x0 < v.x1 &&
+          r.x1 > v.x0
+        );
+      });
+    };
     const textAbove = (reachEm: number): boolean =>
-      near(ry - 0.05 * em, ry + reachEm * em).some((i) => !used.has(i) && touches(i));
+      near(ry - 0.05 * em, ry + reachEm * em).some(
+        (i) => !used.has(i) && !overlined.has(i) && touches(i) && !onBar(i),
+      );
     if (textAbove(UNDERLINE_REACH)) continue;
     // A run is plain text when it has letters and nothing of a formula: no glyph in a math face and no math
     // symbol. `\mathrm{span}(v)` and `\operatorname{conv}(S)` set their names in the text face, so one math
@@ -1805,8 +1994,91 @@ function applyRules(items: PdfTextItem[], rules: PdfRule[]): { items: PdfTextIte
     if (boxes.length === 0) continue;
     const ys = boxes.map((bx) => (items[bx.item] as PdfTextItem).y);
     if (Math.max(...ys) - Math.min(...ys) > OVERLINE_BASELINE * em) continue;
-    if (textAbove(UNDERLINE_DESCENDER_REACH) && boxes.length > OVERLINE_SHORT_RUN && isPlainText(boxes))
-      continue;
+    // Under a line set this close above, a long plain-text run is overlined only when the rule sits further from
+    // that line than an underline under descenders does, does not span words of that line (an underline runs from
+    // the start of one word to the end of another), and covers whole words of its own: character places inside an
+    // item are estimates, and a run that cuts a word is a misplaced one (`\overline{\mathsf{ENABLE}}` is kept).
+    // A line of text above keeps counting after another bar overlined a word of it.
+    const above45 = near(ry - 0.05 * em, ry + UNDERLINE_DESCENDER_REACH * em).filter(
+      (i) => !used.has(i) && (!overlined.has(i) || PROSE.test((items[i] as PdfTextItem).str)) && touches(i),
+    );
+    const wordsAbove = (): boolean => {
+      const starts: number[] = [];
+      const ends: number[] = [];
+      for (const i of above45) {
+        const it = items[i] as PdfTextItem;
+        const chars = Array.from(it.str);
+        chars.forEach((c, k) => {
+          if (c.trim() === '') return;
+          if (k === 0 || (chars[k - 1] as string).trim() === '') starts.push(it.x + k * pc(i));
+          if (k === chars.length - 1 || (chars[k + 1] as string).trim() === '')
+            ends.push(it.x + (k + 1) * pc(i));
+        });
+      }
+      const tol = UNDERLINE_WORD_EDGE * em;
+      return (
+        starts.some((x) => Math.abs(x - rule.x0) <= tol) && ends.some((x) => Math.abs(x - rule.x1) <= tol)
+      );
+    };
+    const wholeWords = (): boolean => {
+      const sorted = boxes.slice().sort((p, q) => p.x0 - q.x0);
+      const edge = (bx: CharBox, step: number): boolean => {
+        const c = Array.from((items[bx.item] as PdfTextItem).str)[bx.index + step];
+        return c === undefined || c.trim() === '' || !LETTER.test(c);
+      };
+      return edge(sorted[0] as CharBox, -1) && edge(sorted[sorted.length - 1] as CharBox, 1);
+    };
+    // Two words of one item under the rule are a line of prose, even with an inline formula's glyph in the run
+    // (`small text under it with $\overline{z}$` under an underlined title).
+    const proseRun = (): boolean =>
+      [...new Set(boxes.map((bx) => bx.item))].some((i) => {
+        const idx = boxes.filter((bx) => bx.item === i).map((bx) => bx.index);
+        const covered = Array.from((items[i] as PdfTextItem).str).slice(
+          Math.min(...idx),
+          Math.max(...idx) + 1,
+        );
+        return PROSE.test(covered.join(''));
+      });
+    // A run that cuts words inside one item under a bar as long as one word of it is that word, misplaced: the
+    // item's characters are given equal widths, so a capitalised name after lower-case text is placed too far
+    // left (`as i\overline{n RESET}` is `as in \overline{RESET}`). All but one of the word's characters are in the run,
+    // no other word has as many, and the word's estimated width is the bar's, give or take `OVERLINE_SNAP_WIDTH`.
+    const misplacedWord = (): CharBox[] | undefined => {
+      const i = (boxes[0] as CharBox).item;
+      if (boxes.some((bx) => bx.item !== i)) return undefined;
+      const it = items[i] as PdfTextItem;
+      const chars = Array.from(it.str);
+      const words: [number, number][] = [];
+      chars.forEach((c, k) => {
+        if (!wordEdge.test(c)) return;
+        const lastWord = words[words.length - 1];
+        if (lastWord !== undefined && lastWord[1] === k - 1) lastWord[1] = k;
+        else words.push([k, k]);
+      });
+      const count = ([a, b]: [number, number]) => boxes.filter((bx) => bx.index >= a && bx.index <= b).length;
+      const ranked = words.map((wd) => ({ wd, n: count(wd) })).sort((p, q) => q.n - p.n);
+      const best = ranked[0];
+      if (best === undefined || (ranked[1] !== undefined && ranked[1].n === best.n)) return undefined;
+      const [a, b] = best.wd;
+      const len = b - a + 1;
+      const step = pc(i);
+      if (len < 2 || !CAPITAL.test(chars[a] as string) || best.n < len - 1) return undefined;
+      if (Math.abs((len * step) / w - 1) > OVERLINE_SNAP_WIDTH) return undefined;
+      return chars
+        .slice(a, b + 1)
+        .map((_, k) => ({ item: i, index: a + k, x0: it.x + (a + k) * step, x1: it.x + (a + k + 1) * step }));
+    };
+    let snapped = false;
+    if (above45.length > 0 && boxes.length > OVERLINE_SHORT_RUN && (isPlainText(boxes) || proseRun())) {
+      const gap = Math.min(...above45.map((i) => (items[i] as PdfTextItem).y - ry));
+      if (gap <= UNDERLINE_DESCENDER_SURE * em || wordsAbove()) continue;
+      if (!wholeWords()) {
+        const word = misplacedWord();
+        if (word === undefined) continue;
+        boxes.splice(0, boxes.length, ...word);
+        snapped = true;
+      }
+    }
     boxes.sort((p, q) => p.x0 - q.x0);
     const first = boxes[0] as CharBox;
     const last = boxes[boxes.length - 1] as CharBox;
@@ -1818,8 +2090,12 @@ function applyRules(items: PdfTextItem[], rules: PdfRule[]): { items: PdfTextIte
       if (e > s) covered += e - s;
       edge = Math.max(edge, e);
     }
-    if (covered < OVERLINE_COVER * w) continue;
-    if (first.x0 - rule.x0 > OVERLINE_OVERHANG * em || rule.x1 - last.x1 > OVERLINE_OVERHANG * em) continue;
+    if (!snapped && covered < OVERLINE_COVER * w) continue;
+    if (
+      !snapped &&
+      (first.x0 - rule.x0 > OVERLINE_OVERHANG * em || rule.x1 - last.x1 > OVERLINE_OVERHANG * em)
+    )
+      continue;
     if (w > OVERLINE_MAX_EM * em) continue;
     // Rewrite the covered characters of each item: split it, the covered run becomes \overline{…}.
     const perItem = new Map<number, number[]>();
@@ -1850,7 +2126,7 @@ function applyRules(items: PdfTextItem[], rules: PdfRule[]): { items: PdfTextIte
         pieces.push(piece(hi2 + 1, chars.length, chars.slice(hi2 + 1).join(''), it.eol));
       out[i] = pieces[0] as PdfTextItem;
       split.set(i, pieces);
-      overlined.add(i);
+      overlined.set(i, rule);
     });
   }
   return { items: split.size > 0 ? out.flatMap((it, i) => split.get(i) ?? [it]) : out, stacked };
