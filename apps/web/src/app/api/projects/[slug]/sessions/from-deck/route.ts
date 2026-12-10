@@ -38,6 +38,9 @@ export async function POST(req: Request, ctx: { params: Promise<{ slug: string }
   if (project.kind !== 'course') return json({ error: 'Sessions belong to courses.' }, 400);
   const kind = SESSION_KINDS.find((k) => k === req.headers.get('x-upload-kind'));
   if (!kind) return json({ error: 'Unknown session kind' }, 400);
+  // Raw body only: a multipart body would be buffered whole by req.formData() and a chunked one skips the size check.
+  if ((req.headers.get('content-type') ?? '').toLowerCase().startsWith('multipart/'))
+    return json({ error: 'Send the file as the raw request body.' }, 415);
   const read = await readDeckUpload(req);
   if (read instanceof Response) return read;
   const { name, spool } = read;

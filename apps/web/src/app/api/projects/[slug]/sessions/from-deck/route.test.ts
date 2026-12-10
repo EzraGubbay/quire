@@ -87,6 +87,16 @@ describe('POST /api/projects/:slug/sessions/from-deck', () => {
     expect(h.createSession).not.toHaveBeenCalled();
   });
 
+  it('refuses a multipart body with 415 before reading it', async () => {
+    const res = await post('Lecture 7.pdf', {
+      'x-upload-kind': 'lecture',
+      'content-type': 'multipart/form-data; boundary=x',
+    });
+    expect(res.status).toBe(415);
+    expect(h.createSession).not.toHaveBeenCalled();
+    expect(h.createDeckDocument).not.toHaveBeenCalled();
+  });
+
   it('rejects a bad extension before creating a session', async () => {
     const res = await post('notes.txt');
     expect(res.status).toBe(400);
