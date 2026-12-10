@@ -45,7 +45,8 @@ describe('POST /api/projects/:slug/documents/upload', () => {
       expect.objectContaining({ fileName: 'deck.pptx', folderId: FOLDER, title: 'My deck' }),
     );
     expect(h.after).toHaveBeenCalledTimes(1);
-    await (h.after.mock.calls[0]?.[0] as () => Promise<unknown>)();
+    const task = h.after.mock.calls[0]?.[0] as () => Promise<unknown>;
+    await task();
     expect(h.indexOwner).toHaveBeenCalledWith('p1', 'document', 'd1');
     expect(revalidatePath).toHaveBeenCalledWith('/c/algo/documents');
   });

@@ -7,18 +7,13 @@ import type { LemidaFileStatus, LemidaKind } from '@quire/shared';
 import { and, eq, sql } from 'drizzle-orm';
 import { after } from 'next/server';
 import { findDuplicate } from '@/core/intake/dedupe';
+import { ingest } from '@/core/intake/ingest';
 import { db } from '@/db/client';
 import { assignments, documents, type Folder, type LemidaFile, lemidaFiles, type Project } from '@/db/schema';
-import { indexOwner } from '@/lib/ai/index';
-import {
-  builtinFolder,
-  createDeckDocument,
-  createFolder,
-  deleteDocument,
-  listFolders,
-} from '@/lib/documents';
+import { builtinFolder, createFolder, deleteDocument, listFolders } from '@/lib/documents';
 import { sha256 } from '@/lib/files';
 import { createAssignment, nextAssignmentNumber, updateAssignment } from '@/lib/homework';
+import { intakeDeps } from '@/lib/intake';
 import { notifyFilesAdded } from '@/lib/mobile/push/triggers';
 import { attachDocumentToSession, createSession, listSessions } from '@/lib/sessions';
 import { classifyLemidaFile, cleanTitle, homeworkNumber, parseDueDate } from './classify';
@@ -44,15 +39,6 @@ export interface ImportResult {
   duplicate: boolean;
   /** The failure reason when status is 'error'. */
   error: string | null;
-}
-
-/** Schedule background indexing, tolerating being called outside a request (e.g. a test). */
-function indexLater(projectId: string, id: string): void {
-  try {
-    after(() => indexOwner(projectId, 'document', id).catch(() => {}));
-  } catch {
-    // No request context (unit test); skip indexing.
-  }
 }
 
 async function ensureFolder(projectId: string, name: string): Promise<Folder> {
@@ -135,6 +121,32 @@ export async function importLemidaFile(
 
   // 3. Place it.
   const placement: ImportResult['placement'] = {};
+  // Every placement goes through core ingest(); indexing is deferred (skipped outside a request, e.g. a test) and
+  // Lemida never revalidated pages.
+  const intake = intakeDeps({
+    defer: (task) => {
+      try {
+        after(() => task().catch(() => {}));
+      } catch {
+        // No request context (unit test); skip indexing.
+      }
+    },
+    revalidate: () => {},
+  });
+  const place = async (input: { folderId: string | null; sessionId?: string | null; title: string }) => {
+    const result = await ingest(
+      {
+        projectId: project.id,
+        folderId: input.folderId,
+        sessionId: input.sessionId,
+        onDuplicate: 'create',
+        file: { kind: 'deck', fileName: meta.fileName, data, hash, title: input.title },
+      },
+      intake,
+    );
+    if (result.section !== 'documents') throw new Error('unexpected ingest result');
+    return result.document;
+  };
   let status: LemidaFileStatus = 'imported';
   const title = cls.title ?? cleanTitle(meta.fileName);
   let createdDocId: string | undefined;
@@ -142,24 +154,17 @@ export async function importLemidaFile(
   try {
     if (cls.kind === 'lecture' || cls.kind === 'recitation') {
       const session = await findOrCreateSession(project.id, cls.kind, cls.number, cls.title);
-      const doc = await createDeckDocument(project.id, {
-        fileName: meta.fileName,
-        data,
+      const doc = await place({
+        folderId: null,
         sessionId: session?.id ?? null,
         title: cleanTitle(meta.fileName),
       });
       createdDocId = doc.id;
       if (session) placement.sessionId = session.id;
       placement.documentId = doc.id;
-      if (doc.filePath) indexLater(project.id, doc.id);
     } else if (cls.kind === 'homework') {
       const folder = await ensureFolder(project.id, 'Homework');
-      const doc = await createDeckDocument(project.id, {
-        fileName: meta.fileName,
-        data,
-        folderId: folder.id,
-        title,
-      });
+      const doc = await place({ folderId: folder.id, title });
       createdDocId = doc.id;
       const number = homeworkNumber(meta.fileName) ?? (await nextAssignmentNumber(project.id));
       const assignment = await findOrCreateAssignment(project.id, number, title);
@@ -170,27 +175,19 @@ export async function importLemidaFile(
       });
       placement.assignmentId = assignment.id;
       placement.documentId = doc.id;
-      if (doc.filePath) indexLater(project.id, doc.id);
     } else if (cls.kind === 'exam') {
       const folder =
         (await builtinFolder(project.id, 'practice_exams')) ??
         (await ensureFolder(project.id, 'Practice Exams'));
-      const doc = await createDeckDocument(project.id, {
-        fileName: meta.fileName,
-        data,
-        folderId: folder.id,
-        title,
-      });
+      const doc = await place({ folderId: folder.id, title });
       createdDocId = doc.id;
       placement.documentId = doc.id;
-      if (doc.filePath) indexLater(project.id, doc.id);
     } else {
       // book / other / unknown → Documents (a "Course material" folder for book, root otherwise).
       const folderId = cls.kind === 'book' ? (await ensureFolder(project.id, 'Course material')).id : null;
-      const doc = await createDeckDocument(project.id, { fileName: meta.fileName, data, folderId, title });
+      const doc = await place({ folderId, title });
       createdDocId = doc.id;
       placement.documentId = doc.id;
-      if (doc.filePath) indexLater(project.id, doc.id);
       if (cls.kind === 'unknown') status = 'needs_review';
     }
   } catch (err) {
