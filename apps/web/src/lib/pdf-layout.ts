@@ -1546,9 +1546,12 @@ function applyRules(items: PdfTextItem[], rules: PdfRule[]): { items: PdfTextIte
   if (rules.length === 0 || items.length === 0) return { items, stacked: 0 };
   const bucket = (y: number) => Math.floor(y / 4);
   const byHeight = new Map<number, number[]>();
+  // Code is never part of a fraction or an overline (a rule between two code lines, or a box drawn round a
+  // listing), but it is text: it still sets the local em and makes a rule under it an underline.
+  const code = new Set<number>();
   items.forEach((it, i) => {
-    // Code is never a fraction or an overline (a rule between two code lines, or a box drawn round a listing).
-    if (it.rtl || isCodeRun(it) || it.str.trim() === '') return;
+    if (it.rtl || it.str.trim() === '') return;
+    if (isCodeRun(it)) code.add(i);
     const k = bucket(it.y);
     const list = byHeight.get(k);
     if (list) list.push(i);
@@ -1614,7 +1617,9 @@ function applyRules(items: PdfTextItem[], rules: PdfRule[]): { items: PdfTextIte
     const em = Math.max(emAbove, emBelow);
     if (em === 0) continue;
     const reach = em * (RULE_ABOVE_MAX + 0.5);
-    const around = near(ry - em * (RULE_BELOW_MAX + 0.5), ry + reach).filter((i) => !used.has(i));
+    const around = near(ry - em * (RULE_BELOW_MAX + 0.5), ry + reach).filter(
+      (i) => !used.has(i) && !code.has(i),
+    );
     const lo = rule.x0 - RULE_FIT * em;
     const hi = rule.x1 + RULE_FIT * em;
     const touches = (i: number): boolean => {

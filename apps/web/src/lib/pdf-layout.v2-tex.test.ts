@@ -54,3 +54,16 @@ describe('layout v2 on real TeX: glyphs from small subset fonts are not code (#2
     ]);
   });
 });
+
+describe('layout v2 on real TeX: a rule under code is an underline (#282)', () => {
+  it('never overlines the plain line under underlined monospace text', () => {
+    expect(lines('b3-underlined-code')).toEqual([
+      'See example.com/abcde for it',
+      'abcdefghijklmnopqrstuvwxyz is the line under the underlined link.',
+      'See example.com/abcde for the details of it',
+      'The proof of the statement is by induction on the number of terms.',
+      'Run make deploy to ship it and then',
+      'wait for the pipeline to finish before you merge anything else.',
+    ]);
+  });
+});

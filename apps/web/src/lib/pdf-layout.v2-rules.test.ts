@@ -254,6 +254,14 @@ describe('layout v2: rules that are not fractions or overlines (#282)', () => {
     expect(v2(over, [rule(72, 132, 708)]).text).toBe('int main()');
   });
 
+  it('reads a rule just under a code run as its underline, not an overline of the line below', () => {
+    const code = { ...make('make deploy', 72, 712, { eol: true }), width: 66, mono: true };
+    const below = make('abcdefghijklmnopqrstu', 72, 700, { eol: true });
+    expect(v2([code, below], [{ x0: 72, x1: 138, y0: 710.6, y1: 711 }]).text).toBe(
+      'make deploy\nabcdefghijklmnopqrstu',
+    );
+  });
+
   describe('a monospace-flagged run that is not code still makes a fraction', () => {
     // `abc` over `def` on a 3-glyph bar is code at 0.6 em a glyph; each variant fails one part of the code test.
     const mono = (str: string, y: number, advance: number) => ({
