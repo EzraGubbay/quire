@@ -6,7 +6,6 @@ import { after } from 'next/server';
 import { z } from 'zod';
 import type { Note } from '@/db/schema';
 import { indexOwner, removeOwner } from '@/lib/ai/index';
-import { BudgetError } from '@/lib/ai/ledger';
 import {
   estimateSynthesis,
   runSynthesis,
@@ -28,6 +27,7 @@ import {
 } from '@/lib/notes';
 import { getProjectBySlug, projectBase } from '@/lib/projects';
 import { requireSession } from '@/lib/require-session';
+import { actionErrorText } from '@/lib/user-error';
 
 async function projectOr404(slug: string) {
   const project = await getProjectBySlug(slug);
@@ -201,7 +201,7 @@ export async function synthesizeAction(
   try {
     target = await startSynthesis(project.id, rawNoteId, clean);
   } catch (err) {
-    return { error: err instanceof BudgetError ? err.message : (err as Error).message };
+    return { error: actionErrorText(err, 'synthesis', 'Could not start the synthesis. Try again.') };
   }
   after(() => runSynthesis(project.id, target.id));
   revalidatePath(`${projectBase(project)}/notes`);
@@ -219,7 +219,7 @@ export async function retrySynthesisAction(slug: string, noteId: string): Promis
     const { assertBudget } = await import('@/lib/ai/ledger');
     await assertBudget(est.costUsd);
   } catch (err) {
-    return { error: (err as Error).message };
+    return { error: actionErrorText(err, 'synthesis-retry', 'Could not retry the synthesis. Try again.') };
   }
   await updateNote(project.id, noteId, { status: 'generating', error: null });
   after(() => runSynthesis(project.id, noteId));

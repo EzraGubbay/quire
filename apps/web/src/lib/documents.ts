@@ -1,11 +1,14 @@
+import { openAsBlob } from 'node:fs';
 import type { BuiltinFolder, FolderScope } from '@quire/shared';
 import { and, asc, desc, eq, sql } from 'drizzle-orm';
 import { enqueueExtraction } from '@/core/extraction/enqueue';
+import type { SpooledFile } from '@/core/intake/ingest';
 import { documentTitle } from '@/core/intake/title';
 import { db } from '@/db/client';
 import { type Document, documentPages, documents, type Folder, folders, notes, projects } from '@/db/schema';
 import { ConvertUnavailable, officeToPdf } from './convert';
-import { removeStoredFile, sha256, storeFile } from './files';
+import { DocumentNotFoundError } from './document-not-found-error';
+import { filePath, removeStoredFile, sha256, storeFile, storeSpooledFile } from './files';
 import { extractPdf } from './pdf';
 import { PdfReadError } from './pdf-read-error';
 
@@ -161,13 +164,16 @@ export async function createPdfDocument(projectId: string, upload: PdfUpload): P
   return stored;
 }
 
-export interface DeckUpload {
+export type DeckUpload = {
   fileName: string;
-  data: Uint8Array;
   sessionId?: string | null;
   folderId?: string | null;
   title?: string;
-}
+} & (
+  | { data: Uint8Array; spool?: undefined }
+  /** A non-PDF body already on disk (renamed into storage, streamed to conversion): never held in memory. */
+  | { data?: undefined; spool: SpooledFile }
+);
 
 const isPdfName = (name: string) => /\.pdf$/i.test(name);
 
@@ -178,6 +184,7 @@ const isPdfName = (name: string) => /\.pdf$/i.test(name);
  */
 export async function createDeckDocument(projectId: string, upload: DeckUpload): Promise<Document> {
   if (isPdfName(upload.fileName)) {
+    if (!upload.data) throw new Error('A PDF deck needs its bytes in memory');
     const doc = await createPdfDocument(projectId, {
       fileName: upload.fileName,
       data: upload.data,
@@ -198,25 +205,32 @@ export async function createDeckDocument(projectId: string, upload: DeckUpload):
       kind: 'pdf',
       title: documentTitle({ explicit: upload.title, fileName: upload.fileName }),
       originalName: upload.fileName,
-      fileSize: upload.data.byteLength,
+      fileSize: upload.data ? upload.data.byteLength : upload.spool.size,
     })
     .returning();
   if (!row) throw new Error('insert returned no row');
   const ext = upload.fileName.split('.').pop()?.toLowerCase() || 'pptx';
-  const originalPath = await storeFile(projectId, `${row.id}.original`, ext, upload.data);
+  const originalPath = upload.data
+    ? await storeFile(projectId, `${row.id}.original`, ext, upload.data)
+    : await storeSpooledFile(projectId, `${row.id}.original`, ext, upload.spool.path);
   await db
     .update(documents)
-    .set({ originalPath, contentHash: sha256(upload.data) })
+    .set({ originalPath, contentHash: upload.data ? sha256(upload.data) : upload.spool.hash })
     .where(eq(documents.id, row.id));
   try {
-    const pdf = await officeToPdf(upload.data, upload.fileName);
+    // From disk when spooled: Gotenberg gets a file-backed Blob rather than the whole deck as a Buffer (streamed,
+    // so memory stays well below the deck size).
+    const pdf = await officeToPdf(upload.data ?? (await openAsBlob(filePath(originalPath))), upload.fileName);
     await attachPdf(projectId, row.id, pdf);
     return { ...row, originalPath, filePath: `${projectId}/${row.id}.pdf` };
   } catch (err) {
+    // The stored text is shown to the user: only the deliberate not-configured message is specific, the cause is
+    // always logged (unreachable, timeout and redirect all surface as ConvertUnavailable).
+    console.error('[documents] deck conversion failed:', err);
     const message =
       err instanceof ConvertUnavailable
         ? 'No conversion service: export the deck to PDF from PowerPoint and add it as the rendering.'
-        : `Conversion failed: ${(err as Error).message}`;
+        : 'Conversion failed. Export the deck to PDF from PowerPoint and add it as the rendering, or try again.';
     await db.update(documents).set({ conversionError: message }).where(eq(documents.id, row.id));
     return { ...row, originalPath, conversionError: message };
   }
@@ -249,8 +263,13 @@ export async function createPaperStub(
 /** Stores a PDF for an existing stub and extracts its text. Keeps the metadata already on the row. */
 export async function attachPdf(projectId: string, id: string, data: Uint8Array): Promise<void> {
   const doc = await getDocument(projectId, id);
-  if (!doc || doc.kind !== 'pdf') throw new Error('document not found');
-  const extracted = await extractPdf(data);
+  if (!doc || doc.kind !== 'pdf') throw new DocumentNotFoundError();
+  let extracted: Awaited<ReturnType<typeof extractPdf>>;
+  try {
+    extracted = await extractPdf(data);
+  } catch (err) {
+    throw new PdfReadError((err as Error).message, { cause: err });
+  }
   const rel = await storeFile(projectId, id, 'pdf', data);
   await db.delete(documentPages).where(eq(documentPages.documentId, id));
   if (extracted.pages.length > 0) {

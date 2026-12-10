@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { PdfReadError } from '@/lib/pdf-read-error';
 
 const h = vi.hoisted(() => ({
   createSession: vi.fn(),
@@ -151,5 +152,37 @@ describe('research projects have no sessions', () => {
     expect(await drop('Lecture 3.pdf')).toEqual({ error: 'Sessions belong to courses.' });
     expect(h.createSession).not.toHaveBeenCalled();
     expect(h.createDeckDocument).not.toHaveBeenCalled();
+  });
+});
+
+describe('dropSessionFilesAction deck failures', () => {
+  beforeEach(async () => {
+    const { getProjectBySlug } = await import('@/lib/projects');
+    vi.mocked(getProjectBySlug).mockResolvedValue({ id: 'p1', slug: 'algo', kind: 'course' } as never);
+  });
+
+  it('shows generic text and logs the cause when the deck create throws', async () => {
+    const cause = new Error("ENOSPC: no space left, open '/data/files/x'");
+    h.createDeckDocument.mockRejectedValue(cause);
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const res = await drop('Lecture 5.pdf');
+    expect(res.error).toBe('Lecture 5.pdf: Could not save that file. Try again.');
+    expect(res.error).not.toMatch(/ENOSPC/);
+    expect(log).toHaveBeenCalledWith('[intake] deck create failed:', cause);
+    log.mockRestore();
+  });
+
+  it('keeps a PdfReadError as read-error text and does not log it', async () => {
+    h.createDeckDocument.mockRejectedValue(new PdfReadError('Invalid PDF structure.'));
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const res = await drop('broken.pdf');
+    expect(res.error).toBe('Could not read broken.pdf: Invalid PDF structure.');
+    expect(log).not.toHaveBeenCalled();
+    log.mockRestore();
+  });
+
+  it('keeps deliberate validation text', async () => {
+    const res = await drop('notes.txt');
+    expect(res.error).toBe('notes.txt: only PDF, PPTX, KEY or ODP files are accepted.');
   });
 });

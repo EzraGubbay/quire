@@ -3,6 +3,7 @@ import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { PdfReadError } from '@/lib/pdf-read-error';
 
 const tmp = await mkdtemp(path.join(os.tmpdir(), 'quire-upload-route-'));
 process.env.FILES_DIR = tmp; // lib/files.ts reads it at module load
@@ -84,11 +85,25 @@ describe('POST /api/projects/:slug/documents/upload', () => {
     expect(h.after).not.toHaveBeenCalled();
   });
 
-  it('answers 422 with the unreadable-file text', async () => {
-    h.createDeckDocument.mockRejectedValue(new Error('bad file'));
+  it('answers 422 with generic text and logs the cause', async () => {
+    const cause = new Error('bad file');
+    h.createDeckDocument.mockRejectedValue(cause);
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
     const res = await post();
     expect(res.status).toBe(422);
-    expect(await res.json()).toEqual({ error: 'Could not read deck.pptx: bad file' });
+    expect(await res.json()).toEqual({ error: 'deck.pptx: Could not save that file. Try again.' });
+    expect(log).toHaveBeenCalledWith('[intake] deck create failed:', cause);
+    log.mockRestore();
+  });
+
+  it('422 keeps a PdfReadError as read-error text and does not log it', async () => {
+    h.createDeckDocument.mockRejectedValue(new PdfReadError('Invalid PDF structure.'));
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const res = await post({}, 'broken.pdf');
+    expect(res.status).toBe(422);
+    expect(await res.json()).toEqual({ error: 'Could not read broken.pdf: Invalid PDF structure.' });
+    expect(log).not.toHaveBeenCalled();
+    log.mockRestore();
   });
 
   it('round-trips a unicode file name', async () => {
@@ -97,11 +112,18 @@ describe('POST /api/projects/:slug/documents/upload', () => {
     expect(h.createDeckDocument.mock.calls[0]?.[1]).toMatchObject({ fileName: 'הרצאה 1 – déck.pdf' });
   });
 
-  it('hands the spooled bytes to ingest', async () => {
-    await post();
+  it('hands a pdf to ingest as bytes (parsing needs them in memory)', async () => {
+    await post({}, 'deck.pdf');
     expect(Array.from((h.createDeckDocument.mock.calls[0]?.[1]?.data ?? []) as Uint8Array)).toEqual([
       1, 2, 3,
     ]);
+  });
+
+  it('hands an office deck to ingest as the spool file, not bytes', async () => {
+    await post();
+    const upload = h.createDeckDocument.mock.calls[0]?.[1];
+    expect(upload.data).toBeUndefined();
+    expect(upload.spool).toMatchObject({ size: 3 });
   });
 
   it('rejects a bad extension with 400 before reading the body', async () => {
@@ -192,6 +214,7 @@ describe('POST /api/projects/:slug/documents/upload', () => {
     await post();
     expect(await incoming()).toEqual([]);
     h.createDeckDocument.mockRejectedValue(new Error('bad file'));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
     expect((await post()).status).toBe(422);
     expect(await incoming()).toEqual([]);
   });

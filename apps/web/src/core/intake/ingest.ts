@@ -19,6 +19,7 @@ export type IngestFile =
       kind: 'pdf';
       fileName: string;
       data: Uint8Array;
+      spool?: undefined;
       /** The sha256 of `data` when the caller already has it. */
       hash?: string;
       title?: string;
@@ -27,7 +28,16 @@ export type IngestFile =
       doi?: string | null;
       meta?: PdfUpload['meta'];
     }
-  | { kind: 'deck'; fileName: string; data: Uint8Array; hash?: string; title?: string } // pdf/pptx/key/odp
+  // pdf/pptx/key/odp. A non-PDF deck may arrive as a spool file (renamed into storage, streamed to conversion).
+  | {
+      kind: 'deck';
+      fileName: string;
+      hash?: string;
+      title?: string;
+      data: Uint8Array;
+      spool?: undefined;
+    }
+  | { kind: 'deck'; fileName: string; title?: string; data?: undefined; hash?: undefined; spool: SpooledFile }
   | { kind: 'markdown'; title: string; body: string } // a Markdown document
   | { kind: 'note'; title: string; body: string };
 
@@ -127,7 +137,7 @@ export async function ingest(req: IngestRequest, deps: IngestDeps): Promise<Inge
   const fileName =
     file.kind === 'pdf' && !/\.pdf$/i.test(file.fileName) ? `${file.fileName}.pdf` : file.fileName;
   if (dedupe) {
-    const hash = file.hash ?? sha256(file.data);
+    const hash = file.spool ? file.spool.hash : (file.hash ?? sha256(file.data));
     const existing = await deps.findDuplicate(projectId, hash);
     if (existing) return { status: 'duplicate', section: 'documents', document: existing };
   }
@@ -151,7 +161,7 @@ export async function ingest(req: IngestRequest, deps: IngestDeps): Promise<Inge
     document = await createOrThrow(() =>
       deps.createDeck(projectId, {
         fileName,
-        data: file.data,
+        ...(file.spool ? { spool: file.spool } : { data: file.data }),
         folderId,
         sessionId: req.sessionId ?? null,
         ...(file.title ? { title: file.title } : {}),

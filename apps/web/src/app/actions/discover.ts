@@ -9,6 +9,7 @@ import { downloadPdf } from '@/lib/ingest';
 import { getProjectBySlug, projectBase } from '@/lib/projects';
 import { requireSession } from '@/lib/require-session';
 import { createSource } from '@/lib/sources';
+import { actionErrorText } from '@/lib/user-error';
 
 export async function discoverAction(
   slug: string,
@@ -20,7 +21,7 @@ export async function discoverAction(
   try {
     return await discover(project.id, query);
   } catch (err) {
-    return { error: (err as Error).message };
+    return { error: actionErrorText(err, 'discover', 'Search failed. Try again.') };
   }
 }
 

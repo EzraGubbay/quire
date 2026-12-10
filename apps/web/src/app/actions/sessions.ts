@@ -10,7 +10,7 @@ import type { Note, Session } from '@/db/schema';
 import { indexOwner, removeOwner } from '@/lib/ai/index';
 import { builtinFolder, deleteDocument, getDocument } from '@/lib/documents';
 import { intakeDeps } from '@/lib/intake';
-import { requestEffects } from '@/lib/intake-effects';
+import { deckErrorText, requestEffects } from '@/lib/intake-effects';
 import { clearSessionNote, createNote, getNote, listNotes, sessionNote, updateNote } from '@/lib/notes';
 import { getProjectBySlug, projectBase } from '@/lib/projects';
 import { requireSession } from '@/lib/require-session';
@@ -141,7 +141,7 @@ export async function dropSessionFilesAction(_prev: ActionState, formData: FormD
         intakeDeps(requestEffects(project)),
       );
     } catch (err) {
-      return { error: `${file.name}: ${(err as Error).message}`, created };
+      return { error: deckErrorText(err, file.name), created };
     }
     const w = attached ? attachWarning(attached, file.name) : undefined;
     if (w) warnings.push(w);
