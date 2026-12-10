@@ -771,6 +771,20 @@ describe('layout v2: 8-bit Hebrew fonts read as Latin-1', () => {
     expect(v2([label('\u00E0 \u00E0')]).text).toBe('\u00E0 \u00E0');
   });
 
+  it('keeps a Latin font with 4+ accented letters of 3+ kinds Latin, because it has other letters too', () => {
+    // è é é à: four letters in 0xE0-0xFA, three kinds, so only the other letters tell it is French.
+    const text = 'cr\u00E8me br\u00FBl\u00E9e \u00E9t\u00E9 \u00E0 la mode';
+    expect(v2([label(text)]).text).toBe(text);
+  });
+
+  it('needs 4 such letters and 3 kinds of them', () => {
+    // Three letters of three kinds, and four letters of two kinds, stay as they are.
+    expect(v2([label('\u00E4\u00EC\u00E0')]).text).toBe('\u00E4\u00EC\u00E0');
+    expect(v2([label('\u00E4\u00EC\u00E4\u00EC')]).text).toBe('\u00E4\u00EC\u00E4\u00EC');
+    // Four letters of three kinds convert.
+    expect(v2([label('\u00E4\u00EC\u00E0\u00E4')]).text).toBe('\u05D4\u05D0\u05DC\u05D4');
+  });
+
   it('leaves v1 alone', () => {
     expect(v1([label('\u00E4\u00EC\u00E0\u00F9')]).text).toBe('\u00E4\u00EC\u00E0\u00F9');
   });
@@ -791,6 +805,41 @@ describe('layout v2: paired brackets in logical right-to-left lines (N0)', () =>
       heb('גדלה', 250, 700, { eol: true }),
     ];
     expect(v2([...paragraph, ...line]).text.split('\n')[1]).toContain('f(x)');
+  });
+
+  it('keeps f(x) intact in a right-to-left Word line, where `)` sits between Latin and Hebrew (N0 wiring)', () => {
+    // Hebrew words as items of their own make the line's base right to left. Without N0 the `)` between x and
+    // the next Hebrew word takes the base direction and the gap on its far side: `f(x )`.
+    const line = [
+      heb('הפונקציה', 336),
+      heb('אם', 323),
+      make('f', 300, 700),
+      make('(', 305, 700),
+      make('x', 310, 700),
+      make(')', 315, 700),
+      heb('גדלה', 277),
+      heb('תמיד', 254, 700, { eol: true }),
+    ];
+    expect(v2([...paragraph, ...line]).text.split('\n')[1]).toBe('הפונקציה אם f(x) גדלה תמיד');
+  });
+
+  it('gives a pair holding a base-direction token the base direction, whatever precedes it (N0)', () => {
+    const seq = [
+      { text: 'f', cls: 'L' },
+      { text: '(', cls: 'N' },
+      { text: '\u05D0', cls: 'R' },
+      { text: 'x', cls: 'L' },
+      { text: ')', cls: 'N' },
+      { text: '\u05D1', cls: 'R' },
+    ] as const;
+    // Hebrew inside the pair matches the base, so the pair is R even though Latin precedes it.
+    expect(
+      resolveLevels(
+        seq.map((t) => ({ ...t })),
+        'R',
+        { n0: true },
+      ),
+    ).toEqual([2, 1, 1, 2, 1, 1]);
   });
 
   it('gives the closing bracket of a Latin call the direction of its contents (N0)', () => {
