@@ -1,0 +1,15 @@
+% Underlined monospace text over a plain line: the rule is an underline, never an overline of the line below.
+\documentclass{article}
+\pagestyle{empty}
+\begin{document}
+\noindent See \underline{\texttt{example.com/abcde}} for it\\
+abcdefghijklmnopqrstuvwxyz is the line under the underlined link.
+
+\bigskip
+\noindent See \rlap{\rule[-1.2pt]{89.2pt}{0.4pt}}\texttt{example.com/abcde} for the details of it\\
+The proof of the statement is by induction on the number of terms.
+
+\bigskip
+\noindent Run \rlap{\rule[-1.2pt]{57.7pt}{0.4pt}}\texttt{make deploy} to ship it and then\\
+wait for the pipeline to finish before you merge anything else.
+\end{document}

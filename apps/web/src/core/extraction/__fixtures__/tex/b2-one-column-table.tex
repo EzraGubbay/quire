@@ -1,0 +1,17 @@
+% A one-column table: a header, a rule, then rows at the table's leading. Not a fraction and not an overline.
+\documentclass{article}
+\pagestyle{empty}
+\begin{document}
+\noindent\begin{tabular}{@{}l@{}}
+Name\\ \hline
+beta\\
+alfa
+\end{tabular}
+
+\bigskip
+\noindent\begin{tabular}{l}
+Name\\ \hline
+beta\\
+alfa
+\end{tabular}
+\end{document}
