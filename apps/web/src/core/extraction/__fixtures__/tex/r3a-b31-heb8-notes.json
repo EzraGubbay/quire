@@ -3,7 +3,7 @@
 "pages": [
   {
     "styles": {"g_d0_f1":{"fontFamily":"sans-serif"},"g_d0_f10":{"fontFamily":"sans-serif"},"g_d0_f2":{"fontFamily":"sans-serif"},"g_d0_f3":{"fontFamily":"sans-serif"},"g_d0_f4":{"fontFamily":"sans-serif"},"g_d0_f5":{"fontFamily":"sans-serif"},"g_d0_f6":{"fontFamily":"sans-serif"},"g_d0_f7":{"fontFamily":"sans-serif"},"g_d0_f8":{"fontFamily":"sans-serif"},"g_d0_f9":{"fontFamily":"monospace"}},
-    "fontNames": {"g_d0_f1":"JUQDMI+DavidCLM-Bold","g_d0_f10":"GAMXUP+CMEX10","g_d0_f2":"RVZTKV+DavidCLM-Medium","g_d0_f3":"ZDUYLN+CMMI10","g_d0_f4":"IRGNAP+CMSY8","g_d0_f5":"UCZKGG+CMR10","g_d0_f6":"XEUNRZ+CMMI8","g_d0_f7":"DTKIPG+CMR8","g_d0_f8":"MBFTTQ+CMSY10","g_d0_f9":"PJZRLC+CMR6"},
+    "fontNames": {"g_d0_f1":"CUPMJP+DavidCLM-Bold","g_d0_f10":"GAMXUP+CMEX10","g_d0_f2":"RVZTKV+DavidCLM-Medium","g_d0_f3":"ZDUYLN+CMMI10","g_d0_f4":"IRGNAP+CMSY8","g_d0_f5":"UCZKGG+CMR10","g_d0_f6":"XEUNRZ+CMMI8","g_d0_f7":"DTKIPG+CMR8","g_d0_f8":"MBFTTQ+CMSY10","g_d0_f9":"PJZRLC+CMR6"},
     "rules": [
       {"x0":456.995,"x1":484.453,"y0":675.588,"y1":676.024},
       {"x0":296.637,"x1":371.122,"y0":650.143,"y1":650.579},
@@ -27,7 +27,7 @@
       {"x0":297.426,"x1":317.165,"y0":404.117,"y1":404.553}
     ],
     "items": [
-      {"str":"חשבון אינפיניטסימלי","dir":"rtl","transform":[14.346,0,0,14.346,371.233,701.148],"width":113.22,"fontName":"g_d0_f1","hasEOL":false},
+      {"str":"דוגמה","dir":"rtl","transform":[14.346,0,0,14.346,451.385,701.148],"width":33.068,"fontName":"g_d0_f1","hasEOL":false},
       {"str":"","dir":"ltr","transform":[10.909,0,0,10.909,268.772,677.562],"width":0,"fontName":"g_d0_f2","hasEOL":true},
       {"str":"אם קיים הגבול","dir":"rtl","transform":[10.909,0,0,10.909,268.772,677.562],"width":63.186,"fontName":"g_d0_f2","hasEOL":false},
       {"str":" ","dir":"ltr","transform":[10.909,0,0,10.909,331.958,677.562],"width":3.818,"fontName":"g_d0_f2","hasEOL":false},

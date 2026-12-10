@@ -202,3 +202,23 @@ describe('layout v2 on real TeX: pages a change once read worse than main (#282)
     expect(lines('r3b-underbrace-10')).toContain('(a + b)/(c + d)');
   });
 });
+
+describe('layout v2 on real TeX: 8-bit Hebrew bitmap fonts read their brackets by the font convention (#282)', () => {
+  // Both sources map the Hebrew font to its bitmap version, which has no ToUnicode map: pdf.js shows the glyph codes
+  // as Latin-1 in painted (visual) order. NHE8 (babel's default since TeX Live 2023) swaps the bracket glyphs, so the
+  // codes come back logical; classic HE8 stores the shapes and the author types the brackets mirrored.
+  const expected = [
+    'שלום עולם (בדיקה) ועוד [סוגריים] כאן.',
+    'משפט 1 (קיילי המילטון): לכל מטריצה A מתקיים p_A(A) = 0 [ראו פרק 3].',
+    'הפונקציה f (x) רציפה, והנקודה (1,2) במישור.',
+    'א) סעיף ראשון',
+  ];
+
+  it('reads an NHE8 page (codes) with every bracket the right way round', () => {
+    expect(lines('h8-nhe8-brackets')).toEqual(expected);
+  });
+
+  it('reads a classic HE8 page (shapes) with every bracket the right way round', () => {
+    expect(lines('h8-he8-brackets')).toEqual(expected);
+  });
+});
