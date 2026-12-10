@@ -1,10 +1,12 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { ProviderError } from '@/lib/ai/errors';
 import { type SpendSummary, spendSummary } from '@/lib/ai/ledger';
 import { aiConfigured, listModels } from '@/lib/ai/provider';
 import { type AiSettings, getAiSettings, saveAiSettings } from '@/lib/ai/settings';
 import { requireSession } from '@/lib/require-session';
+import { actionErrorText } from '@/lib/user-error';
 
 export async function spendSummaryAction(): Promise<{ summary: SpendSummary; configured: boolean }> {
   await requireSession();
@@ -56,7 +58,7 @@ export async function saveAiSettingsAction(_prev: ActionState, formData: FormDat
   try {
     await saveAiSettings(patch);
   } catch (err) {
-    return { error: (err as Error).message };
+    return { error: actionErrorText(err, 'ai-settings', 'Could not save the settings. Try again.') };
   }
   revalidatePath('/settings');
   return { ok: true };
@@ -72,6 +74,10 @@ export async function testConnectionAction(): Promise<ActionState> {
     const shown = claude ? models : models.filter((m) => /gpt|embedding|o[0-9]/i.test(m));
     return { ok: true, models: shown.slice(0, 60) };
   } catch (err) {
-    return { error: (err as Error).message };
+    // The provider's own rejection (bad key, quota) is what this button exists to show; anything else is internal.
+    if (err instanceof ProviderError) return { error: err.message };
+    return {
+      error: actionErrorText(err, 'ai-test-connection', 'Could not reach the AI provider. Try again.'),
+    };
   }
 }

@@ -2,6 +2,7 @@ import type { SourceType } from '@quire/shared';
 import { and, desc, eq } from 'drizzle-orm';
 import { db } from '@/db/client';
 import { type Source, sources } from '@/db/schema';
+import { UserFacingError } from '@/lib/user-error';
 
 export async function listSources(projectId: string): Promise<Source[]> {
   return db.select().from(sources).where(eq(sources.projectId, projectId)).orderBy(desc(sources.updatedAt));
@@ -66,10 +67,10 @@ export async function snapshotUrl(
     redirect: 'follow',
     signal: AbortSignal.timeout(20000),
   });
-  if (!res.ok) throw new Error(`Fetch failed (${res.status})`);
+  if (!res.ok) throw new UserFacingError(`Fetch failed (${res.status})`);
   const ct = res.headers.get('content-type') ?? '';
   const buf = new Uint8Array(await res.arrayBuffer());
-  if (buf.byteLength > MAX_HTML) throw new Error('Page is larger than 5 MB');
+  if (buf.byteLength > MAX_HTML) throw new UserFacingError('Page is larger than 5 MB');
   const body = new TextDecoder().decode(buf);
   const host = new URL(res.url || url).hostname.replace(/^www\./, '');
   const type = guessType(host, ct);

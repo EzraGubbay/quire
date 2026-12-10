@@ -1,6 +1,7 @@
 import { and, gte, sql } from 'drizzle-orm';
 import { db } from '@/db/client';
 import { aiUsage } from '@/db/schema';
+import { UserFacingError } from '@/lib/user-error';
 import { type AiSettings, costFor, getAiSettings, saveAiSettings } from './settings';
 
 export interface SpendSummary {
@@ -71,7 +72,7 @@ export async function spendSummary(settingsIn?: AiSettings): Promise<SpendSummar
   return out;
 }
 
-export class BudgetError extends Error {
+export class BudgetError extends UserFacingError {
   constructor(
     public readonly summary: SpendSummary,
     public readonly estimateUsd: number,

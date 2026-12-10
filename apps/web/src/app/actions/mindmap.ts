@@ -6,6 +6,7 @@ import type { MindMapNode, Project } from '@/db/schema';
 import { createMindMapNode, deleteMindMapNode, reparentMindMapNode, updateMindMapNode } from '@/lib/mindmap';
 import { getProjectBySlug, projectBase } from '@/lib/projects';
 import { requireSession } from '@/lib/require-session';
+import { actionErrorText } from '@/lib/user-error';
 
 async function projectOr404(slug: string) {
   const project = await getProjectBySlug(slug);
@@ -58,7 +59,7 @@ export async function createMindMapNodeAction(
     revalidate(project);
     return { node };
   } catch (err) {
-    return { error: (err as Error).message };
+    return { error: actionErrorText(err, 'mindmap-create', 'Could not add that node. Try again.') };
   }
 }
 
@@ -135,7 +136,7 @@ export async function reparentMindMapNodeAction(
     if (node) revalidate(project);
     return node ? { node } : { error: 'Node not found' };
   } catch (err) {
-    return { error: (err as Error).message };
+    return { error: actionErrorText(err, 'mindmap-reparent', 'Could not move that node. Try again.') };
   }
 }
 

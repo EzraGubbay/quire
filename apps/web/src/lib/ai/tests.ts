@@ -20,6 +20,7 @@ import { getProjectById, projectMeta } from '@/lib/projects';
 import { isLearned } from '@/lib/sessions';
 import { PRACTICE_EXAMS_REQUIRED, practiceExamCount } from '@/lib/tests';
 import { renderTestPdf } from '@/lib/tests-pdf';
+import { UserFacingError } from '@/lib/user-error';
 import { assertBudget, estimateTokens, recordUsage } from './ledger';
 import { REREAD_SYSTEM, TRIWEEKLY_SYSTEM, TYPE_HINT, WEEKLY_SYSTEM } from './prompts/tests';
 import { chat, ProviderError } from './provider';
@@ -158,7 +159,7 @@ export async function buildTestInput(
         ? allSessions.filter((s) => isLearned(s, marker))
         : allSessions;
   if (input.kind === 'triweekly' && markerSet && scope.length === 0)
-    throw new Error('Mark at least one lecture or recitation as learned before a tri-weekly test.');
+    throw new UserFacingError('Mark at least one lecture or recitation as learned before a tri-weekly test.');
   const noteScope = input.kind === 'weekly' ? input.sessionIds : markerSet ? scope.map((s) => s.id) : null;
   const { chosen, coveredSessions } = await notesForSessions(projectId, noteScope);
   const uncovered = scope.filter((s) => !coveredSessions.has(s.id)).map((s) => s.id);
@@ -242,12 +243,12 @@ export async function startTest(projectId: string, input: TestInput): Promise<Te
   if (input.kind === 'triweekly') {
     const n = await practiceExamCount(projectId);
     if (n < PRACTICE_EXAMS_REQUIRED)
-      throw new Error(
+      throw new UserFacingError(
         `A tri-weekly test needs at least ${PRACTICE_EXAMS_REQUIRED} practice exams (${n} so far).`,
       );
   }
   if (input.kind === 'weekly' && input.sessionIds.length === 0)
-    throw new Error('Pick at least one lecture or recitation.');
+    throw new UserFacingError('Pick at least one lecture or recitation.');
   const est = await estimateTest(projectId, input);
   await assertBudget(est.costUsd);
   const title =

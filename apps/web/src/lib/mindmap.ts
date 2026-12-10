@@ -1,6 +1,7 @@
 import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import { db } from '@/db/client';
 import { type MindMapNode, mindMapNodes } from '@/db/schema';
+import { UserFacingError } from '@/lib/user-error';
 
 export type { MindMapNode } from '@/db/schema';
 
@@ -114,10 +115,11 @@ export async function reparentMindMapNode(
 ): Promise<MindMapNode | undefined> {
   await assertNodeInProject(projectId, id);
   if (parentId) {
-    if (parentId === id) throw new Error('a node cannot be its own parent');
+    if (parentId === id) throw new UserFacingError('A node cannot be its own parent.');
     await assertNodeInProject(projectId, parentId);
     const all = await listMindMapNodes(projectId);
-    if (descendantsOf(id, all).has(parentId)) throw new Error('cannot move a node under its own descendant');
+    if (descendantsOf(id, all).has(parentId))
+      throw new UserFacingError('A node cannot move under one of its own descendants.');
   }
   const sortOrder = await nextSortOrder(projectId, parentId);
   const [row] = await db
