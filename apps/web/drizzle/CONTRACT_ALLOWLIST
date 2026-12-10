@@ -10,4 +10,4 @@
 #
 # Example (commented out):
 # 0020_sessions_unique  Unique (project, kind, number) after the in-app repair showed 0 duplicates.
-0023_change_log  Trigger function only; creates a new table, nothing existing is altered; owner cleared it for the Q4 batch.
+0023_change_log  Adds the change_log table and capture function; four existing tables (projects, sessions, documents, notes) gain commit-time deferred triggers, and course-write commits serialize on an advisory lock; owner cleared it for the Q4 batch.
