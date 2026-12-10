@@ -3,7 +3,7 @@
 //   QUIRE_DB_TESTS=1 DATABASE_URL=postgres://… pnpm --filter web exec vitest run src/core/changes
 // The table is shared: every assertion filters by this run's own project ids, and rows are removed afterwards.
 import { randomUUID } from 'node:crypto';
-import { inArray } from 'drizzle-orm';
+import { inArray, sql } from 'drizzle-orm';
 import { afterAll, describe, expect, it } from 'vitest';
 import { db, getSql } from '@/db/client';
 import { documents, projects } from '@/db/schema';
@@ -81,5 +81,18 @@ describe.skipIf(!run)('readChanges (integration)', () => {
     );
     const ahead = await readChanges(db, { since: { epoch: cur.epoch, id: cur.id + 1_000_000 }, limit: 10 });
     expect(ahead).toMatchObject({ reset: true, changes: [] });
+  });
+
+  it('mixes the cluster system identifier into the epoch and resets a legacy oid-only cursor', async () => {
+    const [o] = await db.execute<{ oid: string }>(sql`select 'public.change_log'::regclass::oid::text as oid`);
+    const legacy = Number(o?.oid);
+    const head = await readChanges(db, { limit: 10 });
+    const cur = parseCursor(head.next);
+    expect(cur).not.toBeNull();
+    if (!cur) return;
+    expect(cur.epoch).toBeLessThanOrEqual(2147483647);
+    expect(cur.epoch).not.toBe(legacy);
+    const old = await readChanges(db, { since: { epoch: legacy, id: cur.id }, limit: 10 });
+    expect(old).toMatchObject({ reset: true, changes: [] });
   });
 });

@@ -5,7 +5,11 @@ import { changeLog } from '@/db/schema';
 export const CHANGES_DEFAULT_LIMIT = 200;
 export const CHANGES_MAX_LIMIT = 1000;
 
-/** `epoch` identifies the change_log table incarnation (its oid): a pg_dump restore recreates it. */
+/**
+ * `epoch` identifies the change_log incarnation: a 31-bit hash of the table oid and the cluster's system
+ * identifier. A pg_dump restore recreates the table, and two clusters restored from one dump share oids but not
+ * system identifiers. The cursor format is unchanged, so a cursor minted before this hash simply mismatches and resets.
+ */
 export type Cursor = { epoch: number; id: number };
 
 export type ChangeRow = {
@@ -52,7 +56,9 @@ export async function readChanges(
   opts: { since?: Cursor; limit: number },
 ): Promise<{ changes: ChangeRow[]; next: string; reset: boolean; hasMore: boolean }> {
   const [state] = await db.execute<{ epoch: string; head: string; oldest: string | null }>(sql`
-    SELECT 'public.change_log'::regclass::oid::text AS epoch,
+    SELECT (hashtextextended(
+             (SELECT system_identifier::text FROM pg_control_system()) || ':' || 'public.change_log'::regclass::oid::text,
+             0) & 2147483647)::text AS epoch,
            coalesce(max(id), 0)::text AS head,
            min(id)::text AS oldest
     FROM change_log
