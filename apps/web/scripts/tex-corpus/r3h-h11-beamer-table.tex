@@ -1,0 +1,19 @@
+\documentclass{beamer}
+\usetheme{CambridgeUS}
+\usepackage{booktabs}
+\begin{document}
+\begin{frame}{Estimators compared}
+\begin{tabular}{lcc}
+\toprule
+Estimator & Mean & Variance \\
+\midrule
+$\overline{X}$ & $\mu$ & $\frac{\sigma^2}{n}$ \\
+$S^2$ & $\sigma^2$ & $\frac{2\sigma^4}{n-1}$ \\
+\bottomrule
+\end{tabular}
+
+\vspace{1em}
+The standard error of $\overline{X}$ is $\frac{\sigma}{\sqrt{n}}$, and the $t$ statistic is
+\[ t = \frac{\overline{X} - \mu_0}{S/\sqrt{n}}. \]
+\end{frame}
+\end{document}

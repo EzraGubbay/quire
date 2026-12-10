@@ -1,0 +1,13 @@
+\documentclass[10pt]{article}
+\usepackage{amsmath,amssymb,amsthm}
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}[theorem]{Lemma}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\begin{document}
+Footnotes often hold small formulas.\footnote{Here $\frac{p}{q}$ is in lowest terms.} The text goes
+on for a while with ordinary words so that the footnotes have a body to hang off,\footnote{And $\overline{z}$ is the conjugate of $z$.}
+and then another one.\footnote{The ratio $\frac{a+b}{c}$ and $\frac{1}{2}$ both appear, as does $\overline{AB}$.}
+More text follows with an inline $\frac{x}{y}$ and an overline $\overline{x}$ in the body too.
+\footnote{A last note with \underline{underlined} words and $x = \frac{1}{n}$ in it.}
+\end{document}

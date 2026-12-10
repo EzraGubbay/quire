@@ -1,0 +1,17 @@
+\documentclass[11pt]{article}
+\usepackage{amsmath,amssymb,amsthm,listings}
+\begin{document}
+\section*{Lab 3}
+Implement \texttt{mean(xs)} returning $\frac{1}{n}\sum x_i$, and \underline{\texttt{variance(xs)}} returning
+$\frac{1}{n-1}\sum (x_i - \bar{x})^2$. The signal $\overline{\texttt{READY}}$ is low while busy.
+\begin{lstlisting}[frame=tb]
+def mean(xs):
+    return sum(xs) / len(xs)
+\end{lstlisting}
+Run \texttt{pytest -q} and check that \texttt{mean([1, 2])} equals $\frac{3}{2}$.
+\hrule
+\begin{verbatim}
+ratio = a / b
+\end{verbatim}
+\hrule
+\end{document}

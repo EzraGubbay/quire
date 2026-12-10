@@ -1,0 +1,21 @@
+\documentclass[11pt]{article}
+\usepackage{amsmath,amssymb}
+\begin{document}
+\section{Optimisation}
+The primal problem and its Lagrangian:
+\begin{align*}
+\min_{x} \quad & \frac{1}{2} x^T Q x + c^T x \\
+\text{s.t.} \quad & Ax \le b, \\
+& x \ge 0,
+\end{align*}
+\[ L(x, \lambda) = \frac{1}{2} \|x\|^2 + \lambda^T (Ax - b). \]
+Ridge regression solves $\min_w \frac{1}{2n} \|Xw - y\|^2 + \frac{\lambda}{2} \|w\|^2$ and the update is
+\begin{equation}
+w_{t+1} = w_t - \frac{\eta}{\sqrt{t}} \nabla L(w_t), \qquad \overline{w}_T = \frac{1}{T} \sum_{t=1}^T w_t.
+\end{equation}
+The regret bound is $\frac{R_T}{T} \le \frac{DG}{\sqrt{T}}$. The softmax is $p_i = \frac{e^{z_i}}{\sum_j e^{z_j}}$ and the sigmoid
+$\sigma(z) = \frac{1}{1 + e^{-z}}$ has derivative $\sigma(1 - \sigma)$. Cross-entropy: $-\frac{1}{n} \sum_i y_i \log \hat{y}_i$.
+\[ \frac{\partial L}{\partial w_j} = \frac{1}{n} \sum_{i=1}^n (\hat{y}_i - y_i) x_{ij}, \qquad
+\mathrm{F}_1 = \frac{2 \cdot \text{precision} \cdot \text{recall}}{\text{precision} + \text{recall}} \]
+\[ \text{precision} = \frac{TP}{TP + FP}, \qquad \text{recall} = \frac{TP}{TP + FN}, \qquad \text{accuracy} = \frac{TP + TN}{N} \]
+\end{document}

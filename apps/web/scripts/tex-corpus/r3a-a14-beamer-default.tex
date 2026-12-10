@@ -1,0 +1,51 @@
+\documentclass{beamer}
+\usepackage{amsmath,amssymb}
+\title{Limits and Continuity}
+\author{Lecture 3}
+\date{}
+\begin{document}
+\begin{frame}
+\titlepage
+\end{frame}
+\begin{frame}{Definition of the limit}
+\begin{block}{Definition}
+$\lim_{x \to a} f(x) = L$ if for every $\varepsilon > 0$ there is $\delta > 0$ such that $0 < |x - a| < \delta$ implies $|f(x) - L| < \varepsilon$.
+\end{block}
+\begin{itemize}
+\item $\lim_{x \to 0} \frac{\sin x}{x} = 1$
+\item $\lim_{x \to \infty} \left(1 + \frac{1}{x}\right)^x = e$
+\item $\lim_{x \to 1} \frac{x^2 - 1}{x - 1} = 2$
+\end{itemize}
+\end{frame}
+\begin{frame}{The derivative}
+\[ f'(a) = \lim_{h \to 0} \frac{f(a+h) - f(a)}{h} \]
+\begin{exampleblock}{Example}
+For $f(x) = \frac{1}{x}$ we get $f'(x) = -\frac{1}{x^2}$.
+\end{exampleblock}
+\begin{alertblock}{Warning}
+$\overline{A \cup B} = \overline{A} \cap \overline{B}$ is De Morgan's law, not a derivative rule.
+\end{alertblock}
+\begin{enumerate}
+\item Product rule: $(fg)' = f'g + fg'$
+\item Quotient rule: $\left(\frac{f}{g}\right)' = \frac{f'g - fg'}{g^2}$
+\end{enumerate}
+\end{frame}
+\begin{frame}{Summary}
+\begin{columns}
+\begin{column}{0.5\textwidth}
+\underline{Limits}
+\begin{itemize}
+\item $\frac{0}{0}$ forms
+\item squeeze theorem
+\end{itemize}
+\end{column}
+\begin{column}{0.5\textwidth}
+\underline{Derivatives}
+\begin{itemize}
+\item $\frac{dy}{dx}$
+\item chain rule
+\end{itemize}
+\end{column}
+\end{columns}
+\end{frame}
+\end{document}

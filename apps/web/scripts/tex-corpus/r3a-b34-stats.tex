@@ -1,0 +1,16 @@
+\documentclass[12pt,letterpaper]{article}
+\usepackage{amsmath,amssymb}
+\begin{document}
+\section*{Confidence intervals}
+A $95\%$ confidence interval for the mean is
+\[ \overline{x} \pm z_{0.025} \frac{\sigma}{\sqrt{n}} = \left( \overline{x} - 1.96 \frac{\sigma}{\sqrt{n}},\ \overline{x} + 1.96 \frac{\sigma}{\sqrt{n}} \right). \]
+With unknown variance use $\overline{x} \pm t_{n-1} \frac{s}{\sqrt{n}}$. For a proportion $\hat{p} = \frac{X}{n}$,
+\[ \hat{p} \pm z \sqrt{\frac{\hat{p}(1 - \hat{p})}{n}}. \]
+The pooled estimator is
+\[ s_p^2 = \frac{(n_1 - 1) s_1^2 + (n_2 - 1) s_2^2}{n_1 + n_2 - 2}, \qquad
+t = \frac{\overline{x}_1 - \overline{x}_2}{s_p \sqrt{\frac{1}{n_1} + \frac{1}{n_2}}}. \]
+The correlation coefficient is
+\[ r = \frac{\sum (x_i - \overline{x})(y_i - \overline{y})}{\sqrt{\sum (x_i - \overline{x})^2} \sqrt{\sum (y_i - \overline{y})^2}} \]
+and the regression slope is $\hat\beta_1 = \frac{S_{xy}}{S_{xx}}$ with intercept $\hat\beta_0 = \overline{y} - \hat\beta_1 \overline{x}$.
+The coefficient of determination is $R^2 = 1 - \frac{SS_{res}}{SS_{tot}}$, where $SS_{tot} = \sum (y_i - \overline{y})^2$.
+\end{document}

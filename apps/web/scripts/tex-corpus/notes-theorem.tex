@@ -1,0 +1,25 @@
+\documentclass[11pt]{article}
+\usepackage{amsmath,amssymb,amsthm}
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}[theorem]{Lemma}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\begin{document}
+\section{Convergence}
+\begin{theorem}
+If $\sum a_n$ converges absolutely then $\sum \frac{a_n}{n}$ converges, and
+\[ \left| \sum_{n=1}^{\infty} \frac{a_n}{n} \right| \le \sum_{n=1}^{\infty} |a_n| . \]
+\end{theorem}
+\begin{proof}
+Since $\frac{1}{n} \le 1$ we have $\frac{|a_n|}{n} \le |a_n|$ termwise, and comparison finishes it.
+\end{proof}
+\begin{lemma}
+The harmonic series diverges, but $\sum \frac{1}{n^2} = \frac{\pi^2}{6}$.
+\end{lemma}
+\begin{definition}
+A sequence is Cauchy if $|a_m - a_n| < \epsilon$ for all $m, n \ge N$.
+\end{definition}
+\section{Ratio test}
+\[ L = \lim_{n \to \infty} \frac{|a_{n+1}|}{|a_n|} \]
+If $L < 1$ the series converges.
+\end{document}

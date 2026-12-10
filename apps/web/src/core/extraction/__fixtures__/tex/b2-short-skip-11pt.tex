@@ -1,0 +1,20 @@
+% A display after a short line uses the short skips, so the next paragraph line sits about one numerator-to-
+% denominator step under the fraction, as the next row of a table would.
+\documentclass[11pt]{article}
+\usepackage{amsmath}
+\pagestyle{empty}
+\begin{document}
+\noindent We get
+\[ x = \frac{a}{2} \]
+and the next paragraph line runs across the whole width of the page here, so that it
+passes right under the fraction.
+
+\noindent Hence
+\[ S_n = \frac{n(n+1)}{2} \]
+which is the closed form of the sum, as one checks by induction on the number of terms.
+
+\noindent Then
+\[ z = \frac{1}{n} \]
+and the next paragraph line runs across the whole width of the page here, so that it
+passes right under the fraction.
+\end{document}

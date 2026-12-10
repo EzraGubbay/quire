@@ -1,0 +1,19 @@
+{
+"source": "c5-overline-code-11pt.tex",
+"pages": [
+  {
+    "styles": {"g_d0_f1":{"fontFamily":"sans-serif"},"g_d0_f2":{"fontFamily":"monospace"}},
+    "fontNames": {"g_d0_f1":"JLQCFH+CMR10","g_d0_f2":"IGPBAH+CMTT10"},
+    "rules": [
+      {"x0":167.01,"x1":195.646,"y0":709.123,"y1":709.559}
+    ],
+    "items": [
+      {"str":"The pin","dir":"ltr","transform":[10.909,0,0,10.909,125.798,701.148],"width":37.573,"fontName":"g_d0_f1","hasEOL":false},
+      {"str":" ","dir":"ltr","transform":[10.909,0,0,10.909,163.371,701.148],"width":3.639,"fontName":"g_d0_f1","hasEOL":false},
+      {"str":"RESET","dir":"ltr","transform":[10.909,0,0,10.909,167.01,701.148],"width":28.636,"fontName":"g_d0_f2","hasEOL":false},
+      {"str":" ","dir":"ltr","transform":[10.909,0,0,10.909,195.646,701.148],"width":3.637,"fontName":"g_d0_f2","hasEOL":false},
+      {"str":"is active low.","dir":"ltr","transform":[10.909,0,0,10.909,199.283,701.148],"width":61.574,"fontName":"g_d0_f1","hasEOL":false}
+    ]
+  }
+]
+}

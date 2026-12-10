@@ -1,0 +1,17 @@
+\documentclass[10pt]{article}
+\usepackage{amsmath,amssymb}
+\begin{document}
+\section{Inverse matrices}
+The inverse of a $2 \times 2$ matrix is
+\[ A^{-1} = \frac{1}{ad-bc} \begin{pmatrix} d & -b \\ -c & a \end{pmatrix}, \qquad
+\begin{pmatrix} 2 & 1 \\ 1 & 1 \end{pmatrix}^{-1} = \begin{pmatrix} 1 & -1 \\ -1 & 2 \end{pmatrix}. \]
+A rotation by $\pi/3$ and a stochastic matrix:
+\[ R = \begin{pmatrix} \frac{1}{2} & -\frac{\sqrt{3}}{2} \\ \frac{\sqrt{3}}{2} & \frac{1}{2} \end{pmatrix}, \qquad
+P = \begin{bmatrix} \frac{1}{2} & \frac{1}{2} & 0 \\ \frac{1}{3} & \frac{1}{3} & \frac{1}{3} \\ 0 & 1 & 0 \end{bmatrix}. \]
+Row reduction gives
+\[ \left(\begin{array}{cc|c} 1 & 2 & 3 \\ 0 & 1 & \frac{1}{2} \\ 0 & 0 & 1 \end{array}\right) \to
+\begin{pmatrix} 1 & 0 & \frac{3}{4} \\ 0 & 1 & 0 \\ 0 & 0 & 1 \end{pmatrix} \]
+and the projection onto $v = (1,1)^T$ is $\frac{vv^T}{v^Tv} = \begin{pmatrix} \frac12 & \frac12 \\ \frac12 & \frac12 \end{pmatrix}$.
+The Hilbert matrix has entries $H_{ij} = \frac{1}{i+j-1}$:
+\[ H_3 = \begin{pmatrix} 1 & \frac12 & \frac13 \\ \frac12 & \frac13 & \frac14 \\ \frac13 & \frac14 & \frac15 \end{pmatrix}. \]
+\end{document}
