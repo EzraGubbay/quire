@@ -292,7 +292,10 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 function within(promise, ms, what) {
   let timer;
   const timeout = new Promise((_, reject) => {
-    timer = setTimeout(() => reject(new assert.AssertionError({ message: `timed out waiting for ${what}` })), ms);
+    timer = setTimeout(
+      () => reject(new assert.AssertionError({ message: `timed out waiting for ${what}` })),
+      ms,
+    );
   });
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 }
