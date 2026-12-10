@@ -23,12 +23,16 @@ DECLARE
   pid uuid;
   cslug text;
   op text;
+  o jsonb;
+  n jsonb;
 BEGIN
   IF TG_OP = 'UPDATE' THEN
-    IF to_jsonb(OLD) = to_jsonb(NEW) THEN RETURN NULL; END IF;
+    o := to_jsonb(OLD);
+    n := to_jsonb(NEW);
+    IF o = n THEN RETURN NULL; END IF;
     IF cardinality(noise) > 0
-       AND (to_jsonb(OLD) - noise - 'updated_at') = (to_jsonb(NEW) - noise - 'updated_at')
-       AND (to_jsonb(OLD) - 'updated_at') IS DISTINCT FROM (to_jsonb(NEW) - 'updated_at') THEN
+       AND (o - noise - 'updated_at') = (n - noise - 'updated_at')
+       AND (o - 'updated_at') IS DISTINCT FROM (n - 'updated_at') THEN
       RETURN NULL;
     END IF;
   END IF;
