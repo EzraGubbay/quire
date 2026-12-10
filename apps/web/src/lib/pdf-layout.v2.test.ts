@@ -686,6 +686,25 @@ describe('layout v2: 8-bit Hebrew fonts read as Latin-1', () => {
     expect(page.text).toContain('\u05D0\u05D1\u05D2');
   });
 
+  it('mirrors the brackets of a visual-order run, so a parenthesised word keeps its brackets', () => {
+    const page = v2([label('(\u00E4\u00EC\u00E0\u00F9)')]);
+    expect(page.text).toContain('(\u05E9\u05D0\u05DC\u05D4)');
+    expect(page.text).not.toContain(')\u05E9\u05D0\u05DC\u05D4(');
+  });
+
+  it('mirrors a lone bracket, which no balance check can rescue', () => {
+    // Painted left to right, a "(" glyph left of a right-to-left word is that word's closing bracket.
+    expect(v2([label('(\u00E4\u00EC\u00E0\u00F9')]).text).toBe('\u05E9\u05D0\u05DC\u05D4)');
+    expect(v2([label('1) \u00E4\u00EC\u00E0\u00F9')]).text).toBe('\u05E9\u05D0\u05DC\u05D4 (1');
+  });
+
+  it('keeps a digit group inside brackets in order while mirroring the brackets', () => {
+    const page = v2([label('(\u00E4\u00EC\u00E0\u00F9 12)')]);
+    expect(page.text).toContain('12');
+    expect(page.text).not.toContain('21');
+    expect(page.text).toContain('(12 \u05E9\u05D0\u05DC\u05D4)');
+  });
+
   it('leaves Latin fonts with accents, and a font with too few such letters, alone', () => {
     expect(v2([label('caf\u00E9 \u00E9t\u00E9')]).text).toBe('caf\u00E9 \u00E9t\u00E9');
     expect(v2([label('\u00E0 \u00E0')]).text).toBe('\u00E0 \u00E0');
