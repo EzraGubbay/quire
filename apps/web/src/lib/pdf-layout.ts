@@ -1510,9 +1510,23 @@ const RULE_CELL_GAP = 1;
 /** Another row this close (em) to the numerator-denominator distance under the denominator makes a table. */
 const RULE_ROW_LEADING = 0.2;
 
-/** Equal-width code-like text: monospace by its style and as wide as a typical monospace face. */
-const isCodeRun = (it: PdfTextItem): boolean =>
+/** Equal-width text as wide as a typical monospace face (or wider): monospace by its style and its advance. */
+const isMonoWide = (it: PdfTextItem): boolean =>
   it.mono === true && it.width / (Math.max(codePoints(it.str).length, 1) * it.fontSize) >= 0.52;
+/** A code run has letters and at least this many visible characters. */
+const CODE_RUN_MIN_CHARS = 3;
+/**
+ * Code: a monospace run of at least 3 characters, with a letter, that advances like a typical monospace face
+ * (0.52-0.66 em, as isCodeLine). pdf.js calls any equal-width subset font monospace, so a cmr7 digit, a cmsy10
+ * minus or a single msbm10 letter carries the style flag too; the run test tells them from code.
+ */
+const isCodeRun = (it: PdfTextItem): boolean => {
+  if (!it.mono || it.fontSize <= 0) return false;
+  const visible = codePoints(it.str).filter((c) => c.trim() !== '').length;
+  if (visible < CODE_RUN_MIN_CHARS || !LETTER.test(it.str)) return false;
+  const advance = it.width / (codePoints(it.str).length * it.fontSize);
+  return advance >= 0.52 && advance <= 0.66;
+};
 
 interface CharBox {
   item: number;
@@ -1840,7 +1854,7 @@ function stackFractions(items: PdfTextItem[]): { items: PdfTextItem[]; stacked: 
     const t = text[i] as string;
     if (it.rtl || t.length < 1 || t.length > 8 || WHITESPACE.test(t)) return false;
     // Equal-width code-like runs are not fractions.
-    return !isCodeRun(it);
+    return !isMonoWide(it);
   });
   const candidate = (i: number): boolean => candidates[i] as boolean;
   // pdf.js appends the space it saw after an item to its string and width: measure the visible text only.

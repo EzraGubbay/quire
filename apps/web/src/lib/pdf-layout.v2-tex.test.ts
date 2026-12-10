@@ -1,0 +1,56 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import type { PdfRule } from '@/core/extraction/pdf-rules';
+import { layoutItems } from './pdf';
+
+// Real pdflatex output: each fixture holds what the page reader hands layout v2 for a page of a synthetic .tex
+// source next to it (regenerate with scripts/tex-fixtures.mts). Hand-built items miss what real fonts do, such as
+// pdf.js calling a small equal-width subset font monospace.
+interface TexPage {
+  items: unknown[];
+  styles: Record<string, { fontFamily?: string }>;
+  fontNames: Record<string, string | undefined>;
+  rules: PdfRule[];
+}
+const FIXTURES = path.join(__dirname, '../core/extraction/__fixtures__/tex');
+const tex = (name: string, page = 0): string => {
+  const { pages } = JSON.parse(readFileSync(path.join(FIXTURES, `${name}.json`), 'utf8')) as {
+    pages: TexPage[];
+  };
+  const p = pages[page] as TexPage;
+  return layoutItems(p.items, { version: 2, styles: p.styles, fontNames: p.fontNames, rules: p.rules }).text;
+};
+const lines = (name: string): string[] => tex(name).split('\n');
+
+describe('layout v2 on real TeX: glyphs from small subset fonts are not code (#282)', () => {
+  // cmr7 digits, a cmsy10 minus and one msbm10 letter are each an equal-width subset font, flagged monospace.
+  const text = lines('b1-mono-subset');
+
+  it('keeps a cmsy10 minus in its numerator', () => {
+    expect(text).toContain('x = (a − b)/2');
+  });
+
+  it('keeps cmr7 scripts in their fraction, as main did', () => {
+    expect(text).toContain('y = n2/2');
+    expect(text).toContain('z = (x1 + x2)/2');
+    expect(text).toContain('w = 1/x2');
+  });
+
+  it('overlines a single msbm10 letter', () => {
+    expect(text).toContain('\\overline{Q} = K');
+  });
+
+  it('reads the whole page as main did', () => {
+    expect(text).toEqual([
+      'A line before the display that is long enough to reach over it, so the normal skip',
+      'is used here:',
+      'x = (a − b)/2',
+      'y = n2/2',
+      'z = (x1 + x2)/2',
+      'w = 1/x2',
+      '\\overline{Q} = K',
+      'and a line after the displays.',
+    ]);
+  });
+});

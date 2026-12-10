@@ -254,6 +254,43 @@ describe('layout v2: rules that are not fractions or overlines (#282)', () => {
     expect(v2(over, [rule(72, 132, 708)]).text).toBe('int main()');
   });
 
+  describe('a monospace-flagged run that is not code still makes a fraction', () => {
+    // `abc` over `def` on a 3-glyph bar is code at 0.6 em a glyph; each variant fails one part of the code test.
+    const mono = (str: string, y: number, advance: number) => ({
+      ...make(str, 72, y, { eol: true }),
+      width: Array.from(str).length * advance * 10,
+      mono: true,
+    });
+    const pair = (num: string, den: string, advance: number) => {
+      const w = Math.max(Array.from(num).length, Array.from(den).length) * advance * 10;
+      return v2([mono(num, 706, advance), mono(den, 694, advance)], [rule(72, 72 + w, 703)]).text;
+    };
+
+    it('reads 3-letter runs at 0.6 em as code (control)', () => {
+      expect(pair('abc', 'def', 0.6)).toBe('abc\ndef');
+    });
+
+    it('CODE_RUN_MIN_CHARS: a 2-glyph run is not code', () => {
+      expect(pair('ab', 'cd', 0.6)).toBe('ab/cd');
+    });
+
+    it('a run with no letter is not code (cmr7 digits, a cmsy10 minus)', () => {
+      expect(pair('123', '456', 0.6)).toBe('123/456');
+    });
+
+    it('a run wider than 0.66 em a glyph is not code', () => {
+      expect(pair('abc', 'def', 0.7)).toBe('abc/def');
+    });
+
+    it('a run narrower than 0.52 em a glyph is not code', () => {
+      expect(pair('abc', 'def', 0.5)).toBe('abc/def');
+    });
+
+    it('counts visible glyphs only: `ab ` is two', () => {
+      expect(pair('ab ', 'cd ', 0.6)).toBe('ab/cd');
+    });
+  });
+
   it('takes the em from the text at the rule, not from a big heading near it', () => {
     const items = [
       make('Title', 72, 725, { size: 24, eol: true }),
