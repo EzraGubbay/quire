@@ -117,8 +117,81 @@ describe('layout v2: an upper limit painted before its big operator', () => {
     expect(text.replace(/\s/g, '')).toMatch(/^\u2211(\^n_\{i=1\}|_\{i=1\}\^n)x$/);
   });
 
+  // One case per guard: each variant of the ∑ shape above fails that guard alone, so n stays a line of its own.
+  const limitShape = (n: PdfTextItem) => [
+    n,
+    { ...make('\u2211', 72, 700, { size: 12, eol: true }), width: 14 },
+    make('i=1', 72, 692, { size: 7, eol: true }),
+    make('x', 90, 700, { eol: true }),
+  ];
+  const attached = (n: PdfTextItem) => !v2(limitShape(n)).text.includes('\n');
+
+  it('attaches the base shape (control for the guard cases)', () => {
+    expect(attached(make('n', 74, 716, { size: 7, eol: true }))).toBe(true);
+  });
+
+  it('LIMIT_SIZE: a line nearly as big as the operator line is not a limit', () => {
+    expect(attached(make('n', 74, 716, { size: 11, eol: true }))).toBe(false);
+  });
+
+  it('LIMIT_MAX_CHARS: more than 4 characters is not a limit', () => {
+    expect(attached(make('n+1+2', 72, 716, { size: 7, eol: true }))).toBe(false);
+  });
+
+  it('LIMIT_ABOVE_MAX: a small line more than 2 em above the operator is not its limit', () => {
+    expect(attached(make('n', 74, 726, { size: 7, eol: true }))).toBe(false);
+  });
+
+  it('LIMIT_CENTRE: a small line off to the side of the operator is not its limit', () => {
+    expect(attached(make('n', 100, 716, { size: 7, eol: true }))).toBe(false);
+  });
+
   it('leaves a small line over something that is not a big operator alone', () => {
     const items = [make('n', 74, 716, { size: 7, eol: true }), make('x', 72, 700, { eol: true })];
     expect(v2(items).text).toBe('n\nx');
+  });
+});
+
+// One case per guard: each shape is rejected by that guard alone (the others would accept it).
+describe('layout v2: each rule guard on its own', () => {
+  it('underline: text right on the rule makes it an underline, not an overline over the line below', () => {
+    const items = [make('S', 90, 700, { eol: true }), make('T', 90, 690, { eol: true })];
+    expect(v2(items, [rule(90, 95, 699)]).text).toBe('S\nT');
+  });
+
+  it('OVERLINE_MAX_EM: a rule over more than 15 em of text is not an overline', () => {
+    const items = [make('x'.repeat(32), 72, 700, { eol: true })];
+    expect(v2(items, [rule(72, 232, 708)]).text).toBe('x'.repeat(32));
+  });
+
+  it('OVERLINE_COVER: text covering under 80% of the rule is not overlined', () => {
+    const items = [make('ab', 72, 700), make('cd', 92, 700, { eol: true })];
+    expect(v2(items, [rule(72, 102, 708)]).text).not.toContain('\\overline');
+  });
+
+  it('OVERLINE_OVERHANG: a rule overhanging its text by more than 0.3 em is not an overline', () => {
+    const items = [make('abcdefghij', 76, 700, { eol: true })];
+    expect(v2(items, [rule(72, 126, 708)]).text).toBe('abcdefghij');
+  });
+
+  it('OVERLINE_BELOW_MAX: text more than 1.2 em under the rule is not overlined', () => {
+    const items = [make('S', 90, 700, { eol: true })];
+    expect(v2(items, [rule(90, 95, 713)]).text).toBe('S');
+  });
+
+  it('RULE_SLACK: a bar far wider than both sides is not a fraction bar', () => {
+    const items = [make('a', 77, 706, { eol: true }), make('b', 77, 694, { eol: true })];
+    expect(v2(items, [rule(60, 100, 703)]).text).toBe('a\nb');
+  });
+
+  it('RULE_CENTRE: a numerator off the bar centre is not a fraction', () => {
+    // The denominator sits 1.3 em under the bar: too far for an overline, near enough for a fraction.
+    const items = [make('abc', 70, 706, { eol: true }), make('wxyzuv', 70, 690, { eol: true })];
+    expect(v2(items, [rule(70, 100, 703)]).text).toBe('abc\nwxyzuv');
+  });
+
+  it('rtl: right-to-left items are never overlined', () => {
+    const items = [{ ...make('אב', 72, 700, { eol: true }), rtl: true, fontName: 'hebrew' }];
+    expect(v2(items, [rule(72, 82, 708)]).text).toBe('אב');
   });
 });
