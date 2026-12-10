@@ -99,13 +99,20 @@ function UploadForm({
       className={s.form}
       onSubmit={(e) => {
         e.preventDefault();
-        const body = new FormData(e.currentTarget);
-        const file = body.get('file');
+        const form = new FormData(e.currentTarget);
+        const file = form.get('file');
         if (!(file instanceof File) || file.size === 0) return;
         enqueue({
           name: file.name,
           url: `/api/projects/${encodeURIComponent(slug)}/documents/upload`,
-          body,
+          // Raw body, not multipart: the server streams it to disk instead of parsing it in memory.
+          body: file,
+          headers: {
+            'content-type': 'application/octet-stream',
+            'x-upload-name': encodeURIComponent(file.name),
+            'x-upload-folder': encodeURIComponent(String(form.get('folderId') ?? '')),
+            'x-upload-title': encodeURIComponent(String(form.get('title') ?? '')),
+          },
           openOnDone: (id) => `${base}/documents/${id}`,
         });
         onCancel();

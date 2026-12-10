@@ -5,7 +5,8 @@ import { assertRouteCaller } from '@/lib/assert-caller';
 import { intakeDeps } from '@/lib/intake';
 import { requestEffects } from '@/lib/intake-effects';
 import { getProjectBySlug } from '@/lib/projects';
-import { json, readUploadFile } from '@/lib/upload-limits';
+import { json, readDeckUpload } from '@/lib/upload-limits';
+import { discardSpool } from '@/lib/upload-spool';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -18,11 +19,9 @@ export async function POST(req: Request, ctx: { params: Promise<{ slug: string }
   const { slug } = await ctx.params;
   const project = await getProjectBySlug(slug);
   if (!project) return json({ error: 'Course not found.' }, 404);
-  const read = await readUploadFile(req);
+  const read = await readDeckUpload(req);
   if (read instanceof Response) return read;
-  const { file, form } = read;
-  const rawFolder = String(form.get('folderId') ?? '');
-  const title = String(form.get('title') ?? '').trim();
+  const { name, folderId: rawFolder, title, spool } = read;
   let id: string;
   try {
     const result = await ingest(
@@ -32,8 +31,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ slug: string }
         onDuplicate: 'create',
         file: {
           kind: 'deck',
-          fileName: file.name,
-          data: new Uint8Array(await file.arrayBuffer()),
+          fileName: name,
+          data: await read.bytes(),
           title: title || undefined,
         },
       },
@@ -42,7 +41,9 @@ export async function POST(req: Request, ctx: { params: Promise<{ slug: string }
     if (result.section !== 'documents') throw new Error('unexpected ingest result');
     id = result.document.id;
   } catch (err) {
-    return json({ error: `Could not read ${file.name}: ${(err as Error).message}` }, 422);
+    return json({ error: `Could not read ${name}: ${(err as Error).message}` }, 422);
+  } finally {
+    await discardSpool(spool);
   }
   return json({ id });
 }

@@ -7,6 +7,13 @@ import type { DeckUpload, PdfUpload } from '@/lib/documents';
 import { sha256 } from '@/lib/files';
 import { hasPdfMagic } from '@/lib/mcp/safe-fetch';
 
+/** A request body already written to disk, with its size and sha256 computed while streaming. */
+export interface SpooledFile {
+  path: string;
+  size: number;
+  hash: string;
+}
+
 export type IngestFile =
   | {
       kind: 'pdf';

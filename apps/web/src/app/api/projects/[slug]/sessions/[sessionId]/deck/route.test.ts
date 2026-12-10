@@ -1,5 +1,13 @@
 // @vitest-environment node
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { mkdtemp, readdir, rm } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const tmp = await mkdtemp(path.join(os.tmpdir(), 'quire-deck-route-'));
+process.env.FILES_DIR = tmp; // lib/files.ts reads it at module load
+afterAll(() => rm(tmp, { recursive: true, force: true }));
+const incoming = () => readdir(path.join(tmp, '.incoming')).catch(() => [] as string[]);
 
 const h = vi.hoisted(() => ({ getSession: vi.fn(), createDeckDocument: vi.fn() }));
 
@@ -20,13 +28,15 @@ vi.mock('@/lib/sessions', async (importOriginal) => ({
 
 const { POST } = await import('./route');
 
-const post = (name: string) => {
-  const fd = new FormData();
-  fd.append('file', new File([new Uint8Array([1, 2, 3])], name, { type: 'application/pdf' }));
-  return POST(new Request('http://x/deck', { method: 'POST', body: fd }), {
-    params: Promise.resolve({ slug: 'algo', sessionId: 's5' }),
-  });
-};
+const post = (name: string) =>
+  POST(
+    new Request('http://x/deck', {
+      method: 'POST',
+      body: new Uint8Array([1, 2, 3]),
+      headers: { 'content-type': 'application/octet-stream', 'x-upload-name': encodeURIComponent(name) },
+    }),
+    { params: Promise.resolve({ slug: 'algo', sessionId: 's5' }) },
+  );
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -46,6 +56,57 @@ describe('POST /api/projects/:slug/sessions/:id/deck', () => {
   it('returns only the id when the name matches', async () => {
     const res = await post('Lecture 5.pdf');
     expect(await res.json()).toEqual({ id: 'd1' });
+  });
+
+  it('streams the body: passes the bytes on, accepts a unicode name and leaves no spool', async () => {
+    const res = await post('הרצאה 5.pdf');
+    expect(res.status).toBe(200);
+    expect(h.createDeckDocument.mock.calls[0]?.[1]).toMatchObject({ fileName: 'הרצאה 5.pdf' });
+    expect(Array.from((h.createDeckDocument.mock.calls[0]?.[1]?.data ?? []) as Uint8Array)).toEqual([
+      1, 2, 3,
+    ]);
+    expect(await incoming()).toEqual([]);
+  });
+
+  it('rejects a bad extension with 400 and an empty body with Choose a file.', async () => {
+    const bad = await post('a.txt');
+    expect(bad.status).toBe(400);
+    expect(await bad.json()).toEqual({ error: 'Only PDF, PPTX, KEY or ODP files are accepted.' });
+    const empty = await POST(
+      new Request('http://x/deck', { method: 'POST', headers: { 'x-upload-name': 'a.pdf' } }),
+      { params: Promise.resolve({ slug: 'algo', sessionId: 's5' }) },
+    );
+    expect(empty.status).toBe(400);
+    expect(await empty.json()).toEqual({ error: 'Choose a file.' });
+  });
+
+  it('413 when the declared length is over 100 MB', async () => {
+    const res = await POST(
+      new Request('http://x/deck', {
+        method: 'POST',
+        headers: { 'x-upload-name': 'a.pdf', 'content-length': String(100 * 1024 * 1024 + 1) },
+      }),
+      { params: Promise.resolve({ slug: 'algo', sessionId: 's5' }) },
+    );
+    expect(res.status).toBe(413);
+    expect(await res.json()).toEqual({ error: 'a.pdf is larger than 100 MB.' });
+  });
+
+  it('still accepts a legacy multipart upload', async () => {
+    const fd = new FormData();
+    fd.append('file', new File([new Uint8Array([1, 2, 3])], 'Lecture 5.pdf', { type: 'application/pdf' }));
+    const res = await POST(new Request('http://x/deck', { method: 'POST', body: fd }), {
+      params: Promise.resolve({ slug: 'algo', sessionId: 's5' }),
+    });
+    expect(await res.json()).toEqual({ id: 'd1' });
+  });
+
+  it('422 keeps the name-prefixed text and removes the spool', async () => {
+    h.createDeckDocument.mockRejectedValue(new Error('bad file'));
+    const res = await post('Lecture 5.pdf');
+    expect(res.status).toBe(422);
+    expect(await res.json()).toEqual({ error: 'Lecture 5.pdf: bad file' });
+    expect(await incoming()).toEqual([]);
   });
 
   describe('caller check', () => {

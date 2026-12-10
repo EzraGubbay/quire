@@ -60,4 +60,14 @@ export function proxy(req: NextRequest, event: NextFetchEvent) {
   }
 }
 
-export const config = { matcher: ['/((?!_next/static/|_next/image$|favicon\\.ico$).*)'] };
+// Upload bodies stay out of the proxy: Next buffers the whole request body in memory (up to
+// proxyClientMaxBodySize) for every path the proxy runs on, so a 100 MB deck would sit in RAM once more just to be
+// forwarded. These paths are still gated where the body is read: the two deck routes start with
+// assertRouteCaller(req, 'user') (enforced by app/route-caller.guard.test.ts), and upload links were already public
+// in the proxy and are authorized solely by their single-use token.
+// (The matcher must stay a static literal: Next reads it at build time.)
+export const config = {
+  matcher: [
+    '/((?!_next/static/|_next/image$|favicon\\.ico$|api/upload-links/|api/projects/[^/]+/documents/upload$|api/projects/[^/]+/sessions/[^/]+/deck$).*)',
+  ],
+};
