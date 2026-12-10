@@ -71,6 +71,37 @@ describe.skipIf(!run)('readChanges (integration)', () => {
     expect(mine(seen).filter((x) => x.courseId === c.id)).toHaveLength(3);
   });
 
+  it('returns rows in strictly ascending id order', async () => {
+    const head = await readChanges(db, { limit: 10 });
+    const since = parseCursor(head.next) ?? undefined;
+    const c = await newCourse();
+    await addDoc(c.id);
+    await addDoc(c.id);
+    await addDoc(c.id);
+    const r = await readChanges(db, { since, limit: 1000 });
+    const seqs = r.changes.map((x) => x.seq);
+    expect(seqs.length).toBeGreaterThanOrEqual(4);
+    expect(seqs).toEqual([...seqs].sort((a, b) => a - b));
+    expect(new Set(seqs).size).toBe(seqs.length);
+  });
+
+  it('hasMore is false at exactly limit rows and true at limit + 1', async () => {
+    const head = await readChanges(db, { limit: 10 });
+    const since = parseCursor(head.next) ?? undefined;
+    const c = await newCourse();
+    await addDoc(c.id);
+    await addDoc(c.id);
+    const all = await readChanges(db, { since, limit: 1000 });
+    const total = all.changes.length;
+    expect(total).toBeGreaterThanOrEqual(3);
+    const exact = await readChanges(db, { since, limit: total });
+    expect(exact.hasMore).toBe(false);
+    expect(exact.changes).toHaveLength(total);
+    const short = await readChanges(db, { since, limit: total - 1 });
+    expect(short.hasMore).toBe(true);
+    expect(short.changes).toHaveLength(total - 1);
+  });
+
   it('resets on a foreign epoch and on a cursor ahead of the head', async () => {
     const head = await readChanges(db, { limit: 10 });
     const cur = parseCursor(head.next);

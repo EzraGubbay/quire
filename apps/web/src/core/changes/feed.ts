@@ -55,43 +55,50 @@ export async function readChanges(
   db: Db,
   opts: { since?: Cursor; limit: number },
 ): Promise<{ changes: ChangeRow[]; next: string; reset: boolean; hasMore: boolean }> {
-  const [state] = await db.execute<{ epoch: string; head: string; oldest: string | null }>(sql`
-    SELECT (hashtextextended(
-             (SELECT system_identifier::text FROM pg_control_system()) || ':' || 'public.change_log'::regclass::oid::text,
-             0) & 2147483647)::text AS epoch,
-           coalesce(max(id), 0)::text AS head,
-           min(id)::text AS oldest
-    FROM change_log
-  `);
-  if (!state) throw new Error('change_log state unavailable');
-  const epoch = Number(state.epoch);
-  const head = Number(state.head);
-  const oldest = state.oldest === null ? null : Number(state.oldest);
-  if (needsReset(opts.since, { epoch, head, oldest })) {
-    return { changes: [], next: formatCursor({ epoch, id: head }), reset: true, hasMore: false };
-  }
-  const since = opts.since as Cursor;
-  const rows = await db
-    .select()
-    .from(changeLog)
-    .where(gt(changeLog.id, since.id))
-    .orderBy(asc(changeLog.id))
-    .limit(opts.limit + 1);
-  const hasMore = rows.length > opts.limit;
-  const page = hasMore ? rows.slice(0, opts.limit) : rows;
-  const last = page.at(-1);
-  return {
-    changes: page.map((r) => ({
-      seq: r.id,
-      entity: r.entity,
-      entityId: r.entityId,
-      courseId: r.projectId,
-      courseSlug: r.courseSlug,
-      op: r.op,
-      changedAt: r.createdAt,
-    })),
-    next: formatCursor({ epoch, id: last ? last.id : since.id }),
-    reset: false,
-    hasMore,
-  };
+  // One REPEATABLE READ snapshot for the state read and the page read, so a prune committing in between cannot
+  // make the page disagree with the reset decision taken from the state.
+  return db.transaction(
+    async (tx) => {
+      const [state] = await tx.execute<{ epoch: string; head: string; oldest: string | null }>(sql`
+        SELECT (hashtextextended(
+                 (SELECT system_identifier::text FROM pg_control_system()) || ':' || 'public.change_log'::regclass::oid::text,
+                 0) & 2147483647)::text AS epoch,
+               coalesce(max(id), 0)::text AS head,
+               min(id)::text AS oldest
+        FROM change_log
+      `);
+      if (!state) throw new Error('change_log state unavailable');
+      const epoch = Number(state.epoch);
+      const head = Number(state.head);
+      const oldest = state.oldest === null ? null : Number(state.oldest);
+      if (needsReset(opts.since, { epoch, head, oldest })) {
+        return { changes: [], next: formatCursor({ epoch, id: head }), reset: true, hasMore: false };
+      }
+      const since = opts.since as Cursor;
+      const rows = await tx
+        .select()
+        .from(changeLog)
+        .where(gt(changeLog.id, since.id))
+        .orderBy(asc(changeLog.id))
+        .limit(opts.limit + 1);
+      const hasMore = rows.length > opts.limit;
+      const page = hasMore ? rows.slice(0, opts.limit) : rows;
+      const last = page.at(-1);
+      return {
+        changes: page.map((r) => ({
+          seq: r.id,
+          entity: r.entity,
+          entityId: r.entityId,
+          courseId: r.projectId,
+          courseSlug: r.courseSlug,
+          op: r.op,
+          changedAt: r.createdAt,
+        })),
+        next: formatCursor({ epoch, id: last ? last.id : since.id }),
+        reset: false,
+        hasMore,
+      };
+    },
+    { isolationLevel: 'repeatable read', accessMode: 'read only' },
+  );
 }
