@@ -92,22 +92,6 @@ describe('layout v2: fraction bars from rules', () => {
     expect(text).not.toContain('\\overline');
   });
 
-  it('keeps an overline on the line under a fraction a line gap above it', () => {
-    // `x = a/b` on a display line, then `so ABCD holds` with ABCD overlined; the bar reaches under b.
-    const items = [
-      make('x', 72, 722),
-      make('=', 80, 722),
-      make('a', 100, 728),
-      make('b', 100, 716, { eol: true }),
-      make('so', 72, 698),
-      make('ABCD', 87, 698),
-      make('holds', 112, 698, { eol: true }),
-    ];
-    const text = v2(items, [rule(99, 106, 725), rule(87, 107, 706)]).text;
-    expect(text).toContain('a/b');
-    expect(text).toContain('so \\overline{ABCD} holds');
-  });
-
   it('leaves two cells split by a wide row rule alone', () => {
     const items = [make('cell one', 72, 706, { eol: true }), make('cell two', 72, 694, { eol: true })];
     expect(v2(items, [rule(60, 540, 703)]).text).toBe('cell one\ncell two');
@@ -308,74 +292,12 @@ describe('layout v2: rules that are not fractions or overlines (#282)', () => {
     });
   });
 
-  it('ignores rules over and between monospace code lines', () => {
-    // A typical monospace face: every glyph 0.6 em wide (pdf.js flags any equal-width font as monospace, so the
-    // width is what tells code from a narrow subset font).
-    const code = (str: string, y: number) => ({
-      ...make(str, 72, y, { eol: true }),
-      width: Array.from(str).length * 6,
-      mono: true,
-    });
-    const between = [code('x = 1', 706), code('y = 2', 694)];
-    expect(v2(between, [rule(72, 102, 703)]).text).toBe('x = 1\ny = 2');
-    const over = [code('int main()', 700)];
-    expect(v2(over, [rule(72, 132, 708)]).text).toBe('int main()');
-  });
-
   it('reads a rule just under a code run as its underline, not an overline of the line below', () => {
     const code = { ...make('make deploy', 72, 712, { eol: true }), width: 66, mono: true };
     const below = make('abcdefghijklmnopqrstu', 72, 700, { eol: true });
     expect(v2([code, below], [{ x0: 72, x1: 138, y0: 710.6, y1: 711 }]).text).toBe(
       'make deploy\nabcdefghijklmnopqrstu',
     );
-  });
-
-  describe('a monospace-flagged run that is not code still makes a fraction', () => {
-    // `abc` over `def` on a 3-glyph bar is code at 0.6 em a glyph; each variant fails one part of the code test.
-    const mono = (str: string, y: number, advance: number) => ({
-      ...make(str, 72, y, { eol: true }),
-      width: Array.from(str).length * advance * 10,
-      mono: true,
-    });
-    const pair = (num: string, den: string, advance: number) => {
-      const w = Math.max(Array.from(num).length, Array.from(den).length) * advance * 10;
-      return v2([mono(num, 706, advance), mono(den, 694, advance)], [rule(72, 72 + w, 703)]).text;
-    };
-
-    it('reads 3-letter runs at 0.6 em as code (control)', () => {
-      expect(pair('abc', 'def', 0.6)).toBe('abc\ndef');
-    });
-
-    it('CODE_RUN_MIN_CHARS: a 2-glyph run is not code', () => {
-      expect(pair('ab', 'cd', 0.6)).toBe('ab/cd');
-    });
-
-    it('a run with no letter is not code (cmr7 digits, a cmsy10 minus)', () => {
-      expect(pair('123', '456', 0.6)).toBe('123/456');
-    });
-
-    it('a run wider than 0.66 em a glyph is not code', () => {
-      expect(pair('abc', 'def', 0.7)).toBe('abc/def');
-    });
-
-    it('a run narrower than 0.52 em a glyph is not code', () => {
-      expect(pair('abc', 'def', 0.5)).toBe('abc/def');
-    });
-
-    it('counts visible glyphs only: `ab ` is two', () => {
-      expect(pair('ab ', 'cd ', 0.6)).toBe('ab/cd');
-    });
-  });
-
-  it('takes the em from the text at the rule, not from a big heading near it', () => {
-    const items = [
-      make('Title', 72, 725, { size: 24, eol: true }),
-      make('xyz', 72, 700, { eol: true }),
-      make('uvw', 72, 688, { eol: true }),
-    ];
-    const text = v2(items, [rule(72, 87, 708)]).text;
-    expect(text).toContain('\\overline{xyz}');
-    expect(text).not.toContain('\\overline{uvw}');
   });
 
   it('does not draw one overline over characters on two baselines', () => {
@@ -504,40 +426,6 @@ describe('layout v2: rule thresholds, one case each side', () => {
         make('2', 79, 694, { eol: true }),
       ];
       expect(v2(items, [rule(72, 92, 703)]).text).toBe('(a +b)/2');
-    });
-  });
-
-  describe('the local em comes from the nearest row on each side', () => {
-    it('a big heading two rows over a fraction does not stretch its bands', () => {
-      const items = [
-        make('Head', 72, 723, { size: 24, eol: true }),
-        make('a', 72, 706, { eol: true }),
-        make('b', 72, 694, { eol: true }),
-      ];
-      expect(v2(items, [rule(70, 80, 703)]).text).toContain('a/b');
-    });
-
-    it('a big line two rows under a fraction does not stretch its bands', () => {
-      const items = [
-        make('a', 72, 706, { eol: true }),
-        make('b', 72, 694, { eol: true }),
-        make('Foot', 72, 680, { size: 24, eol: true }),
-      ];
-      expect(v2(items, [rule(70, 80, 703)]).text).toContain('a/b');
-    });
-  });
-
-  describe('an overline is measured against the text under it, not a big line over it', () => {
-    // The nearest row over the bar is a 24 pt heading, wider than the bar (so it is no numerator).
-    const heading = make('Heading text here ok', 72, 725, { size: 24, eol: true });
-
-    it('OVERLINE_OVERHANG in the run em: 0.4 em of overhang is too much', () => {
-      expect(v2([heading, plain('abcdefgh')], [rule(72, 116, 708)]).text).not.toContain('\\overline');
-    });
-
-    it('OVERLINE_MAX_EM in the run em: a 16 em bar is too wide', () => {
-      const run = plain('x'.repeat(32));
-      expect(v2([heading, run], [rule(72, 232, 708)]).text).not.toContain('\\overline');
     });
   });
 });
