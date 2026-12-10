@@ -171,6 +171,25 @@ describe('upload_pdf through the SDK', () => {
   });
 });
 
+describe('internal upload errors through the SDK', () => {
+  it('shows a generic isError text for a storage failure, never the path', async () => {
+    const store = await import('./upload-store');
+    vi.mocked(store.findNoteByTitle).mockRejectedValueOnce(new Error("ENOSPC: open '/data/files/x'"));
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const res = await (await connect()).callTool({
+      name: 'upload_markdown',
+      arguments: { course: 'c1', markdown: '# T\nbody' },
+    });
+    expect(res.isError).toBe(true);
+    const content = res.content as { type: string; text: string }[];
+    expect(content).toHaveLength(1);
+    expect(content[0]?.text).not.toContain('/data/');
+    expect(content[0]?.text).toMatch(/upload failed on the server/);
+    expect(log).toHaveBeenCalled();
+    log.mockRestore();
+  });
+});
+
 describe('create_upload_link through the SDK', () => {
   it('rejects a .docx with a single isError text item', async () => {
     const res = await (await connect()).callTool({

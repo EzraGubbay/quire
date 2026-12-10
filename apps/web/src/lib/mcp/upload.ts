@@ -5,21 +5,22 @@
 // actionable text; the SDK turns them into isError results.
 import type { FolderScope } from '@quire/shared';
 import { revalidatePath } from 'next/cache';
+import { type IngestEffects, IngestError, ingest } from '@/core/intake/ingest';
+import { titleFromFileName } from '@/core/intake/title';
 import type { Project } from '@/db/schema';
-import { indexOwner } from '@/lib/ai/index';
-import { createMarkdownDocument, createPdfDocument, listFolders, type PdfUpload } from '@/lib/documents';
+import { listFolders, type PdfUpload } from '@/lib/documents';
 import { sha256 } from '@/lib/files';
-import { createNote } from '@/lib/notes';
+import { intakeDeps } from '@/lib/intake';
+import { PdfReadError } from '@/lib/pdf-read-error';
 import { projectBase } from '@/lib/projects';
 import { resolveInScope } from './resolve';
-import { fetchPublicPdf, hasPdfMagic } from './safe-fetch';
+import { FetchRefused, fetchPublicPdf, hasPdfMagic } from './safe-fetch';
 import { COURSE_SCOPE, type McpScope, mcpWriteEnabled } from './scope';
 
 // Re-exported for existing importers (drive/import.ts).
 export { hasPdfMagic };
 
 import { createLink, getStatus, type LinkBinding, linkConfig, type UploadStatus } from './upload-links';
-import { findDuplicatePdf, findMarkdownDoc, findNoteByTitle, setContentHash } from './upload-store';
 
 const PUBLIC_BASE = () =>
   (process.env.QUIRE_PUBLIC_URL ?? 'https://quire.ezragubbay.com').replace(/\/+$/, '');
@@ -45,6 +46,24 @@ const MAX_TITLE = 200;
 
 /** A failure whose message is written for the user/model. Anything else is an internal error: log it, show a generic text. */
 export class UploadError extends Error {}
+
+const GENERIC_UPLOAD_FAILURE =
+  'The upload failed on the server. Try again; if it keeps failing, the server log has the details.';
+
+/**
+ * Runs an MCP upload tool body. Only `UploadError` and `FetchRefused` messages are written for the model and pass
+ * through; anything else (a database or filesystem error, a refused internal connection) is logged in full and
+ * replaced by a generic message.
+ */
+export async function userFacing<T>(tool: string, work: () => T | Promise<T>): Promise<T> {
+  try {
+    return await work();
+  } catch (err) {
+    if (err instanceof UploadError || err instanceof FetchRefused) throw err;
+    console.error(`[mcp ${tool}] failed:`, err);
+    throw new Error(GENERIC_UPLOAD_FAILURE);
+  }
+}
 
 type Owner = { slug: string; name: string };
 type UploadResultBase = {
@@ -143,8 +162,7 @@ export function markdownFromFile(
   filename: string,
 ): { title: string; body: string } {
   if (boundTitle?.trim() || H1_RE.test(normalizeMd(text))) return splitTitle(text, boundTitle);
-  const stem = filename.replace(/\.(md|markdown)$/i, '').trim() || 'Untitled';
-  return { title: checkTitle(stem), body: normalizeMd(text) };
+  return { title: checkTitle(titleFromFileName(filename)), body: normalizeMd(text) };
 }
 
 const g = globalThis as unknown as { __quireMcpInFlight?: Map<string, Promise<UploadResult>> };
@@ -174,14 +192,17 @@ export async function raceDeadline(work: Promise<UploadResult>, ms: number): Pro
   }
 }
 
-function afterCreate(project: Project, kind: 'document' | 'note', id: string): void {
-  void indexOwner(project.id, kind, id).catch(() => {});
-  try {
-    revalidatePath(`${projectBase(project)}/${kind === 'note' ? 'notes' : 'documents'}`);
-  } catch {
-    // Outside a request scope (a background finish after the deadline): the page revalidates on next visit.
-  }
-}
+/** Index in the background and revalidate; neither may fail the upload. */
+const mcpEffects = (project: Project): IngestEffects => ({
+  defer: (task) => void task().catch(() => {}),
+  revalidate: (section) => {
+    try {
+      revalidatePath(`${projectBase(project)}/${section}`);
+    } catch {
+      // Outside a request scope (a background finish after the deadline): the page revalidates on next visit.
+    }
+  },
+});
 
 const ownerOf = (p: Project, scope: McpScope) => {
   const owner = { slug: p.slug, name: p.name };
@@ -223,50 +244,55 @@ export function ingestMarkdown(
   const keyTitle = section === 'notes' ? title.toLowerCase() : title;
   const key = `md:${project.id}:${section}:${keyTitle}:${sha256(new TextEncoder().encode(body))}`;
   return once(key, async () => {
-    if (section === 'notes') {
-      const existing = await findNoteByTitle(project.id, title);
-      if (existing) {
-        if (normalizeMd(existing.body) === body) {
-          const place = await placeOf(project, 'notes', existing.folderId, folder);
-          return {
-            status: 'duplicate',
-            ...base,
-            title: existing.title,
-            folder: place.folder,
-            noteId: existing.id,
-            openUrl: noteUrl(project, existing.slug),
-            next: `This exact note already exists; nothing was written.${place.note}`,
-          };
-        }
+    const r = await ingest(
+      {
+        projectId: project.id,
+        folderId: folder.id,
+        onDuplicate: 'return',
+        file: { kind: section === 'notes' ? 'note' : 'markdown', title, body },
+      },
+      intakeDeps(mcpEffects(project)),
+    );
+    if (r.section === 'notes') {
+      const existing = r.note;
+      if (r.status === 'title_taken') {
         throw new UploadError(
           `A note titled "${existing.title}" already exists in "${project.name}" (noteId ${existing.id}) with ` +
             `different text. Note titles are unique per ${scope.noun} (wiki links resolve by title); choose another title.`,
         );
       }
-      const note = await createNote(project.id, title, body, { folderId: folder.id });
-      afterCreate(project, 'note', note.id);
+      if (r.status === 'duplicate') {
+        const place = await placeOf(project, 'notes', existing.folderId, folder);
+        return {
+          status: 'duplicate',
+          ...base,
+          title: existing.title,
+          folder: place.folder,
+          noteId: existing.id,
+          openUrl: noteUrl(project, existing.slug),
+          next: `This exact note already exists; nothing was written.${place.note}`,
+        };
+      }
       return {
         status: 'created',
         ...base,
-        noteId: note.id,
-        openUrl: noteUrl(project, note.slug),
+        noteId: existing.id,
+        openUrl: noteUrl(project, existing.slug),
         next: 'Notes are not exposed through get_file; open the link to view it.',
       };
     }
-    const existing = await findMarkdownDoc(project.id, title, body);
-    if (existing) {
-      const place = await placeOf(project, 'documents', existing.folderId, folder);
+    const doc = r.document;
+    if (r.status === 'duplicate') {
+      const place = await placeOf(project, 'documents', doc.folderId, folder);
       return {
         status: 'duplicate',
         ...base,
         folder: place.folder,
-        fileId: existing.id,
-        openUrl: docUrl(project, existing.id),
-        next: `This exact document already exists.${place.note} ${readBack(project, existing.id, scope)}`,
+        fileId: doc.id,
+        openUrl: docUrl(project, doc.id),
+        next: `This exact document already exists.${place.note} ${readBack(project, doc.id, scope)}`,
       };
     }
-    const doc = await createMarkdownDocument(project.id, title, body, folder.id);
-    afterCreate(project, 'document', doc.id);
     return {
       status: 'created',
       ...base,
@@ -322,40 +348,55 @@ export function ingestPdf(
   if (!hasPdfMagic(a.data)) return Promise.reject(new UploadError('That is not a PDF (no %PDF header).'));
   const title = a.title?.trim() ? checkTitle(a.title) : undefined;
   const hash = sha256(a.data);
-  const fileName = /\.pdf$/i.test(a.fileName) ? a.fileName : `${a.fileName}.pdf`;
   return once(`pdf:${project.id}:${hash}`, async () => {
-    const existing = await findDuplicatePdf(project.id, hash, a.data.byteLength);
-    if (existing) {
-      const place = await placeOf(project, 'documents', existing.folderId, a.folder);
+    let r: Awaited<ReturnType<typeof ingest>>;
+    try {
+      r = await ingest(
+        {
+          projectId: project.id,
+          folderId: a.folder.id,
+          onDuplicate: 'return',
+          file: {
+            kind: 'pdf',
+            fileName: a.fileName,
+            data: a.data,
+            hash,
+            ...(title ? { title } : {}),
+            sourceUrl: a.sourceUrl ?? null,
+            arxivId: a.arxivId,
+            doi: a.doi,
+            meta: a.meta,
+          },
+        },
+        intakeDeps(mcpEffects(project)),
+      );
+    } catch (err) {
+      if (err instanceof IngestError) {
+        if (err.code === 'not_pdf') throw new UploadError(err.message);
+        // Only a PDF-parser failure is safe to show; a database or filesystem error is an internal one.
+        if (err.cause instanceof PdfReadError)
+          throw new UploadError(`Could not read that PDF: ${err.message}`);
+        throw err.cause ?? err;
+      }
+      throw err;
+    }
+    if (r.section !== 'documents') throw new Error('unexpected ingest result');
+    const doc = r.document;
+    if (r.status === 'duplicate') {
+      const place = await placeOf(project, 'documents', doc.folderId, a.folder);
       return {
         status: 'duplicate',
         section: 'documents',
         ...ownerOf(project, scope),
-        fileId: existing.id,
-        title: existing.title,
+        fileId: doc.id,
+        title: doc.title,
         folder: place.folder,
-        pageCount: existing.pageCount,
-        sizeBytes: existing.fileSize ?? a.data.byteLength,
-        openUrl: docUrl(project, existing.id),
-        next: `This PDF is already in the ${scope.noun}; nothing was written.${place.note} ${readBack(project, existing.id, scope)}`,
+        pageCount: doc.pageCount,
+        sizeBytes: doc.fileSize ?? a.data.byteLength,
+        openUrl: docUrl(project, doc.id),
+        next: `This PDF is already in the ${scope.noun}; nothing was written.${place.note} ${readBack(project, doc.id, scope)}`,
       };
     }
-    let doc: Awaited<ReturnType<typeof createPdfDocument>>;
-    try {
-      doc = await createPdfDocument(project.id, {
-        fileName,
-        data: a.data,
-        folderId: a.folder.id,
-        sourceUrl: a.sourceUrl ?? null,
-        ...(a.arxivId ? { arxivId: a.arxivId } : {}),
-        ...(a.doi ? { doi: a.doi } : {}),
-        meta: a.meta ? { ...a.meta, ...(title ? { title } : {}) } : title ? { title } : undefined,
-      });
-    } catch (err) {
-      throw new UploadError(`Could not read that PDF: ${(err as Error).message}`);
-    }
-    await setContentHash(doc.id, hash);
-    afterCreate(project, 'document', doc.id);
     return {
       status: 'created',
       section: 'documents',
@@ -447,7 +488,14 @@ export async function createUploadLinkTool(
     contentType,
     maxBytes: kind === 'pdf' ? cfg.maxPdfBytes : cfg.maxMarkdownBytes,
   };
-  const { token, uploadId, expiresAt } = createLink(binding);
+  let link: ReturnType<typeof createLink>;
+  try {
+    link = createLink(binding);
+  } catch (err) {
+    // createLink is in-memory; its only failure is the open-links cap, whose text is written for the user.
+    throw new UploadError((err as Error).message);
+  }
+  const { token, uploadId, expiresAt } = link;
   const uploadUrl = `${PUBLIC_BASE()}/api/upload-links/${token}`;
   return {
     uploadId,
@@ -492,7 +540,9 @@ export async function uploadPdfFromUrl(
   scope: McpScope,
 ): Promise<UploadResult> {
   if (!args.url?.trim())
-    throw new Error('Pass `url`: a public https link to a PDF. For a local file use create_upload_link.');
+    throw new UploadError(
+      'Pass `url`: a public https link to a PDF. For a local file use create_upload_link.',
+    );
   const title = args.title?.trim() ? checkTitle(args.title) : undefined;
   const project = await resolveUploadProject(args.course, scope);
   const folder = await resolveFolder(project, 'documents', args.folder);

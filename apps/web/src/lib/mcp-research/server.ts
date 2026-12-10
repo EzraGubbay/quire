@@ -20,6 +20,7 @@ import {
   uploadMarkdown,
   uploadPdfFromUrl,
   uploadStatusTool,
+  userFacing,
 } from '@/lib/mcp/upload';
 import { addPaper } from './papers';
 import {
@@ -58,7 +59,8 @@ function registerWriteTools(server: McpServer): void {
         .describe('existing folder name or id in that section; default: top level'),
     },
     { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-    async ({ project, ...rest }) => text(await uploadMarkdown({ course: project, ...rest }, S)),
+    async ({ project, ...rest }) =>
+      text(await userFacing('upload_markdown', () => uploadMarkdown({ course: project, ...rest }, S))),
   );
 
   server.tool(
@@ -75,7 +77,8 @@ function registerWriteTools(server: McpServer): void {
       folder: z.string().optional().describe('existing Documents folder name or id; default: top level'),
     },
     { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
-    async ({ project, ...rest }) => text(await uploadPdfFromUrl({ course: project, ...rest }, S)),
+    async ({ project, ...rest }) =>
+      text(await userFacing('upload_pdf', () => uploadPdfFromUrl({ course: project, ...rest }, S))),
   );
 
   server.tool(
@@ -90,7 +93,7 @@ function registerWriteTools(server: McpServer): void {
       folder: z.string().optional().describe('existing Documents folder name or id; default: top level'),
     },
     { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
-    async (args) => text(await addPaper(args)),
+    async (args) => text(await userFacing('add_paper', () => addPaper(args))),
   );
 
   server.tool(
@@ -113,7 +116,10 @@ function registerWriteTools(server: McpServer): void {
         .describe('existing folder name or id in that section; default: top level'),
     },
     { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
-    async ({ project, ...rest }) => text(await createUploadLinkTool({ course: project, ...rest }, S)),
+    async ({ project, ...rest }) =>
+      text(
+        await userFacing('create_upload_link', () => createUploadLinkTool({ course: project, ...rest }, S)),
+      ),
   );
 
   server.tool(
@@ -122,7 +128,8 @@ function registerWriteTools(server: McpServer): void {
       'or expired, with the new file or note id once done.',
     { uploadId: z.string().describe('the uploadId returned by create_upload_link') },
     READ_ONLY,
-    async ({ uploadId }) => text(uploadStatusTool({ uploadId }, S)),
+    async ({ uploadId }) =>
+      text(await userFacing('get_upload_status', () => uploadStatusTool({ uploadId }, S))),
   );
 }
 

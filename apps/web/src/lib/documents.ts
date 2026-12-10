@@ -1,11 +1,13 @@
 import type { BuiltinFolder, FolderScope } from '@quire/shared';
 import { and, asc, desc, eq, sql } from 'drizzle-orm';
 import { enqueueExtraction } from '@/core/extraction/enqueue';
+import { documentTitle } from '@/core/intake/title';
 import { db } from '@/db/client';
 import { type Document, documentPages, documents, type Folder, folders, notes, projects } from '@/db/schema';
 import { ConvertUnavailable, officeToPdf } from './convert';
-import { removeStoredFile, storeFile } from './files';
-import { extractPdf, guessTitle } from './pdf';
+import { removeStoredFile, sha256, storeFile } from './files';
+import { extractPdf } from './pdf';
+import { PdfReadError } from './pdf-read-error';
 
 export async function listFolders(projectId: string, scope: FolderScope = 'documents'): Promise<Folder[]> {
   return db
@@ -102,13 +104,18 @@ export interface PdfUpload {
 
 /** Stores the PDF, extracts page text, and creates the document row. */
 export async function createPdfDocument(projectId: string, upload: PdfUpload): Promise<Document> {
-  const extracted = await extractPdf(upload.data);
-  const baseName =
-    upload.fileName
-      .replace(/\.pdf$/i, '')
-      .replace(/[_-]+/g, ' ')
-      .trim() || 'Untitled';
-  const title = upload.meta?.title ?? extracted.title ?? guessTitle(extracted.pages[0] ?? '', baseName);
+  let extracted: Awaited<ReturnType<typeof extractPdf>>;
+  try {
+    extracted = await extractPdf(upload.data);
+  } catch (err) {
+    throw new PdfReadError((err as Error).message, { cause: err });
+  }
+  const title = documentTitle({
+    explicit: upload.meta?.title,
+    fileName: upload.fileName,
+    pdfTitle: extracted.title,
+    firstPage: extracted.pages[0] ?? '',
+  });
   const authors = upload.meta?.authors ?? (extracted.author ? [extracted.author] : []);
   const [row] = await db
     .insert(documents)
@@ -129,7 +136,10 @@ export async function createPdfDocument(projectId: string, upload: PdfUpload): P
     .returning();
   if (!row) throw new Error('insert returned no row');
   const rel = await storeFile(projectId, row.id, 'pdf', upload.data);
-  await db.update(documents).set({ filePath: rel }).where(eq(documents.id, row.id));
+  await db
+    .update(documents)
+    .set({ filePath: rel, contentHash: sha256(upload.data) })
+    .where(eq(documents.id, row.id));
   if (extracted.pages.length > 0) {
     await db
       .insert(documentPages)
@@ -179,12 +189,6 @@ export async function createDeckDocument(projectId: string, upload: DeckUpload):
     }
     return { ...doc, sessionId: upload.sessionId ?? null };
   }
-  const title =
-    upload.title ??
-    upload.fileName
-      .replace(/\.[A-Za-z0-9]{1,5}$/, '')
-      .replace(/[_-]+/g, ' ')
-      .trim();
   const [row] = await db
     .insert(documents)
     .values({
@@ -192,7 +196,7 @@ export async function createDeckDocument(projectId: string, upload: DeckUpload):
       folderId: upload.folderId ?? null,
       sessionId: upload.sessionId ?? null,
       kind: 'pdf',
-      title: title || 'Untitled deck',
+      title: documentTitle({ explicit: upload.title, fileName: upload.fileName }),
       originalName: upload.fileName,
       fileSize: upload.data.byteLength,
     })
@@ -200,7 +204,10 @@ export async function createDeckDocument(projectId: string, upload: DeckUpload):
   if (!row) throw new Error('insert returned no row');
   const ext = upload.fileName.split('.').pop()?.toLowerCase() || 'pptx';
   const originalPath = await storeFile(projectId, `${row.id}.original`, ext, upload.data);
-  await db.update(documents).set({ originalPath }).where(eq(documents.id, row.id));
+  await db
+    .update(documents)
+    .set({ originalPath, contentHash: sha256(upload.data) })
+    .where(eq(documents.id, row.id));
   try {
     const pdf = await officeToPdf(upload.data, upload.fileName);
     await attachPdf(projectId, row.id, pdf);
@@ -257,6 +264,8 @@ export async function attachPdf(projectId: string, id: string, data: Uint8Array)
       filePath: rel,
       fileSize: data.byteLength,
       pageCount: extracted.pageCount,
+      // A paper stub's source bytes are this PDF; a deck keeps the hash of its original.
+      ...(doc.originalPath ? {} : { contentHash: sha256(data) }),
       conversionError: null,
       updatedAt: new Date(),
     })

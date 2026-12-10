@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import type { IngestDeps, IngestEffects } from '@/core/intake/ingest';
 import { UploadJob } from './schema';
 import {
   decodeMarkdown,
@@ -122,6 +123,33 @@ describe('readUpload', () => {
     expect(await readUpload(md('x', '', 'text/plain'))).toMatchObject({ ok: false, code: 'invalid_request' });
     expect(await readUpload(md('x', '', 'image/png'))).toMatchObject({ ok: false, code: 'invalid_request' });
   });
+  it('autoKind=true picks note for Markdown and document for a PDF', async () => {
+    expect(await readUpload(md('# hi', '?autoKind=true'))).toMatchObject({ ok: true, target: 'note' });
+    expect(await readUpload(pdf('x', {}, '?autoKind=true'))).toMatchObject({
+      ok: true,
+      format: 'pdf',
+      target: 'document',
+    });
+  });
+  it('autoKind=false behaves like no autoKind', async () => {
+    expect(await readUpload(md('# hi', '?autoKind=false'))).toMatchObject({ ok: true, target: 'document' });
+    expect(await readUpload(md('# hi', '?autoKind=false&kind=note'))).toMatchObject({
+      ok: true,
+      target: 'note',
+    });
+  });
+  it('rejects autoKind=true together with kind, and a non-boolean autoKind', async () => {
+    expect(await readUpload(md('x', '?autoKind=true&kind=note'))).toMatchObject({
+      ok: false,
+      code: 'invalid_request',
+      message: 'Pass kind or autoKind=true, not both',
+    });
+    expect(await readUpload(md('x', '?autoKind=yes'))).toMatchObject({
+      ok: false,
+      code: 'invalid_request',
+      message: 'autoKind must be true or false',
+    });
+  });
   it('rejects an empty body', async () => {
     expect(await readUpload(md(''))).toMatchObject({ ok: false, code: 'invalid_request' });
   });
@@ -193,6 +221,7 @@ describe('titleFromUpload', () => {
   it('derives the title from the file name', () => {
     expect(titleFromUpload('Lecture_03-notes.md')).toBe('Lecture 03 notes');
     expect(titleFromUpload('todo.txt')).toBe('todo');
+    expect(titleFromUpload('Lecture 3 - Locks.md')).toBe('Lecture 3 - Locks');
   });
   it('falls back to the first heading, then Untitled', () => {
     expect(titleFromUpload(null, 'intro\n# Heading\n')).toBe('Heading');
@@ -202,50 +231,80 @@ describe('titleFromUpload', () => {
 });
 
 describe('runUploadJob', () => {
-  const mk = () => ({
-    setProcessing: vi.fn(async () => {}),
-    setDone: vi.fn(async () => {}),
-    setFailed: vi.fn(async () => {}),
-    createDoc: vi.fn(async () => ({ id: 'doc1', filePath: 'a.pdf' as string | null })),
-    createMarkdownDoc: vi.fn(async () => ({ id: 'md1' })),
-    createNote: vi.fn(async () => ({ id: 'note1' })),
-    index: vi.fn(async () => {}),
-    revalidate: vi.fn(),
-  });
+  const mk = () => {
+    const stores = {
+      findDuplicate: vi.fn(async () => undefined),
+      findMarkdownDoc: vi.fn(async () => undefined),
+      findNoteByTitle: vi.fn(async () => undefined),
+      createPdf: vi.fn(async () => ({ id: 'doc1', filePath: 'a.pdf' })),
+      createDeck: vi.fn(async () => ({ id: 'deck1', filePath: 'a.pdf' })),
+      createMarkdown: vi.fn(async () => ({ id: 'md1' })),
+      createNote: vi.fn(async () => ({ id: 'note1' })),
+      index: vi.fn(async () => {}),
+    };
+    return {
+      setProcessing: vi.fn(async () => {}),
+      setDone: vi.fn(async () => {}),
+      setFailed: vi.fn(async () => {}),
+      revalidate: vi.fn(),
+      stores,
+      intake: (effects: IngestEffects) => ({ ...effects, ...stores }) as unknown as IngestDeps,
+    };
+  };
   const job = (over: Partial<Parameters<typeof runUploadJob>[0]> = {}) => ({
     id: 'job1',
     projectId: 'proj1',
     target: 'document' as const,
     format: 'pdf' as const,
     fileName: 'Lecture 3.pdf',
-    data: new Uint8Array([1]),
+    data: new TextEncoder().encode('%PDF-1.4\n'),
     ...over,
   });
   const text = (t: string) => new TextEncoder().encode(t);
 
-  it('creates the document with the real file name, indexes it, then marks done with the fileId', async () => {
+  it('creates the PDF with the real file name, indexes it before done, and revalidates documents', async () => {
     const d = mk();
+    const order: string[] = [];
+    d.stores.index.mockImplementation(async () => {
+      order.push('index');
+    });
+    d.setDone.mockImplementation(async () => {
+      order.push('done');
+    });
     await runUploadJob(job(), d);
     expect(d.setProcessing).toHaveBeenCalledWith('job1');
-    expect(d.createDoc).toHaveBeenCalledWith('proj1', expect.objectContaining({ fileName: 'Lecture 3.pdf' }));
-    expect(d.index).toHaveBeenCalledWith('proj1', 'document', 'doc1');
+    expect(d.stores.createPdf).toHaveBeenCalledWith(
+      'proj1',
+      expect.objectContaining({ fileName: 'Lecture 3.pdf' }),
+    );
+    expect(d.stores.index).toHaveBeenCalledWith('proj1', 'document', 'doc1');
+    expect(order).toEqual(['index', 'done']);
     expect(d.setDone).toHaveBeenCalledWith('job1', { fileId: 'doc1' });
-    expect(d.revalidate).toHaveBeenCalledWith('document');
+    expect(d.revalidate).toHaveBeenCalledWith('documents');
     expect(d.setFailed).not.toHaveBeenCalled();
+    expect(d.stores.findDuplicate).not.toHaveBeenCalled();
   });
 
-  it('marks failed with the error when ingestion throws', async () => {
+  it('fails with the not-a-PDF text when the bytes have no PDF header', async () => {
     const d = mk();
-    d.createDoc.mockRejectedValueOnce(new Error('not a pdf'));
+    await runUploadJob(job({ data: new Uint8Array([1]) }), d);
+    expect(d.setFailed).toHaveBeenCalledWith('job1', 'That is not a PDF (no %PDF header).');
+    expect(d.stores.createPdf).not.toHaveBeenCalled();
+    expect(d.setDone).not.toHaveBeenCalled();
+  });
+
+  it('marks failed with the error when the PDF cannot be read', async () => {
+    const d = mk();
+    d.stores.createPdf.mockRejectedValueOnce(new Error('bad xref'));
     await runUploadJob(job(), d);
-    expect(d.setFailed).toHaveBeenCalledWith('job1', 'Could not read the PDF: not a pdf');
-    expect(d.index).not.toHaveBeenCalled();
+    expect(d.setFailed).toHaveBeenCalledWith('job1', 'Could not read the PDF: bad xref');
+    expect(d.stores.index).not.toHaveBeenCalled();
     expect(d.setDone).not.toHaveBeenCalled();
   });
 
   it('still marks done when indexing fails (same as the web route)', async () => {
     const d = mk();
-    d.index.mockRejectedValueOnce(new Error('ai down'));
+    d.stores.index.mockRejectedValueOnce(new Error('ai down'));
     await runUploadJob(job(), d);
     expect(d.setDone).toHaveBeenCalledWith('job1', { fileId: 'doc1' });
   });
@@ -253,11 +312,11 @@ describe('runUploadJob', () => {
   it('Markdown + document creates a Markdown document and is done with a fileId', async () => {
     const d = mk();
     await runUploadJob(job({ format: 'markdown', fileName: 'week_1.md', data: text('# W1') }), d);
-    expect(d.createMarkdownDoc).toHaveBeenCalledWith('proj1', 'week 1', '# W1');
-    expect(d.index).toHaveBeenCalledWith('proj1', 'document', 'md1');
+    expect(d.stores.createMarkdown).toHaveBeenCalledWith('proj1', 'week 1', '# W1', null);
+    expect(d.stores.index).toHaveBeenCalledWith('proj1', 'document', 'md1');
     expect(d.setDone).toHaveBeenCalledWith('job1', { fileId: 'md1' });
-    expect(d.revalidate).toHaveBeenCalledWith('document');
-    expect(d.createNote).not.toHaveBeenCalled();
+    expect(d.revalidate).toHaveBeenCalledWith('documents');
+    expect(d.stores.createNote).not.toHaveBeenCalled();
   });
 
   it('Markdown + note creates a note and is done with a noteId', async () => {
@@ -266,21 +325,28 @@ describe('runUploadJob', () => {
       job({ target: 'note', format: 'markdown', fileName: 'week1.md', data: text('body') }),
       d,
     );
-    expect(d.createNote).toHaveBeenCalledWith('proj1', 'week1', 'body');
-    expect(d.index).toHaveBeenCalledWith('proj1', 'note', 'note1');
+    expect(d.stores.createNote).toHaveBeenCalledWith('proj1', 'week1', 'body', { folderId: null });
+    expect(d.stores.index).toHaveBeenCalledWith('proj1', 'note', 'note1');
     expect(d.setDone).toHaveBeenCalledWith('job1', { noteId: 'note1' });
-    expect(d.revalidate).toHaveBeenCalledWith('note');
+    expect(d.revalidate).toHaveBeenCalledWith('notes');
+    expect(d.stores.findNoteByTitle).not.toHaveBeenCalled();
+  });
+
+  it('rejects Markdown that is not UTF-8', async () => {
+    const d = mk();
+    await runUploadJob(job({ format: 'markdown', data: new Uint8Array([0xff, 0xfe]) }), d);
+    expect(d.setFailed).toHaveBeenCalledWith('job1', 'Markdown must be UTF-8 text');
   });
 
   it('marks a note job failed when createNote throws, and done when only indexing fails', async () => {
     const d = mk();
-    d.createNote.mockRejectedValueOnce(new Error('db down'));
+    d.stores.createNote.mockRejectedValueOnce(new Error('db down'));
     const n = job({ target: 'note', format: 'markdown', data: text('x') });
     await runUploadJob(n, d);
     expect(d.setFailed).toHaveBeenCalledWith('job1', 'Could not create the note: db down');
     expect(d.setDone).not.toHaveBeenCalled();
     const d2 = mk();
-    d2.index.mockRejectedValueOnce(new Error('ai down'));
+    d2.stores.index.mockRejectedValueOnce(new Error('ai down'));
     await runUploadJob(n, d2);
     expect(d2.setDone).toHaveBeenCalledWith('job1', { noteId: 'note1' });
   });

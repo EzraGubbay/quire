@@ -1,7 +1,7 @@
 // PUT /api/upload-links/<token>: the file-bytes half of the MCP create_upload_link flow. Public in proxy.ts and
 // authorized solely by the single-use token (lib/mcp/upload-links.ts); it never reads cookies or the bearer.
 // Only PUT is exported, so every other verb is a 405, and there is no CORS handling, so a cross-origin
-// browser PUT fails its preflight. Logs mention only the uploadId, never the token.
+// browser PUT fails its preflight. Logs mention only the uploadId, never the token (a 500 logs the full error).
 
 import { scopeOf } from '@/lib/mcp/scope';
 import {
@@ -91,8 +91,9 @@ export async function PUT(req: Request, ctx: { params: Promise<{ token: string }
   try {
     return await ingestUpload(link, declared, req, fail);
   } catch (err) {
-    // Not a message written for the user (a DB or filesystem error): log the id only, show a generic text.
-    console.error(`[mcp upload-link ${uploadId}] failed:`, (err as Error).name);
+    // Not a message written for the user (a DB or filesystem error): the full error goes to the server log (it never
+    // contains the token; the prefix carries only the uploadId), the client gets a generic text.
+    console.error(`[mcp upload-link ${uploadId}] failed:`, err);
     return fail('The upload failed on the server. Ask Claude for a new link and retry.', 500);
   }
 }
