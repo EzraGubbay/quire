@@ -248,6 +248,31 @@ describe('PUT /api/upload-links/<token>', () => {
     expect(links.getStatus(uploadId)?.state).toBe('failed');
   });
 
+  it('answers 400 and fails the link when the body is shorter than Content-Length but closes normally', async () => {
+    const { token, uploadId } = mint();
+    const stream = new ReadableStream<Uint8Array>({
+      start(c) {
+        c.enqueue(pdf.subarray(0, 5));
+        c.close();
+      },
+    });
+    const res = await route.PUT(
+      new Request(`http://x/api/upload-links/${token}`, {
+        method: 'PUT',
+        body: stream,
+        // @ts-expect-error node needs duplex for streamed bodies
+        duplex: 'half',
+        headers: { 'content-type': 'application/pdf', 'content-length': String(pdf.length) },
+      }),
+      { params: Promise.resolve({ token }) },
+    );
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ error: expect.stringMatching(/Incomplete upload/), uploadId });
+    expect(links.getStatus(uploadId)?.state).toBe('failed');
+    expect(createPdfDocument).not.toHaveBeenCalled();
+    expect((await put(token, pdf)).status).toBe(410);
+  });
+
   it('answers a generic 500 (no raw error text) and marks failed on a database error', async () => {
     getProjectById.mockRejectedValue(new Error('connect ECONNREFUSED 10.0.0.5:5432'));
     const err = vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -257,6 +282,8 @@ describe('PUT /api/upload-links/<token>', () => {
     const text = JSON.stringify(await res.json());
     expect(text).not.toMatch(/ECONNREFUSED|10\.0\.0\.5/);
     expect(links.getStatus(uploadId)?.state).toBe('failed');
+    expect(err).toHaveBeenCalledWith(expect.stringContaining(uploadId), expect.any(Error));
+    expect(JSON.stringify(err.mock.calls.map((c) => c.map(String)))).not.toContain(token);
     err.mockRestore();
   });
 
