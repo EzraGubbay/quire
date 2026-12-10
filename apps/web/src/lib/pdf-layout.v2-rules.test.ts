@@ -229,3 +229,46 @@ describe('layout v2: rules that are not fractions or overlines (#282)', () => {
     expect(v2(items, [rule(95, 100, 714), rule(94, 101, 703)]).text).toBe('T = (\\overline{x})/y');
   });
 });
+
+// One case per guard: each shape is rejected by that guard alone (the others would accept it).
+describe('layout v2: each rule guard on its own', () => {
+  it('underline: text right on the rule makes it an underline, not an overline over the line below', () => {
+    const items = [make('S', 90, 700, { eol: true }), make('T', 90, 690, { eol: true })];
+    expect(v2(items, [rule(90, 95, 699)]).text).toBe('S\nT');
+  });
+
+  it('OVERLINE_MAX_EM: a rule over more than 15 em of text is not an overline', () => {
+    const items = [make('x'.repeat(32), 72, 700, { eol: true })];
+    expect(v2(items, [rule(72, 232, 708)]).text).toBe('x'.repeat(32));
+  });
+
+  it('OVERLINE_COVER: text covering under 80% of the rule is not overlined', () => {
+    const items = [make('ab', 72, 700), make('cd', 92, 700, { eol: true })];
+    expect(v2(items, [rule(72, 102, 708)]).text).not.toContain('\\overline');
+  });
+
+  it('OVERLINE_OVERHANG: a rule overhanging its text by more than 0.3 em is not an overline', () => {
+    const items = [make('abcdefghij', 76, 700, { eol: true })];
+    expect(v2(items, [rule(72, 126, 708)]).text).toBe('abcdefghij');
+  });
+
+  it('OVERLINE_BELOW_MAX: text more than 1.2 em under the rule is not overlined', () => {
+    const items = [make('S', 90, 700, { eol: true })];
+    expect(v2(items, [rule(90, 95, 713)]).text).toBe('S');
+  });
+
+  it('RULE_SLACK: a bar far wider than both sides is not a fraction bar', () => {
+    const items = [make('a', 77, 706, { eol: true }), make('b', 77, 694, { eol: true })];
+    expect(v2(items, [rule(60, 100, 703)]).text).toBe('a\nb');
+  });
+
+  it('RULE_CENTRE: a numerator off the bar centre is not a fraction', () => {
+    const items = [make('abc', 70, 706, { eol: true }), make('wxyzuv', 70, 694, { eol: true })];
+    expect(v2(items, [rule(70, 100, 703)]).text).toBe('abc\nwxyzuv');
+  });
+
+  it('rtl: right-to-left items are never overlined', () => {
+    const items = [{ ...make('אב', 72, 700, { eol: true }), rtl: true, fontName: 'hebrew' }];
+    expect(v2(items, [rule(72, 82, 708)]).text).toBe('אב');
+  });
+});
