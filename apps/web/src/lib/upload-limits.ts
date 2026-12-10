@@ -48,6 +48,11 @@ const header = (req: Request, name: string): string | null => {
 export async function readDeckUpload(req: Request): Promise<DeckUpload | Response> {
   // legacy multipart: remove after one release (a tab left open across the deploy still posts FormData)
   if ((req.headers.get('content-type') ?? '').toLowerCase().startsWith('multipart/form-data')) {
+    // The proxy no longer caps this path, and req.formData() buffers the whole body: refuse an oversized declared
+    // length before reading (1 MB slack for the multipart framing and the other fields).
+    const declared = Number(req.headers.get('content-length') ?? '0');
+    if (declared > MAX_UPLOAD_BYTES + 1024 * 1024)
+      return json({ error: 'The file is larger than 100 MB.' }, 413);
     const read = await readUploadFile(req);
     if (read instanceof Response) return read;
     const { file, form } = read;
@@ -88,6 +93,7 @@ export async function readDeckUpload(req: Request): Promise<DeckUpload | Respons
     folderId: folderId ?? '',
     title: (title ?? '').trim(),
     spool,
-    bytes: async () => new Uint8Array(await readFile(spool.path)),
+    // A Buffer is a Uint8Array: return it as is rather than copying the whole file again.
+    bytes: async () => readFile(spool.path),
   };
 }

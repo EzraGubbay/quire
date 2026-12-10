@@ -171,6 +171,23 @@ describe('POST /api/projects/:slug/documents/upload', () => {
     });
   });
 
+  it('refuses a legacy multipart body whose declared length is over the cap before parsing it', async () => {
+    const fd = new FormData();
+    fd.append('file', new File([bytes], 'deck.pptx'));
+    const req = new Request('http://x/upload', { method: 'POST', body: fd });
+    const formData = vi.spyOn(req, 'formData');
+    // MAX_UPLOAD_BYTES is mocked to 10; the cap allows 1 MB of multipart framing on top.
+    const headers = new Headers(req.headers);
+    headers.set('content-length', String(10 + 1024 * 1024 + 1));
+    const big = new Request(req, { headers });
+    const spy = vi.spyOn(big, 'formData');
+    const res = await POST(big, { params: Promise.resolve({ slug: 'algo' }) });
+    expect(res.status).toBe(413);
+    expect(spy).not.toHaveBeenCalled();
+    expect(formData).not.toHaveBeenCalled();
+    expect(h.createDeckDocument).not.toHaveBeenCalled();
+  });
+
   it('leaves .incoming empty after success and after a 422', async () => {
     await post();
     expect(await incoming()).toEqual([]);

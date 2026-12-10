@@ -203,6 +203,9 @@ describe('config.matcher', () => {
     '/api/projects/algo/sessions/s1',
     '/api/projects/algo/lemida/import',
     '/api/upload-linksX/abc',
+    '/api/upload-links/documents/abc',
+    '/api/upload-links/a/b/c',
+    '/api/upload-links/abc/',
     '/c/algo/documents',
   ])('still runs the proxy for %s', (p) => expect(re.test(p)).toBe(true));
 });
