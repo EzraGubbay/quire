@@ -8,6 +8,9 @@
 
 import type { PdfRule } from '@/core/extraction/pdf-rules';
 
+/** How an 8-bit Hebrew font stores brackets: the shapes painted (classic HE8) or the codes (NHE8). */
+export type Convention = 'shapes' | 'codes';
+
 export interface PdfTextItem {
   /** Item text as pdf.js returns it: logical order inside the item. */
   str: string;
@@ -27,8 +30,11 @@ export interface PdfTextItem {
   symbol?: boolean;
   /** The font is a TeX math-italic face, which never writes a real word space (v2 only). */
   mathItalic?: boolean;
-  /** Already in logical order, brackets included (a converted 8-bit Hebrew run): never mirrored again. */
-  logical?: boolean;
+  /**
+   * Already in logical order, brackets included (a converted 8-bit Hebrew run): never mirrored again. The value
+   * is how its font stores brackets, so the run can still cast the page mirror vote it cast before conversion.
+   */
+  logical?: Convention;
 }
 
 export interface PageLayout {
@@ -122,8 +128,8 @@ interface Token {
   /** A word gap precedes the token (in the order the tokens were listed). */
   space: boolean;
   rtl: boolean;
-  /** Every item is already in logical order, brackets included. */
-  logical?: boolean;
+  /** Every item is already in logical order, brackets included (`shapes` when every item's font stores shapes). */
+  logical?: Convention;
   fonts: string[];
   /** v2: a footnote marker, always set apart from the text next to it. */
   marker?: boolean;
@@ -143,13 +149,15 @@ export interface Seq {
   /** A word gap touches the token (so it cannot be a separator inside a number). */
   loose?: boolean;
   /** Already in logical order, brackets included: its piece is never mirrored again. */
-  logical?: boolean;
+  logical?: Convention;
 }
 
 /** A stretch of output text; `r` marks text at a right-to-left level (its brackets may need mirroring). */
 export interface Piece {
   text: string;
   r: boolean;
+  /** A converted 8-bit Hebrew run: final, but it still votes on the page's mirroring (see `balanced`). */
+  logical?: Convention;
 }
 
 interface Stats {
@@ -471,7 +479,9 @@ function tokenize(ordered: Item[], line: Line, stats: Stats, rules: Rules = V1_R
       text,
       space: space || forceSpace,
       rtl: items.some((it) => it.rtl),
-      ...(items.every((it) => it.logical) ? { logical: true } : {}),
+      ...(items.every((it) => it.logical)
+        ? { logical: items.every((it) => it.logical === 'shapes') ? 'shapes' : 'codes' }
+        : {}),
       fonts: items.map((it) => it.fontName),
       left: items.reduce((a, b) => (b.x < a.x ? b : a)),
       right: items.reduce((a, b) => (b.right > a.right ? b : a)),
@@ -617,7 +627,11 @@ export function resolveLevels(seq: Seq[], base: Dir, opts: { n0?: boolean } = {}
 /** A neutral item keeps its glyphs in visual order (".)" for logical ")."): reversed at an R level. */
 const pieceOf = (t: Seq, level: number, neutral: boolean): Piece => {
   const r = level % 2 === 1 && !t.logical;
-  return { text: r && neutral ? codePoints(t.text).reverse().join('') : t.text, r };
+  return {
+    text: r && neutral ? codePoints(t.text).reverse().join('') : t.text,
+    r,
+    ...(t.logical ? { logical: t.logical } : {}),
+  };
 };
 
 /**
@@ -679,7 +693,7 @@ export function visualToLogical(tokens: Seq[], base: Dir): Piece[] {
 
 function classify(t: Token, ctx: PageContext): Seq {
   const letters = codePoints(t.text).filter((c) => LETTER.test(c)).length;
-  if (t.rtl) return { text: t.text, cls: 'R', letters, ...(t.logical ? { logical: true } : {}) };
+  if (t.rtl) return { text: t.text, cls: 'R', letters, ...(t.logical ? { logical: t.logical } : {}) };
   if (letters > 0) return { text: t.text, cls: 'L', letters };
   // TeX sets Latin and math in fonts of their own, and math is a hard left-to-right island.
   if (ctx.visualOrder && t.fonts.every((f) => !ctx.rtlFonts.has(f))) {
@@ -773,12 +787,19 @@ function layoutLine(line: Line, ctx: PageContext, stats: Stats, rules: Rules = V
     : layoutLogicalLine(items, line, ctx, stats, rules);
 }
 
+/**
+ * The line's brackets pair up when the page mirrors its right-to-left pieces (`mirror`) or not. A converted 8-bit
+ * Hebrew run is never mirrored, but it is weighed as it read before conversion (reversed only), so the page's
+ * other runs get the vote they got before: a font storing codes as a right-to-left piece, one storing shapes
+ * the other way round, as its brackets were mirrored on conversion.
+ */
 function balanced(pieces: Piece[], mirror: boolean): boolean {
   const stack: string[] = [];
   for (const p of pieces) {
+    const flip = p.logical === 'shapes' ? !mirror : p.logical === 'codes' ? mirror : mirror && p.r;
     for (const raw of p.text) {
       if (!BRACKET.test(raw)) continue;
-      const c = mirror && p.r ? (MIRROR[raw] as string) : raw;
+      const c = flip ? (MIRROR[raw] as string) : raw;
       if (c === '(' || c === '[' || c === '{') stack.push(c);
       else if (stack.pop() !== MIRROR[c]) return false;
     }
@@ -836,7 +857,7 @@ function layoutLines(lines: Line[], rules: Rules, stacked = 0, withLines = false
   let asIs = 0;
   let mirrored = 0;
   for (const pieces of laid) {
-    if (!pieces.some((p) => p.r && BRACKET.test(p.text))) continue;
+    if (!pieces.some((p) => (p.r || p.logical) && BRACKET.test(p.text))) continue;
     const a = balanced(pieces, false);
     const m = balanced(pieces, true);
     if (a && !m) asIs++;
@@ -1173,7 +1194,7 @@ function bracketsPair(s: string, mirror: boolean): boolean {
  * codes (a painted `)…(`: reversing alone gives the logical text). Each kind of bracket on a line counts for the
  * reading under which it pairs up and the other does not; a font with no such count, or a tie, has no evidence.
  */
-function bracketConvention(items: PdfTextItem[]): 'shapes' | 'codes' | undefined {
+function bracketConvention(items: PdfTextItem[]): Convention | undefined {
   const sorted = items.filter((it) => BRACKET.test(it.str)).sort((a, b) => b.y - a.y || a.x - b.x);
   let shapes = 0;
   let codes = 0;
@@ -1226,12 +1247,16 @@ function readLatin1Hebrew(items: PdfTextItem[]): PdfTextItem[] {
     }
   }
   if (hebrew.size === 0) return items;
-  const conventions = new Map<string, 'shapes' | 'codes' | undefined>();
+  const conventions = new Map<string, Convention | undefined>();
   for (const font of hebrew)
     conventions.set(font, bracketConvention(items.filter((it) => it.fontName === font)));
+  // A font with no evidence of its own (a footnote or heading size is a font of its own, often with only a lone
+  // bracket) takes the convention of the page's other 8-bit Hebrew fonts when all those with evidence agree.
+  const shown = new Set([...conventions.values()].filter((c) => c !== undefined));
+  const page = shown.size === 1 ? [...shown][0] : undefined;
   return items.map((it) => {
     if (!hebrew.has(it.fontName)) return it;
-    const convention = conventions.get(it.fontName);
+    const convention = conventions.get(it.fontName) ?? page;
     // With no evidence of how the font stores brackets, its runs are only reversed: the page's mirror vote
     // decides their brackets. With evidence, a converted run is final (`logical`), and an item with no Hebrew
     // letter converts too when it is brackets and punctuation (a split-bracket line); with a digit in it, it is
@@ -1240,7 +1265,12 @@ function readLatin1Hebrew(items: PdfTextItem[]): PdfTextItem[] {
     if (!letters && (convention === undefined || !BRACKET.test(it.str) || DIGIT.test(it.str))) return it;
     const mapped = it.str.replace(LATIN1_HEBREW, (c) => String.fromCharCode(0x05d0 + c.charCodeAt(0) - 0xe0));
     if (convention === undefined) return { ...it, str: visualToLogicalText(mapped, false), rtl: true };
-    return { ...it, str: visualToLogicalText(mapped, convention === 'shapes'), rtl: true, logical: true };
+    return {
+      ...it,
+      str: visualToLogicalText(mapped, convention === 'shapes'),
+      rtl: true,
+      logical: convention,
+    };
   });
 }
 

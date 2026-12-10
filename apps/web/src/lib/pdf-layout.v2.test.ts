@@ -838,9 +838,15 @@ describe('layout v2: 8-bit Hebrew fonts read as Latin-1', () => {
     expect(text.split('\n')[3]).toBe(`^}${QUESTION})1({a = b + c`);
   });
 
-  it('lets a converted label take no part in the page mirror vote (1:1 tie leaves the body as on its own)', () => {
+  it('lets a converted label cast the page mirror vote it cast before conversion', () => {
     expect(v2(body(720)).text).toBe(BODY);
     expect(v2([...body(720), boxLabel(700)]).text).toBe(`${BODY}\n(${QUESTION})`);
+    // A Unicode lone bracket has no vote of its own: a classic HE8 pair votes to mirror it, as on main; an NHE8
+    // pair votes as read (nothing mirrored), as on main too.
+    const lone = [make('(', 100, 720, { rtl: true }), make('אבג', 105, 720, { rtl: true, eol: true })];
+    expect(v2([...lone, boxLabel(700)]).text).toBe(`אבג)\n(${QUESTION})`);
+    const codesLabel = make(`)${QUESTION_VIS}(`, 200, 700, { font: 'h8', eol: true });
+    expect(v2([...lone, codesLabel]).text).toBe(`אבג(\n(${QUESTION})`);
   });
 
   it('leaves Latin fonts with accents, and a font with too few such letters, alone', () => {
