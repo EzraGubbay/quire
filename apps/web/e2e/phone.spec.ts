@@ -101,6 +101,14 @@ test('phone: flags, immersive reader (bar, zoom, sheets), folder sheet, theme se
   await expect(viewer).toHaveAttribute('data-zoom', '1.00');
 
   // Annotations live in a bottom sheet; + adds a general note.
+  // Hide the bar first (scrolls right after the zoom are deliberately ignored, hence toPass), so the tap's
+  // "shows the bar" claim is real rather than satisfied by stale state.
+  await expect(async () => {
+    await viewer.evaluate((el) => {
+      el.scrollTop -= 60;
+    });
+    await expect(chrome).toHaveAttribute('data-visible', 'false', { timeout: 500 });
+  }).toPass();
   await viewer.tap({ position: { x: 200, y: 300 } });
   await expect(chrome).toHaveAttribute('data-visible', 'true');
   await page.getByRole('button', { name: /^Annotations, / }).click();
@@ -117,6 +125,8 @@ test('phone: flags, immersive reader (bar, zoom, sheets), folder sheet, theme se
   await page.getByLabel('Annotation text').blur();
   await page.keyboard.press('Escape');
   await expect(sheet).toHaveAttribute('data-open', 'false');
+  // Closing a sheet returns to the bar.
+  await expect(chrome).toHaveAttribute('data-visible', 'true');
   // The More sheet holds status, Ask and Delete.
   await page.getByRole('button', { name: 'More' }).click();
   await expect(page.getByTestId('more-sheet')).toHaveAttribute('data-open', 'true');
