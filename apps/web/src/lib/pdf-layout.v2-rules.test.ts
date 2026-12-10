@@ -481,4 +481,68 @@ describe('layout v2: rule thresholds, one case each side', () => {
       expect(read(11)).toBe('a');
     });
   });
+
+  describe('a fraction of two overlined parts', () => {
+    // `\frac{\overline{z}}{\overline{w}}`: z and its overline over the bar, the overline of w right under the bar
+    // and as long as it (w is the wider part).
+    const z = make('z', 95, 709);
+    const w = { ...make('w', 94, 694, { eol: true }), width: 7 };
+    const overZ = rule(95, 100, 715);
+    const bar = rule(94, 101, 704);
+    const overW = (x0: number, x1: number) => rule(x0, x1, 700);
+
+    it('keeps both overlines whichever of the two long rules comes first', () => {
+      expect(v2([z, w], [overZ, bar, overW(94, 101)]).text).toBe('(\\overline{z})/(\\overline{w})');
+      expect(v2([z, w], [overZ, overW(94, 101), bar]).text).toBe('(\\overline{z})/(\\overline{w})');
+    });
+
+    it('RULE_SAME_EDGE: an overline 0.08 em longer at each end is as long as the bar', () => {
+      expect(v2([z, w], [overZ, bar, overW(93.2, 101.8)]).text).toBe('(\\overline{z})/(\\overline{w})');
+    });
+
+    it('a numerator underline shorter than the bar leaves the numerator to it', () => {
+      // `\frac{\underline{abcdefghi}}{abcdefghij}`: the underline lies between the bar and the numerator's
+      // baseline. (Parts longer than 8 characters, so only the rule can make the fraction.)
+      const num = make('abcdefghi', 74.5, 706);
+      const den = make('abcdefghij', 72, 692, { eol: true });
+      expect(v2([num, den], [rule(74.5, 119.5, 704), rule(72, 122, 701.5)]).text).toBe(
+        'abcdefghi/abcdefghij',
+      );
+      // RULE_SAME_EDGE: 0.2 em short at each end is not as long as the bar.
+      expect(v2([num, den], [rule(74, 120, 704), rule(72, 122, 701.5)]).text).toBe('abcdefghi/abcdefghij');
+    });
+
+    it('leaves a fraction nested in a denominator as main read it (a bar with text between is not adjacent)', () => {
+      // `q = \frac{\frac{a}{b}}{\frac{c}{d}}` at 12 pt, as pdflatex sets it: c sits too close to its bar to be
+      // read as a numerator, and the outer bar with c under it lies between the c/d bar and b.
+      const it8 = (str: string, x: number, y: number, width: number, eol = false) => ({
+        ...make(str, x, y, { size: 7.97, eol }),
+        width,
+      });
+      const items = [
+        { ...make('q', 303.123, 470.566, { size: 11.955 }), width: 5.19 },
+        { ...make('=', 312.063, 470.566, { size: 11.955 }), width: 9.105 },
+        it8('a', 326.879, 484.058, 4.498),
+        it8('b', 327.317, 475.229, 3.622),
+        it8('c', 327.294, 467.073, 3.668),
+        it8('d', 326.95, 458.243, 4.357, true),
+      ];
+      const bar = (x0: number, x1: number, y: number): PdfRule => ({ x0, x1, y0: y - 0.2, y1: y + 0.2 });
+      const rules = [
+        bar(326.879, 331.377, 482.34),
+        bar(325.684, 332.573, 473.55),
+        bar(326.95, 331.307, 465.35),
+      ];
+      expect(v2(items, rules).text).toBe('q = a/(b/dc)');
+    });
+
+    it('keeps the overline of a narrower denominator under the bar', () => {
+      // `\frac{\overline{a}}{\overline{b}}`, a wider than b: the bar over b is not a fraction bar for a over b.
+      const a = { ...make('a', 94, 709), width: 7 };
+      const b = make('b', 95, 694, { eol: true });
+      expect(v2([a, b], [rule(95, 100, 700), rule(94, 101, 715), rule(94, 101, 704)]).text).toBe(
+        '(\\overline{a})/(\\overline{b})',
+      );
+    });
+  });
 });

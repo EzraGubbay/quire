@@ -1512,6 +1512,8 @@ const RULE_CELL_GAP = 1;
 const RULE_ROW_LEADING = 0.2;
 /** A part this close (em) to both ends of a bar fills it, as a numerator or denominator does. */
 const RULE_FILL = 0.25;
+/** Rules whose ends are this close (em) are as long as each other. */
+const RULE_SAME_EDGE = 0.1;
 
 interface CharBox {
   item: number;
@@ -1565,13 +1567,16 @@ function applyRules(items: PdfTextItem[], rules: PdfRule[]): { items: PdfTextIte
   const split = new Map<number, PdfTextItem[]>();
   const used = new Set<number>();
   // Indices rewritten by an overline: not available to another overline, but still to a wider fraction bar
-  // (whose numerator then keeps the overline).
+  // (whose part then keeps the overline).
   const overlined = new Set<number>();
   // Indices consumed by a fraction (not by an overline): a bar over one of these is the next fraction out.
   const stackedParts = new Set<number>();
   let stacked = 0;
-  const sorted = rules.slice().sort((a, b) => a.x1 - a.x0 - (b.x1 - b.x0));
-  for (const rule of sorted) {
+  const queue = rules.slice().sort((a, b) => a.x1 - a.x0 - (b.x1 - b.x0));
+  // Bars put back once behind the overline of their denominator (as long as the bar, so sorted either way).
+  const deferred = new Set<PdfRule>();
+  while (queue.length > 0) {
+    const rule = queue.shift() as PdfRule;
     const w = rule.x1 - rule.x0;
     const ry = (rule.y0 + rule.y1) / 2;
     // The local em: the biggest text near the rule that stands over or under it.
@@ -1591,12 +1596,33 @@ function applyRules(items: PdfTextItem[], rules: PdfRule[]): { items: PdfTextIte
       return v.x1 > rule.x0 && v.x0 < rule.x1;
     };
     // ---- fraction
+    // An item over a bar at least as long as this rule, set right on it (no text between), is that bar's
+    // numerator: this rule is the overline of the denominator under it (`\frac{\overline{z}}{\overline{w}}`).
+    // A nested fraction's bar has its own numerator between it and the bar over it.
+    const barBetween = (i: number): boolean => {
+      const v = visible(i);
+      const y = (items[i] as PdfTextItem).y;
+      return rules.some((r) => {
+        const ry2 = (r.y0 + r.y1) / 2;
+        return (
+          r !== rule &&
+          ry2 > ry &&
+          ry2 < y &&
+          r.x0 <= rule.x0 + RULE_SAME_EDGE * em &&
+          r.x1 >= rule.x1 - RULE_SAME_EDGE * em &&
+          v.x1 > r.x0 &&
+          v.x0 < r.x1 &&
+          !near(ry, ry2).some((j) => touches(j))
+        );
+      });
+    };
     const above = around.filter((i) => {
       const d = (items[i] as PdfTextItem).y - ry;
       return (
         d > RULE_ABOVE_MIN * em &&
         d <= RULE_ABOVE_MAX * em &&
-        (touches(i) || (visible(i).x1 > lo && visible(i).x0 < hi))
+        (touches(i) || (visible(i).x1 > lo && visible(i).x0 < hi)) &&
+        !barBetween(i)
       );
     });
     const below = around.filter((i) => {
@@ -1675,6 +1701,25 @@ function applyRules(items: PdfTextItem[], rules: PdfRule[]): { items: PdfTextIte
       // A header rule over table rows is neither a fraction bar nor an overline of the row under it.
       if (table) continue;
       if (shape) {
+        // The overline of a denominator wider than the numerator is a rule as long as this bar, between the bar and
+        // the denominator: read it first, so the denominator keeps it (`\frac{\overline{z}}{\overline{w}}`).
+        const own = deferred.has(rule)
+          ? []
+          : queue.filter(
+              (r) =>
+                Math.abs(r.x0 - rule.x0) <= RULE_SAME_EDGE * em &&
+                Math.abs(r.x1 - rule.x1) <= RULE_SAME_EDGE * em &&
+                (r.y0 + r.y1) / 2 < ry &&
+                below.some((i) => {
+                  const d = (r.y0 + r.y1) / 2 - (items[i] as PdfTextItem).y;
+                  return d >= OVERLINE_BELOW_MIN * em && d <= OVERLINE_BELOW_MAX * em && touches(i);
+                }),
+            );
+        if (own.length > 0) {
+          deferred.add(rule);
+          queue.splice(queue.indexOf(own[own.length - 1] as PdfRule) + 1, 0, rule);
+          continue;
+        }
         const join = (list: number[]): string => {
           const ordered = list
             .slice()
