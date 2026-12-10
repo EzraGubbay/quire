@@ -66,6 +66,8 @@ const PANE_KEY = 'quire.session.pane';
 const PANE_WIDTH_KEY = 'quire.session.paneWidth';
 const PANE_MIN = 320;
 const FONT_KEY = 'quire.reader.fontScale';
+// Scroll-driven hides are ignored this long after a sheet closes and re-shows the bar.
+const CHROME_SCROLL_GRACE_MS = 400;
 const STATUSES = ['unread', 'reading', 'done'] as const;
 
 export interface DocumentAside {
@@ -210,6 +212,7 @@ export function DocumentView({
 
   // Phone reader state: chrome visibility, sheets, position, text size.
   const [chrome, setChrome] = useState(true);
+  const introTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const [sheet, setSheet] = useState<'annotations' | 'more' | null>(null);
   const [pos, setPos] = useState({ page: doc.lastPage, count: doc.pageCount ?? 0 });
   const [fraction, setFraction] = useState(0);
@@ -221,8 +224,9 @@ export function DocumentView({
       if (v >= FONT_SCALE_MIN && v <= FONT_SCALE_MAX) setFontScaleState(v);
     } catch {}
     // Show the bar briefly on open so the reader learns where it lives, then get out of the way.
-    const t = setTimeout(() => setChrome(false), 2500);
-    return () => clearTimeout(t);
+    // Any bar interaction cancels this (toggle, scroll hide, sheet close), so a late intro timer cannot undo a tap or a sheet close.
+    introTimer.current = setTimeout(() => setChrome(false), 2500);
+    return () => clearTimeout(introTimer.current);
   }, [phone]);
   const setFontScale = useCallback((next: number) => {
     const v = Math.min(FONT_SCALE_MAX, Math.max(FONT_SCALE_MIN, Math.round(next * 20) / 20));
@@ -235,14 +239,30 @@ export function DocumentView({
   sheetRef.current = sheet;
   // The popover sits outside the scroller in visible-area coordinates, so it goes away when the text scrolls.
   const clearSelection = useCallback(() => setSelection(null), []);
-  const toggleChrome = useCallback(() => setChrome((c) => !c), []);
-  // Scrolling hides the bar, except while a sheet is up (its own scrolling should not affect the reader bar).
+  const chromeShownAt = useRef(0);
+  // A tap cannot reach the viewer through a sheet's scrim, so a toggle while a sheet is up is a stale delayed
+  // single tap (the pinch hook waits out the double-tap window) and must not flip the bar underneath it.
+  const toggleChrome = useCallback(() => {
+    if (sheetRef.current) return;
+    clearTimeout(introTimer.current);
+    setChrome((c) => {
+      if (!c) chromeShownAt.current = Date.now();
+      return !c;
+    });
+  }, []);
+  // Scrolling hides the bar, except while a sheet is up (its own scrolling should not affect the reader bar)
+  // and briefly after a sheet closes (scroll events from before the close can land late).
   const hideChrome = useCallback(() => {
-    if (!sheetRef.current) setChrome(false);
+    if (sheetRef.current) return;
+    if (Date.now() - chromeShownAt.current < CHROME_SCROLL_GRACE_MS) return;
+    clearTimeout(introTimer.current);
+    setChrome(false);
   }, []);
   // Closing a sheet returns to the bar, the thing the reader is most likely to want next.
   const closeSheet = useCallback(() => {
     setSheet(null);
+    clearTimeout(introTimer.current);
+    chromeShownAt.current = Date.now();
     setChrome(true);
   }, []);
 
@@ -254,8 +274,14 @@ export function DocumentView({
       return !c;
     });
 
+  // Mirrors the status so a pending progress save never promotes over a newer explicit choice.
+  const statusRef = useRef(doc.readingStatus);
+  useEffect(() => {
+    statusRef.current = doc.readingStatus;
+  }, [doc.readingStatus]);
   const setStatus = (readingStatus: 'unread' | 'reading' | 'done') =>
     start(async () => {
+      statusRef.current = readingStatus;
       await updateDocumentAction(slug, doc.id, { readingStatus });
       router.refresh();
     });
@@ -275,11 +301,11 @@ export function DocumentView({
           lastPage: page,
           progress,
         };
-        if (doc.readingStatus === 'unread' && page > 1) patch.readingStatus = 'reading';
+        if (statusRef.current === 'unread' && page > 1) patch.readingStatus = 'reading';
         void updateDocumentAction(slug, doc.id, patch);
       }, 1500);
     },
-    [slug, doc.id, doc.readingStatus, onPage],
+    [slug, doc.id, onPage],
   );
 
   const addAnnotation = (anchor: Anchor | null) => {
