@@ -4,13 +4,16 @@
 // at all, so a v1 difference is printed too and fails the run.
 // Every differing v2 page is looked up in the verdicts file (scripts/tex-corpus/verdicts.json, keyed by "doc pN" and
 // the first 12 hex digits of the sha256 of the working tree's text): a page judged WORSE than the base, or one with
-// no verdict for its current text, fails the run.
+// no verdict for its current text, fails the run. So does a verdict other than BETTER, WORSE or NEUTRAL, a missing
+// corpus directory, or a run that matches no page; verdicts that no longer match a differing page are listed.
 // Run from apps/web: pnpm exec tsx scripts/layout-v2-diff.mts [--base <ref>] [--json <file>] [--verdicts <file>] [name ...]
 // The corpus is the .tex sources of src/core/extraction/__fixtures__/tex and scripts/tex-corpus. Pages are cached by
-// source hash under node_modules/.cache/layout-v2-diff (PDFLATEX overrides the binary).
+// the hash of the source, of the page reader (tex-pages.mts, pdf-rules.ts) and of the pdf.js version, under
+// node_modules/.cache/layout-v2-diff (PDFLATEX overrides the binary).
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { layoutItems as headLayout } from '../src/lib/pdf.ts';
@@ -49,9 +52,17 @@ async function baseLayout(ref: string): Promise<Layout> {
   return mod.layoutItems;
 }
 
+/** What the cached pages depend on besides the source: the page reader's code and the pdf.js version. */
+const readerKey = createHash('sha256')
+  .update(readFileSync(fileURLToPath(new URL('./tex-pages.mts', import.meta.url))))
+  .update(readFileSync(path.join(src, 'core/extraction/pdf-rules.ts')))
+  .update((createRequire(import.meta.url)('pdfjs-dist/package.json') as { version: string }).version)
+  .digest();
+
 async function pagesOf(dir: string, name: string): Promise<TexPage[]> {
   const hash = createHash('sha256')
     .update(readFileSync(path.join(dir, `${name}.tex`)))
+    .update(readerKey)
     .digest('hex')
     .slice(0, 16);
   const file = path.join(cache, 'pages', `${name}-${hash}.json`);
@@ -90,22 +101,34 @@ function diffLines(a: string[], b: string[]): string[] {
   return out;
 }
 
+const fail = (message: string): never => {
+  console.error(message);
+  process.exit(1);
+};
+for (const dir of corpus) if (!existsSync(dir)) fail(`corpus directory missing: ${dir}`);
 const mainLayout = await baseLayout(base);
 const sources = corpus.flatMap((dir) =>
-  existsSync(dir)
-    ? readdirSync(dir)
-        .filter((f) => f.endsWith('.tex'))
-        .map((f) => ({ dir, name: f.replace(/\.tex$/, '') }))
-    : [],
+  readdirSync(dir)
+    .filter((f) => f.endsWith('.tex'))
+    .map((f) => ({ dir, name: f.replace(/\.tex$/, '') })),
 );
 sources.sort((p, q) => p.name.localeCompare(q.name));
 
-type Verdict = 'BETTER' | 'WORSE' | 'NEUTRAL';
+const VERDICTS = ['BETTER', 'WORSE', 'NEUTRAL'] as const;
+type Verdict = (typeof VERDICTS)[number];
 /** "doc pN" → sha12 of the working tree's text → [verdict, one-line reason]. */
 const verdicts = JSON.parse(readFileSync(verdictFile, 'utf8')) as Record<
   string,
   Record<string, [Verdict, string]>
 >;
+for (const [key, byHash] of Object.entries(verdicts)) {
+  for (const [hash, entry] of Object.entries(byHash)) {
+    if (!Array.isArray(entry) || !(VERDICTS as readonly string[]).includes(entry[0] as string)) {
+      fail(`bad verdict for ${key} ${hash}: ${JSON.stringify(entry)} (expected BETTER, WORSE or NEUTRAL)`);
+    }
+  }
+}
+const usedVerdicts = new Set<string>();
 const sha12 = (text: string): string => createHash('sha256').update(text).digest('hex').slice(0, 12);
 const tally: Record<Verdict | 'UNREVIEWED', number> = { BETTER: 0, WORSE: 0, NEUTRAL: 0, UNREVIEWED: 0 };
 
@@ -135,6 +158,7 @@ for (const { dir, name } of sources) {
     const key = `${name} p${n + 1}`;
     const hash = sha12(after);
     const [verdict, reason] = verdicts[key]?.[hash] ?? ['UNREVIEWED' as const, 'no verdict for this text'];
+    if (verdicts[key]?.[hash]) usedVerdicts.add(`${key} ${hash}`);
     tally[verdict]++;
     diffs.push({ doc: name, page: n + 1, base: before, head: after, verdict });
     console.log(`== ${key} ${hash} ${verdict}: ${reason}`);
@@ -147,5 +171,16 @@ console.log(
 console.log(
   `verdicts: ${tally.BETTER} BETTER, ${tally.WORSE} WORSE, ${tally.NEUTRAL} NEUTRAL, ${tally.UNREVIEWED} UNREVIEWED`,
 );
+// A filtered run sees only some pages, so only a full run can tell a verdict is stale.
+const stale =
+  only.length > 0
+    ? []
+    : Object.entries(verdicts).flatMap(([key, byHash]) =>
+        Object.keys(byHash)
+          .map((hash) => `${key} ${hash}`)
+          .filter((k) => !usedVerdicts.has(k)),
+      );
+if (stale.length > 0) console.log(`stale verdicts (no differing page has this text): ${stale.join(', ')}`);
+if (pageCount === 0) fail(`no page matched${only.length > 0 ? ` ${only.join(' ')}` : ''}`);
 if (jsonOut) writeFileSync(jsonOut, `${JSON.stringify(diffs, null, 1)}\n`);
 if (v1Diffs > 0 || tally.WORSE > 0 || tally.UNREVIEWED > 0) process.exitCode = 1;
