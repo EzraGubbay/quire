@@ -218,6 +218,28 @@ describe('layout v2: rules that are not fractions or overlines (#282)', () => {
     );
   });
 
+  describe('overlines over a math run with operators, digits and parentheses', () => {
+    // Each glyph is its own item (5 pt wide): letters in a math-italic face, the rest in a plain one.
+    const run = (glyphs: string) =>
+      Array.from(glyphs).map((c, i) => {
+        const it = make(c, 72 + i * 5, 700, { eol: i === glyphs.length - 1 });
+        return /\p{L}/u.test(c) ? { ...it, mathItalic: true } : it;
+      });
+    const above = make('gypsum', 72, 712, { eol: true });
+    const bar = (n: number) => [{ x0: 72, x1: 72 + n * 5, y0: 708.45, y1: 708.95 }];
+    for (const glyphs of ['A+B+C', 'f(x)+g(x)', 'X1+X2']) {
+      it(`keeps the bar over ${glyphs} under a line set close above`, () => {
+        const text = v2([above, ...run(glyphs)], bar(glyphs.length)).text;
+        expect(text).toContain('\\overline{');
+      });
+    }
+
+    it('still drops a bar that is an underline of plain text', () => {
+      const plain = Array.from('abcdefgh').map((c, i) => make(c, 72 + i * 5, 700, { eol: i === 7 }));
+      expect(v2([above, ...plain], bar(8)).text).not.toContain('\\overline');
+    });
+  });
+
   it('ignores rules over and between monospace code lines', () => {
     // A typical monospace face: every glyph 0.6 em wide (pdf.js flags any equal-width font as monospace, so the
     // width is what tells code from a narrow subset font).

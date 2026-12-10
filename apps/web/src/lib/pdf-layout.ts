@@ -1729,6 +1729,17 @@ function applyRules(items: PdfTextItem[], rules: PdfRule[]): { items: PdfTextIte
     const textAbove = (reachEm: number): boolean =>
       near(ry - 0.05 * lineEm, ry + reachEm * lineEm).some((i) => !used.has(i) && touches(i));
     if (textAbove(UNDERLINE_REACH)) continue;
+    // A run is math when some box is in a math face and every letter is (operators, digits and brackets of a
+    // formula are set in text faces).
+    const isMathRun = (run: CharBox[]): boolean => {
+      const math = (bx: CharBox) => {
+        const it = items[bx.item] as PdfTextItem;
+        return Boolean(it.mathItalic || it.symbol);
+      };
+      const letter = (bx: CharBox) =>
+        /\p{L}/u.test(Array.from((items[bx.item] as PdfTextItem).str)[bx.index] ?? '');
+      return run.some(math) && run.filter(letter).every(math);
+    };
     const boxes: CharBox[] = [];
     for (const i of around) {
       const it = items[i] as PdfTextItem;
@@ -1745,13 +1756,7 @@ function applyRules(items: PdfTextItem[], rules: PdfRule[]): { items: PdfTextIte
     if (boxes.length === 0) continue;
     const ys = boxes.map((bx) => (items[bx.item] as PdfTextItem).y);
     if (Math.max(...ys) - Math.min(...ys) > OVERLINE_BASELINE * lineEm) continue;
-    if (
-      textAbove(UNDERLINE_DESCENDER_REACH) &&
-      boxes.length > OVERLINE_SHORT_RUN &&
-      !boxes.every(
-        (bx) => (items[bx.item] as PdfTextItem).mathItalic || (items[bx.item] as PdfTextItem).symbol,
-      )
-    )
+    if (textAbove(UNDERLINE_DESCENDER_REACH) && boxes.length > OVERLINE_SHORT_RUN && !isMathRun(boxes))
       continue;
     boxes.sort((p, q) => p.x0 - q.x0);
     const first = boxes[0] as CharBox;
