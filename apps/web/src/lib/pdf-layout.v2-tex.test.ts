@@ -228,3 +228,30 @@ describe('layout v2 on real TeX: 8-bit Hebrew bitmap fonts read their brackets b
     expect(lines('h8-he8-brackets')).toEqual(expected);
   });
 });
+
+describe('layout v2 on real TeX: 8-bit Hebrew fonts with no pair of their own (#282)', () => {
+  // A heading, a footnote and the body are each a bitmap font of their own; only the body pairs its brackets. The
+  // `\textsf` label is a Unicode (Type1) font. The footnote's parenthetical wraps over two lines.
+  const eightBit = [
+    'א) מבוא',
+    'הפונקציה f (רציפה) בקטע, וגם (ראו x) בהמשך.^1',
+    'משפט 1 (קיילי המילטון): לכל מטריצה A מתקיים 2.p_A(A) = 0',
+    '[1] כפי שראינו (בפרק השלישי, כאשר הנגזרת חסומה בכל הקטע הפתוח והפונקציה רציפה בקצוות,',
+    'המשתנים מתפלגים במידה שווה) ולכן הטענה נכונה.',
+    '[2] ג) הערה קצרה על הסימון.',
+  ];
+
+  it('reads the heading and footnote fonts of a classic HE8 page by the body font convention', () => {
+    const text = lines('h8-he8-fonts');
+    for (const line of eightBit) expect(text).toContain(line);
+    // The Unicode label's lone bracket goes by the page vote, which the converted body pairs still cast.
+    expect(text).toContain('ב) הגדרות');
+  });
+
+  it('reads the heading and footnote fonts of an NHE8 page by the body font convention', () => {
+    const text = lines('h8-nhe8-fonts');
+    for (const line of eightBit) expect(text).toContain(line);
+    // As on main: the NHE8 pairs vote as read, so the Unicode label's lone bracket is not mirrored.
+    expect(text).toContain('ב( הגדרות');
+  });
+});
