@@ -1,0 +1,34 @@
+\documentclass[12pt]{article}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{listings}
+\lstset{basicstyle=\ttfamily\small}
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}[theorem]{Lemma}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\begin{document}
+\section{Divide and conquer}
+Merge sort splits the input in halves, so $T(n) = 2T\left(\frac{n}{2}\right) + n$ and $T(n) = O(n \log n)$.
+Call \texttt{merge\_sort(a, lo, hi)} on the whole array; the helper \underline{\texttt{merge}} copies
+$\frac{n}{2}$ elements from each side. Note: \underline{never} call it on an empty range.
+\begin{lstlisting}[frame=single]
+def merge_sort(a, lo, hi):
+    if hi - lo < 2: return
+    mid = (lo + hi) // 2
+\end{lstlisting}
+The expected number of comparisons of quicksort is $2n \ln n$, about $\frac{2n \log_2 n}{\log_2 e}$.
+\begin{center}
+\begin{tabular}{lll}
+\hline
+Algorithm & Average & Worst \\
+\hline
+Merge sort & $n \log n$ & $n \log n$ \\
+Quicksort & $n \log n$ & $n^2$ \\
+Insertion & $n^2$ & $n^2$ \\
+\hline
+\end{tabular}
+\end{center}
+A binary search on \texttt{a[lo:hi]} halves the range each step, so after $k$ steps it has $\frac{n}{2^k}$ left.
+\[ \sum_{k=0}^{\infty} \frac{1}{2^k} = 2 \]
+and the amortised cost of a doubling array is at most $3$ per push, the potential being $2 \cdot \mathtt{size} - \mathtt{cap}$.
+\end{document}

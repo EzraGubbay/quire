@@ -1,0 +1,23 @@
+\documentclass[11pt]{article}
+\usepackage{amsmath,amssymb,amsthm}
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}[theorem]{Lemma}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\begin{document}
+\section{Fractions under a heading}
+\[ \frac{a}{b} + \frac{c}{d} = \frac{ad + bc}{bd} \]
+\subsection{Overlines under a heading}
+$\overline{z} = x - iy$ is the conjugate.
+\section{A table under a heading}
+\begin{tabular}{cc}
+\hline
+$n$ & $n^2$ \\
+\hline
+2 & 4 \\
+3 & 9 \\
+\hline
+\end{tabular}
+\section*{\underline{Underlined heading}}
+Text right under the heading with $\frac{1}{2}$ inline.
+\end{document}

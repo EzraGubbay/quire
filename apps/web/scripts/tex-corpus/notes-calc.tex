@@ -1,0 +1,21 @@
+\documentclass[11pt]{article}
+\usepackage{amsmath,amssymb,amsthm}
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}[theorem]{Lemma}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\begin{document}
+\section{Derivatives}
+We write $\frac{dy}{dx}$ for the derivative and $\frac{d^2 y}{dx^2}$ for the second; partials are $\frac{\partial f}{\partial x}$.
+The quotient rule gives
+\[ \left(\frac{f}{g}\right)' = \frac{f' g - f g'}{g^2} \]
+for $g \neq 0$, and the chain rule is $\frac{dz}{dx} = \frac{dz}{dy}\frac{dy}{dx}$. As a check, $\frac{d}{dx}\frac{1}{x} = -\frac{1}{x^2}$.
+\begin{align*}
+\int_0^1 x^n \, dx &= \frac{1}{n+1}, \\
+\int \frac{dx}{1 + x^2} &= \arctan x + C.
+\end{align*}
+The golden ratio has the continued fraction $\varphi = 1 + \cfrac{1}{1 + \cfrac{1}{1 + \cdots}}$ and $\varphi = \frac{1+\sqrt5}{2}$.
+Small: $\tfrac{1}{2}$, $\tfrac{3}{4}$; large: $\dfrac{a}{b}$ in text, and the limit
+\[ \lim_{h \to 0} \frac{f(x+h) - f(x)}{h} = f'(x) \]
+exists when $f$ is differentiable at $x$, with $h$ small.
+\end{document}

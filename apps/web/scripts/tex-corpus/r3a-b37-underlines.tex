@@ -1,0 +1,23 @@
+\documentclass[10pt]{article}
+\usepackage{amsmath,amssymb}
+\begin{document}
+\section{Definitions}
+A \underline{group} is a set $G$ with an associative operation, an identity and inverses. A group is \underline{abelian}
+if $ab = ba$ for all $a, b$. A \underline{subgroup} $H \le G$ is a subset closed under the operation and inverses; it is
+\underline{normal} if $gHg^{-1} = H$ for every $g$. The \underline{quotient group} $G/H$ consists of the cosets $gH$,
+and the \underline{index} is $[G : H] = \frac{|G|}{|H|}$ when $G$ is finite. \underline{Lagrange's theorem} says the order
+of a subgroup divides the order of the group. A \underline{homomorphism} $\varphi : G \to H$ satisfies
+$\varphi(ab) = \varphi(a)\varphi(b)$; its \underline{kernel} is $\ker \varphi = \{ g : \varphi(g) = e \}$.
+\begin{itemize}
+\item \underline{Example 1.} $(\mathbb{Z}, +)$ is abelian, and $n\mathbb{Z}$ is a subgroup with $\mathbb{Z}/n\mathbb{Z} = \{\overline{0}, \dots, \overline{n-1}\}$.
+\item \underline{Example 2.} $S_3$ is not abelian; $|S_n| = n!$ and $[S_n : A_n] = 2$.
+\item \underline{Example 3.} The circle group $\{ z : z\overline{z} = 1 \}$.
+\end{itemize}
+\underline{Important}: do not confuse $\underline{x}$ (a vector), $\overline{x}$ (a mean) and \underline{$x + y$} (emphasis).
+
+\noindent\underline{\textbf{Exercise.}} Show that $\frac{|G|}{|\ker \varphi|} = |\operatorname{im} \varphi|$.
+
+\noindent\underline{Solution.} By the \underline{first isomorphism theorem}, $G / \ker\varphi \cong \operatorname{im}\varphi$.
+
+\noindent\underline{$\overline{z}$ is the conjugate}, \underline{$\frac{a}{b}$ is a fraction}, and \underline{$x^2 + y^2 = r^2$} is a circle.
+\end{document}

@@ -1,0 +1,10 @@
+\documentclass[10pt]{article}
+\usepackage{amsmath,amssymb,amsthm}
+\begin{document}
+\section*{Sequent calculus}
+\[ \frac{\Gamma, A \vdash \Delta \quad \Gamma, B \vdash \Delta}{\Gamma, A \lor B \vdash \Delta}\;(\lor L) \qquad \frac{\Gamma \vdash A, \Delta}{\Gamma \vdash A \lor B, \Delta}\;(\lor R_1) \]
+\[ \frac{}{A \vdash A}\;(\mathrm{Ax}) \qquad \frac{\Gamma \vdash \Delta}{\Gamma, A \vdash \Delta}\;(\mathrm{W}) \]
+A derivation of $\vdash A \to A$:
+\[ \frac{\dfrac{}{A \vdash A}}{\vdash A \to A} \]
+The negation $\overline{A}$ of a literal and the dual $\overline{\Gamma}$ of a context are used below.
+\end{document}

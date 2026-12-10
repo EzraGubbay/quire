@@ -1,0 +1,23 @@
+\documentclass[11pt]{article}
+\usepackage{amsmath,amssymb,amsthm,booktabs}
+\begin{document}
+\section{Logistic regression}
+The sigmoid is $\sigma(t) = \frac{1}{1 + e^{-t}}$ and its derivative is $\sigma'(t) = \sigma(t)(1 - \sigma(t))$. The loss
+\[ L(w) = -\frac{1}{n} \sum_{i=1}^{n} \left[ y_i \log \hat{y}_i + (1 - y_i) \log(1 - \hat{y}_i) \right] \]
+where $\hat{y}_i = \sigma(w^\top x_i)$ is the prediction, has gradient $\frac{1}{n} X^\top (\hat{y} - y)$.
+With learning rate $\eta$ the update is $w \leftarrow w - \eta \nabla L$; a typical choice is $\eta = \frac{1}{L}$.
+\begin{table}[h]
+\centering
+\begin{tabular}{lcc}
+\toprule
+Model & Train & Test \\
+\midrule
+Logistic & 0.91 & 0.88 \\
+SVM & 0.93 & 0.87 \\
+\bottomrule
+\end{tabular}
+\end{table}
+Precision is $\frac{TP}{TP + FP}$ and recall is $\frac{TP}{TP + FN}$, so
+\[ F_1 = \frac{2 \cdot \text{precision} \cdot \text{recall}}{\text{precision} + \text{recall}} \]
+is their harmonic mean.
+\end{document}

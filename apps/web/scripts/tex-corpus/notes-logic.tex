@@ -1,0 +1,28 @@
+\documentclass[11pt]{article}
+\usepackage{amsmath,amssymb,amsthm}
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}[theorem]{Lemma}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\begin{document}
+\section*{Natural deduction}
+The rules of the propositional fragment are written with the premises over a bar:
+\[ \frac{A \quad B}{A \land B}\,(\land I) \qquad \frac{A \land B}{A}\,(\land E_1) \qquad \frac{A \land B}{B}\,(\land E_2) \]
+\[ \frac{A \quad A \to B}{B}\,(\to E) \qquad \frac{\Gamma, A \vdash B}{\Gamma \vdash A \to B}\,(\to I) \]
+\[ \frac{\Gamma \vdash t : A \to B \qquad \Gamma \vdash u : A}{\Gamma \vdash t\,u : B} \]
+De Morgan's laws read $\overline{A \land B} = \overline{A} \lor \overline{B}$ and $\overline{A \lor B} = \overline{A} \land \overline{B}$.
+\begin{center}
+\begin{tabular}{|c|c|c|}
+\hline
+$A$ & $B$ & $A \land B$ \\
+\hline
+0 & 0 & 0 \\
+0 & 1 & 0 \\
+1 & 1 & 1 \\
+\hline
+\end{tabular}
+\end{center}
+A sequent $\Gamma \vdash A$ is valid when every model of $\Gamma$ is a model of $A$; the cut rule
+\[ \frac{\Gamma \vdash A \qquad \Delta, A \vdash B}{\Gamma, \Delta \vdash B} \]
+is admissible, and so is weakening.
+\end{document}

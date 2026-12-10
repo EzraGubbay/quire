@@ -1,0 +1,17 @@
+\documentclass[11pt]{article}
+\usepackage{amsmath,amssymb}
+\usepackage[margin=2.5cm]{geometry}
+\begin{document}
+\section*{RC and RL circuits}
+A capacitor charged through a resistor follows $v_C(t) = V_0\left(1 - e^{-t/RC}\right)$, with time constant
+$\tau = RC$. The energy stored is $E = \frac{1}{2} C V^2 = \frac{Q^2}{2C}$, and for two capacitors in series the
+equivalent is $\frac{1}{C_{eq}} = \frac{1}{C_1} + \frac{1}{C_2}$, so $C_{eq} = \frac{C_1 C_2}{C_1 + C_2}$.
+For resistors in parallel, $R_{eq} = \frac{R_1 R_2}{R_1 + R_2}$, and a voltage divider gives
+\[ V_{out} = V_{in} \frac{R_2}{R_1 + R_2}. \]
+The power delivered to a load is $P = \frac{V^2}{R} \cdot \frac{R_L}{R_L + R_S}$ and is largest when $R_L = R_S$.
+The cutoff frequency of the low-pass filter is
+\[ f_c = \frac{1}{2\pi R C}, \qquad \omega_c = \frac{1}{RC}, \qquad \frac{V_{out}}{V_{in}} = \frac{1}{\sqrt{1 + (\omega R C)^2}}. \]
+For an inductor, $v_L = L \frac{di}{dt}$ and the current rises as $i(t) = \frac{V}{R}\left(1 - e^{-Rt/L}\right)$.
+The quality factor of a series RLC circuit is $Q = \frac{1}{R}\sqrt{\frac{L}{C}}$ and its resonant frequency is
+$\omega_0 = \frac{1}{\sqrt{LC}}$.
+\end{document}

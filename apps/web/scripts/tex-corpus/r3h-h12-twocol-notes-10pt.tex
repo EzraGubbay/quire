@@ -1,0 +1,21 @@
+\documentclass[10pt,twocolumn]{article}
+\usepackage{amsmath,amssymb}
+\begin{document}
+\section{Signals}
+A periodic signal with period $T$ has fundamental frequency $f_0 = \frac{1}{T}$ and Fourier coefficients
+\[ c_k = \frac{1}{T}\int_0^T x(t) e^{-j 2\pi k t / T}\,dt. \]
+The power of the signal is $P = \frac{1}{T}\int_0^T |x(t)|^2\,dt$, and Parseval's relation states
+$P = \sum_k |c_k|^2$.
+
+The complex conjugate $\overline{c_k}$ equals $c_{-k}$ for a real signal, so the spectrum is symmetric.
+\section{Sampling}
+Sampling at rate $f_s$ avoids aliasing when $f_s > 2 f_{max}$. The sampling period is $T_s = \frac{1}{f_s}$ and
+the normalised frequency is $\hat\omega = \frac{2\pi f}{f_s}$.
+\section{Filters}
+A first-order low-pass filter has $H(s) = \frac{1}{1 + s/\omega_c}$ and its magnitude response is
+\[ |H(j\omega)| = \frac{1}{\sqrt{1 + (\omega/\omega_c)^2}}. \]
+The phase is $\angle H = -\arctan\frac{\omega}{\omega_c}$, so at $\omega = \omega_c$ the gain is
+$\frac{1}{\sqrt 2}$ and the phase is $-\frac{\pi}{4}$.
+
+In a moving-average filter of length $N$, $y[n] = \frac{1}{N}\sum_{k=0}^{N-1} x[n-k]$.
+\end{document}

@@ -1,0 +1,55 @@
+\documentclass[11pt]{article}
+\usepackage{amsmath,amssymb,listings}
+\pagestyle{empty}
+\lstset{basicstyle=\ttfamily\small}
+\begin{document}
+\noindent Run \underline{\texttt{make test}} first, then \texttt{git push origin main} to publish it, and see
+\underline{\texttt{https://example.org/docs/page}} for the manual. The flag \texttt{-v} is verbose, and \texttt{x} is a name.
+The variable \underline{\texttt{count}} holds $n$ and $\overline{\texttt{flag}}$ is its negation, with $\frac{\texttt{a}}{\texttt{b}}$ a ratio.
+
+\hrule
+\begin{verbatim}
+def mean(xs):
+    return sum(xs) / len(xs)
+\end{verbatim}
+\hrule
+\medskip
+\noindent After the block, the mean is $\bar{x} = \frac{1}{n}\sum x_i$ and $\overline{x}$ too.
+
+\noindent\rule{\linewidth}{0.4pt}
+\begin{verbatim}
+for i in range(n):
+    total += a[i] / b[i]
+print(total)
+\end{verbatim}
+\noindent\rule{\linewidth}{0.4pt}
+
+\begin{lstlisting}[frame=single]
+int main(void) {
+    return 0;
+}
+\end{lstlisting}
+
+\begin{lstlisting}[frame=lines,numbers=left]
+x = a / b
+y = x_1 + x_2
+\end{lstlisting}
+
+\begin{lstlisting}[frame=tb,caption={Fast power}]
+def power(x, n):
+    if n == 0: return 1
+\end{lstlisting}
+
+\noindent Output:\\
+\fbox{\texttt{Hello, world}} \quad \fbox{\texttt{0}} \quad \underline{\texttt{ls -la}} \quad \texttt{\underline{grep} pattern file}
+
+\noindent The complexity is $O\left(\frac{n}{\log n}\right)$ and \texttt{f(x)} returns $\frac{x}{2}$.
+\begin{verbatim}
+$ ls
+a.txt  b.txt
+\end{verbatim}
+\[ T(n) = 2T\left(\frac{n}{2}\right) + n \]
+\begin{verbatim}
+T(n) = 2T(n/2) + n
+\end{verbatim}
+\end{document}

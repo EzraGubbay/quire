@@ -1,0 +1,30 @@
+\documentclass[12pt]{article}
+\usepackage{amsmath,amssymb}
+\begin{document}
+\section{A computation}
+We compute the derivative from the definition.
+\begin{align*}
+f'(x) &= \lim_{h \to 0} \frac{f(x+h) - f(x)}{h} \\
+      &= \lim_{h \to 0} \frac{(x+h)^2 - x^2}{h} \\
+      &= \lim_{h \to 0} (2x + h) \\
+      &= 2x.
+\end{align*}
+Similarly, by partial fractions,
+\begin{align}
+\frac{1}{x(x+1)} &= \frac{1}{x} - \frac{1}{x+1}, \\
+\sum_{k=1}^{n} \frac{1}{k(k+1)} &= 1 - \frac{1}{n+1} \\
+&= \frac{n}{n+1} \\
+&< 1.
+\end{align}
+For the harmonic mean,
+\begin{gather*}
+H = \frac{n}{\frac{1}{x_1} + \cdots + \frac{1}{x_n}} \\
+H \le G \le A \\
+\frac{2ab}{a+b} \le \sqrt{ab} \le \frac{a+b}{2}
+\end{gather*}
+and equality holds iff $a = b$.
+\begin{align*}
+\frac{a}{b} &= c & \frac{x+y}{2} &= m \\
+d &= e & z &= w
+\end{align*}
+\end{document}
