@@ -56,6 +56,23 @@ describe('createDeckDocument', () => {
     expect(sets).toContainEqual({ originalPath: 'p1/d1.original.pptx', contentHash: 'hash-of-5-bytes' });
   });
 
+  it('stores generic conversion text and logs the cause for an unexpected failure', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const row = await createDeckDocument('p1', { fileName: 'deck.pptx', data: new Uint8Array([1]) });
+    expect(row.conversionError).not.toContain('converter down');
+    expect(row.conversionError).toMatch(/^Conversion failed\./);
+    expect(sets).toContainEqual({ conversionError: row.conversionError });
+    expect(log).toHaveBeenCalledWith('[documents] deck conversion failed:', expect.any(Error));
+    log.mockRestore();
+  });
+
+  it('keeps the deliberate text when conversion is not configured', async () => {
+    const { ConvertUnavailable } = await import('@/lib/convert');
+    officeToPdf.mockRejectedValue(new ConvertUnavailable());
+    const row = await createDeckDocument('p1', { fileName: 'deck.pptx', data: new Uint8Array([1]) });
+    expect(row.conversionError).toMatch(/^No conversion service/);
+  });
+
   it('renames a spooled deck into storage and hands conversion a file-backed Blob, not a Buffer', async () => {
     dir = await mkdtemp(path.join(os.tmpdir(), 'quire-deck-spool-'));
     files.stored = path.join(dir, 'stored.pptx');
