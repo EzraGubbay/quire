@@ -12,6 +12,10 @@ vi.mock('./lib/ai/tests', () => ({ failStaleTests: async () => 0 }));
 const registerGradeTestJob = vi.fn();
 const failStaleGrading = vi.fn(async () => 0);
 vi.mock('./lib/ai/grading', () => ({ registerGradeTestJob, failStaleGrading }));
+const registerPruneEmptyThreadsJob = vi.fn();
+vi.mock('./lib/chat-prune-job', () => ({ registerPruneEmptyThreadsJob }));
+const registerRenderCacheGcJob = vi.fn();
+vi.mock('./lib/render-cache-gc-job', () => ({ registerRenderCacheGcJob }));
 const pruneEmptyThreads = vi.fn(async () => 0);
 vi.mock('./lib/chat', () => ({ pruneEmptyThreads }));
 
@@ -23,6 +27,8 @@ beforeEach(() => {
   startJobWorker.mockReset();
   startJobWorker.mockReturnValue(true);
   registerGradeTestJob.mockClear();
+  registerPruneEmptyThreadsJob.mockReset();
+  registerRenderCacheGcJob.mockReset();
   failStaleGrading.mockReset();
   failStaleGrading.mockResolvedValue(0);
   pruneEmptyThreads.mockReset();
@@ -72,6 +78,38 @@ describe('register', () => {
     expect(startJobWorker).toHaveBeenCalledOnce();
     expect(startJobWorker).toHaveBeenCalledWith({ installSignalHandlers: true });
     expect(startPushLoop).toHaveBeenCalledOnce();
+  });
+
+  it('registers the daily prune job before the worker starts, also under SKIP_MIGRATIONS=1', async () => {
+    vi.stubEnv('SKIP_MIGRATIONS', '1');
+    await register();
+    expect(registerPruneEmptyThreadsJob).toHaveBeenCalledOnce();
+    expect(registerPruneEmptyThreadsJob.mock.invocationCallOrder[0]).toBeLessThan(
+      startJobWorker.mock.invocationCallOrder[0] as number,
+    );
+  });
+
+  it('still boots when the prune job fails to register', async () => {
+    vi.stubEnv('SKIP_MIGRATIONS', '1');
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    registerPruneEmptyThreadsJob.mockImplementation(() => {
+      throw new Error('boom');
+    });
+    await expect(register()).resolves.toBeUndefined();
+    expect(startJobWorker).toHaveBeenCalledOnce();
+  });
+
+  it('registers the render cache GC job before the worker starts, and boots if it throws', async () => {
+    vi.stubEnv('SKIP_MIGRATIONS', '1');
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    registerRenderCacheGcJob.mockImplementation(() => {
+      throw new Error('boom');
+    });
+    await expect(register()).resolves.toBeUndefined();
+    expect(registerRenderCacheGcJob).toHaveBeenCalledOnce();
+    expect(registerRenderCacheGcJob.mock.invocationCallOrder[0]).toBeLessThan(
+      startJobWorker.mock.invocationCallOrder[0] as number,
+    );
   });
 
   it('still boots when the jobs worker fails to start', async () => {

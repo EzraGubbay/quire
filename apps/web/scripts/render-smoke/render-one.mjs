@@ -1,6 +1,6 @@
 // Child process of the render smoke: renders page 1 of one synthetic PDF with one variant, the way
 // apps/web/src/lib/slides.ts does (the `prod` variant mirrors lib/slides.ts + core/pdf/open.ts + lib/pdf-canvas.ts), and prints one `RESULT {json}` line.
-// The blank-render guard of lib/slides.ts (flat-colour check and retry) is deliberately not mirrored: the smoke judges the first render.
+// The blank-render guard of lib/slides.ts (flat-white check and retry) is deliberately not mirrored: the smoke judges the first render.
 // Each render runs in its own process so a native abort in @napi-rs/canvas shows up as a crash, not a dead harness.
 // Usage: node render-one.mjs --app-root <dir> --manifest <manifest.json> --case <id> --variant <name> --out <dir>
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -99,17 +99,21 @@ async function main() {
   const pdf = await pdfjs.getDocument(options).promise;
   const page = await pdf.getPage(1);
   const base = page.getViewport({ scale: 1 });
-  let scale = Math.min(2, MAX_WIDTH / base.width, MAX_HEIGHT / base.height);
-  let jpeg;
-  let viewport;
-  let cv;
-  for (let attempt = 0; attempt < 4; attempt++, scale *= 0.8) {
-    viewport = page.getViewport({ scale });
-    cv = canvas.createCanvas(Math.ceil(viewport.width), Math.ceil(viewport.height));
-    const ctx = cv.getContext('2d');
+  const paintAt = async (s) => {
+    viewport = page.getViewport({ scale: s });
+    const c = canvas.createCanvas(Math.ceil(viewport.width), Math.ceil(viewport.height));
+    const ctx = c.getContext('2d');
     ctx.fillStyle = '#fff';
-    ctx.fillRect(0, 0, cv.width, cv.height);
-    await page.render({ canvasContext: ctx, viewport, canvas: cv }).promise;
+    ctx.fillRect(0, 0, c.width, c.height);
+    await page.render({ canvasContext: ctx, viewport, canvas: c }).promise;
+    return c;
+  };
+  // Mirrors encodeWithin in lib/slides.ts: per scale the qualities q, q-10, q-20, then scale x0.8, up to 4 scales.
+  let scale = Math.min(2, MAX_WIDTH / base.width, MAX_HEIGHT / base.height);
+  let viewport;
+  let jpeg;
+  for (let attempt = 0; attempt < 4; attempt++, scale *= 0.8) {
+    const cv = await paintAt(scale);
     for (const q of [QUALITY, QUALITY - 10, QUALITY - 20]) {
       jpeg = await cv.encode('jpeg', Math.max(20, q));
       if (jpeg.length <= MAX_BYTES) break;
