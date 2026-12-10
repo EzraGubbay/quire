@@ -67,3 +67,23 @@ describe('layout v2 on real TeX: a rule under code is an underline (#282)', () =
     ]);
   });
 });
+
+describe('layout v2 on real TeX: a display fraction over the next paragraph line is not a table (#282)', () => {
+  // After `\belowdisplayshortskip` the next line sits about one numerator-to-denominator step under the fraction.
+  for (const pt of [10, 11, 12]) {
+    it(`reads the fractions of a ${pt}pt document as main did`, () => {
+      const text = lines(`b2-short-skip-${pt}pt`);
+      expect(text.filter((l) => /^(x|S_n|z) = /.test(l))).toEqual([
+        'x = a/2',
+        'S_n = (n(n + 1))/2',
+        'z = 1/n',
+      ]);
+      expect(text.join('\n')).not.toContain('\\overline');
+      expect(text).toHaveLength(12);
+    });
+  }
+
+  it('reads a one-column table under a header rule as rows: no fraction, no overline', () => {
+    expect(lines('b2-one-column-table')).toEqual(['Name', 'beta', 'alfa', 'Name', 'beta', 'alfa']);
+  });
+});

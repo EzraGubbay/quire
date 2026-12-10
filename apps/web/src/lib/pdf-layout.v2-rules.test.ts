@@ -194,6 +194,39 @@ describe('layout v2: rules that are not fractions or overlines (#282)', () => {
     expect(v2(items, [rule(72, 97, 703)]).text).toBe('Name\nalpha\nbeta');
   });
 
+  it('does not overline a short cell under the header rule of a one-column table', () => {
+    // `beta` is short enough to pass the underline-descender guard: only the table test keeps it plain.
+    const items = [
+      make('Name', 72, 706, { eol: true }),
+      make('beta', 72, 694, { eol: true }),
+      make('alfa', 72, 682, { eol: true }),
+    ];
+    expect(v2(items, [rule(72, 92, 703)]).text).toBe('Name\nbeta\nalfa');
+  });
+
+  describe('a paragraph line one step under a display fraction is not a table row', () => {
+    // `a/2` on a display line (no operator beside it, so only the rule can make it a fraction), then the next
+    // line at the numerator-to-denominator step under `2` (TeX's short skips).
+    const display = [make('a', 95, 706, { eol: true }), make('2', 95, 694, { eol: true })];
+    const read = (next: PdfTextItem) => v2([...display, next], [rule(94, 101, 703)]).text.split('\n')[0];
+
+    it('reads the fraction when the next line runs past both ends of the bar', () => {
+      expect(read(make('and the next line runs on', 40, 682, { eol: true }))).toBe('a/2');
+    });
+
+    it('reads the fraction when the next line starts inside the bar and runs past it', () => {
+      expect(read(make('and so on', 95, 682, { eol: true }))).toBe('a/2');
+    });
+
+    it('reads the fraction when the next line starts before the bar and ends inside it', () => {
+      expect(read(make('and so on', 52, 682, { eol: true }))).toBe('a/2');
+    });
+
+    it('still calls a cell inside the bar a row (control)', () => {
+      expect(read(make('b', 95, 682, { eol: true }))).toBe('a');
+    });
+  });
+
   it('still reads two aligned fractions, one under the other', () => {
     const items = [
       make('a', 72, 706, { eol: true }),
