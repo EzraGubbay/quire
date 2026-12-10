@@ -5,8 +5,8 @@ vi.mock('next/server', () => ({ after: m.after }));
 vi.mock('next/cache', () => ({ revalidatePath: m.revalidatePath }));
 vi.mock('@/lib/projects', () => ({ projectBase: (p: { slug: string }) => `/c/${p.slug}` }));
 
-import { PdfReadError } from '@/lib/pdf-read-error';
 import { IngestError } from '@/core/intake/ingest';
+import { PdfReadError } from '@/lib/pdf-read-error';
 import { ingestErrorText, requestEffects } from './intake-effects';
 
 describe('requestEffects', () => {

@@ -82,7 +82,7 @@ function LinkForm({
         Cancel
       </button>
       {error && (
-        <p role="alert" className={s.linkError}>
+        <p role="alert" className={s.linkError} data-testid="recording-link-error">
           {error}
         </p>
       )}
