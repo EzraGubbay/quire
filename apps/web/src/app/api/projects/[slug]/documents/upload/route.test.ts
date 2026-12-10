@@ -84,11 +84,15 @@ describe('POST /api/projects/:slug/documents/upload', () => {
     expect(h.after).not.toHaveBeenCalled();
   });
 
-  it('answers 422 with the unreadable-file text', async () => {
-    h.createDeckDocument.mockRejectedValue(new Error('bad file'));
+  it('answers 422 with generic text and logs the cause', async () => {
+    const cause = new Error('bad file');
+    h.createDeckDocument.mockRejectedValue(cause);
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
     const res = await post();
     expect(res.status).toBe(422);
-    expect(await res.json()).toEqual({ error: 'Could not read deck.pptx: bad file' });
+    expect(await res.json()).toEqual({ error: 'deck.pptx: Could not save that file. Try again.' });
+    expect(log).toHaveBeenCalledWith('[intake] deck create failed:', cause);
+    log.mockRestore();
   });
 
   it('round-trips a unicode file name', async () => {
@@ -192,6 +196,7 @@ describe('POST /api/projects/:slug/documents/upload', () => {
     await post();
     expect(await incoming()).toEqual([]);
     h.createDeckDocument.mockRejectedValue(new Error('bad file'));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
     expect((await post()).status).toBe(422);
     expect(await incoming()).toEqual([]);
   });

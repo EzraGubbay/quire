@@ -101,11 +101,15 @@ describe('POST /api/projects/:slug/sessions/:id/deck', () => {
     expect(await res.json()).toEqual({ id: 'd1' });
   });
 
-  it('422 keeps the name-prefixed text and removes the spool', async () => {
-    h.createDeckDocument.mockRejectedValue(new Error('bad file'));
+  it('422 shows generic name-prefixed text, logs the cause and removes the spool', async () => {
+    const cause = new Error('bad file');
+    h.createDeckDocument.mockRejectedValue(cause);
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
     const res = await post('Lecture 5.pdf');
     expect(res.status).toBe(422);
-    expect(await res.json()).toEqual({ error: 'Lecture 5.pdf: bad file' });
+    expect(await res.json()).toEqual({ error: 'Lecture 5.pdf: Could not save that file. Try again.' });
+    expect(log).toHaveBeenCalledWith('[intake] deck create failed:', cause);
+    log.mockRestore();
     expect(await incoming()).toEqual([]);
   });
 

@@ -4,7 +4,7 @@ import { ingest } from '@/core/intake/ingest';
 import type { Document } from '@/db/schema';
 import { assertRouteCaller } from '@/lib/assert-caller';
 import { intakeDeps } from '@/lib/intake';
-import { requestEffects } from '@/lib/intake-effects';
+import { deckErrorText, requestEffects } from '@/lib/intake-effects';
 import { getProjectBySlug, projectBase } from '@/lib/projects';
 import { attachWarning, getSession } from '@/lib/sessions';
 import { json, readDeckUpload } from '@/lib/upload-limits';
@@ -39,7 +39,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ slug: string; 
     if (result.section !== 'documents') throw new Error('unexpected ingest result');
     doc = result.document;
   } catch (err) {
-    return json({ error: `${name}: ${(err as Error).message}` }, 422);
+    return json({ error: `${name}: ${deckErrorText(err)}` }, 422);
   } finally {
     await discardSpool(spool);
   }
