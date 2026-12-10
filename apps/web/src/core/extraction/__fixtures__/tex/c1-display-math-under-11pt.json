@@ -1,0 +1,36 @@
+{
+"source": "c1-display-math-under-11pt.tex",
+"pages": [
+  {
+    "styles": {"g_d0_f1":{"fontFamily":"sans-serif"},"g_d0_f2":{"fontFamily":"sans-serif"}},
+    "fontNames": {"g_d0_f1":"VSRNVL+CMR10","g_d0_f2":"XWGMVN+CMMI10"},
+    "rules": [
+      {"x0":303.794,"x1":327.576,"y0":687.705,"y1":688.141}
+    ],
+    "items": [
+      {"str":"The mean is","dir":"ltr","transform":[10.909,0,0,10.909,125.798,701.148],"width":58.851,"fontName":"g_d0_f1","hasEOL":false},
+      {"str":"","dir":"ltr","transform":[10.909,0,0,10.909,281.48,685.195],"width":0,"fontName":"g_d0_f2","hasEOL":true},
+      {"str":"μ","dir":"ltr","transform":[10.909,0,0,10.909,281.48,685.195],"width":6.573,"fontName":"g_d0_f2","hasEOL":false},
+      {"str":" ","dir":"ltr","transform":[10.909,0,0,10.909,288.053,685.195],"width":3.031,"fontName":"g_d0_f2","hasEOL":false},
+      {"str":"=","dir":"ltr","transform":[10.909,0,0,10.909,291.084,685.195],"width":8.485,"fontName":"g_d0_f1","hasEOL":false},
+      {"str":" ","dir":"ltr","transform":[10.909,0,0,10.909,299.569,685.195],"width":4.225,"fontName":"g_d0_f1","hasEOL":false},
+      {"str":"a","dir":"ltr","transform":[10.909,0,0,10.909,303.794,692.576],"width":5.767,"fontName":"g_d0_f2","hasEOL":false},
+      {"str":" ","dir":"ltr","transform":[10.909,0,0,10.909,309.561,692.576],"width":2.424,"fontName":"g_d0_f2","hasEOL":false},
+      {"str":"+","dir":"ltr","transform":[10.909,0,0,10.909,311.985,692.576],"width":8.485,"fontName":"g_d0_f1","hasEOL":false},
+      {"str":" ","dir":"ltr","transform":[10.909,0,0,10.909,320.47,692.576],"width":2.424,"fontName":"g_d0_f1","hasEOL":false},
+      {"str":"b","dir":"ltr","transform":[10.909,0,0,10.909,322.894,692.576],"width":4.682,"fontName":"g_d0_f2","hasEOL":false},
+      {"str":"","dir":"ltr","transform":[10.909,0,0,10.909,312.958,677.712],"width":0,"fontName":"g_d0_f1","hasEOL":true},
+      {"str":"2","dir":"ltr","transform":[10.909,0,0,10.909,312.958,677.712],"width":5.455,"fontName":"g_d0_f1","hasEOL":true},
+      {"str":"and the variance is given in terms of","dir":"ltr","transform":[10.909,0,0,10.909,125.798,662.665],"width":174.123,"fontName":"g_d0_f1","hasEOL":false},
+      {"str":" ","dir":"ltr","transform":[10.909,0,0,10.909,299.921,662.665],"width":3.635,"fontName":"g_d0_f1","hasEOL":false},
+      {"str":"a","dir":"ltr","transform":[10.909,0,0,10.909,303.556,662.665],"width":5.767,"fontName":"g_d0_f2","hasEOL":false},
+      {"str":" ","dir":"ltr","transform":[10.909,0,0,10.909,309.323,662.665],"width":3.636,"fontName":"g_d0_f2","hasEOL":false},
+      {"str":"and","dir":"ltr","transform":[10.909,0,0,10.909,312.959,662.665],"width":17.577,"fontName":"g_d0_f1","hasEOL":false},
+      {"str":" ","dir":"ltr","transform":[10.909,0,0,10.909,330.536,662.665],"width":3.635,"fontName":"g_d0_f1","hasEOL":false},
+      {"str":"b","dir":"ltr","transform":[10.909,0,0,10.909,334.171,662.665],"width":4.682,"fontName":"g_d0_f2","hasEOL":false},
+      {"str":" ","dir":"ltr","transform":[10.909,0,0,10.909,338.853,662.665],"width":3.636,"fontName":"g_d0_f2","hasEOL":false},
+      {"str":"as well, see below.","dir":"ltr","transform":[10.909,0,0,10.909,342.489,662.665],"width":86.481,"fontName":"g_d0_f1","hasEOL":false}
+    ]
+  }
+]
+}

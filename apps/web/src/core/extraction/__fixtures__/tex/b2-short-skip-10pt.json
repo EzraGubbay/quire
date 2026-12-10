@@ -1,0 +1,53 @@
+{
+"source": "b2-short-skip-10pt.tex",
+"pages": [
+  {
+    "styles": {"g_d0_f1":{"fontFamily":"sans-serif"},"g_d0_f2":{"fontFamily":"sans-serif"},"g_d0_f3":{"fontFamily":"monospace"}},
+    "fontNames": {"g_d0_f1":"MBHFEV+CMR10","g_d0_f2":"TXTCCU+CMMI10","g_d0_f3":"FRUNXE+CMMI7"},
+    "rules": [
+      {"x0":312.479,"x1":317.745,"y0":695.454,"y1":695.852},
+      {"x0":299.598,"x1":336.464,"y0":635.609,"y1":636.007},
+      {"x0":311.811,"x1":317.791,"y0":576.816,"y1":577.214}
+    ],
+    "items": [
+      {"str":"We get","dir":"ltr","transform":[9.963,0,0,9.963,133.768,707.125],"width":30.441,"fontName":"g_d0_f1","hasEOL":false},
+      {"str":"","dir":"ltr","transform":[9.963,0,0,9.963,292.307,693.162],"width":0,"fontName":"g_d0_f2","hasEOL":true},
+      {"str":"x","dir":"ltr","transform":[9.963,0,0,9.963,292.307,693.162],"width":5.694,"fontName":"g_d0_f2","hasEOL":false},
+      {"str":" ","dir":"ltr","transform":[9.963,0,0,9.963,298.001,693.162],"width":2.767,"fontName":"g_d0_f2","hasEOL":false},
+      {"str":"=","dir":"ltr","transform":[9.963,0,0,9.963,300.768,693.162],"width":7.749,"fontName":"g_d0_f1","hasEOL":false},
+      {"str":" ","dir":"ltr","transform":[9.963,0,0,9.963,308.517,693.162],"width":3.962,"fontName":"g_d0_f1","hasEOL":false},
+      {"str":"a","dir":"ltr","transform":[9.963,0,0,9.963,312.479,699.902],"width":5.266,"fontName":"g_d0_f2","hasEOL":false},
+      {"str":"","dir":"ltr","transform":[9.963,0,0,9.963,312.622,686.329],"width":0,"fontName":"g_d0_f1","hasEOL":true},
+      {"str":"2","dir":"ltr","transform":[9.963,0,0,9.963,312.622,686.329],"width":4.981,"fontName":"g_d0_f1","hasEOL":true},
+      {"str":"and the next paragraph line runs across the whole width of the page here, so","dir":"ltr","transform":[9.963,0,0,9.963,133.768,672.436],"width":343.716,"fontName":"g_d0_f1","hasEOL":true},
+      {"str":"that it passes right under the fraction.","dir":"ltr","transform":[9.963,0,0,9.963,133.768,660.481],"width":167.401,"fontName":"g_d0_f1","hasEOL":true},
+      {"str":"Hence","dir":"ltr","transform":[9.963,0,0,9.963,133.768,648.526],"width":26.289,"fontName":"g_d0_f1","hasEOL":false},
+      {"str":"","dir":"ltr","transform":[9.963,0,0,9.963,273.587,633.318],"width":0,"fontName":"g_d0_f2","hasEOL":true},
+      {"str":"S","dir":"ltr","transform":[9.963,0,0,9.963,273.587,633.318],"width":6.109,"fontName":"g_d0_f2","hasEOL":false},
+      {"str":"n","dir":"ltr","transform":[6.974,0,0,6.974,279.696,631.823],"width":4.925,"fontName":"g_d0_f3","hasEOL":false},
+      {"str":" ","dir":"ltr","transform":[6.974,0,0,6.974,284.621,631.823],"width":3.266,"fontName":"g_d0_f3","hasEOL":false},
+      {"str":"=","dir":"ltr","transform":[9.963,0,0,9.963,287.887,633.318],"width":7.749,"fontName":"g_d0_f1","hasEOL":false},
+      {"str":" ","dir":"ltr","transform":[9.963,0,0,9.963,295.636,633.318],"width":3.962,"fontName":"g_d0_f1","hasEOL":false},
+      {"str":"n","dir":"ltr","transform":[9.963,0,0,9.963,299.598,640.058],"width":5.98,"fontName":"g_d0_f2","hasEOL":false},
+      {"str":"(","dir":"ltr","transform":[9.963,0,0,9.963,305.578,640.058],"width":3.874,"fontName":"g_d0_f1","hasEOL":false},
+      {"str":"n","dir":"ltr","transform":[9.963,0,0,9.963,309.453,640.058],"width":5.98,"fontName":"g_d0_f2","hasEOL":false},
+      {"str":" ","dir":"ltr","transform":[9.963,0,0,9.963,315.433,640.058],"width":2.213,"fontName":"g_d0_f2","hasEOL":false},
+      {"str":"+ 1)","dir":"ltr","transform":[9.963,0,0,9.963,317.646,640.058],"width":18.816,"fontName":"g_d0_f1","hasEOL":true},
+      {"str":"2","dir":"ltr","transform":[9.963,0,0,9.963,315.541,626.484],"width":4.981,"fontName":"g_d0_f1","hasEOL":true},
+      {"str":"which is the closed form of the sum, as one checks by induction on the number","dir":"ltr","transform":[9.963,0,0,9.963,133.768,612.592],"width":343.713,"fontName":"g_d0_f1","hasEOL":true},
+      {"str":"of terms.","dir":"ltr","transform":[9.963,0,0,9.963,133.768,600.636],"width":38.546,"fontName":"g_d0_f1","hasEOL":true},
+      {"str":"Then","dir":"ltr","transform":[9.963,0,0,9.963,133.768,588.681],"width":22.693,"fontName":"g_d0_f1","hasEOL":false},
+      {"str":"","dir":"ltr","transform":[9.963,0,0,9.963,292.261,574.525],"width":0,"fontName":"g_d0_f2","hasEOL":true},
+      {"str":"z","dir":"ltr","transform":[9.963,0,0,9.963,292.261,574.525],"width":4.634,"fontName":"g_d0_f2","hasEOL":false},
+      {"str":" ","dir":"ltr","transform":[9.963,0,0,9.963,296.895,574.525],"width":3.205,"fontName":"g_d0_f2","hasEOL":false},
+      {"str":"= ","dir":"ltr","transform":[9.963,0,0,9.963,300.1,574.525],"width":12.211,"fontName":"g_d0_f1","hasEOL":false},
+      {"str":"1","dir":"ltr","transform":[9.963,0,0,9.963,312.311,581.265],"width":4.981,"fontName":"g_d0_f1","hasEOL":false},
+      {"str":"","dir":"ltr","transform":[9.963,0,0,9.963,311.811,567.691],"width":0,"fontName":"g_d0_f2","hasEOL":true},
+      {"str":"n","dir":"ltr","transform":[9.963,0,0,9.963,311.811,567.691],"width":5.98,"fontName":"g_d0_f2","hasEOL":false},
+      {"str":"","dir":"ltr","transform":[9.963,0,0,9.963,133.768,553.799],"width":0,"fontName":"g_d0_f1","hasEOL":true},
+      {"str":"and the next paragraph line runs across the whole width of the page here, so","dir":"ltr","transform":[9.963,0,0,9.963,133.768,553.799],"width":343.716,"fontName":"g_d0_f1","hasEOL":true},
+      {"str":"that it passes right under the fraction.","dir":"ltr","transform":[9.963,0,0,9.963,133.768,541.843],"width":167.401,"fontName":"g_d0_f1","hasEOL":false}
+    ]
+  }
+]
+}

@@ -1,0 +1,24 @@
+{
+"source": "c3-modus-ponens-11pt.tex",
+"pages": [
+  {
+    "styles": {"g_d0_f1":{"fontFamily":"sans-serif"},"g_d0_f2":{"fontFamily":"sans-serif"},"g_d0_f3":{"fontFamily":"monospace"}},
+    "fontNames": {"g_d0_f1":"DNYPLZ+CMR10","g_d0_f2":"RIJALD+CMMI10","g_d0_f3":"ASZHDD+CMSY10"},
+    "rules": [
+      {"x0":278.355,"x1":331.896,"y0":685.705,"y1":686.141}
+    ],
+    "items": [
+      {"str":"Modus ponens:","dir":"ltr","transform":[10.909,0,0,10.909,125.798,701.148],"width":71.942,"fontName":"g_d0_f1","hasEOL":false},
+      {"str":" ","dir":"ltr","transform":[10.909,0,0,10.909,197.74,701.148],"width":80.615,"fontName":"g_d0_f1","hasEOL":false},
+      {"str":"P","dir":"ltr","transform":[10.909,0,0,10.909,278.355,690.576],"width":7.004,"fontName":"g_d0_f2","hasEOL":false},
+      {"str":" ","dir":"ltr","transform":[10.909,0,0,10.909,285.359,690.576],"width":12.425,"fontName":"g_d0_f2","hasEOL":false},
+      {"str":"P","dir":"ltr","transform":[10.909,0,0,10.909,297.784,690.576],"width":7.004,"fontName":"g_d0_f2","hasEOL":false},
+      {"str":" ","dir":"ltr","transform":[10.909,0,0,10.909,304.788,690.576],"width":4.545,"fontName":"g_d0_f2","hasEOL":false},
+      {"str":"→","dir":"ltr","transform":[10.909,0,0,10.909,309.333,690.576],"width":10.909,"fontName":"g_d0_f3","hasEOL":false},
+      {"str":" ","dir":"ltr","transform":[10.909,0,0,10.909,320.242,690.576],"width":3.03,"fontName":"g_d0_f3","hasEOL":false},
+      {"str":"Q","dir":"ltr","transform":[10.909,0,0,10.909,323.272,690.576],"width":8.625,"fontName":"g_d0_f2","hasEOL":true},
+      {"str":"Q","dir":"ltr","transform":[10.909,0,0,10.909,300.814,675.712],"width":8.625,"fontName":"g_d0_f2","hasEOL":false}
+    ]
+  }
+]
+}

@@ -152,6 +152,101 @@ describe('layout v2: an upper limit painted before its big operator', () => {
   });
 });
 
+describe('layout v2: rules near other lines, as main reads them (#282)', () => {
+  describe('a paragraph line one step under a display fraction is not a table row', () => {
+    // `a/2` on a display line (no operator beside it, so only the rule can make it a fraction), then the next
+    // line at the numerator-to-denominator step under `2` (TeX's short skips).
+    const display = [make('a', 95, 706, { eol: true }), make('2', 95, 694, { eol: true })];
+    const read = (next: PdfTextItem) => v2([...display, next], [rule(94, 101, 703)]).text.split('\n')[0];
+
+    it('reads the fraction when the next line runs past both ends of the bar', () => {
+      expect(read(make('and the next line runs on', 40, 682, { eol: true }))).toBe('a/2');
+    });
+
+    it('reads the fraction when the next line starts inside the bar and runs past it', () => {
+      expect(read(make('and so on', 95, 682, { eol: true }))).toBe('a/2');
+    });
+
+    it('reads the fraction when the next line starts before the bar and ends inside it', () => {
+      expect(read(make('and so on', 52, 682, { eol: true }))).toBe('a/2');
+    });
+  });
+
+  it('still reads two aligned fractions, one under the other', () => {
+    const items = [
+      make('a', 72, 706, { eol: true }),
+      make('b', 72, 694, { eol: true }),
+      make('c', 72, 682, { eol: true }),
+      make('d', 72, 670, { eol: true }),
+    ];
+    expect(v2(items, [rule(70, 80, 703), rule(70, 80, 679)]).text).toBe('a/b\nc/d');
+  });
+
+  it('keeps an overline over a math-font run under a line set close above', () => {
+    const above = make('gypsum', 72, 712, { eol: true });
+    const below = { ...make('abcdefgh', 72, 700, { eol: true }), mathItalic: true };
+    expect(v2([above, below], [{ x0: 72, x1: 102, y0: 708.45, y1: 708.95 }]).text).toContain(
+      '\\overline{abcdef}',
+    );
+  });
+
+  describe('overlines over a math run with operators, digits and parentheses', () => {
+    // Each glyph is its own item (5 pt wide): letters in a math-italic face, the rest in a plain one.
+    const run = (glyphs: string) =>
+      Array.from(glyphs).map((c, i) => {
+        const it = make(c, 72 + i * 5, 700, { eol: i === glyphs.length - 1 });
+        return /\p{L}/u.test(c) ? { ...it, mathItalic: true } : it;
+      });
+    const above = make('gypsum', 72, 712, { eol: true });
+    const bar = (n: number) => [{ x0: 72, x1: 72 + n * 5, y0: 708.45, y1: 708.95 }];
+    for (const glyphs of ['A+B+C', 'f(x)+g(x)', 'X1+X2']) {
+      it(`keeps the bar over ${glyphs} under a line set close above`, () => {
+        const text = v2([above, ...run(glyphs)], bar(glyphs.length)).text;
+        expect(text).toContain('\\overline{');
+      });
+    }
+
+    // Glyph by glyph in a plain face, except the glyphs listed in `faces`.
+    const plainRun = (glyphs: string, faces: Record<string, Partial<PdfTextItem>> = {}) =>
+      Array.from(glyphs).map((c, i) => ({
+        ...make(c, 72 + i * 5, 700, { eol: i === Array.from(glyphs).length - 1 }),
+        ...(faces[c] ?? {}),
+      }));
+    // A full line above, as in a paragraph (a word as narrow as the run would make the bar a fraction bar).
+    const line = make('a full line of text set above it', 40, 712, { eol: true });
+    const barred = (run: PdfTextItem[]) => v2([line, ...run], bar(run.length)).text;
+
+    it('keeps the bar over a text-face name with one math-italic letter (`\\mathrm{span}(v)`)', () => {
+      expect(barred(plainRun('span(v)', { v: { mathItalic: true } }))).toContain('\\overline{span(v)}');
+    });
+
+    it('keeps the bar over a run with a math symbol, every glyph in a text face (`ℚ∩[0,1]`)', () => {
+      expect(barred(plainRun('Q\u2229[0,1]'))).toContain('\\overline{Q\u2229[0,1]}');
+    });
+
+    it('keeps the bar over one Word item in a text face (`A∪B∪C`)', () => {
+      const word = [make('A\u222AB\u222AC', 72, 700, { eol: true })];
+      expect(v2([line, ...word], bar(5)).text).toContain('\\overline{A\u222AB\u222AC}');
+    });
+
+    it('keeps the bar over a letter in a Symbol face (`f(α)`, Word)', () => {
+      expect(barred(plainRun('ef(\u03B1)', { '\u03B1': { symbol: true } }))).toContain('\\overline{');
+    });
+
+    it('keeps the bar over digits only (`\\overline{142857}`): no word to underline', () => {
+      expect(barred(plainRun('142857'))).toContain('\\overline{142857}');
+    });
+  });
+
+  it('reads a rule just under a code run as its underline, not an overline of the line below', () => {
+    const code = { ...make('make deploy', 72, 712, { eol: true }), width: 66, mono: true };
+    const below = make('abcdefghijklmnopqrstu', 72, 700, { eol: true });
+    expect(v2([code, below], [{ x0: 72, x1: 138, y0: 710.6, y1: 711 }]).text).toBe(
+      'make deploy\nabcdefghijklmnopqrstu',
+    );
+  });
+});
+
 // One case per guard: each shape is rejected by that guard alone (the others would accept it).
 describe('layout v2: each rule guard on its own', () => {
   it('underline: text right on the rule makes it an underline, not an overline over the line below', () => {
@@ -193,5 +288,98 @@ describe('layout v2: each rule guard on its own', () => {
   it('rtl: right-to-left items are never overlined', () => {
     const items = [{ ...make('אב', 72, 700, { eol: true }), rtl: true, fontName: 'hebrew' }];
     expect(v2(items, [rule(72, 82, 708)]).text).toBe('אב');
+  });
+});
+
+// More rule shapes from the #282 review, as main reads them.
+describe('layout v2: more rule shapes, as main reads them (#282)', () => {
+  it('keeps the first of two bars over one item (the second cannot rewrite it again)', () => {
+    const items = [make('A+B', 72, 700, { eol: true })];
+    const text = v2(items, [rule(72, 77, 708), rule(72, 87, 710)]).text;
+    expect(text).toBe('\\overline{A}+B');
+  });
+
+  it('a 0.5 em gap inside a numerator is part of the formula', () => {
+    const items = [make('a', 72, 706), make('+b', 82, 706, { eol: true }), make('2', 79, 694, { eol: true })];
+    expect(v2(items, [rule(72, 92, 703)]).text).toBe('(a +b)/2');
+  });
+
+  describe('premises spaced apart over a bar they fill are an inference rule', () => {
+    // `P` and `P→Q` a quad (1 em) apart over `Q`; the bar runs `inset` past the premises at each end.
+    const premises = (inset: number) =>
+      v2(
+        [make('P', 72, 706), make('P→Q', 87, 706, { eol: true }), make('Q', 84.5, 694, { eol: true })],
+        [rule(72 - inset, 102 + inset, 703)],
+      ).text;
+
+    it('reads premises that fill the bar as a fraction', () => {
+      expect(premises(0)).toBe('(P P→Q)/Q');
+    });
+
+    it('reads premises 2 em apart that fill the bar as a fraction', () => {
+      const text = v2(
+        [make('A', 72, 706), make('B', 97, 706, { eol: true }), make('C', 84.5, 694, { eol: true })],
+        [rule(72, 102, 703)],
+      ).text;
+      expect(text).toBe('(A B)/C');
+    });
+  });
+
+  describe('a paragraph line under a display fraction, with a glyph inside the bar', () => {
+    // `a/2` on a display line, then the next line at the numerator-to-denominator step under `2`: `with`, the
+    // inline `b` inside the bar's columns, then `the samples`, `gap` apart.
+    const read = (gap: number) =>
+      v2(
+        [
+          make('a', 95, 706, { eol: true }),
+          make('2', 95, 694, { eol: true }),
+          make('with', 91 - gap - 20, 682),
+          make('b', 96, 682),
+          make('the samples', 101 + gap, 682, { eol: true }),
+        ],
+        [rule(94, 101, 703)],
+      ).text.split('\n')[0];
+
+    it('reads the fraction when the line runs on through the bar (word gaps 0.8 em)', () => {
+      expect(read(8)).toBe('a/2');
+    });
+  });
+
+  describe('a fraction with another rule next to its bar', () => {
+    it('a numerator underline shorter than the bar leaves the numerator to it', () => {
+      // `\frac{\underline{abcdefghi}}{abcdefghij}`: the underline lies between the bar and the numerator's
+      // baseline. (Parts longer than 8 characters, so only the rule can make the fraction.)
+      const num = make('abcdefghi', 74.5, 706);
+      const den = make('abcdefghij', 72, 692, { eol: true });
+      expect(v2([num, den], [rule(74.5, 119.5, 704), rule(72, 122, 701.5)]).text).toBe(
+        'abcdefghi/abcdefghij',
+      );
+      // An underline 0.2 em short at each end reads the same.
+      expect(v2([num, den], [rule(74, 120, 704), rule(72, 122, 701.5)]).text).toBe('abcdefghi/abcdefghij');
+    });
+
+    it('leaves a fraction nested in a denominator as main read it (a bar with text between is not adjacent)', () => {
+      // `q = \frac{\frac{a}{b}}{\frac{c}{d}}` at 12 pt, as pdflatex sets it: c sits too close to its bar to be
+      // read as a numerator, and the outer bar with c under it lies between the c/d bar and b.
+      const it8 = (str: string, x: number, y: number, width: number, eol = false) => ({
+        ...make(str, x, y, { size: 7.97, eol }),
+        width,
+      });
+      const items = [
+        { ...make('q', 303.123, 470.566, { size: 11.955 }), width: 5.19 },
+        { ...make('=', 312.063, 470.566, { size: 11.955 }), width: 9.105 },
+        it8('a', 326.879, 484.058, 4.498),
+        it8('b', 327.317, 475.229, 3.622),
+        it8('c', 327.294, 467.073, 3.668),
+        it8('d', 326.95, 458.243, 4.357, true),
+      ];
+      const bar = (x0: number, x1: number, y: number): PdfRule => ({ x0, x1, y0: y - 0.2, y1: y + 0.2 });
+      const rules = [
+        bar(326.879, 331.377, 482.34),
+        bar(325.684, 332.573, 473.55),
+        bar(326.95, 331.307, 465.35),
+      ];
+      expect(v2(items, rules).text).toBe('q = a/(b/dc)');
+    });
   });
 });

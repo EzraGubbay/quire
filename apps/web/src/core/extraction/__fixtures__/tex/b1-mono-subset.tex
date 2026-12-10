@@ -1,0 +1,14 @@
+% Display fractions and an overline whose glyphs come from small subset fonts (cmr7 digits, a cmsy10 minus,
+% one msbm10 letter): pdf.js flags such an equal-width subset font as monospace.
+\documentclass{article}
+\usepackage{amsmath,amssymb}
+\pagestyle{empty}
+\begin{document}
+\noindent A line before the display that is long enough to reach over it, so the normal skip is used here:
+\[ x = \frac{a-b}{2} \]
+\[ y = \frac{n^2}{2} \]
+\[ z = \frac{x_1+x_2}{2} \]
+\[ w = \frac{1}{x^2} \]
+\[ \overline{\mathbb{Q}} = K \]
+and a line after the displays.
+\end{document}
