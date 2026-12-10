@@ -687,6 +687,53 @@ test.describe
       );
     });
 
+    test('QMOB-T1 · autoKind=true picks note for Markdown and document for a PDF', async ({ request }) => {
+      const stamp = Date.now();
+      const post = (query: string, key: string, type: string, data: Buffer) =>
+        request.post(`${BASE}/courses/${seeded.slug}/uploads${query}`, {
+          headers: { ...bearer(), 'Idempotency-Key': key, 'Content-Type': type },
+          data,
+        });
+      const md = await post(
+        `?autoKind=true&name=${encodeURIComponent(`Auto note ${stamp}.md`)}`,
+        `e2e-auto-md-${stamp}`,
+        'text/markdown',
+        Buffer.from('# Auto\n'),
+      );
+      expect(md.status()).toBe(202);
+      const mdJob = (await md.json()) as { uploadId: string; kind: string };
+      expect(mdJob.kind).toBe('note');
+      let polled = { status: 'queued' } as { status: string; kind?: string; noteId?: string };
+      await expect
+        .poll(
+          async () => {
+            polled = (await (
+              await authedGet(request, `${BASE}/uploads/${mdJob.uploadId}`)
+            ).json()) as typeof polled;
+            return polled.status;
+          },
+          { timeout: 20_000 },
+        )
+        .toBe('done');
+      expect(polled.kind).toBe('note');
+      expect(polled.noteId).toBeTruthy();
+
+      const pdf = await post(
+        '?autoKind=true',
+        `e2e-auto-pdf-${stamp}`,
+        'application/pdf',
+        Buffer.from('%PDF-1.4\n'),
+      );
+      expect(pdf.status()).toBe(202);
+      expect(((await pdf.json()) as { kind: string }).kind).toBe('document');
+
+      await expectEnvelope(
+        await post('?autoKind=true&kind=note', `e2e-auto-both-${stamp}`, 'text/markdown', Buffer.from('x')),
+        400,
+        'invalid_request',
+      );
+    });
+
     // ── Push: register → get → test push (QMOB-E8-S2a / #41). CI runs with PUSH_TRANSPORT=fake ─────────
 
     test('QMOB-E8-S2a · register for push, read it back, and send a test push', async ({ request }) => {
