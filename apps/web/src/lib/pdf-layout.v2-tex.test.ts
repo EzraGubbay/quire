@@ -255,3 +255,24 @@ describe('layout v2 on real TeX: 8-bit Hebrew fonts with no pair of their own (#
     expect(text).toContain('ב( הגדרות');
   });
 });
+
+describe('layout v2 on real TeX: an 8-bit Hebrew footnote whose only pair is a misleading line (#282)', () => {
+  // The footnote font's brackets are two wrapped parentheticals: its middle line closes one and opens the next, so
+  // the brackets on it pair up under the other reading. The text beside them shows which way they face.
+  const expected = [
+    'הפונקציה f (רציפה) בקטע הסגור, וגם (ראו x) בהמשך.^1',
+    'משפט 1 (קיילי המילטון): לכל מטריצה A מתקיים p_A(A) = 0.',
+    'הערה (חשובה): ראו [סעיף 2] וגם (נספח א).',
+    '[1] כפי שראינו (בפרק השלישי, כאשר הנגזרת חסומה בכל הקטע הפתוח והפונקציה רציפה בקצוות הקטע,',
+    'המשתנים מתפלגים במידה שווה) ולכן הטענה נכונה (ראו גם את ההוכחה המלאה בנספח השני של הספר,',
+    'שם מופיעים כל הפרטים הטכניים) בהמשך הפרק.',
+  ];
+
+  it('reads the footnote of a classic HE8 page with every bracket the right way round', () => {
+    expect(lines('h8-he8-footnote-wraps')).toEqual(expected);
+  });
+
+  it('reads the footnote of an NHE8 page with every bracket the right way round', () => {
+    expect(lines('h8-nhe8-footnote-wraps')).toEqual(expected);
+  });
+});

@@ -184,6 +184,52 @@ describe('layout v2: 8-bit Hebrew brackets on pages with several fonts (ground t
     }
   });
 
+  it('reads a line that closes one parenthetical and opens the next by the text beside its brackets', () => {
+    // `…) … (…` and `א) … (…` pair up under the other reading: as the font's only evidence they must not decide it.
+    // The reported page as classic HE8 paints it, then its NHE8 twin (codes: each bracket read the other way).
+    for (const [one, two, three] of [
+      ['(äìàù)', '(äìàù) íåìù', 'äìàù) íåìù (äìàù'],
+      [')äìàù(', ')äìàù( íåìù', 'äìàù( íåìù )äìàù'],
+    ]) {
+      const items = [
+        { str: one as string, y: 720, fontName: 'body', fontSize: 10 },
+        { str: two as string, y: 705, fontName: 'body', fontSize: 10 },
+        { str: three as string, y: 690, fontName: 'small', fontSize: 8 },
+      ].map((it) => ({ ...it, rtl: false, x: 200, eol: true, width: (it.str.length * it.fontSize) / 2 }));
+      expect(layoutPage(items, { version: 2 }).text.split('\n')).toEqual([
+        '(שאלה)',
+        'שלום (שאלה)',
+        'שאלה) שלום (שאלה',
+      ]);
+    }
+    for (const convention of ['shapes', 'codes'] as const) {
+      for (const split of ['line', 'word'] as const) {
+        // Beside Hebrew letters, beside math (an item of its own that touches the bracket), and beside nothing:
+        // with no text beside it, one such line in a font gives way to a pair the other way in another font.
+        for (const open of ['שאלה) שלום (שאלה', 'א) שלום (שאלה', 'שאלה x) שלום (y גם', 'שאלה ) שלום ( גם']) {
+          const lines = [...at('body', PAIRS[0] as string), ...at('small', open)];
+          expect(read(page('close-open', lines, convention, split))).toEqual([PAIRS[0], open]);
+        }
+      }
+    }
+  });
+
+  it('still reads a lone pair beside math by its own font', () => {
+    // A pair whose brackets touch only math is backed by it: a body font of the other encoding does not override it.
+    for (const split of ['line', 'word'] as const) {
+      for (const [one, two] of [
+        ['shapes', 'codes'],
+        ['codes', 'shapes'],
+      ] as const) {
+        const lines = [
+          ...at('body', PAIRS[0] as string, PAIRS[2] as string),
+          ...at('body2', PAIRS[1] as string),
+        ];
+        expect(read(page('math pair', lines, one, split, two))).toEqual([PAIRS[0], PAIRS[2], PAIRS[1]]);
+      }
+    }
+  });
+
   it('casts the vote of an NHE8 line as main does (as read), so a Unicode line it outvotes stays as main read it', () => {
     // One NHE8 pair (as read) against one Unicode pair (mirrored): a tie, so nothing is mirrored, as on main.
     const lines = [...at('body', PAIRS[0] as string), ...at('uni', PAIRS[0] as string)];

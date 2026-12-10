@@ -1188,16 +1188,63 @@ function bracketsPair(s: string, mirror: boolean): boolean {
   return stack.length === 0;
 }
 
+/** A letter or digit: the text a bracket encloses. */
+const CONTENT = /[\p{L}\p{Nd}]/u;
+
+/** The last (`after` false) or first character of the item on `it`'s line that touches it on that side. */
+function touching(it: PdfTextItem, all: PdfTextItem[], after: boolean): string {
+  const near = it.fontSize * 0.1;
+  for (const other of all) {
+    if (other === it || other.str === '' || Math.abs(other.y - it.y) > it.fontSize * 0.3) continue;
+    const gap = after ? other.x - (it.x + it.width) : it.x - (other.x + other.width);
+    if (Math.abs(gap) <= near)
+      return after ? (Array.from(other.str)[0] ?? '') : (Array.from(other.str).pop() ?? '');
+  }
+  return '';
+}
+
+/**
+ * The reading the text beside the brackets of `kind` on one line points to, as a count (shapes > 0, codes < 0):
+ * a bracket with a letter or digit on one side only (the other a space, a mark or nothing touching it, in its own
+ * item or the one it touches) has the text it encloses on that side. In logical order an opening bracket comes
+ * before its text and a closing one after it; painted right to left that text is to the left of a stored `)`
+ * shape (classic HE8) and of a `(` code (NHE8).
+ */
+function textSide(row: PdfTextItem[], all: PdfTextItem[], kind: RegExp): number {
+  const bracket = new RegExp(kind.source, 'u');
+  let side = 0;
+  for (const it of row) {
+    const chars = Array.from(it.str);
+    chars.forEach((c, k) => {
+      if (!bracket.test(c)) return;
+      const left = k > 0 ? (chars[k - 1] as string) : touching(it, all, false);
+      const right = k < chars.length - 1 ? (chars[k + 1] as string) : touching(it, all, true);
+      const onLeft = CONTENT.test(left) && !CONTENT.test(right);
+      const onRight = CONTENT.test(right) && !CONTENT.test(left);
+      if (!onLeft && !onRight) return;
+      const opening = c === '(' || c === '[' || c === '{';
+      side += opening === onRight ? 1 : -1;
+    });
+  }
+  return side;
+}
+
 /**
  * How an 8-bit Hebrew font stores its brackets, from the lines it paints. Classic HE8 fonts store the shapes
  * (a painted `(…)` pairs up as it is: reversing must mirror them); NHE8 fonts swap the glyphs and pdf.js reads the
  * codes (a painted `)…(`: reversing alone gives the logical text). Each kind of bracket on a line counts for the
  * reading under which it pairs up and the other does not; a font with no such count, or a tie, has no evidence.
+ * A line that closes one parenthetical and opens the next (`…) … (…`, or a label and an opening, `א) … (…`)
+ * pairs up under the wrong reading, so when the text beside its brackets points the other way, it counts for
+ * the reading it points to. The result is the lead (shapes lines minus codes lines; 0 is no evidence) and whether
+ * the text beside the brackets backs a line on the leading side.
  */
-function bracketConvention(items: PdfTextItem[]): Convention | undefined {
+function bracketEvidence(items: PdfTextItem[], all: PdfTextItem[]): { lead: number; backed: boolean } {
   const sorted = items.filter((it) => BRACKET.test(it.str)).sort((a, b) => b.y - a.y || a.x - b.x);
   let shapes = 0;
   let codes = 0;
+  let shapesBacked = false;
+  let codesBacked = false;
   for (let i = 0; i < sorted.length; ) {
     const first = sorted[i] as PdfTextItem;
     let j = i + 1;
@@ -1213,12 +1260,19 @@ function bracketConvention(items: PdfTextItem[]): Convention | undefined {
       if (marks === '') continue;
       const asIs = bracketsPair(marks, false);
       const mirrored = bracketsPair(marks, true);
-      if (asIs && !mirrored) shapes++;
-      if (mirrored && !asIs) codes++;
+      if (asIs === mirrored) continue;
+      const side = textSide(sorted.slice(i, j), all, kind);
+      if (asIs ? side >= 0 : side > 0) {
+        shapes++;
+        shapesBacked ||= side > 0;
+      } else {
+        codes++;
+        codesBacked ||= side < 0;
+      }
     }
     i = j;
   }
-  return shapes > codes ? 'shapes' : codes > shapes ? 'codes' : undefined;
+  return { lead: shapes - codes, backed: shapes > codes ? shapesBacked : codesBacked };
 }
 
 /**
@@ -1247,9 +1301,21 @@ function readLatin1Hebrew(items: PdfTextItem[]): PdfTextItem[] {
     }
   }
   if (hebrew.size === 0) return items;
+  const evidence = new Map<string, { lead: number; backed: boolean }>();
+  for (const font of hebrew) {
+    const own = items.filter((it) => it.fontName === font);
+    evidence.set(font, bracketEvidence(own, items));
+  }
+  const total = [...evidence.values()].reduce((sum, e) => sum + e.lead, 0);
   const conventions = new Map<string, Convention | undefined>();
-  for (const font of hebrew)
-    conventions.set(font, bracketConvention(items.filter((it) => it.fontName === font)));
+  for (const [font, { lead, backed }] of evidence) {
+    // A lead of one line with no text beside its brackets (spaced out, or beside marks only) is more likely a
+    // close-then-open line read the wrong way round than a font that stores its brackets differently when the
+    // page's other 8-bit Hebrew fonts show the other way by a backed line or by two or more: it is no evidence.
+    const against = [...evidence.entries()].some(([f, e]) => f !== font && e.backed && e.lead * lead < 0);
+    const doubtful = Math.abs(lead) === 1 && !backed && ((total - lead) * lead <= -2 || against);
+    conventions.set(font, lead === 0 || doubtful ? undefined : lead > 0 ? 'shapes' : 'codes');
+  }
   // A font with no evidence of its own (a footnote or heading size is a font of its own, often with only a lone
   // bracket) takes the convention of the page's other 8-bit Hebrew fonts when all those with evidence agree.
   const shown = new Set([...conventions.values()].filter((c) => c !== undefined));
