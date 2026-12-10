@@ -27,6 +27,7 @@ vi.mock('@/lib/projects', () => ({
 }));
 
 const route = await import('./route');
+const { PdfReadError } = await import('@/lib/pdf-read-error');
 const realLinks = await import('@/lib/mcp/upload-links');
 // The scope is an explicit, required argument; these tests exercise the course scope.
 const links = {
@@ -82,7 +83,7 @@ beforeEach(() => {
   findNoteByTitle.mockResolvedValue(undefined);
   findMarkdownDoc.mockResolvedValue(undefined);
   createPdfDocument.mockResolvedValue({ id: 'd1', title: 'Lecture', pageCount: 2 });
-  createNote.mockResolvedValue({ id: 'n1', slug: 'my-note', title: 'x' });
+  createNote.mockResolvedValue({ id: 'n1', slug: 'my note', title: 'x' });
   createMarkdownDocument.mockResolvedValue({ id: 'm1' });
 });
 afterEach(() => {
@@ -124,7 +125,7 @@ describe('PUT /api/upload-links/<token>', () => {
     expect(createNote).toHaveBeenLastCalledWith('p1', 'Bound', '# Other\ntext', { folderId: 'f1' });
     ({ token } = mint(mdBase));
     await put(token, bytes('no heading'), { 'content-type': 'text/plain' });
-    expect(createNote).toHaveBeenLastCalledWith('p1', 'my-note', 'no heading', { folderId: 'f1' });
+    expect(createNote).toHaveBeenLastCalledWith('p1', 'my note', 'no heading', { folderId: 'f1' });
     ({ token } = mint({ ...mdBase, section: 'documents' }));
     res = await put(token, bytes('# D\nx'), { 'content-type': 'text/markdown' });
     expect(res.status).toBe(201);
@@ -247,6 +248,31 @@ describe('PUT /api/upload-links/<token>', () => {
     expect(links.getStatus(uploadId)?.state).toBe('failed');
   });
 
+  it('answers 400 and fails the link when the body is shorter than Content-Length but closes normally', async () => {
+    const { token, uploadId } = mint();
+    const stream = new ReadableStream<Uint8Array>({
+      start(c) {
+        c.enqueue(pdf.subarray(0, 5));
+        c.close();
+      },
+    });
+    const res = await route.PUT(
+      new Request(`http://x/api/upload-links/${token}`, {
+        method: 'PUT',
+        body: stream,
+        // @ts-expect-error node needs duplex for streamed bodies
+        duplex: 'half',
+        headers: { 'content-type': 'application/pdf', 'content-length': String(pdf.length) },
+      }),
+      { params: Promise.resolve({ token }) },
+    );
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ error: expect.stringMatching(/Incomplete upload/), uploadId });
+    expect(links.getStatus(uploadId)?.state).toBe('failed');
+    expect(createPdfDocument).not.toHaveBeenCalled();
+    expect((await put(token, pdf)).status).toBe(410);
+  });
+
   it('answers a generic 500 (no raw error text) and marks failed on a database error', async () => {
     getProjectById.mockRejectedValue(new Error('connect ECONNREFUSED 10.0.0.5:5432'));
     const err = vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -256,6 +282,24 @@ describe('PUT /api/upload-links/<token>', () => {
     const text = JSON.stringify(await res.json());
     expect(text).not.toMatch(/ECONNREFUSED|10\.0\.0\.5/);
     expect(links.getStatus(uploadId)?.state).toBe('failed');
+    expect(err).toHaveBeenCalledWith(expect.stringContaining(uploadId), expect.any(Error));
+    expect(JSON.stringify(err.mock.calls.map((c) => c.map(String)))).not.toContain(token);
+    err.mockRestore();
+  });
+
+  it('a database or filesystem failure creating the PDF is a generic 500; a parser failure is a 422', async () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    createPdfDocument.mockRejectedValueOnce(new Error("ENOSPC: no space left, open '/data/files/x'"));
+    const a = mint();
+    const res = await put(a.token, pdf);
+    expect(res.status).toBe(500);
+    expect(JSON.stringify(await res.json())).not.toMatch(/\/data\/|ENOSPC/);
+    expect(links.getStatus(a.uploadId)?.state).toBe('failed');
+    createPdfDocument.mockRejectedValueOnce(new PdfReadError('bad xref'));
+    const b = mint();
+    const res2 = await put(b.token, pdf);
+    expect(res2.status).toBe(422);
+    expect(await res2.json()).toMatchObject({ error: 'Could not read that PDF: bad xref' });
     err.mockRestore();
   });
 

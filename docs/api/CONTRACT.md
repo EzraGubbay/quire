@@ -67,7 +67,8 @@ and is the minimum supported version. Record that release here, in the same pull
 | `Accept-Ranges` | `bytes` | Response header |
 
 Adding a value to a request-side enum only widens what the server accepts, but it is frozen as well to keep the
-rule simple.
+rule simple. The additive alternative to a new `uploads kind` value is the optional boolean query `autoKind`, with
+which the server picks the kind from the body type.
 
 Open string sets, for which clients must tolerate unknown values: the stream `error.kind` (today `budget`,
 `quota`, `rate_limit`, `auth`, `other`), `Citation.kind`, `SemesterKey.term`, `NoteLink.kind` and the push `type`. `budget` is the system-wide

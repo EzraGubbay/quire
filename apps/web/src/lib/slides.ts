@@ -92,15 +92,16 @@ export async function renderPageImages(
   // A missing or different stamp means the dir predates a render fix or belongs to a replaced PDF: wipe it, then
   // write the stamp before rendering so an interrupted render resumes page by page. Two concurrent calls on one
   // stale deck may race (one wipes while the other writes); worst case a page is missing for that call.
+  // Open the PDF first: if it is missing or unreadable, the old images stay instead of being wiped.
+  const canvas = await loadPdfCanvas();
+  const data = await readFile(filePath(doc.filePath));
+  const pdf = await openPdf(data, { canvasFactory: canvas.CanvasFactory });
   if (!stamped) {
     await rm(abs, { recursive: true, force: true });
     await mkdir(abs, { recursive: true });
     await writeFile(path.join(abs, STAMP_FILE), stamp);
     for (const key of [...blankUntil.keys()]) if (key.startsWith(`${dir}#`)) blankUntil.delete(key);
   }
-  const canvas = await loadPdfCanvas();
-  const data = await readFile(filePath(doc.filePath));
-  const pdf = await openPdf(data, { canvasFactory: canvas.CanvasFactory });
   const out: SlideImage[] = [];
   const n = Math.min(pdf.numPages, want);
   for (let i = 1; i <= n; i++) {

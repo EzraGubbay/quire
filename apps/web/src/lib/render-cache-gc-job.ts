@@ -35,7 +35,11 @@ export function realDeps(lookupDocs: GcDeps['lookupDocs'] = lookupDocsFromDb): G
         .filter((d) => d.isDirectory())
         .map((d) => d.name),
     listEntries: async (projectDir) => {
-      const dirents = await readdir(filePath(projectDir), { withFileTypes: true });
+      // One unreadable project dir (EACCES) must not abort the whole sweep: skip it and log.
+      const dirents = await readdir(filePath(projectDir), { withFileTypes: true }).catch((err) => {
+        console.warn('[gc] skipped unreadable project dir', (err as Error)?.name ?? 'Error');
+        return [];
+      });
       const out = [];
       for (const d of dirents) {
         if (!CACHE_DIR_RE.test(d.name)) continue;
@@ -59,21 +63,23 @@ export function realDeps(lookupDocs: GcDeps['lookupDocs'] = lookupDocsFromDb): G
 }
 
 export interface RenderCacheGcJobDeps {
-  scheduleNext(): Promise<unknown>;
+  scheduleNext(slot?: Date): Promise<unknown>;
   sweep(signal: AbortSignal): Promise<unknown>;
 }
 
 export function createRenderCacheGcHandler(deps: RenderCacheGcJobDeps): JobHandler {
-  return async (_job, ctx) => {
+  return async (job, ctx) => {
     if (ctx.signal.aborted) throw new Error('render-cache-gc aborted');
-    await deps.scheduleNext();
+    await deps.scheduleNext(job.runAfter);
     await deps.sweep(ctx.signal);
   };
 }
 
-const scheduleNext = () =>
+// Base the next slot on this run's own slot too, so a clock stepped back cannot re-pick the same slot.
+const scheduleNext = (slot?: Date) =>
   scheduleDaily(jobQueue(db), RENDER_CACHE_GC_JOB, {
     hourUtc: RENDER_CACHE_GC_HOUR_UTC,
+    now: new Date(Math.max(Date.now(), slot?.getTime() ?? 0)),
     maxAttempts: MAX_ATTEMPTS,
   });
 

@@ -24,6 +24,10 @@ export interface TinyPage {
   image?: { x: number; y: number; width: number; height: number };
   /** More images (the same raster, drawn after `image`), one placement each. */
   images?: { x: number; y: number; width: number; height: number }[];
+  /** Filled rectangles (`re f`), painted after the text: TeX fraction bars and overlines. */
+  rules?: { x: number; y: number; width: number; height: number }[];
+  /** Stroked horizontal lines (`q w m l S Q`), painted after the rules. */
+  strokes?: { x0: number; x1: number; y: number; lineWidth: number }[];
 }
 
 export const PAGE_WIDTH = 595;
@@ -137,6 +141,10 @@ export function tinyPdf(
     }
     for (const { x, y, width, height } of page.images ?? []) {
       ops.push(`q ${width} 0 0 ${height} ${x} ${y} cm /Im0 Do Q`);
+    }
+    for (const { x, y, width, height } of page.rules ?? []) ops.push(`${x} ${y} ${width} ${height} re f`);
+    for (const { x0, x1, y, lineWidth } of page.strokes ?? []) {
+      ops.push(`q ${lineWidth} w ${x0} ${y} m ${x1} ${y} l S Q`);
     }
     const content = add(stream('', ops.join('\n')));
     return add(

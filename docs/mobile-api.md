@@ -70,7 +70,7 @@ Paths are relative to `/api/mobile/v1`. `{course}` is a course slug or UUID.
 | DELETE | `/courses/{course}/threads/{threadId}` | Delete a thread | 204 |
 | GET | `/courses/{course}/threads/{threadId}/messages` | Thread history | 200 |
 | POST | `/courses/{course}/threads/{threadId}/messages` | Ask a question; answer streams as NDJSON | 200 |
-| POST | `/courses/{course}/uploads` | Upload a PDF or Markdown file for background processing (`?kind=document\|note`, `?name=`) | 202 |
+| POST | `/courses/{course}/uploads` | Upload a PDF or Markdown file for background processing (`?kind=document\|note` or `?autoKind=true`, `?name=`) | 202 |
 | GET | `/uploads/{uploadId}` | Poll an upload job | 200 |
 | PUT | `/push/registration` | Create or refresh this device's push registration (idempotent) | 200 |
 | GET | `/push/registration` | This device's push registration, or `null` | 200 |
@@ -135,13 +135,18 @@ curl -X POST "$BASE/api/mobile/v1/courses/$COURSE/uploads?name=week1.md" -H "Aut
 # Markdown -> Notes
 curl -X POST "$BASE/api/mobile/v1/courses/$COURSE/uploads?kind=note&name=week1.md" -H "Authorization: Bearer $TOKEN" \
   -H "Idempotency-Key: $(uuidgen)" -H 'Content-Type: text/markdown' --data-binary @week1.md
+# Let the server pick the kind (from 1.10.0): Markdown -> note, PDF -> document; read `kind` from the 202
+curl -X POST "$BASE/api/mobile/v1/courses/$COURSE/uploads?autoKind=true&name=week1.md" -H "Authorization: Bearer $TOKEN" \
+  -H "Idempotency-Key: $(uuidgen)" -H 'Content-Type: text/markdown' --data-binary @week1.md
 # Poll until status is done or failed
 curl "$BASE/api/mobile/v1/uploads/$UPLOAD_ID" -H "Authorization: Bearer $TOKEN"
 ```
 
 - `Content-Type` is `application/pdf` or `text/markdown` (`text/x-markdown` is accepted too). `kind` is `document`
   (default) or `note`; notes are Markdown only (a PDF with `kind=note` is a `400`; clients that want a PDF picked on
-  the Notes tab should send it as `kind=document`). `name` is the original file name, percent-encoded; the title
+  the Notes tab should send it as `kind=document`, or send `autoKind=true`, from 1.10.0, and let the server pick:
+  Markdown becomes a note, a PDF a document, and the 202 `kind` reports the pick; `autoKind=true` with `kind` is a
+  `400`). `name` is the original file name, percent-encoded; the title
   comes from it.
 - Limits: PDF 100 MB, Markdown 2 MB of UTF-8 text (larger is `413`, invalid UTF-8 is `400`).
 

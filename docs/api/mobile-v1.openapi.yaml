@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Quire Mobile API
-  version: 1.9.0
+  version: 1.10.0
   description: |
     HTTP contract between the Quire web app (`apps/web`) and the native mobile clients.
 
@@ -811,6 +811,15 @@ paths:
             What the upload becomes. `document` (default) adds a course file (PDF or Markdown document);
             `note` creates a note and accepts Markdown only. Uploads land in the course root.
           schema: { type: string, enum: [document, note], default: document }
+        - name: autoKind
+          in: query
+          required: false
+          description: >-
+            `true` lets the server pick the kind from the body type: Markdown becomes a `note`, a PDF becomes a
+            `document`; the job's `kind` reports the pick. Do not combine it with `kind` (`400`). Any value other than
+            `true` or `false` is a `400`; `false` is the same as leaving it out. From 1.10.0; clients that need it
+            check `apiVersion`.
+          schema: { type: boolean, default: false }
         - name: name
           in: query
           required: false
@@ -839,10 +848,14 @@ paths:
                 note:
                   summary: Markdown note (`?kind=note`)
                   value: { uploadId: 7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d, status: queued, kind: note }
+                auto:
+                  summary: Markdown with `?autoKind=true`
+                  value: { uploadId: 92db41ef-0c6c-4854-9651-1dc567a1fe63, status: queued, kind: note }
         '400':
           description: >-
             Missing/blank `Idempotency-Key`, a Content-Type other than `application/pdf` or `text/markdown`,
-            an unknown `kind`, a PDF with `kind=note`, an empty body, or Markdown that is not valid UTF-8.
+            an unknown `kind`, a PDF with `kind=note`, `autoKind=true` together with `kind`, an `autoKind` other than `true` or
+            `false`, an empty body, or Markdown that is not valid UTF-8.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorEnvelope' }

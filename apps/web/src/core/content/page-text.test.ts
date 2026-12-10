@@ -116,6 +116,20 @@ describe('loadPageContent (legacy)', () => {
     expect(c.texts.get(2)).toBe('stored 2');
   });
 
+  it('loads every page the budget can show when pages are whitespace-padded', async () => {
+    const padded = (n: number) => `${' \n'.repeat(300)}body ${n}${' \n'.repeat(300)}`;
+    const { deps } = fakeDeps({
+      openPdf: vi.fn(async () => ({
+        pageCount: 3,
+        page: vi.fn(async (n: number) => ({ text: padded(n), figure: false, math: false })),
+        close: vi.fn(),
+      })),
+    });
+    // Raw sums (~1.2k per page) overflow 3000 after page 2; trimmed sums (6 per page) fit.
+    const c = await loadPageContent(doc(), { budget: 3000 }, deps);
+    for (const n of [1, 2, 3]) expect(c.texts.get(n)).toBe(padded(n));
+  });
+
   it('falls back to the stored rows when the PDF cannot be opened, and throws with none', async () => {
     const boom = vi.fn(async () => {
       throw new Error('bad pdf');
@@ -271,6 +285,15 @@ describe('loadPageContent (v2 mode)', () => {
     const cut = await loadPageContent(doc(), { budget: 3, mode: 'v2' }, deps);
     expect(cut.texts.has(1)).toBe(true);
     expect(cut.texts.has(3)).toBe(false);
+  });
+
+  it('loads every page the budget can show when v2 pages are whitespace-padded', async () => {
+    const pad = (t: string) => `${' \n'.repeat(300)}${t}${' \n'.repeat(300)}`;
+    const ex = extraction('pdf-v2', [vp(1, pad('one')), vp(2, pad('two')), vp(3, pad('three'))]);
+    const { deps } = fakeDeps({ readExtraction: serving(ex) });
+    const c = await loadPageContent(doc(), { budget: 3000, mode: 'v2' }, deps);
+    for (const n of [1, 2, 3]) expect(c.texts.get(n)?.trim()).not.toBe('');
+    expect(c.texts.has(3)).toBe(true);
   });
 
   it('reports a bad page spec exactly as legacy does', async () => {

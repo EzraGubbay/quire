@@ -120,6 +120,11 @@ export function parseDevToolsActivePort(text: string): string | null {
   return `ws://127.0.0.1:${port}${pathLine}`;
 }
 
+/** Each build's start-up sweep must only touch its own hand-off browser, so dev builds get their own profile. */
+export function passkeyProfileName(isPackaged: boolean): string {
+  return isPackaged ? 'passkey-browser' : 'passkey-browser-dev';
+}
+
 /**
  * An extended regular expression (for `pgrep -f` / `pkill -f`) matching only processes started on this exact
  * profile directory: the browser this app launched and its helpers. Used to make sure it is gone afterwards.

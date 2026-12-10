@@ -13,7 +13,7 @@
         "type": "text",
         "lines": [
           "# Course book",
-          "Course: Golden Course <run> · 12 pages · showing pages 1-8",
+          "Course: Golden Course <run> · 12 pages · showing pages 1-8 · NOT shown (text budget): pages 9-12; call get_file again with pages=\"9-12\"",
           "",
           "--- Page 1 ---",
           "Page 1 line 1: the quick brown fox jumps over the lazy dog",
@@ -351,7 +351,7 @@
           "Page 8 line 39: the quick brown fox jumps over the lazy dog",
           "Page 8 line 40: the quick brown fox jumps over the lazy dog",
           "",
-          "[More pages: call get_file again with pages=\"9-12\".]"
+          "[More pages: pages 9-12 left out for the text budget. Call get_file again with pages=\"9-12\".]"
         ]
       }
     ]

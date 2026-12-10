@@ -22,6 +22,7 @@ import {
   uploadMarkdown,
   uploadPdfFromUrl,
   uploadStatusTool,
+  userFacing,
 } from './upload';
 
 const FORMATS = ['pdf', 'original', 'markdown'] as const;
@@ -54,7 +55,7 @@ function registerWriteTools(server: McpServer): void {
         .describe('existing folder name or id in that section; default: top level'),
     },
     { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-    async (args) => text(await uploadMarkdown(args, COURSE_SCOPE)),
+    async (args) => text(await userFacing('upload_markdown', () => uploadMarkdown(args, COURSE_SCOPE))),
   );
 
   server.tool(
@@ -71,7 +72,7 @@ function registerWriteTools(server: McpServer): void {
       folder: z.string().optional().describe('existing Documents folder name or id; default: top level'),
     },
     { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
-    async (args) => text(await uploadPdfFromUrl(args, COURSE_SCOPE)),
+    async (args) => text(await userFacing('upload_pdf', () => uploadPdfFromUrl(args, COURSE_SCOPE))),
   );
 
   server.tool(
@@ -94,7 +95,8 @@ function registerWriteTools(server: McpServer): void {
         .describe('existing folder name or id in that section; default: top level'),
     },
     { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
-    async (args) => text(await createUploadLinkTool(args, COURSE_SCOPE)),
+    async (args) =>
+      text(await userFacing('create_upload_link', () => createUploadLinkTool(args, COURSE_SCOPE))),
   );
 
   server.tool(
@@ -103,7 +105,8 @@ function registerWriteTools(server: McpServer): void {
       'or expired, with the new file or note id once done.',
     { uploadId: z.string().describe('the uploadId returned by create_upload_link') },
     READ_ONLY,
-    async ({ uploadId }) => text(uploadStatusTool({ uploadId }, COURSE_SCOPE)),
+    async ({ uploadId }) =>
+      text(await userFacing('get_upload_status', () => uploadStatusTool({ uploadId }, COURSE_SCOPE))),
   );
 
   registerQuickTestTools(server);

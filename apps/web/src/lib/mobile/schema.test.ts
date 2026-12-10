@@ -439,6 +439,17 @@ describe('contract enums are frozen (docs/api/CONTRACT.md)', () => {
     expect(doc).toContain('`SemesterKey.term`');
   });
 
+  it('the uploads autoKind parameter is an optional boolean, not a new kind value', () => {
+    const params = spec.paths['/courses/{course}/uploads'].post.parameters as Array<{
+      name: string;
+      schema: { enum?: string[] };
+    }>;
+    const auto = params.find((p) => p.name === 'autoKind');
+    expect(auto).toMatchObject({ in: 'query', required: false, schema: { type: 'boolean', default: false } });
+    expect(auto?.schema.enum).toBeUndefined();
+    expect(params.find((p) => p.name === 'kind')?.schema.enum).toEqual(['document', 'note']);
+  });
+
   it('NoteLink.kind stays an open string, not an enum', () => {
     expect(spec.components.schemas.NoteLink.properties.kind.enum).toBeUndefined();
     expect(NoteLink.safeParse({ target: 'A', resolvedId: 'x', kind: 'whiteboard' }).success).toBe(true);

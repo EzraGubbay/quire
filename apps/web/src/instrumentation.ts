@@ -23,6 +23,12 @@ export async function register() {
     console.warn('[grade] handler failed to register', (err as Error)?.name ?? 'Error');
   }
   try {
+    const { registerHashBackfillJob } = await import('./lib/hash-backfill-job');
+    registerHashBackfillJob();
+  } catch (err) {
+    console.warn('[hash-backfill] handler failed to register', (err as Error)?.name ?? 'Error');
+  }
+  try {
     const { registerPruneEmptyThreadsJob } = await import('./lib/chat-prune-job');
     registerPruneEmptyThreadsJob();
   } catch (err) {

@@ -226,7 +226,7 @@ describe.skipIf(!run)('MCP golden transcripts (integration)', () => {
     expect(textOf(again), 'second read (text cache) equals the first').toBe(textOf(lecture));
 
     const book = await tool(client, S, 'get_file.book.text', 'get_file', f('book'));
-    const more = /\[More pages: call get_file again with pages="([^"]+)"/.exec(textOf(book));
+    const more = /\[More pages: [^\]]*?[Cc]all get_file again with pages="([^"]+)"/.exec(textOf(book));
     expect(more, 'the book exceeds the text budget').not.toBeNull();
     await tool(client, S, 'get_file.book.continue', 'get_file', f('book', { pages: more?.[1] }));
 

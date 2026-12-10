@@ -180,7 +180,7 @@ async function loadLegacyPageContent(
         if (page.f) figures.add(n);
         if (page.m) math.add(n);
         // buildTextResult stops at the first page that overflows the budget; nothing later is shown.
-        used += page.t.length;
+        used += page.t.trim().length;
         if (used > budget) break;
       }
     } catch (err) {
@@ -266,7 +266,7 @@ export async function loadPageContent(
     if (row.flags.math) math.add(n);
     headings.set(n, { ...(row.title ? { title: row.title } : {}), figure });
     // buildTextResult stops at the first page that overflows the budget; nothing later is shown.
-    used += row.text.length;
+    used += row.text.trim().length;
     if (used > budget) break;
   }
   if (missing.length > 0) {

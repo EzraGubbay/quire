@@ -1,11 +1,10 @@
 // Background document upload: same server work as uploadPdfAction, but returns JSON so the client can use XHR
 // progress and keep the upload running across in-app navigation.
-import { revalidatePath } from 'next/cache';
-import { after } from 'next/server';
-import { indexOwner } from '@/lib/ai/index';
+import { ingest } from '@/core/intake/ingest';
 import { assertRouteCaller } from '@/lib/assert-caller';
-import { createDeckDocument } from '@/lib/documents';
-import { getProjectBySlug, projectBase } from '@/lib/projects';
+import { intakeDeps } from '@/lib/intake';
+import { requestEffects } from '@/lib/intake-effects';
+import { getProjectBySlug } from '@/lib/projects';
 import { json, readUploadFile } from '@/lib/upload-limits';
 
 export const runtime = 'nodejs';
@@ -24,18 +23,26 @@ export async function POST(req: Request, ctx: { params: Promise<{ slug: string }
   const { file, form } = read;
   const rawFolder = String(form.get('folderId') ?? '');
   const title = String(form.get('title') ?? '').trim();
-  let doc: Awaited<ReturnType<typeof createDeckDocument>>;
+  let id: string;
   try {
-    doc = await createDeckDocument(project.id, {
-      fileName: file.name,
-      data: new Uint8Array(await file.arrayBuffer()),
-      folderId: UUID.test(rawFolder) ? rawFolder : null,
-      title: title || undefined,
-    });
+    const result = await ingest(
+      {
+        projectId: project.id,
+        folderId: UUID.test(rawFolder) ? rawFolder : null,
+        onDuplicate: 'create',
+        file: {
+          kind: 'deck',
+          fileName: file.name,
+          data: new Uint8Array(await file.arrayBuffer()),
+          title: title || undefined,
+        },
+      },
+      intakeDeps(requestEffects(project)),
+    );
+    if (result.section !== 'documents') throw new Error('unexpected ingest result');
+    id = result.document.id;
   } catch (err) {
     return json({ error: `Could not read ${file.name}: ${(err as Error).message}` }, 422);
   }
-  if (doc.filePath) after(() => indexOwner(project.id, 'document', doc.id).catch(() => {}));
-  revalidatePath(`${projectBase(project)}/documents`);
-  return json({ id: doc.id });
+  return json({ id });
 }

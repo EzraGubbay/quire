@@ -37,7 +37,7 @@ dump's rows; the leftover objects are what break the next boot. Use a fresh rest
 2. Point `QUIRE_IMAGE` in `.env` at the previous image sha (as in "Roll back") and run `docker compose stop app`.
    Do not start the new image: it re-runs the bad migration at boot.
 3. Restore into a fresh database: `docker compose exec backup restore.sh --fresh --confirm quire /backups/predeploy/<file>`.
-   It refuses unless `--confirm` equals the database name, the dump is unreadable, or another session is still
+   It refuses if `--confirm` differs from the database name, the dump is unreadable, or another session is still
    connected; it drops and recreates the database only after those checks pass.
 4. `docker compose up -d app`.
 5. Fix forward on main with a **new** migration file before the next deploy; never edit the migration that already ran.

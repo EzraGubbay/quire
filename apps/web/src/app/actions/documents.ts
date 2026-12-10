@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { after } from 'next/server';
 import { z } from 'zod';
+import { ingest } from '@/core/intake/ingest';
 import { documentMarkdown } from '@/core/markdown/document';
 import type { Document } from '@/db/schema';
 import { indexOwner, removeOwner } from '@/lib/ai/index';
@@ -20,6 +21,8 @@ import {
   updateDocument,
 } from '@/lib/documents';
 import { downloadPdf, type PaperMeta, parseReference, resolveReference } from '@/lib/ingest';
+import { intakeDeps } from '@/lib/intake';
+import { ingestErrorText, requestEffects } from '@/lib/intake-effects';
 import { syncLinks } from '@/lib/notes';
 import { getProjectBySlug, projectBase } from '@/lib/projects';
 import { requireSession } from '@/lib/require-session';
@@ -54,18 +57,22 @@ export async function uploadPdfAction(_prev: ActionState, formData: FormData): P
   if (file.size > MAX_PDF_BYTES) return { error: 'PDF is larger than 80 MB.' };
   const project = await projectOr404(slug);
   const data = new Uint8Array(await file.arrayBuffer());
-  let doc: Awaited<ReturnType<typeof createPdfDocument>>;
+  let doc: Document;
   try {
-    doc = await createPdfDocument(project.id, {
-      fileName: file.name,
-      data,
-      folderId: folderId.success ? folderId.data : null,
-    });
+    const result = await ingest(
+      {
+        projectId: project.id,
+        folderId: folderId.success ? folderId.data : null,
+        onDuplicate: 'create',
+        file: { kind: 'pdf', fileName: file.name, data },
+      },
+      intakeDeps(requestEffects(project)),
+    );
+    if (result.section !== 'documents') throw new Error('unexpected ingest result');
+    doc = result.document;
   } catch (err) {
-    return { error: `Could not read that PDF: ${(err as Error).message}` };
+    return { error: ingestErrorText(err) };
   }
-  after(() => indexOwner(project.id, 'document', doc.id).catch(() => {}));
-  revalidatePath(`${projectBase(project)}/documents`);
   redirect(`${projectBase(project)}/documents/${doc.id}`);
 }
 
