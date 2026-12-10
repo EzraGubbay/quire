@@ -120,14 +120,14 @@ describe('loadPageContent (legacy)', () => {
     const padded = (n: number) => `${' \n'.repeat(300)}body ${n}${' \n'.repeat(300)}`;
     const { deps } = fakeDeps({
       openPdf: vi.fn(async () => ({
-        pageCount: 3,
+        pageCount: 4,
         page: vi.fn(async (n: number) => ({ text: padded(n), figure: false, math: false })),
         close: vi.fn(),
       })),
     });
-    // Raw sums (~1.2k per page) overflow 3000 after page 2; trimmed sums (6 per page) fit.
-    const c = await loadPageContent(doc(), { budget: 3000 }, deps);
-    for (const n of [1, 2, 3]) expect(c.texts.get(n)).toBe(padded(n));
+    // Raw sums (~1.2k per page) overflow 3000 at page 3, so page 4 would never load; trimmed sums (6 per page) fit.
+    const c = await loadPageContent(doc({ pageCount: 4 }), { budget: 3000 }, deps);
+    for (const n of [1, 2, 3, 4]) expect(c.texts.get(n)).toBe(padded(n));
   });
 
   it('falls back to the stored rows when the PDF cannot be opened, and throws with none', async () => {
@@ -289,11 +289,17 @@ describe('loadPageContent (v2 mode)', () => {
 
   it('loads every page the budget can show when v2 pages are whitespace-padded', async () => {
     const pad = (t: string) => `${' \n'.repeat(300)}${t}${' \n'.repeat(300)}`;
-    const ex = extraction('pdf-v2', [vp(1, pad('one')), vp(2, pad('two')), vp(3, pad('three'))]);
+    const ex = extraction('pdf-v2', [
+      vp(1, pad('one')),
+      vp(2, pad('two')),
+      vp(3, pad('three')),
+      vp(4, pad('four')),
+    ]);
     const { deps } = fakeDeps({ readExtraction: serving(ex) });
-    const c = await loadPageContent(doc(), { budget: 3000, mode: 'v2' }, deps);
-    for (const n of [1, 2, 3]) expect(c.texts.get(n)?.trim()).not.toBe('');
-    expect(c.texts.has(3)).toBe(true);
+    // Raw sums overflow 3000 at page 3, so page 4 would never load; trimmed sums fit.
+    const c = await loadPageContent(doc({ pageCount: 4 }), { budget: 3000, mode: 'v2' }, deps);
+    for (const n of [1, 2, 3, 4]) expect(c.texts.get(n)?.trim()).not.toBe('');
+    expect(c.texts.get(4)).toBe(pad('four'));
   });
 
   it('reports a bad page spec exactly as legacy does', async () => {
