@@ -133,6 +133,35 @@ describe('layout v2: an upper limit painted before its big operator', () => {
     expect(text.replace(/\s/g, '')).toMatch(/^\u2211(\^n_\{i=1\}|_\{i=1\}\^n)x$/);
   });
 
+  // One case per guard: each variant of the ∑ shape above fails that guard alone, so n stays a line of its own.
+  const limitShape = (n: PdfTextItem) => [
+    n,
+    { ...make('\u2211', 72, 700, { size: 12, eol: true }), width: 14 },
+    make('i=1', 72, 692, { size: 7, eol: true }),
+    make('x', 90, 700, { eol: true }),
+  ];
+  const attached = (n: PdfTextItem) => !v2(limitShape(n)).text.includes('\n');
+
+  it('attaches the base shape (control for the guard cases)', () => {
+    expect(attached(make('n', 74, 716, { size: 7, eol: true }))).toBe(true);
+  });
+
+  it('LIMIT_SIZE: a line nearly as big as the operator line is not a limit', () => {
+    expect(attached(make('n', 74, 716, { size: 11, eol: true }))).toBe(false);
+  });
+
+  it('LIMIT_MAX_CHARS: more than 4 characters is not a limit', () => {
+    expect(attached(make('n+1+2', 72, 716, { size: 7, eol: true }))).toBe(false);
+  });
+
+  it('LIMIT_ABOVE_MAX: a small line more than 2 em above the operator is not its limit', () => {
+    expect(attached(make('n', 74, 726, { size: 7, eol: true }))).toBe(false);
+  });
+
+  it('LIMIT_CENTRE: a small line off to the side of the operator is not its limit', () => {
+    expect(attached(make('n', 100, 716, { size: 7, eol: true }))).toBe(false);
+  });
+
   it('leaves a small line over something that is not a big operator alone', () => {
     const items = [make('n', 74, 716, { size: 7, eol: true }), make('x', 72, 700, { eol: true })];
     expect(v2(items).text).toBe('n\nx');
