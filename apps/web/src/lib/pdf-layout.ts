@@ -1485,6 +1485,27 @@ const OVERLINE_OVERHANG = 0.3;
 const OVERLINE_MAX_EM = 15;
 /** Text this close above a rule (em) makes it an underline. */
 const UNDERLINE_REACH = 0.25;
+/**
+ * Text this close above a rule (em) makes it an underline too (TeX's `\underline` sits under the descenders),
+ * unless the run under it is math (a math font) or short: an overline under a line set close above it.
+ */
+const UNDERLINE_DESCENDER_REACH = 0.45;
+const OVERLINE_SHORT_RUN = 4;
+/** Covered characters of one overline sit on one baseline, give or take a script shift (em). */
+const OVERLINE_BASELINE = 0.5;
+/**
+ * A stacked fraction's denominator at most this far (em) above a bar makes the bar a fraction nested over it;
+ * farther up it is the line before, and the bar may be an overline.
+ */
+const OVER_STACKED_MAX = 0.8;
+/** A gap this wide (em) inside a numerator or denominator splits table cells, not the parts of a formula. */
+const RULE_CELL_GAP = 1;
+/** Another row this close (em) to the numerator-denominator distance under the denominator makes a table. */
+const RULE_ROW_LEADING = 0.2;
+
+/** Equal-width code-like text: monospace by its style and as wide as a typical monospace face. */
+const isCodeRun = (it: PdfTextItem): boolean =>
+  it.mono === true && it.width / (Math.max(codePoints(it.str).length, 1) * it.fontSize) >= 0.52;
 
 interface CharBox {
   item: number;
@@ -1505,7 +1526,8 @@ function applyRules(items: PdfTextItem[], rules: PdfRule[]): { items: PdfTextIte
   const bucket = (y: number) => Math.floor(y / 4);
   const byHeight = new Map<number, number[]>();
   items.forEach((it, i) => {
-    if (it.rtl || it.str.trim() === '') return;
+    // Code is never a fraction or an overline (a rule between two code lines, or a box drawn round a listing).
+    if (it.rtl || isCodeRun(it) || it.str.trim() === '') return;
     const k = bucket(it.y);
     const list = byHeight.get(k);
     if (list) list.push(i);
@@ -1537,6 +1559,9 @@ function applyRules(items: PdfTextItem[], rules: PdfRule[]): { items: PdfTextIte
   // Items split by an overline, keyed by index: the pieces go back in place (buildLines is content-ordered).
   const split = new Map<number, PdfTextItem[]>();
   const used = new Set<number>();
+  // Indices rewritten by an overline: not available to another overline, but still to a wider fraction bar
+  // (whose numerator then keeps the overline).
+  const overlined = new Set<number>();
   // Indices consumed by a fraction (not by an overline): a bar over one of these is the next fraction out.
   const stackedParts = new Set<number>();
   let stacked = 0;
@@ -1544,13 +1569,28 @@ function applyRules(items: PdfTextItem[], rules: PdfRule[]): { items: PdfTextIte
   for (const rule of sorted) {
     const w = rule.x1 - rule.x0;
     const ry = (rule.y0 + rule.y1) / 2;
-    // The local em: the biggest text near the rule that stands over or under it.
-    let em = 0;
-    for (const i of near(ry - 25, ry + 25)) {
+    // The local em: the size of the nearest text over the rule and of the nearest text under it (each row with
+    // its scripts), not of everything near it, so a big heading a line away does not stretch the bands.
+    const local = near(ry - 25, ry + 25).filter((i) => {
       const v = visible(i);
-      if (used.has(i) || v.x1 <= rule.x0 || v.x0 >= rule.x1) continue;
-      em = Math.max(em, (items[i] as PdfTextItem).fontSize);
+      return !used.has(i) && v.x1 > rule.x0 && v.x0 < rule.x1;
+    });
+    let nearestAbove = Number.POSITIVE_INFINITY;
+    let nearestBelow = Number.POSITIVE_INFINITY;
+    for (const i of local) {
+      const d = (items[i] as PdfTextItem).y - ry;
+      if (d > 0) nearestAbove = Math.min(nearestAbove, d);
+      else nearestBelow = Math.min(nearestBelow, -d);
     }
+    let emAbove = 0;
+    let emBelow = 0;
+    for (const i of local) {
+      const it = items[i] as PdfTextItem;
+      const d = it.y - ry;
+      if (d > 0 && d <= nearestAbove + 0.5 * it.fontSize) emAbove = Math.max(emAbove, it.fontSize);
+      if (d <= 0 && -d <= nearestBelow + 0.5 * it.fontSize) emBelow = Math.max(emBelow, it.fontSize);
+    }
+    const em = Math.max(emAbove, emBelow);
     if (em === 0) continue;
     const reach = em * (RULE_ABOVE_MAX + 0.5);
     const around = near(ry - em * (RULE_BELOW_MAX + 0.5), ry + reach).filter((i) => !used.has(i));
@@ -1587,7 +1627,47 @@ function applyRules(items: PdfTextItem[], rules: PdfRule[]): { items: PdfTextIte
       const b = span(below);
       const fits = (s: { x0: number; x1: number }) =>
         s.x0 >= lo && s.x1 <= hi && Math.abs((s.x0 + s.x1) / 2 - (rule.x0 + rule.x1) / 2) <= RULE_CENTRE * em;
-      if (fits(a) && fits(b) && w <= Math.max(a.x1 - a.x0, b.x1 - b.x0) + RULE_SLACK * em) {
+      // Table cells, not a formula: a wide gap inside either side, or another row under the "denominator" at the
+      // same distance.
+      const cellGap = (list: number[]): boolean => {
+        const ordered = list.slice().sort((p, q) => visible(p).x0 - visible(q).x0);
+        let end = Number.NEGATIVE_INFINITY;
+        for (const i of ordered) {
+          const v = visible(i);
+          if (end > Number.NEGATIVE_INFINITY && v.x0 - end >= RULE_CELL_GAP * em) return true;
+          end = Math.max(end, v.x1);
+        }
+        return false;
+      };
+      const tableRow = (): boolean => {
+        const topY = Math.min(...above.map((i) => (items[i] as PdfTextItem).y));
+        const bottomY = Math.min(...below.map((i) => (items[i] as PdfTextItem).y));
+        const step = topY - bottomY;
+        const nextY = bottomY - step;
+        return near(nextY - RULE_ROW_LEADING * em, nextY + RULE_ROW_LEADING * em).some((j) => {
+          if (used.has(j) || !touches(j)) return false;
+          const jy = (items[j] as PdfTextItem).y;
+          const v = visible(j);
+          // Another bar between that row and the denominator, or right under that row, makes it part of a
+          // nested or a next fraction.
+          return !rules.some(
+            (r) =>
+              r !== rule &&
+              (r.y0 + r.y1) / 2 < bottomY &&
+              (r.y0 + r.y1) / 2 >= jy - RULE_ABOVE_MAX * em &&
+              v.x1 > r.x0 &&
+              v.x0 < r.x1,
+          );
+        });
+      };
+      if (
+        fits(a) &&
+        fits(b) &&
+        w <= Math.max(a.x1 - a.x0, b.x1 - b.x0) + RULE_SLACK * em &&
+        !cellGap(above) &&
+        !cellGap(below) &&
+        !tableRow()
+      ) {
         const join = (list: number[]): string => {
           const ordered = list
             .slice()
@@ -1597,7 +1677,9 @@ function applyRules(items: PdfTextItem[], rules: PdfRule[]): { items: PdfTextIte
           for (const i of ordered) {
             const v = visible(i);
             if (prevEnd !== undefined && v.x0 - prevEnd >= RULE_PART_GAP * em) str += ' ';
-            str += (items[i] as PdfTextItem).str.trim();
+            // An item an earlier (narrower) bar overlined keeps its overline inside the fraction.
+            const pieces = split.get(i);
+            str += (pieces ? pieces.map((p) => p.str).join('') : (items[i] as PdfTextItem).str).trim();
             prevEnd = v.x1;
           }
           return str;
@@ -1625,6 +1707,7 @@ function applyRules(items: PdfTextItem[], rules: PdfRule[]): { items: PdfTextIte
         for (const i of [...above, ...below]) {
           used.add(i);
           stackedParts.add(i);
+          split.delete(i);
         }
         stacked++;
         done = true;
@@ -1637,18 +1720,20 @@ function applyRules(items: PdfTextItem[], rules: PdfRule[]): { items: PdfTextIte
     const overStacked = near(ry, ry + reach).some((i) => {
       if (!stackedParts.has(i)) return false;
       const d = (items[i] as PdfTextItem).y - ry;
-      return d > RULE_ABOVE_MIN * em && d <= RULE_ABOVE_MAX * em && touches(i);
+      return d > RULE_ABOVE_MIN * em && d <= OVER_STACKED_MAX * em && touches(i);
     });
     if (overStacked) continue;
-    const underlined = near(ry - 0.05 * em, ry + UNDERLINE_REACH * em).some(
-      (i) => !used.has(i) && touches(i),
-    );
-    if (underlined) continue;
+    // An overline is measured against the text under it.
+    const lineEm = emBelow;
+    if (lineEm === 0) continue;
+    const textAbove = (reachEm: number): boolean =>
+      near(ry - 0.05 * lineEm, ry + reachEm * lineEm).some((i) => !used.has(i) && touches(i));
+    if (textAbove(UNDERLINE_REACH)) continue;
     const boxes: CharBox[] = [];
     for (const i of around) {
       const it = items[i] as PdfTextItem;
       const d = ry - it.y;
-      if (d < OVERLINE_BELOW_MIN * em || d > OVERLINE_BELOW_MAX * em) continue;
+      if (overlined.has(i) || d < OVERLINE_BELOW_MIN * lineEm || d > OVERLINE_BELOW_MAX * lineEm) continue;
       const step = pc(i);
       Array.from(it.str).forEach((c, index) => {
         if (c.trim() === '') return;
@@ -1658,6 +1743,16 @@ function applyRules(items: PdfTextItem[], rules: PdfRule[]): { items: PdfTextIte
       });
     }
     if (boxes.length === 0) continue;
+    const ys = boxes.map((bx) => (items[bx.item] as PdfTextItem).y);
+    if (Math.max(...ys) - Math.min(...ys) > OVERLINE_BASELINE * lineEm) continue;
+    if (
+      textAbove(UNDERLINE_DESCENDER_REACH) &&
+      boxes.length > OVERLINE_SHORT_RUN &&
+      !boxes.every(
+        (bx) => (items[bx.item] as PdfTextItem).mathItalic || (items[bx.item] as PdfTextItem).symbol,
+      )
+    )
+      continue;
     boxes.sort((p, q) => p.x0 - q.x0);
     const first = boxes[0] as CharBox;
     const last = boxes[boxes.length - 1] as CharBox;
@@ -1670,8 +1765,9 @@ function applyRules(items: PdfTextItem[], rules: PdfRule[]): { items: PdfTextIte
       edge = Math.max(edge, e);
     }
     if (covered < OVERLINE_COVER * w) continue;
-    if (first.x0 - rule.x0 > OVERLINE_OVERHANG * em || rule.x1 - last.x1 > OVERLINE_OVERHANG * em) continue;
-    if (w > OVERLINE_MAX_EM * em) continue;
+    if (first.x0 - rule.x0 > OVERLINE_OVERHANG * lineEm || rule.x1 - last.x1 > OVERLINE_OVERHANG * lineEm)
+      continue;
+    if (w > OVERLINE_MAX_EM * lineEm) continue;
     // Rewrite the covered characters of each item: split it, the covered run becomes \overline{…}.
     const perItem = new Map<number, number[]>();
     for (const bx of boxes) perItem.set(bx.item, [...(perItem.get(bx.item) ?? []), bx.index]);
@@ -1701,7 +1797,7 @@ function applyRules(items: PdfTextItem[], rules: PdfRule[]): { items: PdfTextIte
         pieces.push(piece(hi2 + 1, chars.length, chars.slice(hi2 + 1).join(''), it.eol));
       out[i] = pieces[0] as PdfTextItem;
       split.set(i, pieces);
-      used.add(i);
+      overlined.add(i);
     });
   }
   return { items: split.size > 0 ? out.flatMap((it, i) => split.get(i) ?? [it]) : out, stacked };
@@ -1732,7 +1828,7 @@ function stackFractions(items: PdfTextItem[]): { items: PdfTextItem[]; stacked: 
     const t = text[i] as string;
     if (it.rtl || t.length < 1 || t.length > 8 || WHITESPACE.test(t)) return false;
     // Equal-width code-like runs are not fractions.
-    return !(it.mono && it.width / (Math.max(codePoints(it.str).length, 1) * it.fontSize) >= 0.52);
+    return !isCodeRun(it);
   });
   const candidate = (i: number): boolean => candidates[i] as boolean;
   // pdf.js appends the space it saw after an item to its string and width: measure the visible text only.

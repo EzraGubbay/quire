@@ -92,6 +92,22 @@ describe('layout v2: fraction bars from rules', () => {
     expect(text).not.toContain('\\overline');
   });
 
+  it('keeps an overline on the line under a fraction a line gap above it', () => {
+    // `x = a/b` on a display line, then `so ABCD holds` with ABCD overlined; the bar reaches under b.
+    const items = [
+      make('x', 72, 722),
+      make('=', 80, 722),
+      make('a', 100, 728),
+      make('b', 100, 716, { eol: true }),
+      make('so', 72, 698),
+      make('ABCD', 87, 698),
+      make('holds', 112, 698, { eol: true }),
+    ];
+    const text = v2(items, [rule(99, 106, 725), rule(87, 107, 706)]).text;
+    expect(text).toContain('a/b');
+    expect(text).toContain('so \\overline{ABCD} holds');
+  });
+
   it('leaves two cells split by a wide row rule alone', () => {
     const items = [make('cell one', 72, 706, { eol: true }), make('cell two', 72, 694, { eol: true })];
     expect(v2(items, [rule(60, 540, 703)]).text).toBe('cell one\ncell two');
@@ -120,5 +136,96 @@ describe('layout v2: an upper limit painted before its big operator', () => {
   it('leaves a small line over something that is not a big operator alone', () => {
     const items = [make('n', 74, 716, { size: 7, eol: true }), make('x', 72, 700, { eol: true })];
     expect(v2(items).text).toBe('n\nx');
+  });
+});
+
+describe('layout v2: rules that are not fractions or overlines (#282)', () => {
+  it('does not read a table header over its first row as a fraction', () => {
+    // Header cells, a rule spanning them, then the first data row with the same extent.
+    const items = [
+      make('Method', 72, 706),
+      make('Acc', 115, 706),
+      make('F1', 140, 706, { eol: true }),
+      make('Ours', 72, 694),
+      make('91', 117, 694),
+      make('88', 140, 694, { eol: true }),
+    ];
+    const text = v2(items, [rule(72, 150, 703)]).text;
+    expect(text).not.toContain('/');
+    expect(text).toContain('Method');
+    expect(text).toContain('Ours');
+  });
+
+  it('does not read a one-column table as a fraction when another row follows at the same leading', () => {
+    const items = [
+      make('Name', 72, 706, { eol: true }),
+      make('alpha', 72, 694, { eol: true }),
+      make('beta', 72, 682, { eol: true }),
+    ];
+    expect(v2(items, [rule(72, 97, 703)]).text).toBe('Name\nalpha\nbeta');
+  });
+
+  it('still reads two aligned fractions, one under the other', () => {
+    const items = [
+      make('a', 72, 706, { eol: true }),
+      make('b', 72, 694, { eol: true }),
+      make('c', 72, 682, { eol: true }),
+      make('d', 72, 670, { eol: true }),
+    ];
+    expect(v2(items, [rule(70, 80, 703), rule(70, 80, 679)]).text).toBe('a/b\nc/d');
+  });
+
+  it('reads a rule just under a line (an underline with a descender) as an underline', () => {
+    // `\underline{gypsum}`: the rule is 3.3 pt under the baseline; the next line is 12 pt lower.
+    const items = [make('gypsum', 72, 712, { eol: true }), make('abcdefgh', 72, 700, { eol: true })];
+    expect(v2(items, [{ x0: 72, x1: 102, y0: 708.45, y1: 708.95 }]).text).toBe('gypsum\nabcdefgh');
+  });
+
+  it('keeps an overline over a math-font run under a line set close above', () => {
+    const above = make('gypsum', 72, 712, { eol: true });
+    const below = { ...make('abcdefgh', 72, 700, { eol: true }), mathItalic: true };
+    expect(v2([above, below], [{ x0: 72, x1: 102, y0: 708.45, y1: 708.95 }]).text).toContain(
+      '\\overline{abcdef}',
+    );
+  });
+
+  it('ignores rules over and between monospace code lines', () => {
+    // A typical monospace face: every glyph 0.6 em wide (pdf.js flags any equal-width font as monospace, so the
+    // width is what tells code from a narrow subset font).
+    const code = (str: string, y: number) => ({
+      ...make(str, 72, y, { eol: true }),
+      width: Array.from(str).length * 6,
+      mono: true,
+    });
+    const between = [code('x = 1', 706), code('y = 2', 694)];
+    expect(v2(between, [rule(72, 102, 703)]).text).toBe('x = 1\ny = 2');
+    const over = [code('int main()', 700)];
+    expect(v2(over, [rule(72, 132, 708)]).text).toBe('int main()');
+  });
+
+  it('takes the em from the text at the rule, not from a big heading near it', () => {
+    const items = [
+      make('Title', 72, 725, { size: 24, eol: true }),
+      make('xyz', 72, 700, { eol: true }),
+      make('uvw', 72, 688, { eol: true }),
+    ];
+    const text = v2(items, [rule(72, 87, 708)]).text;
+    expect(text).toContain('\\overline{xyz}');
+    expect(text).not.toContain('\\overline{uvw}');
+  });
+
+  it('does not draw one overline over characters on two baselines', () => {
+    const items = [make('ab', 72, 702.5), make('cd', 82, 696.5, { eol: true })];
+    expect(v2(items, [rule(72, 92, 708)]).text).not.toContain('\\overline');
+  });
+
+  it('keeps a fraction whose numerator has its own overline', () => {
+    const items = [
+      make('T', 72, 700),
+      make('=', 82, 700),
+      make('x', 95, 706),
+      make('y', 95, 694, { eol: true }),
+    ];
+    expect(v2(items, [rule(95, 100, 714), rule(94, 101, 703)]).text).toBe('T = (\\overline{x})/y');
   });
 });
