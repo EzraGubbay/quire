@@ -109,6 +109,8 @@ export function SessionsList({
         // A single dropped file opens its new session.
         openOnDone: picked.length === 1 ? (id) => `${base}/${label.tab}/${id}` : undefined,
         onSettled: settled,
+        // A failed from-deck removes the session it just made, so the list must not keep showing it.
+        refreshOnError: true,
       });
     });
   };

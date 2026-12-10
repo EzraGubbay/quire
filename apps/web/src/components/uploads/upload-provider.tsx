@@ -19,6 +19,8 @@ export interface EnqueueArgs {
   openOnDone?: (id: string) => string;
   /** Called once when the upload ends: done, failed or dismissed. Lets a caller chain uploads one after another. */
   onSettled?: () => void;
+  /** Refresh the page when the upload fails too: the route may have created and then removed a row (a ghost in the list). */
+  refreshOnError?: boolean;
 }
 
 interface UploadCtx {
@@ -57,7 +59,7 @@ export function UploadProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const enqueue = useCallback(
-    ({ name, url, body, headers, openOnDone, onSettled }: EnqueueArgs) => {
+    ({ name, url, body, headers, openOnDone, onSettled, refreshOnError }: EnqueueArgs) => {
       const id = `up-${Date.now()}-${++seq.current}`;
       dispatch({ type: 'enqueue', id, name });
       const originPath = window.location.pathname;
@@ -89,12 +91,16 @@ export function UploadProvider({ children }: { children: ReactNode }) {
           if (openOnDone && typeof newId === 'string' && window.location.pathname === originPath)
             routerRef.current.push(openOnDone(newId));
           else routerRef.current.refresh();
-        } else dispatch({ type: 'error', id, error: errorOf(xhr) });
+        } else {
+          dispatch({ type: 'error', id, error: errorOf(xhr) });
+          if (refreshOnError) routerRef.current.refresh();
+        }
       };
       xhr.onerror = () => {
         xhrs.current.delete(id);
         settle(id);
         dispatch({ type: 'error', id, error: errorOf(xhr) });
+        if (refreshOnError) routerRef.current.refresh();
       };
       xhr.send(body);
       return id;
