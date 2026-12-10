@@ -16,19 +16,19 @@ import {
 } from 'lucide-react';
 import NextLink from 'next/link';
 import { useRouter } from 'next/navigation';
-import { type DragEvent, useActionState, useEffect, useRef, useState, useTransition } from 'react';
+import { type DragEvent, useActionState, useRef, useState, useTransition } from 'react';
 import { setLearnedThroughAction } from '@/app/actions/projects';
 import {
   type ActionState,
   createSessionAction,
   deleteSessionAction,
-  dropSessionFilesAction,
   updateSessionAction,
 } from '@/app/actions/sessions';
 import { useProject } from '@/components/project-context';
 import { Dialog, DialogActions } from '@/components/ui/dialog';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Field, Input } from '@/components/ui/field';
+import { useUploads } from '@/components/uploads/upload-provider';
 import type { Document, Session } from '@/db/schema';
 import type { SessionWithDocuments } from '@/lib/sessions';
 import { MoveDeckDialog } from './move-deck-dialog';
@@ -76,7 +76,7 @@ export function SessionsList({
   const [editing, setEditing] = useState<SessionWithDocuments | null>(null);
   const [moving, setMoving] = useState<{ doc: Document; sessionId: string } | null>(null);
   const [dragging, setDragging] = useState(false);
-  const [dropState, dropAction, dropping] = useActionState<ActionState, FormData>(dropSessionFilesAction, {});
+  const { enqueue } = useUploads();
   const [deleting, startDelete] = useTransition();
   const [marking, startMark] = useTransition();
   const mark = learnedThrough[kind];
@@ -86,19 +86,26 @@ export function SessionsList({
       router.refresh();
     });
   const fileInput = useRef<HTMLInputElement>(null);
-  const formRef = useRef<HTMLFormElement>(null);
-  useEffect(() => {
-    if (dropState.ok) router.refresh();
-  }, [dropState, router]);
-
+  // Each file becomes a new session. The body is POSTed raw to a route handler (streamed to disk server-side) via the
+  // shared upload tray, instead of a Server Action that buffers the whole deck; the tray refreshes the page when done.
   const submitFiles = (files: FileList | File[]) => {
-    const form = formRef.current;
-    const input = fileInput.current;
-    if (!form || !input) return;
-    const dt = new DataTransfer();
-    for (const f of Array.from(files)) dt.items.add(f);
-    input.files = dt.files;
-    form.requestSubmit();
+    const picked = Array.from(files).sort((a, b) =>
+      a.name.localeCompare(b.name, undefined, { numeric: true }),
+    );
+    for (const file of picked) {
+      enqueue({
+        name: file.name,
+        url: `/api/projects/${encodeURIComponent(slug)}/sessions/from-deck`,
+        body: file,
+        headers: {
+          'content-type': 'application/octet-stream',
+          'x-upload-name': encodeURIComponent(file.name),
+          'x-upload-kind': kind,
+        },
+        // A single dropped file opens its new session.
+        openOnDone: picked.length === 1 ? (id) => `${base}/${label.tab}/${id}` : undefined,
+      });
+    }
   };
   const onDrop = (e: DragEvent) => {
     e.preventDefault();
@@ -140,7 +147,7 @@ export function SessionsList({
               icon={<Icon icon={Upload} />}
               onClick={() => fileInput.current?.click()}
             >
-              {dropping ? 'Uploading…' : 'Add decks'}
+              Add decks
             </Button>
           )}
           <Button variant="primary" icon={<Icon icon={Plus} />} onClick={() => setOpen(true)}>
@@ -148,29 +155,19 @@ export function SessionsList({
           </Button>
         </div>
       </header>
-      <form ref={formRef} action={dropAction} className={s.hiddenForm} aria-hidden="true">
-        <input type="hidden" name="slug" value={slug} />
-        <input type="hidden" name="kind" value={kind} />
+      <div className={s.hiddenForm} aria-hidden="true">
         <input
           ref={fileInput}
           type="file"
-          name="files"
           multiple
           accept=".pdf,.pptx,.ppt,.key,.odp,application/pdf"
-          onChange={(e) => e.currentTarget.files?.length && formRef.current?.requestSubmit()}
+          onChange={(e) => {
+            const input = e.currentTarget;
+            if (input.files?.length) submitFiles(input.files);
+            input.value = '';
+          }}
         />
-      </form>
-      {dropState.error && (
-        <p role="alert" className={s.error} data-testid="drop-error">
-          {dropState.error}
-        </p>
-      )}
-      {dropState.warning && (
-        <p role="status" className={s.warning} data-testid="drop-warning">
-          {dropState.warning}
-        </p>
-      )}
-      {dropping && <p className={s.progress}>Uploading and converting… large decks take a minute.</p>}
+      </div>
       {sessions.length === 0 ? (
         <EmptyState title={`No ${label.many.toLowerCase()} yet`}>
           {lite
