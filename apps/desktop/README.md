@@ -47,6 +47,28 @@ QUIRE_USER_DATA_DIR=$(mktemp -d) pnpm --filter desktop dev
 QUIRE_URL=http://localhost:3000 pnpm --filter desktop dev   # point at a local stack instead
 ```
 
+## Open links in the app (`quire://`)
+
+The installed app handles `quire://` links: a link opens that page of Quire in the app's main window instead of
+in a browser. The link is a Quire web address with `https://<your Quire host>` swapped for `quire://`:
+
+| Web address | Desktop link |
+|---|---|
+| `https://<host>/courses/algebra/sessions/3?tab=notes` | `quire://courses/algebra/sessions/3?tab=notes` |
+| `https://<host>/research/my-project` | `quire://research/my-project` |
+| `https://<host>/` | `quire://` |
+
+The page is always opened on the Quire the app is configured to load (`quireUrl` above), whatever wrote the link.
+A link can come from any app or web page, so it may only name a page: links into `/api`, `/mcp`, `/research/mcp`
+or `/_next`, links with `..` path segments or backslashes, and links longer than 2048 characters are ignored.
+
+- **macOS:** the scheme is declared in the app bundle and claimed again at launch, so it works once the built app
+  is installed and has been opened once. A link that starts the app opens its page as the first window.
+- **One app at a time:** opening the app (or a link) while it runs focuses the running app instead of starting a
+  second copy with a second Lemida engine.
+- **Develop:** `pnpm --filter desktop dev` does not claim the scheme (it would register the bare Electron binary).
+  To try a link in a dev run, pass it on the command line: `pnpm run build && npx electron . quire://courses`.
+
 ## Sign in to Lemida with a passkey
 
 The sign-in window's helper panel has a **Sign in with passkey / Touch ID** button, next to the password and
