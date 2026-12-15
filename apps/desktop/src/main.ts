@@ -13,6 +13,7 @@ import {
   shell,
 } from 'electron';
 import { loadConfig } from './config';
+import { deepLinkFromArgv, deepLinkTarget, SCHEME } from './deeplink';
 import { fillStep } from './engine/credential-bar';
 import * as creds from './engine/credentials';
 import { LemidaEngine } from './engine/engine';
@@ -69,7 +70,8 @@ function openCredentialsWindow(): void {
   });
 }
 
-function createWindow(quireUrl: string): BrowserWindow {
+/** The main window, loading `startUrl` (a page on `quireUrl`, from a deep link) or Quire's home page. */
+function createWindow(quireUrl: string, startUrl: string = quireUrl): BrowserWindow {
   const win = new BrowserWindow({
     width: 1280,
     height: 860,
@@ -96,7 +98,7 @@ function createWindow(quireUrl: string): BrowserWindow {
     return { action: 'deny' };
   });
 
-  void win.loadURL(quireUrl);
+  void win.loadURL(startUrl);
   // Keep the origin check available to future code (engine link handling) without re-parsing.
   void quireOrigin;
   return win;
@@ -161,7 +163,63 @@ function buildMenu(): void {
 // A throwaway profile for manual testing, so the real Lemida session and cookie file are never touched.
 if (process.env.QUIRE_USER_DATA_DIR) app.setPath('userData', process.env.QUIRE_USER_DATA_DIR);
 
+// --- quire:// deep links ----------------------------------------------------------------------------
+// `quire://courses/x` opens `<quireUrl>/courses/x` in the main window (mapping and checks in ./deeplink).
+// One app per profile: a second launch (how Windows and Linux deliver a link, on its command line) hands its
+// link to the running app and quits, so there is never a second window or a second Lemida engine.
+const isPrimary = app.requestSingleInstanceLock();
+if (!isPrimary) app.quit();
+
+/** Quire's base URL once the config is loaded; until then a link waits in `pendingLink`. */
+let readyQuireUrl: string | null = null;
+let pendingLink: string | undefined = deepLinkFromArgv(process.argv);
+
+function showMainWindow(): void {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.show();
+  mainWindow.focus();
+}
+
+function openDeepLink(link: string): void {
+  if (!readyQuireUrl) {
+    pendingLink = link;
+    return;
+  }
+  const target = deepLinkTarget(link, readyQuireUrl);
+  if (!target) {
+    console.warn('[deeplink] ignored a link that is not a Quire page');
+    if (!mainWindow || mainWindow.isDestroyed()) mainWindow = createWindow(readyQuireUrl);
+    showMainWindow();
+    return;
+  }
+  if (!mainWindow || mainWindow.isDestroyed()) mainWindow = createWindow(readyQuireUrl, target);
+  else void mainWindow.loadURL(target);
+  showMainWindow();
+}
+
+// macOS delivers links here, including the one that launched the app (that one arrives before `ready`).
+app.on('open-url', (event, link) => {
+  event.preventDefault();
+  openDeepLink(link);
+});
+
+app.on('second-instance', (_event, argv) => {
+  const link = deepLinkFromArgv(argv);
+  if (link) {
+    openDeepLink(link);
+    return;
+  }
+  // Opening the app again with its window closed (macOS keeps the app running) brings the window back.
+  if (readyQuireUrl && (!mainWindow || mainWindow.isDestroyed())) mainWindow = createWindow(readyQuireUrl);
+  showMainWindow();
+});
+
 app.whenReady().then(() => {
+  if (!isPrimary) return;
+  // Only the packaged app claims the scheme: a dev run would register the bare Electron binary instead.
+  // (A dev run still takes a link on its command line: `electron . quire://courses/x`.)
+  if (app.isPackaged) app.setAsDefaultProtocolClient(SCHEME);
   const config = loadConfig();
 
   ipcMain.handle('lemida:sign-in', (_event: IpcMainInvokeEvent) => signInToLemida());
@@ -186,7 +244,11 @@ app.whenReady().then(() => {
   void sweepPasskeyLeftovers();
 
   buildMenu();
-  mainWindow = createWindow(config.quireUrl);
+  readyQuireUrl = config.quireUrl;
+  const startLink = pendingLink;
+  pendingLink = undefined;
+  const startUrl = startLink ? deepLinkTarget(startLink, config.quireUrl) : null;
+  mainWindow = createWindow(config.quireUrl, startUrl ?? config.quireUrl);
 
   // The Lemida engine: polls the Pi for panel-queued commands and runs the embedded sign-in / sync.
   // It pushes status to the renderer via `lemida:status` (the preload exposes onLemidaStatus()).

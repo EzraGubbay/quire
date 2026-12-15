@@ -6,6 +6,11 @@ directories:
 files:
   - dist/**/*
   - package.json
+# quire:// deep links (macOS: CFBundleURLTypes in Info.plist). The app also claims the scheme at runtime.
+protocols:
+  - name: Quire
+    schemes:
+      - quire
 mac:
   # Unsigned for now: no Apple Developer ID, no notarization, no auto-update in this pass.
   # Open the built app via right-click → Open the first time (Gatekeeper).
