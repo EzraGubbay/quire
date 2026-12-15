@@ -120,6 +120,33 @@ curl -i "$BASE/api/mobile/v1/courses/$COURSE/notes/$NOTE" -H "Authorization: Bea
 
 Render `bodyNormalized` (from 1.9.0); `markdown` is the raw source.
 
+### Change feed (from 1.11.0)
+
+`GET /changes?since=&limit=` lists course-scope changes (courses, sessions, files, notes) so an offline client can
+catch up without refetching everything. It answers `{ changes, next, reset, hasMore }`. `since` and `next` are
+opaque strings; `limit` is 1..1000 (default 200). Changes are kept for 30 days. Research never appears.
+
+1. First sync: call without `since`. The answer is `reset: true` and a `next` cursor. Store `next` BEFORE the full
+   refresh, so changes made during the refresh are picked up on the next call.
+2. Later: call with the stored cursor, apply each change, store `next`, and repeat while `hasMore` is true.
+3. Per `entity` and `op`:
+   - `file`: refetch the file; re-download it if it is pinned. On `delete`, drop it and its download.
+   - `note`: refetch the note. On `delete`, drop it.
+   - `session`: refetch the course's sessions.
+   - `course` `upsert`: refetch the course list. `course` `delete`: drop the course, its pins and downloads.
+   - Unknown `entity`: ignore it.
+   - Archiving a course arrives as `course` `upsert`, not `delete`: after refetching the course list, drop any
+     local course the list no longer contains.
+   - Refetch by `courseId`. A 404 on the refetch means the resource is gone: drop it.
+   - Re-download a changed pinned file with `If-None-Match` set to the stored ETag; an unchanged file answers 304.
+4. `reset: true` (cursor too old, rewound or from before a restore): reconcile fully. Refetch the course list, then
+   each course's sessions, files and notes, drop what is missing, and continue from `next`.
+5. The same resource can appear several times; handling a duplicate is harmless. A malformed `since` is a 400.
+
+```sh
+curl "$BASE/api/mobile/v1/changes?since=$CURSOR&limit=200" -H "Authorization: Bearer $TOKEN"
+```
+
 ### Uploads
 
 `POST /courses/{course}/uploads` takes the raw file as the request body (no multipart) and answers `202` with a
