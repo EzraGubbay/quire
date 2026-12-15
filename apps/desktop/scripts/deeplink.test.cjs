@@ -131,6 +131,7 @@ test('a link cannot leave the path prefix of a prefixed Quire URL', () => {
 test('an encoded slash cannot split a segment', () => {
   assert.equal(at('quire://api%2Fprojects'), null);
   assert.equal(at('quire://courses/a%2Fb'), null);
+  assert.equal(at('quire://api%5Cx'), null);
 });
 
 test('overlong links are refused', () => {

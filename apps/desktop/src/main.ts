@@ -189,6 +189,7 @@ function openDeepLink(link: string): void {
   const target = deepLinkTarget(link, readyQuireUrl);
   if (!target) {
     console.warn('[deeplink] ignored a link that is not a Quire page');
+    if (!mainWindow || mainWindow.isDestroyed()) mainWindow = createWindow(readyQuireUrl);
     showMainWindow();
     return;
   }

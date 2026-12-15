@@ -49,8 +49,10 @@ export function deepLinkTarget(link: string, quireUrl: string): string | null {
   if (parts.some((seg) => seg === null)) return null;
   const segments = parts as string[];
   // Dot segments again as parsed: the host can come out as `.` or `..` from forms the raw check cannot see
-  // (`quire://@../api`, `quire://..:/api`). A decoded `/` would split a segment the server reads as two.
-  if (segments.some((seg) => seg === '.' || seg === '..' || seg.includes('/'))) return null;
+  // (`quire://@../api`, `quire://..:/api`). A decoded `/` (or `\`, which some servers read as `/`) would split a
+  // segment the server reads as two.
+  if (segments.some((seg) => seg === '.' || seg === '..' || seg.includes('/') || seg.includes('\\')))
+    return null;
   const first = segments[0]?.toLowerCase();
   if (first && BLOCKED.has(first)) return null;
   if (first === 'research' && segments[1]?.toLowerCase() === 'mcp') return null;
