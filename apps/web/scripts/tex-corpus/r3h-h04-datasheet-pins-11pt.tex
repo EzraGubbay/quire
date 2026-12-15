@@ -1,0 +1,36 @@
+\documentclass[11pt]{article}
+\usepackage{amsmath,booktabs}
+\usepackage[margin=2cm]{geometry}
+\begin{document}
+\section*{Pin description}
+\begin{tabular}{clll}
+\toprule
+Pin & Name & Type & Description \\
+\midrule
+1 & $\overline{\mathrm{CS}}$ & Input & Chip select, active low \\
+2 & SO & Output & Serial data out \\
+3 & $\overline{\mathrm{WP}}$ & Input & Write protect \\
+4 & GND & Power & Ground \\
+5 & SI & Input & Serial data in \\
+6 & SCK & Input & Serial clock \\
+7 & $\overline{\mathrm{HOLD}}$ & Input & Pauses the transfer \\
+8 & $V_{CC}$ & Power & Supply, 2.7 to 3.6 V \\
+\bottomrule
+\end{tabular}
+
+\medskip
+When $\overline{\mathrm{CS}}$ is high the device is deselected and SO is high impedance. Driving
+$\overline{\mathrm{WP}}$ low protects the status register, and $\overline{\mathrm{HOLD}}$ pauses a transfer
+without resetting it.
+
+\section*{Timing}
+\begin{tabular}{lccc}
+\toprule
+Parameter & Min & Max & Unit \\
+\midrule
+$t_{CSS}$ ($\overline{\mathrm{CS}}$ setup) & 5 & -- & ns \\
+$t_{CSH}$ ($\overline{\mathrm{CS}}$ hold) & 5 & -- & ns \\
+$f_{SCK}$ & -- & 50 & MHz \\
+\bottomrule
+\end{tabular}
+\end{document}

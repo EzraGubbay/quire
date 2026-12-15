@@ -1,0 +1,45 @@
+{
+"source": "b4-overline-under-text.tex",
+"pages": [
+  {
+    "styles": {"g_d0_f1":{"fontFamily":"sans-serif"},"g_d0_f2":{"fontFamily":"sans-serif"},"g_d0_f3":{"fontFamily":"monospace"},"g_d0_f4":{"fontFamily":"monospace"}},
+    "fontNames": {"g_d0_f1":"HROADE+CMR10","g_d0_f2":"QTPMEY+CMMI10","g_d0_f3":"OAKMXN+MSBM10","g_d0_f4":"FKDDVS+CMSY10"},
+    "rules": [
+      {"x0":332.073,"x1":364.989,"y0":703.838,"y1":704.236},
+      {"x0":419.57,"x1":458.314,"y0":703.838,"y1":704.236},
+      {"x0":133.768,"x1":168.264,"y0":691.882,"y1":692.28},
+      {"x0":190.957,"x1":238.672,"y0":691.218,"y1":691.616}
+    ],
+    "items": [
+      {"str":"Overlines in a paragraph: this line of text sits right above the next one, with","dir":"ltr","transform":[9.963,0,0,9.963,133.768,707.125],"width":343.712,"fontName":"g_d0_f1","hasEOL":true},
+      {"str":"some words to fill the line so that the closure span(","dir":"ltr","transform":[9.963,0,0,9.963,133.768,695.17],"width":222.16,"fontName":"g_d0_f1","hasEOL":false},
+      {"str":"v","dir":"ltr","transform":[9.963,0,0,9.963,355.928,695.17],"width":4.829,"fontName":"g_d0_f2","hasEOL":false},
+      {"str":") and the set","dir":"ltr","transform":[9.963,0,0,9.963,361.114,695.17],"width":55.339,"fontName":"g_d0_f1","hasEOL":false},
+      {"str":" ","dir":"ltr","transform":[9.963,0,0,9.963,416.453,695.17],"width":3.117,"fontName":"g_d0_f1","hasEOL":false},
+      {"str":"Q","dir":"ltr","transform":[9.963,0,0,9.963,419.57,695.17],"width":7.749,"fontName":"g_d0_f3","hasEOL":false},
+      {"str":" ","dir":"ltr","transform":[9.963,0,0,9.963,427.319,695.17],"width":2.213,"fontName":"g_d0_f3","hasEOL":false},
+      {"str":"∩","dir":"ltr","transform":[9.963,0,0,9.963,429.532,695.17],"width":6.642,"fontName":"g_d0_f4","hasEOL":false},
+      {"str":" ","dir":"ltr","transform":[9.963,0,0,9.963,436.174,695.17],"width":2.214,"fontName":"g_d0_f4","hasEOL":false},
+      {"str":"[0","dir":"ltr","transform":[9.963,0,0,9.963,438.388,695.17],"width":7.749,"fontName":"g_d0_f1","hasEOL":false},
+      {"str":",","dir":"ltr","transform":[9.963,0,0,9.963,446.137,695.17],"width":2.768,"fontName":"g_d0_f2","hasEOL":false},
+      {"str":" ","dir":"ltr","transform":[9.963,0,0,9.963,448.905,695.17],"width":1.659,"fontName":"g_d0_f2","hasEOL":false},
+      {"str":"1] and","dir":"ltr","transform":[9.963,0,0,9.963,450.564,695.17],"width":26.919,"fontName":"g_d0_f1","hasEOL":true},
+      {"str":"conv(","dir":"ltr","transform":[9.963,0,0,9.963,133.768,683.215],"width":23.937,"fontName":"g_d0_f1","hasEOL":false},
+      {"str":"S","dir":"ltr","transform":[9.963,0,0,9.963,157.706,683.215],"width":6.109,"fontName":"g_d0_f2","hasEOL":false},
+      {"str":") and","dir":"ltr","transform":[9.963,0,0,9.963,164.39,683.215],"width":23.244,"fontName":"g_d0_f1","hasEOL":false},
+      {"str":" ","dir":"ltr","transform":[9.963,0,0,9.963,187.634,683.215],"width":3.323,"fontName":"g_d0_f1","hasEOL":false},
+      {"str":"A","dir":"ltr","transform":[9.963,0,0,9.963,190.957,683.215],"width":7.472,"fontName":"g_d0_f2","hasEOL":false},
+      {"str":" ","dir":"ltr","transform":[9.963,0,0,9.963,198.429,683.215],"width":2.214,"fontName":"g_d0_f2","hasEOL":false},
+      {"str":"+","dir":"ltr","transform":[9.963,0,0,9.963,200.643,683.215],"width":7.749,"fontName":"g_d0_f1","hasEOL":false},
+      {"str":" ","dir":"ltr","transform":[9.963,0,0,9.963,208.392,683.215],"width":2.213,"fontName":"g_d0_f1","hasEOL":false},
+      {"str":"B","dir":"ltr","transform":[9.963,0,0,9.963,210.605,683.215],"width":7.557,"fontName":"g_d0_f2","hasEOL":false},
+      {"str":" ","dir":"ltr","transform":[9.963,0,0,9.963,218.162,683.215],"width":2.714,"fontName":"g_d0_f2","hasEOL":false},
+      {"str":"+","dir":"ltr","transform":[9.963,0,0,9.963,220.876,683.215],"width":7.749,"fontName":"g_d0_f1","hasEOL":false},
+      {"str":" ","dir":"ltr","transform":[9.963,0,0,9.963,228.625,683.215],"width":2.213,"fontName":"g_d0_f1","hasEOL":false},
+      {"str":"C","dir":"ltr","transform":[9.963,0,0,9.963,230.838,683.215],"width":7.12,"fontName":"g_d0_f2","hasEOL":false},
+      {"str":" ","dir":"ltr","transform":[9.963,0,0,9.963,237.958,683.215],"width":4.034,"fontName":"g_d0_f2","hasEOL":false},
+      {"str":"are all under text, and more words to fill.","dir":"ltr","transform":[9.963,0,0,9.963,241.992,683.215],"width":181.158,"fontName":"g_d0_f1","hasEOL":false}
+    ]
+  }
+]
+}

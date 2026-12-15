@@ -1,0 +1,16 @@
+\documentclass[10pt]{article}
+\usepackage{amsmath}
+\begin{document}
+\section{Feedback}
+A unity-feedback loop with plant $G(s)$ has closed-loop transfer function
+\begin{equation}
+T(s) = \frac{G(s)}{1 + G(s)}, \qquad S(s) = \frac{1}{1 + G(s)}.
+\end{equation}
+For $G(s) = \frac{K}{s(s + a)}$ this gives
+\begin{align}
+T(s) &= \frac{K}{s^2 + a s + K}, \\
+\omega_n &= \sqrt{K}, \qquad \zeta = \frac{a}{2\sqrt{K}}.
+\end{align}
+The steady-state error to a unit ramp is $e_{ss} = \frac{a}{K}$ and the percent overshoot is
+$\%OS = 100\, e^{-\zeta\pi/\sqrt{1 - \zeta^2}}$. The settling time is about $\frac{4}{\zeta\omega_n}$.
+\end{document}

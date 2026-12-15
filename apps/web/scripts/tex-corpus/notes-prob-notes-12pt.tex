@@ -1,0 +1,25 @@
+\documentclass[12pt]{article}
+\usepackage{amsmath,amssymb,amsthm}
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}[theorem]{Lemma}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\begin{document}
+\section{Sample means}
+Let $X_1, \dots, X_n$ be independent random variables with mean $\mu$ and variance $\sigma^2$. The sample mean is
+\[ \bar{X} = \frac{1}{n} \sum_{i=1}^{n} X_i \]
+where each $X_i$ is one observation, and its variance is $\frac{\sigma^2}{n}$, so it shrinks like $\frac{1}{n}$ as the
+sample grows.\footnote{For a fair coin $p = \frac{1}{2}$ and the variance of one toss is $\frac{1}{4}$.}
+\begin{theorem}[Chebyshev]
+For every $\epsilon > 0$ we have $P(|\bar{X} - \mu| \ge \epsilon) \le \frac{\sigma^2}{n\epsilon^2}$.
+\end{theorem}
+\begin{proof}
+Apply Markov's inequality to $(\bar{X} - \mu)^2$, whose mean is $\frac{\sigma^2}{n}$, and divide by $\epsilon^2$.
+\end{proof}
+The standardised mean
+\[ Z_n = \frac{\bar{X} - \mu}{\sigma / \sqrt{n}} \]
+and $Z_n$ tends in distribution to a standard normal, whose density is $\frac{1}{\sqrt{2\pi}} e^{-x^2/2}$.
+A confidence interval at level $1 - \alpha$ is $\bar{X} \pm z_{\alpha/2} \frac{\sigma}{\sqrt{n}}$, of width $\frac{2 z \sigma}{\sqrt{n}}$.
+\[ \operatorname{Var}(aX + b) = a^2 \operatorname{Var}(X), \qquad E\left[\frac{1}{n}\sum X_i\right] = \mu \]
+Hence the estimator is unbiased, with $\frac{1}{n-1}$ in place of $\frac{1}{n}$ for the variance.
+\end{document}

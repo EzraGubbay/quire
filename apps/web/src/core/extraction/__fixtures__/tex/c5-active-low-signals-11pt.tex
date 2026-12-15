@@ -1,0 +1,23 @@
+\documentclass[11pt]{article}
+\usepackage{amsmath,amssymb,amsthm}
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}[theorem]{Lemma}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\begin{document}
+\section*{Active-low signals}
+The chip select $\overline{\texttt{CS}}$ and the reset line $\overline{\texttt{RESET}}$ are active low; so are
+$\overline{RD}$ and $\overline{WR}$. A NAND gate computes $\overline{A \cdot B} = \overline{A} + \overline{B}$ and a NOR gate $\overline{A + B}$.
+\begin{center}
+\begin{tabular}{|c|c|c|}
+\hline
+$A$ & $B$ & $\overline{A \cdot B}$ \\
+\hline
+0 & 0 & 1 \\
+1 & 0 & 1 \\
+1 & 1 & 0 \\
+\hline
+\end{tabular}
+\end{center}
+The register \texttt{CTRL} has the bit $\overline{\texttt{OE}}$ at position $3$. Its \underline{\texttt{EN}} bit enables the output.
+\end{document}

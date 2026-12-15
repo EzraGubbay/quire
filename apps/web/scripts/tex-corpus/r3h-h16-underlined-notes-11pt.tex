@@ -1,0 +1,16 @@
+\documentclass[11pt]{article}
+\usepackage{amsmath}
+\usepackage[normalem]{ulem}
+\begin{document}
+\section*{Lecture 4: Vector spaces}
+A \underline{vector space} over a field $F$ is a set $V$ with addition and scalar multiplication satisfying the
+axioms. A \underline{subspace} is a subset closed under both operations. The \uline{span} of vectors
+$v_1, \dots, v_k$ is the set of their linear combinations, written $\operatorname{span}(v_1, \dots, v_k)$.
+Vectors are \underline{linearly independent} if $c_1 v_1 + \dots + c_k v_k = 0$ forces every $c_i = 0$.
+A \underline{basis} is an independent spanning set, and every basis has the same size, the \uline{dimension}.
+
+\noindent\underline{Example.} The projection of $u$ onto $v$ is $\frac{u \cdot v}{v \cdot v}\, v$, and the
+angle between them satisfies $\cos\theta = \frac{u \cdot v}{\|u\|\,\|v\|}$.
+
+\noindent\underline{Warning}: the closure $\overline{S}$ of a set is not the same as its span.
+\end{document}

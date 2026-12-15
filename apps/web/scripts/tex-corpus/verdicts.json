@@ -1,0 +1,23 @@
+{
+  "h8-he8-brackets p1": {
+    "57f812377f9c": [
+      "BETTER",
+      "classic HE8: f (x) in order and (1,2) keeps its digit order; main read x) f) and (2,1)"
+    ]
+  },
+  "h8-he8-numbers-11pt p1": {
+    "93aaf59fdb0d": [
+      "BETTER",
+      "classic HE8: 1,250 and (1,2) keep their digit order; main read 250,1 and (2,1)"
+    ]
+  },
+  "h8-he8-prose-11pt p1": {
+    "79442d7f8fd5": ["BETTER", "classic HE8: f (x) in order with its brackets; main read x) f)"]
+  },
+  "h8-nhe8-brackets p1": {
+    "57f812377f9c": ["BETTER", "NHE8 bitmap: f (x) in order with its brackets; main read x( f)"]
+  },
+  "h8-nhe8-prose-11pt p1": {
+    "79442d7f8fd5": ["BETTER", "NHE8 bitmap: f (x) in order with its brackets; main read x( f)"]
+  }
+}

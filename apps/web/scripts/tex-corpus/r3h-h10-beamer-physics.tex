@@ -1,0 +1,19 @@
+\documentclass{beamer}
+\usetheme{Warsaw}
+\begin{document}
+\begin{frame}{Simple harmonic motion}
+\begin{itemize}
+\item Equation of motion: $\ddot x = -\omega^2 x$ with $\omega = \sqrt{\frac{k}{m}}$
+\item Period: $T = 2\pi\sqrt{\frac{m}{k}}$
+\item Energy: $E = \frac{1}{2} k A^2$
+\end{itemize}
+\[ x(t) = A \cos(\omega t + \varphi), \qquad v(t) = -A\omega\sin(\omega t + \varphi) \]
+\end{frame}
+\begin{frame}{Damped oscillator}
+\[ m\ddot x + b\dot x + k x = 0, \qquad \gamma = \frac{b}{2m} \]
+\begin{block}{Underdamped case}
+$x(t) = A e^{-\gamma t}\cos(\omega_d t)$ with $\omega_d = \sqrt{\omega_0^2 - \gamma^2}$
+\end{block}
+The quality factor is $Q = \frac{\omega_0}{2\gamma}$.
+\end{frame}
+\end{document}

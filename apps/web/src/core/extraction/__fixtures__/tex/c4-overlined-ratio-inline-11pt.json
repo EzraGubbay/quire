@@ -1,0 +1,22 @@
+{
+"source": "c4-overlined-ratio-inline-11pt.tex",
+"pages": [
+  {
+    "styles": {"g_d0_f1":{"fontFamily":"sans-serif"},"g_d0_f2":{"fontFamily":"sans-serif"}},
+    "fontNames": {"g_d0_f1":"NNREYC+CMR10","g_d0_f2":"FCDHRG+CMMI8"},
+    "rules": [
+      {"x0":158.608,"x1":162.884,"y0":709.951,"y1":710.31},
+      {"x0":157.6,"x1":163.891,"y0":703.657,"y1":704.093},
+      {"x0":157.6,"x1":163.891,"y0":701.894,"y1":702.252}
+    ],
+    "items": [
+      {"str":"Inline","dir":"ltr","transform":[10.909,0,0,10.909,125.798,701.148],"width":26.971,"fontName":"g_d0_f1","hasEOL":false},
+      {"str":" ","dir":"ltr","transform":[10.909,0,0,10.909,152.769,701.148],"width":5.839,"fontName":"g_d0_f1","hasEOL":false},
+      {"str":"z","dir":"ltr","transform":[7.97,0,0,7.97,158.608,705.443],"width":3.939,"fontName":"g_d0_f2","hasEOL":true},
+      {"str":"w","dir":"ltr","transform":[7.97,0,0,7.97,157.6,697.386],"width":6.077,"fontName":"g_d0_f2","hasEOL":false},
+      {"str":" ","dir":"ltr","transform":[7.97,0,0,7.97,163.677,697.386],"width":5.046,"fontName":"g_d0_f2","hasEOL":false},
+      {"str":"is the ratio of the conjugates.","dir":"ltr","transform":[10.909,0,0,10.909,168.723,701.148],"width":140.157,"fontName":"g_d0_f1","hasEOL":false}
+    ]
+  }
+]
+}

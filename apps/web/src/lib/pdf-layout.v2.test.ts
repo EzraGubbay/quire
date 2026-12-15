@@ -686,9 +686,224 @@ describe('layout v2: 8-bit Hebrew fonts read as Latin-1', () => {
     expect(page.text).toContain('\u05D0\u05D1\u05D2');
   });
 
+  it('mirrors the brackets of a visual-order run, so a parenthesised word keeps its brackets', () => {
+    const page = v2([label('(\u00E4\u00EC\u00E0\u00F9)')]);
+    expect(page.text).toContain('(\u05E9\u05D0\u05DC\u05D4)');
+    expect(page.text).not.toContain(')\u05E9\u05D0\u05DC\u05D4(');
+  });
+
+  it('reads the brackets of an NHE8 run, whose codes are logical, by reversing alone', () => {
+    // NHE8 fonts swap the bracket glyphs, so pdf.js reads `)…(` for a painted `(…)`.
+    expect(v2([label(')\u00E4\u00EC\u00E0\u00F9(')]).text).toBe('(\u05E9\u05D0\u05DC\u05D4)');
+  });
+
+  it('reads a lone bracket by the convention the font shows elsewhere on the page', () => {
+    const lone = (evidence: string, str: string) =>
+      v2([make(evidence, 200, 720, { font: 'h8', eol: true }), label(str)]).text.split('\n')[1];
+    // Classic HE8 (shapes): a "(" glyph left of a right-to-left word is that word's closing bracket.
+    expect(lone('(\u00E4\u00EC\u00E0\u00F9)', '(\u00E4\u00EC\u00E0\u00F9')).toBe('\u05E9\u05D0\u05DC\u05D4)');
+    expect(lone('(\u00E4\u00EC\u00E0\u00F9)', '1) \u00E4\u00EC\u00E0\u00F9')).toBe(
+      '\u05E9\u05D0\u05DC\u05D4 (1',
+    );
+    // NHE8 (codes): the same glyph is read as `)`, already the logical character.
+    expect(lone(')\u00E4\u00EC\u00E0\u00F9(', ')\u00E4\u00EC\u00E0\u00F9')).toBe('\u05E9\u05D0\u05DC\u05D4)');
+    expect(lone(')\u00E4\u00EC\u00E0\u00F9(', '1( \u00E4\u00EC\u00E0\u00F9')).toBe(
+      '\u05E9\u05D0\u05DC\u05D4 (1',
+    );
+  });
+
+  it('reads a lone bracket as main does when the page shows no convention', () => {
+    // No pair to go by: the run is only reversed and the page's mirror vote (here: none) decides.
+    expect(v2([label('(\u00E4\u00EC\u00E0\u00F9')]).text).toBe('\u05E9\u05D0\u05DC\u05D4(');
+    expect(v2([label('1) \u00E4\u00EC\u00E0\u00F9')]).text).toBe('\u05E9\u05D0\u05DC\u05D4 )1');
+  });
+
+  it('decides the convention per font, and a tie is no evidence', () => {
+    const he8 = make('(\u00E4\u00EC\u00E0\u00F9)', 200, 720, { font: 'he8', eol: true });
+    const nhe8 = make(')\u00E4\u00EC\u00E0\u00F9(', 200, 700, { font: 'nhe8', eol: true });
+    expect(v2([he8, nhe8]).text).toBe('(\u05E9\u05D0\u05DC\u05D4)\n(\u05E9\u05D0\u05DC\u05D4)');
+    // One line each way in the same font: as main, the runs are only reversed and the page vote decides.
+    const tie = [
+      make('(\u00E4\u00EC\u00E0\u00F9)', 200, 740, { font: 'h8', eol: true }),
+      make(')\u00E4\u00EC\u00E0\u00F9(', 200, 720, { font: 'h8', eol: true }),
+    ];
+    expect(v2(tie).text).toBe(')\u05E9\u05D0\u05DC\u05D4(\n(\u05E9\u05D0\u05DC\u05D4)');
+  });
+
+  it('weighs each kind of bracket on its own, so a misread `]` spoils only the square ones', () => {
+    // dvips bitmap fonts come back from pdf.js with `]` as U+2104; the parentheses still show the convention.
+    const shapes = v2([label('[\u00E4\u00EC\u00E0\u00F9\u2104 (\u00E4\u00EC\u00E0\u00F9)')]).text;
+    expect(shapes).toBe('(\u05E9\u05D0\u05DC\u05D4) \u2104\u05E9\u05D0\u05DC\u05D4]');
+    const codes = v2([label('\u2104\u00E4\u00EC\u00E0\u00F9[ )\u00E4\u00EC\u00E0\u00F9(')]).text;
+    expect(codes).toBe('(\u05E9\u05D0\u05DC\u05D4) [\u05E9\u05D0\u05DC\u05D4\u2104');
+  });
+
+  it('keeps a digit group inside brackets in order while mirroring the brackets', () => {
+    const page = v2([label('(\u00E4\u00EC\u00E0\u00F9 12)')]);
+    expect(page.text).toContain('12');
+    expect(page.text).not.toContain('21');
+    expect(page.text).toContain('(12 \u05E9\u05D0\u05DC\u05D4)');
+  });
+
+  // Split-bracket lines: TeX paints a line left to right, so the brackets of `(x)` arrive in items of their own or
+  // at the edge of a word's item. Once the font's convention is known, its bracket items convert with its letters.
+  const h8 = (str: string, x: number, y = 700, eol = false) => make(str, x, y, { font: 'h8', eol });
+  const latin = (str: string, x: number, y = 700) => make(str, x, y, { font: 'latin' });
+  // Painted (visual, left to right) Latin-1 forms of הפונקציה, רציפה and שאלה.
+  const FUNCTION_VIS = '\u00E4\u00E9\u00F6\u00F7\u00F0\u00E5\u00F4\u00E4';
+  const CONTINUOUS_VIS = '\u00E4\u00F4\u00E9\u00F6\u00F8';
+  const QUESTION_VIS = '\u00E4\u00EC\u00E0\u00F9';
+  const FUNCTION = '\u05D4\u05E4\u05D5\u05E0\u05E7\u05E6\u05D9\u05D4';
+  const CONTINUOUS = '\u05E8\u05E6\u05D9\u05E4\u05D4';
+  const QUESTION = '\u05E9\u05D0\u05DC\u05D4';
+
+  it('reads a bracket-only item of a Hebrew font in a split-bracket line', () => {
+    // `הפונקציה (x).` painted as `.(` / `x` / `) <word>`.
+    const items = [h8('.(', 200), latin('x', 210), h8(`) ${FUNCTION_VIS}`, 215, 700, true)];
+    expect(v2(items).text).toBe(`${FUNCTION} (x).`);
+  });
+
+  it('reads (x) at the start of a right-to-left line', () => {
+    // `(x) רציפה` painted as `<word> (` / `x` / `)`.
+    const items = [h8(`${CONTINUOUS_VIS} (`, 200), latin('x', 235), h8(')', 240, 700, true)];
+    expect(v2(items).text).toBe(`(x) ${CONTINUOUS}`);
+  });
+
+  it('reads a page with a bracket-only line and an in-item bracket line without reversing x', () => {
+    const items = [
+      h8('(', 200, 720),
+      latin('x', 205, 720),
+      h8(')', 210, 720),
+      h8(` ${FUNCTION_VIS}`, 215, 720, true),
+      h8(`(${QUESTION_VIS})`, 200, 700, true),
+    ];
+    const text = v2(items).text;
+    expect(text).not.toContain(')x(');
+    expect(text).toContain('(x)');
+    expect(text).toContain(`(${QUESTION})`);
+  });
+
+  it('reads `), (` painted between two math items in a right-to-left line', () => {
+    // `הפונקציה (x), (y)` painted as `(` / `y` / `) ,(` / `x` / `) <word>`.
+    const items = [
+      h8('(', 200),
+      latin('y', 205),
+      h8(') ,(', 210),
+      latin('x', 230),
+      h8(`) ${FUNCTION_VIS}`, 235, 700, true),
+    ];
+    expect(v2(items).text).toBe(`${FUNCTION} (x), (y)`);
+  });
+
+  it('does not mirror twice when a bracketed word is split over two items', () => {
+    for (const split of [
+      [h8(`(${QUESTION_VIS}`, 200), h8(')', 225, 700, true)],
+      [h8('(', 200), h8(`${QUESTION_VIS})`, 205, 700, true)],
+    ]) {
+      const text = v2(split).text;
+      expect(text).toBe(`(${QUESTION})`);
+      expect(text).not.toContain(`)${QUESTION}(`);
+    }
+  });
+
+  // A Unicode TeX body paints `(` word `)` left to right (bracket shapes); an 8-bit label is converted to logical
+  // order by readLatin1Hebrew, brackets included (mirrored for shapes, as read for NHE8 codes).
+  const body = (y: number) => [
+    make('(', 100, y, { rtl: true }),
+    make('אבג', 105, y, { rtl: true }),
+    make(')', 120, y, { rtl: true, eol: true }),
+  ];
+  const BODY = '(אבג)';
+  const boxLabel = (y: number) => make(`(${QUESTION_VIS})`, 200, y, { font: 'h8', eol: true });
+
+  it('does not mirror a converted 8-bit label again on a page with a Unicode body', () => {
+    const text = v2([...body(720), ...body(740), boxLabel(700)]).text;
+    expect(text).toBe(`${BODY}\n${BODY}\n(${QUESTION})`);
+  });
+
+  it('does not mirror a converted NHE8 label on a page whose Unicode body votes to mirror', () => {
+    const codesLabel = make(`)${QUESTION_VIS}(`, 200, 700, { font: 'h8', eol: true });
+    expect(v2([...body(720), ...body(740), codesLabel]).text).toBe(`${BODY}\n${BODY}\n(${QUESTION})`);
+  });
+
+  it('keeps a token only partly converted in the page mirror vote, as main does', () => {
+    // A superscript run of a converted 8-bit item and a Latin `(1)` is one token: it is not final (`logical` needs
+    // every item converted), so the body's mirror vote flips its brackets as it did on main.
+    const base = [latin('a', 60), latin('=', 68), latin('b', 76), latin('+', 84), latin('c', 92)];
+    const script = [
+      make(QUESTION_VIS, 97, 704, { font: 'h8', size: 6 }),
+      make('(1)', 109, 704, { size: 6, eol: true }),
+    ];
+    const text = v2([...body(760), ...body(740), boxLabel(720), ...base, ...script]).text;
+    expect(text.split('\n')[3]).toBe(`^}${QUESTION})1({a = b + c`);
+  });
+
+  it('lets a converted label cast the page mirror vote it cast before conversion', () => {
+    expect(v2(body(720)).text).toBe(BODY);
+    expect(v2([...body(720), boxLabel(700)]).text).toBe(`${BODY}\n(${QUESTION})`);
+    // A Unicode lone bracket has no vote of its own: a classic HE8 pair votes to mirror it, as on main; an NHE8
+    // pair votes as read (nothing mirrored), as on main too.
+    const lone = [make('(', 100, 720, { rtl: true }), make('אבג', 105, 720, { rtl: true, eol: true })];
+    expect(v2([...lone, boxLabel(700)]).text).toBe(`אבג)\n(${QUESTION})`);
+    const codesLabel = make(`)${QUESTION_VIS}(`, 200, 700, { font: 'h8', eol: true });
+    expect(v2([...lone, codesLabel]).text).toBe(`אבג(\n(${QUESTION})`);
+  });
+
   it('leaves Latin fonts with accents, and a font with too few such letters, alone', () => {
     expect(v2([label('caf\u00E9 \u00E9t\u00E9')]).text).toBe('caf\u00E9 \u00E9t\u00E9');
     expect(v2([label('\u00E0 \u00E0')]).text).toBe('\u00E0 \u00E0');
+  });
+
+  it('keeps a Latin font with 4+ accented letters of 3+ kinds Latin, because it has other letters too', () => {
+    // è é é à: four letters in 0xE0-0xFA, three kinds, so only the other letters tell it is French.
+    const text = 'cr\u00E8me br\u00FBl\u00E9e \u00E9t\u00E9 \u00E0 la mode';
+    expect(v2([label(text)]).text).toBe(text);
+  });
+
+  it('needs 4 such letters and 3 kinds of them', () => {
+    // Three letters of three kinds, and four letters of two kinds, stay as they are.
+    expect(v2([label('\u00E4\u00EC\u00E0')]).text).toBe('\u00E4\u00EC\u00E0');
+    expect(v2([label('\u00E4\u00EC\u00E4\u00EC')]).text).toBe('\u00E4\u00EC\u00E4\u00EC');
+    // Four letters of three kinds convert.
+    expect(v2([label('\u00E4\u00EC\u00E0\u00E4')]).text).toBe('\u05D4\u05D0\u05DC\u05D4');
+  });
+
+  describe('numbers in an 8-bit Hebrew font keep their order (#282)', () => {
+    // A first line makes h8 an 8-bit Hebrew font; the second line is a word and a number item painted right of it.
+    const first = h8(`${QUESTION_VIS} ${FUNCTION_VIS}`, 200, 720, true);
+    const second = (num: string) =>
+      v2([first, h8(QUESTION_VIS, 200), h8(num, 225, 700, true)]).text.split('\n')[1];
+
+    it('leaves a bracketed number item with no Hebrew letter as it is', () => {
+      expect(second('(1,2)')).toBe(`(1,2) ${QUESTION}`);
+      expect(second('(1998-2001)')).toBe(`(1998-2001) ${QUESTION}`);
+      expect(second('[3, 5]')).toBe(`[3, 5] ${QUESTION}`);
+    });
+
+    it('converts a bracket-only item when the font shows its convention, and leaves it as main does otherwise', () => {
+      const shapes = h8(`(${QUESTION_VIS})`, 200, 740, true);
+      const withShapes = v2([shapes, first, h8(QUESTION_VIS, 200), h8('(', 225, 700, true)]).text;
+      expect(withShapes.split('\n')[2]).toBe(`) ${QUESTION}`);
+      expect(second('(')).toBe(`( ${QUESTION}`);
+    });
+
+    it('leaves a punctuation-only item of a Hebrew font as it is (no bracket in it)', () => {
+      const shapes = h8(`(${QUESTION_VIS})`, 200, 720, true);
+      const items = [shapes, latin('ab', 150), h8('.:', 160), make('cd', 170, 700, { eol: true })];
+      expect(v2(items).text.split('\n')[1]).toBe('ab.:cd');
+    });
+
+    it('converts nothing in a font that also has Latin letters, brackets or not', () => {
+      const items = [h8(`(${QUESTION_VIS})`, 200, 720, true), h8('(ab)', 200, 700, true)];
+      expect(v2(items).text).toBe(`(${QUESTION_VIS})\n(ab)`);
+    });
+
+    it('keeps `1,2` and `1998-2001` whole when reversing an item with Hebrew letters', () => {
+      const line = (str: string) => v2([first, h8(str, 200, 700, true)]).text.split('\n')[1];
+      expect(line(`(1,2) ${QUESTION_VIS}`)).toBe(`${QUESTION} (1,2)`);
+      expect(line(`1998-2001 ${QUESTION_VIS}`)).toBe(`${QUESTION} 1998-2001`);
+      expect(line(`12:30 ${QUESTION_VIS}`)).toBe(`${QUESTION} 12:30`);
+    });
   });
 
   it('leaves v1 alone', () => {
@@ -711,6 +926,41 @@ describe('layout v2: paired brackets in logical right-to-left lines (N0)', () =>
       heb('גדלה', 250, 700, { eol: true }),
     ];
     expect(v2([...paragraph, ...line]).text.split('\n')[1]).toContain('f(x)');
+  });
+
+  it('keeps f(x) intact in a right-to-left Word line, where `)` sits between Latin and Hebrew (N0 wiring)', () => {
+    // Hebrew words as items of their own make the line's base right to left. Without N0 the `)` between x and
+    // the next Hebrew word takes the base direction and the gap on its far side: `f(x )`.
+    const line = [
+      heb('הפונקציה', 336),
+      heb('אם', 323),
+      make('f', 300, 700),
+      make('(', 305, 700),
+      make('x', 310, 700),
+      make(')', 315, 700),
+      heb('גדלה', 277),
+      heb('תמיד', 254, 700, { eol: true }),
+    ];
+    expect(v2([...paragraph, ...line]).text.split('\n')[1]).toBe('הפונקציה אם f(x) גדלה תמיד');
+  });
+
+  it('gives a pair holding a base-direction token the base direction, whatever precedes it (N0)', () => {
+    const seq = [
+      { text: 'f', cls: 'L' },
+      { text: '(', cls: 'N' },
+      { text: '\u05D0', cls: 'R' },
+      { text: 'x', cls: 'L' },
+      { text: ')', cls: 'N' },
+      { text: '\u05D1', cls: 'R' },
+    ] as const;
+    // Hebrew inside the pair matches the base, so the pair is R even though Latin precedes it.
+    expect(
+      resolveLevels(
+        seq.map((t) => ({ ...t })),
+        'R',
+        { n0: true },
+      ),
+    ).toEqual([2, 1, 1, 2, 1, 1]);
   });
 
   it('gives the closing bracket of a Latin call the direction of its contents (N0)', () => {

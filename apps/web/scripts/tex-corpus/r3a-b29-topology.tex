@@ -1,0 +1,25 @@
+\documentclass[11pt]{article}
+\usepackage{amsmath,amssymb,amsthm}
+\newtheorem{theorem}{Theorem}
+\DeclareMathOperator{\conv}{conv}
+\DeclareMathOperator{\spn}{span}
+\DeclareMathOperator{\intr}{int}
+\begin{document}
+\section{Closures}
+Let $X$ be a metric space and $A \subseteq X$. The closure $\overline{A}$ is the smallest closed set containing $A$,
+and $\overline{A \cup B} = \overline{A} \cup \overline{B}$ while $\overline{A \cap B} \subseteq \overline{A} \cap \overline{B}$.
+The closed convex hull is $\overline{\conv}(S)$, the closed linear span is $\overline{\spn}\{e_n\}$ and
+$\overline{\mathrm{span}}(v_1, \dots, v_k)$ is finite dimensional. The closure of the rationals is $\overline{\mathbb{Q}} = \mathbb{R}$,
+the closed ball is $\overline{B}(x, r) = \{ y : d(x,y) \le r \}$ and $\overline{B(x,r)} \subseteq \overline{B}(x,r)$.
+We write $\overline{\text{co}}(K)$ for the closed convex hull too, and $\overline{\mathbb{R}} = \mathbb{R} \cup \{\pm\infty\}$
+for the extended reals. The upper limit is $\overline{\lim}_{n \to \infty} a_n$ and the lower limit $\underline{\lim}_{n \to \infty} a_n$;
+upper and lower integrals are $\overline{\int_a^b} f$ and $\underline{\int_a^b} f$.
+\begin{theorem}
+A point $x$ lies in $\overline{A}$ if and only if $d(x, A) = 0$, if and only if there is a sequence $a_n \in A$ with $a_n \to x$.
+Moreover $\overline{\overline{A}} = \overline{A}$ and $\partial A = \overline{A} \setminus \intr A = \overline{A} \cap \overline{X \setminus A}$.
+\end{theorem}
+\begin{proof}
+If $d(x, A) = 0$ choose $a_n$ with $d(x, a_n) < \frac{1}{n}$. The algebraic closure of a field $k$ is $\overline{k}$, so
+$\overline{\mathbb{F}_p}$ is the union of all $\mathbb{F}_{p^n}$ and $\operatorname{Gal}(\overline{\mathbb{Q}}/\mathbb{Q})$ is profinite.
+\end{proof}
+\end{document}

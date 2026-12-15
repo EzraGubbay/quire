@@ -1,0 +1,30 @@
+\documentclass[12pt]{article}
+\usepackage{amsmath,amssymb,amsthm}
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}[theorem]{Lemma}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\begin{document}
+\section{Inner products}
+For complex numbers the conjugate $\overline{z}$ satisfies $z\overline{z} = |z|^2$, so $\frac{1}{z} = \frac{\overline{z}}{|z|^2}$
+and $\overline{z + w} = \overline{z} + \overline{w}$, $\overline{zw} = \overline{z}\,\overline{w}$ and $\overline{\left(\frac{z}{w}\right)} = \frac{\overline{z}}{\overline{w}}$.
+An inner product is conjugate symmetric, $\langle u, v \rangle = \overline{\langle v, u \rangle}$, and the projection of $v$ on $u$ is
+\[ \operatorname{proj}_u v = \frac{\langle v, u \rangle}{\langle u, u \rangle}\, u \]
+with $u \neq 0$; the angle between them has $\cos\theta = \frac{\langle u, v\rangle}{\|u\|\,\|v\|}$.
+The closure $\overline{\operatorname{span}(S)}$ of a span is a closed subspace, and $\overline{\mathbb{Q}} = \mathbb{R}$.
+\begin{center}
+\begin{tabular}{lcc}
+\hline
+Matrix & Eigenvalues & Trace \\
+\hline
+$A$ & $1, 2$ & $3$ \\
+$B$ & $\lambda, \overline{\lambda}$ & $2\operatorname{Re}\lambda$ \\
+$C$ & $0$ & $0$ \\
+\hline
+\end{tabular}
+\end{center}
+For a Hermitian matrix $A = \overline{A}^{T}$ every eigenvalue is real, since $\lambda = \overline{\lambda}$.
+The Rayleigh quotient is
+\[ R(x) = \frac{x^{*} A x}{x^{*} x} \]
+and $R$ is bounded by the extreme eigenvalues $\lambda_{\min}$ and $\lambda_{\max}$ of $A$.
+\end{document}

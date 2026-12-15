@@ -1,0 +1,27 @@
+\documentclass[12pt]{article}
+\usepackage{amsmath,amssymb}
+\begin{document}
+\section{Control signals}
+The memory chip has an active-low chip enable $\overline{\mathrm{CE}}$, an output enable $\overline{\mathrm{OE}}$ and a write
+enable $\overline{\mathrm{WE}}$. When $\overline{\mathrm{RESET}}$ is asserted the counter clears, and $\overline{\mathrm{CLEAR}}$
+has the same effect on the register. The interrupt request line $\overline{\text{IRQ}}$ and the non-maskable
+interrupt $\overline{\text{NMI}}$ are sampled on the falling edge. A read cycle starts when $\overline{\mathrm{READ}}$ goes low
+and ends when $\overline{\mathrm{READY}}$ is released by the device; a write cycle uses $\overline{\mathrm{WRITE}}$ in the
+same way, and the bus is granted with $\overline{\text{BUSACK}}$ after $\overline{\text{BUSREQ}}$ has been seen.
+The flip-flop has outputs $Q$ and $\overline{Q}$, with $\overline{\mathrm{PRESET}}$ and $\overline{\mathrm{CLR}}$ inputs.
+
+\subsection{Boolean identities}
+De Morgan: $\overline{A + B} = \overline{A} \cdot \overline{B}$ and $\overline{A B} = \overline{A} + \overline{B}$. The
+exclusive or is $A \oplus B = A \overline{B} + \overline{A} B$ and its complement is $\overline{A \oplus B} = A B + \overline{A}\,\overline{B}$.
+A double negation: $\overline{\overline{A}} = A$, and $\overline{\overline{A} + \overline{B}} = AB$. The carry is
+$C_{out} = AB + C_{in}(A \oplus B)$ and the multiplexer output is $Y = \overline{S} D_0 + S D_1$.
+\begin{center}
+\begin{tabular}{cc|c|c}
+$A$ & $B$ & $\overline{A + B}$ & $\overline{A} + B$ \\ \hline
+0 & 0 & 1 & 1 \\
+0 & 1 & 0 & 1 \\
+1 & 0 & 0 & 0 \\
+1 & 1 & 0 & 1
+\end{tabular}
+\end{center}
+\end{document}
