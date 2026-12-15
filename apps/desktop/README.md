@@ -60,7 +60,8 @@ in a browser. The link is a Quire web address with `https://<your Quire host>` s
 
 The page is always opened on the Quire the app is configured to load (`quireUrl` above), whatever wrote the link.
 A link can come from any app or web page, so it may only name a page: links into `/api`, `/mcp`, `/research/mcp`
-or `/_next`, links with `..` path segments or backslashes, and links longer than 2048 characters are ignored.
+or `/_next` (also percent-encoded), links with `.` or `..` path segments, backslashes, tabs or newlines, and links
+longer than 2048 characters are ignored. Encode spaces and other special characters as a web address would.
 
 - **macOS:** the scheme is declared in the app bundle and claimed again at launch, so it works once the built app
   is installed and has been opened once. A link that starts the app opens its page as the first window.
@@ -68,6 +69,8 @@ or `/_next`, links with `..` path segments or backslashes, and links longer than
   second copy with a second Lemida engine.
 - **Develop:** `pnpm --filter desktop dev` does not claim the scheme (it would register the bare Electron binary).
   To try a link in a dev run, pass it on the command line: `pnpm run build && npx electron . quire://courses`.
+  The dev run shares `userData` with the installed app, so while the installed app is open a dev run hands over
+  to it and quits; set `QUIRE_USER_DATA_DIR` (above) to run both.
 
 ## Sign in to Lemida with a passkey
 

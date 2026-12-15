@@ -205,8 +205,13 @@ app.on('open-url', (event, link) => {
 
 app.on('second-instance', (_event, argv) => {
   const link = deepLinkFromArgv(argv);
-  if (link) openDeepLink(link);
-  else showMainWindow();
+  if (link) {
+    openDeepLink(link);
+    return;
+  }
+  // Opening the app again with its window closed (macOS keeps the app running) brings the window back.
+  if (readyQuireUrl && (!mainWindow || mainWindow.isDestroyed())) mainWindow = createWindow(readyQuireUrl);
+  showMainWindow();
 });
 
 app.whenReady().then(() => {

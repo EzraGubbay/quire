@@ -20,8 +20,9 @@ const BLOCKED = new Set(['api', 'mcp', '_next']);
  */
 export function deepLinkTarget(link: string, quireUrl: string): string | null {
   if (typeof link !== 'string' || link.length > MAX_LENGTH) return null;
-  // An http(s) URL reads `\` as `/`, so a backslash could smuggle in a path the checks below never saw.
-  if (link.includes('\\')) return null;
+  // An http(s) URL reads `\` as `/`, so a backslash could smuggle in a path the checks below never saw; the URL
+  // parser drops tabs and newlines, which could join a `.` and a `.` the raw check below saw apart.
+  if (link.includes('\\') || /[\t\n\r]/.test(link)) return null;
   // Dot segments (`..`, and `%2e%2e`, which an http(s) URL also resolves) are refused as written: the parser
   // would otherwise resolve some of them before the checks below see the path.
   const rawPath = link.slice(SCHEME.length + 1).split(/[?#]/)[0] ?? '';
@@ -47,6 +48,9 @@ export function deepLinkTarget(link: string, quireUrl: string): string | null {
   const parts = pathname.split('/').filter(Boolean).map(decoded);
   if (parts.some((seg) => seg === null)) return null;
   const segments = parts as string[];
+  // Dot segments again as parsed: the host can come out as `.` or `..` from forms the raw check cannot see
+  // (`quire://@../api`, `quire://..:/api`). A decoded `/` would split a segment the server reads as two.
+  if (segments.some((seg) => seg === '.' || seg === '..' || seg.includes('/'))) return null;
   const first = segments[0]?.toLowerCase();
   if (first && BLOCKED.has(first)) return null;
   if (first === 'research' && segments[1]?.toLowerCase() === 'mcp') return null;
@@ -58,7 +62,10 @@ export function deepLinkTarget(link: string, quireUrl: string): string | null {
   } catch {
     return null;
   }
-  return target.origin === base.origin ? target.toString() : null;
+  // Backstop: the page URL must keep the checked path exactly. Anything the http(s) parser rewrites (a dot segment
+  // it resolves) means the checks above saw a different path, so the link is refused.
+  if (target.origin !== base.origin || target.pathname !== `${prefix}${pathname}`) return null;
+  return target.toString();
 }
 
 /** A path segment percent-decoded, or `null` when it does not decode (a malformed escape). */
