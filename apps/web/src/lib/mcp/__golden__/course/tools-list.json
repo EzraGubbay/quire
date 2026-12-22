@@ -258,6 +258,98 @@
       }
     },
     {
+      "name": "list_notes",
+      "description": "List a course's notes, last edited first, each with a stable noteId, title, folder, the lecture or recitation it belongs to, and when it last changed. Read one with get_note.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "course": {
+            "type": "string",
+            "description": "course slug or id, from list_courses"
+          }
+        },
+        "required": [
+          "course"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "get_note",
+      "description": "Read a course's note as Markdown, whole. A second text item holds its noteId, title, folder and version; replace_note needs that version.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "course": {
+            "type": "string",
+            "description": "course slug or id, from list_courses"
+          },
+          "noteId": {
+            "type": "string",
+            "description": "the noteId from list_notes"
+          }
+        },
+        "required": [
+          "course",
+          "noteId"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "replace_note",
+      "description": "WRITES to Quire: replaces a note's whole text. The note keeps its noteId, title, folder and the links that point at it. There is no undo and nothing is merged: call get_note first, send back the complete Markdown with your changes, and keep everything the user did not ask to change. Refused if the note was edited or renamed after that read. A leading \"# Title\" line equal to the title is dropped; the title itself cannot be changed here. Max 512 KB.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "course": {
+            "type": "string",
+            "description": "course slug or id, from list_courses"
+          },
+          "noteId": {
+            "type": "string",
+            "description": "the noteId from list_notes"
+          },
+          "version": {
+            "type": "string",
+            "description": "the version get_note returned with the text you edited"
+          },
+          "markdown": {
+            "type": "string",
+            "description": "the complete new Markdown text of the note"
+          }
+        },
+        "required": [
+          "course",
+          "noteId",
+          "version",
+          "markdown"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
       "name": "upload_markdown",
       "description": "WRITES to Quire: creates a new Markdown note (section=\"notes\", the default) or Markdown document (section=\"documents\") in a course, optionally inside an existing folder. Never edits or deletes. Re-sending the same title and text returns the existing item instead of a copy; note titles are unique per course. Max 512 KB. For Markdown you write yourself; to upload an existing .md file use create_upload_link.",
       "inputSchema": {

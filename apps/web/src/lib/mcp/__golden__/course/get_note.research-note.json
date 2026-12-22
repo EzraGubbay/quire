@@ -1,0 +1,19 @@
+{
+  "request": {
+    "method": "tools/call",
+    "name": "get_note",
+    "arguments": {
+      "course": "<slug:course>",
+      "noteId": "<id:note>"
+    }
+  },
+  "response": {
+    "isError": true,
+    "content": [
+      {
+        "type": "text",
+        "text": "No note \"<id:note>\" in course \"<slug:course>\""
+      }
+    ]
+  }
+}

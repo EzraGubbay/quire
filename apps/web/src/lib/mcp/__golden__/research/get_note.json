@@ -18,6 +18,15 @@
           "",
           "synthetic"
         ]
+      },
+      {
+        "type": "text",
+        "json": {
+          "noteId": "<id:note>",
+          "title": "Reading log",
+          "folder": "Reading notes",
+          "version": "4bf6addf0c757149"
+        }
       }
     ]
   }

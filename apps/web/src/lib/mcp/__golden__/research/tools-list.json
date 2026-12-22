@@ -118,7 +118,7 @@
     },
     {
       "name": "get_note",
-      "description": "Read a research project's note as Markdown.",
+      "description": "Read a research project's note as Markdown, whole. A second text item holds its noteId, title, folder and version; replace_note needs that version.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -139,6 +139,47 @@
       },
       "annotations": {
         "readOnlyHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "replace_note",
+      "description": "WRITES to Quire: replaces a note's whole text. The note keeps its noteId, title, folder and the links that point at it. There is no undo and nothing is merged: call get_note first, send back the complete Markdown with your changes, and keep everything the user did not ask to change. Refused if the note was edited or renamed after that read. A leading \"# Title\" line equal to the title is dropped; the title itself cannot be changed here. Max 512 KB.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string",
+            "description": "research project slug or id, from list_projects"
+          },
+          "noteId": {
+            "type": "string",
+            "description": "the noteId from list_project_files"
+          },
+          "version": {
+            "type": "string",
+            "description": "the version get_note returned with the text you edited"
+          },
+          "markdown": {
+            "type": "string",
+            "description": "the complete new Markdown text of the note"
+          }
+        },
+        "required": [
+          "project",
+          "noteId",
+          "version",
+          "markdown"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
       },
       "execution": {
         "taskSupport": "forbidden"

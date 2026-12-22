@@ -1,0 +1,21 @@
+{
+  "request": {
+    "method": "tools/call",
+    "name": "replace_note",
+    "arguments": {
+      "project": "<slug:research>",
+      "noteId": "<id:note>",
+      "version": "outdated",
+      "markdown": "replacement"
+    }
+  },
+  "response": {
+    "isError": true,
+    "content": [
+      {
+        "type": "text",
+        "text": "The note changed since you read it; nothing was written. Call get_note again and apply your changes to the current text."
+      }
+    ]
+  }
+}

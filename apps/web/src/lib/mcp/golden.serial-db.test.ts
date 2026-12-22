@@ -187,6 +187,11 @@ describe.skipIf(!run)('MCP golden transcripts (integration)', () => {
     'create_upload_link.missing-course',
     'create_upload_link.pdf-into-notes',
     'get_upload_status.unknown',
+    'list_notes',
+    'list_notes.research-slug',
+    'get_note',
+    'get_note.research-note',
+    'replace_note.stale-version',
   ];
 
   it('course server transcript', async () => {
@@ -312,6 +317,18 @@ describe.skipIf(!run)('MCP golden transcripts (integration)', () => {
     });
     await tool(client, S, 'get_upload_status.unknown', 'get_upload_status', { uploadId: 'nope' });
 
+    await tool(client, S, 'list_notes', 'list_notes', { course: slug });
+    await tool(client, S, 'list_notes.research-slug', 'list_notes', { course: seed.research.slug });
+    await tool(client, S, 'get_note', 'get_note', { course: slug, noteId: id['course-note'] });
+    // A research note id under the course slug: kind isolation.
+    await tool(client, S, 'get_note.research-note', 'get_note', { course: slug, noteId: id.note });
+    await tool(client, S, 'replace_note.stale-version', 'replace_note', {
+      course: slug,
+      noteId: id['course-note'],
+      version: 'outdated',
+      markdown: 'replacement',
+    });
+
     expect(await writeCounts(), 'write-tool error paths must not write').toEqual(before);
     await assertNoStale(golden(S).dir, COURSE_STEPS);
   });
@@ -331,6 +348,7 @@ describe.skipIf(!run)('MCP golden transcripts (integration)', () => {
     'get_page_images.paper.p1',
     'get_note',
     'get_note.missing',
+    'replace_note.stale-version',
     'resources.list',
     'resources.read.paper',
     'upload_markdown.missing-project',
@@ -380,6 +398,12 @@ describe.skipIf(!run)('MCP golden transcripts (integration)', () => {
     await tool(client, S, 'get_page_images.paper.p1', 'get_page_images', f('paper', { pages: '1' }));
     await tool(client, S, 'get_note', 'get_note', { project: slug, noteId: id.note });
     await tool(client, S, 'get_note.missing', 'get_note', { project: slug, noteId: MISSING });
+    await tool(client, S, 'replace_note.stale-version', 'replace_note', {
+      project: slug,
+      noteId: id.note,
+      version: 'outdated',
+      markdown: 'replacement',
+    });
 
     const resources = await seededResources(client, slug);
     expect(resources).toHaveLength(3);
