@@ -3,8 +3,8 @@
 // Only PUT is exported, so every other verb is a 405, and there is no CORS handling, so a cross-origin
 // browser PUT fails its preflight. Logs mention only the uploadId, never the token (a 500 logs the full error).
 
-import type { ErrorContext } from '@/lib/error-log';
-import { reportInternal, withReference } from '@/lib/mcp/safe-errors';
+import { type ErrorContext, withReference } from '@/lib/error-log';
+import { reportInternal } from '@/lib/mcp/safe-errors';
 import { scopeOf } from '@/lib/mcp/scope';
 import {
   ingestMarkdown,

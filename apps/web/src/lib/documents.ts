@@ -115,7 +115,7 @@ export async function createPdfDocument(projectId: string, upload: PdfUpload): P
   try {
     extracted = await extractPdf(upload.data);
   } catch (err) {
-    throw pdfReadError(err);
+    throw pdfReadError(err, { projectId, fileName: upload.fileName });
   }
   const title = documentTitle({
     explicit: upload.meta?.title,
@@ -272,7 +272,7 @@ export async function attachPdf(projectId: string, id: string, data: Uint8Array)
   try {
     extracted = await extractPdf(data);
   } catch (err) {
-    throw pdfReadError(err);
+    throw pdfReadError(err, { projectId, documentId: id });
   }
   const rel = await storeFile(projectId, id, 'pdf', data);
   await db.delete(documentPages).where(eq(documentPages.documentId, id));

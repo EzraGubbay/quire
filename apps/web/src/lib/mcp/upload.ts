@@ -18,7 +18,7 @@ import { PdfReadError } from '@/lib/pdf-read-error';
 import { projectBase } from '@/lib/projects';
 import { UserFacingError } from '@/lib/user-error';
 import { resolveInScope } from './resolve';
-import { InternalToolError, reportInternal } from './safe-errors';
+import { InternalToolError, isClientMessage, reportInternal } from './safe-errors';
 import { fetchPublicPdf, hasPdfMagic } from './safe-fetch';
 import { allowsProject, COURSE_SCOPE, type McpScope, mcpWriteEnabled } from './scope';
 
@@ -189,7 +189,7 @@ export async function raceDeadline(
     const first = await Promise.race([work, late]);
     if (first === null)
       work.catch((err) => {
-        if (!(err instanceof UserFacingError)) reportInternal(err, ctx);
+        if (!isClientMessage(err)) reportInternal(err, ctx);
       });
     return first;
   } finally {

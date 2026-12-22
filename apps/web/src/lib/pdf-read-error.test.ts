@@ -1,6 +1,6 @@
 // @vitest-environment node
 // Which failures of the PDF reader are about the user's file (shown) and which are Quire's own (logged, never shown).
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { extractPdf } from './pdf';
 import { PdfReadError, pdfReadError } from './pdf-read-error';
 
@@ -20,10 +20,15 @@ describe('pdfReadError', () => {
       message: 'No password given',
     });
   });
-  it('replaces the text of an error the reader could not classify', () => {
-    const shown = pdfReadError(named('UnknownErrorException', 'Unable to load data at: /app/node_modules/x'));
+  it('logs an error the reader could not classify, and shows a plain text with its code', () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const err = named('UnknownErrorException', 'Unable to load data at: /app/node_modules/x');
+    const shown = pdfReadError(err, { fileName: 'a.pdf' }) as Error;
     expect(shown).toBeInstanceOf(PdfReadError);
-    expect((shown as Error).message).toBe('The file may be damaged.');
+    const ref = /^The file may be damaged\. .*code: ([0-9a-f]{8})$/.exec(shown.message)?.[1];
+    expect(ref, shown.message).toBeTruthy();
+    expect(log.mock.calls).toEqual([[expect.stringContaining(`[error ${ref}]`), err]]);
+    log.mockRestore();
   });
   it("passes on Quire's own failures unchanged", () => {
     const own = new Error("Cannot find module '/app/node_modules/pdfjs-dist/x.mjs'");

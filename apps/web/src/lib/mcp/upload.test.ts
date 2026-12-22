@@ -26,7 +26,7 @@ vi.mock('./safe-fetch', async (orig) => ({
 }));
 
 const upload = await import('./upload');
-const { InternalToolError } = await import('./safe-errors');
+const { InternalToolError, StoredFileError } = await import('./safe-errors');
 const { COURSE_SCOPE } = await import('./scope');
 const { raceDeadline, splitTitle, UploadError, userFacing } = upload;
 const { PdfReadError } = await import('@/lib/pdf-read-error');
@@ -466,9 +466,10 @@ describe('raceDeadline', () => {
     await failLate(new UploadError('A note titled "x" already exists'));
     const cause = new Error('disk full');
     await failLate(new InternalToolError('own text', { cause }));
-    await vi.waitFor(() => expect(err).toHaveBeenCalled());
-    expect(err).toHaveBeenCalledTimes(1);
-    expect(err.mock.calls[0]).toEqual([expect.stringContaining('mcp course upload_pdf'), cause]);
+    await failLate(new StoredFileError('File is missing on disk.', { cause }));
+    await vi.waitFor(() => expect(err).toHaveBeenCalledTimes(2));
+    for (const c of err.mock.calls)
+      expect(c).toEqual([expect.stringContaining('mcp course upload_pdf'), cause]);
     err.mockRestore();
   });
 });

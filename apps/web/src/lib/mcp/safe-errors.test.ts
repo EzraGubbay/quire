@@ -7,7 +7,10 @@ import { connectMcp } from '@/lib/testing/mcp-golden';
 import { UserFacingError } from '@/lib/user-error';
 
 const reportError = vi.fn((_err: unknown, _ctx: unknown) => 'ab12cd34');
-vi.mock('@/lib/error-log', () => ({ reportError }));
+vi.mock('@/lib/error-log', async (orig) => ({
+  ...(await orig<typeof import('@/lib/error-log')>()),
+  reportError,
+}));
 const { InternalToolError, safely, withSafeErrors } = await import('./safe-errors');
 
 const SQL = 'Failed query: select "id" from "documents" params: x';

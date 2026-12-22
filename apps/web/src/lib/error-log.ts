@@ -56,11 +56,17 @@ const SECRETS: [RegExp, string][] = [
   // The whole user part of a URL: a token can stand there alone, and a password can contain "@" or "/".
   [/(:\/\/)(?:[^\s"\\/@:]*:[^\s"\\]*|[^\s"\\/]+)@/g, '$1[removed]@'],
   [
-    /([?&#](?:[\w.-]*(?:token|secret|password|passwd|pwd|auth|credential|signature|sig|key)|x-amz-[\w-]+)=)[^&\s"\\]+/gi,
+    /([?&#](?:amp;)?(?:[\w.-]*(?:token|jwt|secret|password|passwd|passphrase|pwd|auth|credential|signature|sig|key|code)|x-amz-[\w-]+)=)[^&\s"\\]+/gi,
+    '$1[removed]',
+  ],
+  [/(\bAuthorization["']?\s*[:=]\s*["']?\w+\s+)[^\s"'\\]+/gi, '$1[removed]'],
+  [
+    /("[\w-]*(?:token|secret|password|passphrase|api_?key|private_?key)\\?"\s*:\s*\\?")[^"\\]+/gi,
     '$1[removed]',
   ],
 ];
-const REMOVED = '[removed]';
+/** The start of a credential whose pattern also needs its end, so a cut one is not recognised. */
+const UNFINISHED = /eyJ|:\/\/|upload-links\/|\bsk-/;
 /** The patterns only ever see this much of a value: their cost grows with the square of its length. */
 const MAX_SCAN = 4 * MAX_TEXT;
 
@@ -68,8 +74,11 @@ function clean(value: string): string {
   // Shorten to the final length last: a secret cut in half would no longer match.
   const s = SECRETS.reduce((t, [re, to]) => t.replace(re, to), value.slice(0, MAX_SCAN));
   if (value.length <= MAX_SCAN && s.length <= MAX_TEXT) return s;
-  // When so much was removed that the cut at MAX_SCAN shows, half a secret may follow the last removed one.
-  const end = s.length > MAX_TEXT ? MAX_TEXT : s.lastIndexOf(REMOVED) + REMOVED.length;
+  // The cut at MAX_SCAN can leave half a credential in the last unbroken run of characters.
+  let run = s.length;
+  if (value.length > MAX_SCAN) while (run > 0 && !/[\s"\\]/.test(s.charAt(run - 1))) run--;
+  const unfinished = s.slice(run).search(UNFINISHED);
+  const end = Math.min(MAX_TEXT, unfinished < 0 ? s.length : run + unfinished);
   return `${s.slice(0, end)}… [shortened from ${value.length} characters]`;
 }
 
@@ -132,6 +141,10 @@ function append(dir: string, line: string): void {
   }
   appendFileSync(file, line, { mode: 0o600 });
 }
+
+/** Text for a client about an error that is in the log under `ref`. */
+export const withReference = (text: string, ref: string): string =>
+  `${text} If it keeps happening, report this code: ${ref}`;
 
 /** Logs an internal error in full and returns the short reference to show the client. Never throws. */
 export function reportError(err: unknown, ctx: ErrorContext): string {

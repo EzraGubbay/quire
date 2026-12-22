@@ -92,6 +92,11 @@ describe('reportError', () => {
     'https://h/p?X-Goog-Signature=s3cret&b=1',
     'https://h/p#access_token=s3cret&b=1',
     'https://s3cret@h/p?b=1',
+    'https://h/p?code=s3cret&b=1',
+    'https://h/p?jwt=s3cret&b=1',
+    'https://h/p?x=1&amp;token=s3cret&b=1',
+    'Authorization: Basic s3cret https://h/p?b=1',
+    '{"apiKey":"s3cret","password": "s3cret","u":"https://h/p?b=1"}',
     'postgres://quire:s3cret@s3cret/s3cret@db:5432/quire?b=1',
   ])('removes the credential in %s', (url) => {
     reportError(new Error(`failed: ${url}`), { ...ctx, args: { url } });
@@ -101,12 +106,17 @@ describe('reportError', () => {
   });
 
   it('never leaves half a credential where a long value was cut', () => {
-    const tokens = Array.from(
-      { length: 40 },
-      () => `eyJ${'a'.repeat(300)}.${'b'.repeat(300)}.${'c'.repeat(300)}`,
-    );
-    reportError(new Error('x'), { ...ctx, args: { text: tokens.join(' ') } });
-    expect(readFileSync(file(), 'utf8')).not.toMatch(/a{50}|b{50}|c{50}/);
+    // Removing the first token pulls the cut forward, to where the shortened text still shows it.
+    const jwt = (n: number) => `eyJ${'x'.repeat(n)}.x.x`;
+    const words = 'word '.repeat(300);
+    const args = {
+      jwt: `${jwt(4800)} ${words}eyJ${'a'.repeat(9000)}.b.c`,
+      url: `${jwt(4800)} ${words}postgres://u:${'a'.repeat(9000)}@db/q`,
+      link: `${jwt(7945)} /api/upload-links/${'a'.repeat(43)}`,
+    };
+    reportError(new Error('x'), { ...ctx, args });
+    expect(readFileSync(file(), 'utf8')).not.toMatch(/a{5}|x{5}/);
+    expect(entries()[0].args.jwt).toContain('word word');
   });
 
   it('stays fast on text made to slow the credential patterns down', () => {

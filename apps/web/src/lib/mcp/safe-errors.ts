@@ -2,7 +2,7 @@
 // resources through withSafeErrors, so a new tool is covered without doing anything: a UserFacingError's text passes
 // through, and anything else is logged in full (lib/error-log.ts) and replaced by a plain sentence with a reference.
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { type ErrorContext, reportError } from '@/lib/error-log';
+import { type ErrorContext, reportError, withReference } from '@/lib/error-log';
 import { UserFacingError } from '@/lib/user-error';
 
 const DEFAULT_TEXT = 'Quire could not complete this because of a problem on its side. Try again in a minute.';
@@ -19,8 +19,8 @@ export class StoredFileError extends UserFacingError {}
 const hasOwnText = (err: unknown): err is Error =>
   err instanceof InternalToolError || err instanceof StoredFileError;
 
-export const withReference = (text: string, ref: string): string =>
-  `${text} If it keeps happening, report this code: ${ref}`;
+/** True for an error that is only a message for the client. Any other one is logged. */
+export const isClientMessage = (err: unknown): boolean => err instanceof UserFacingError && !hasOwnText(err);
 
 /** Logs an internal error, or the cause it carries for the log, and returns the reference. */
 export const reportInternal = (err: unknown, ctx: ErrorContext): string =>
@@ -39,7 +39,7 @@ export function safely<H extends Handler>(
     try {
       return await handler(...args);
     } catch (err) {
-      if (err instanceof UserFacingError && !hasOwnText(err)) throw err;
+      if (isClientMessage(err)) throw err;
       const ref = reportInternal(err, { where, tool, args: argsOf(args) });
       throw new UserFacingError(withReference(hasOwnText(err) ? err.message : DEFAULT_TEXT, ref));
     }
