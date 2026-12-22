@@ -1,5 +1,5 @@
-// Renaming a note from outside the editor (the MCP servers). The note keeps its id, text, folder and session, and the
-// links that point at it. Its slug follows the title, as in the web app. The new name must be free in the whole
+// Renaming a note, for the web editor and the MCP servers. The note keeps its id, text, folder and session, and the
+// links that point at it. Its slug follows the title. The new name must be free in the whole
 // project, whatever kind of item holds it: names are how the user tells items apart, and how [[wiki links]] resolve.
 import { slugify } from '@quire/shared';
 import { and, eq, ne, sql } from 'drizzle-orm';

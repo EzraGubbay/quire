@@ -164,11 +164,11 @@ export async function createNote(
   return row;
 }
 
+/** Changes anything but the title, which has its own rules: see `renameNote` in core/notes/rename. */
 export async function updateNote(
   projectId: string,
   id: string,
   patch: {
-    title?: string;
     body?: string;
     tags?: string[];
     folderId?: string | null;
@@ -180,10 +180,6 @@ export async function updateNote(
   const current = await getNote(projectId, id);
   if (!current) return undefined;
   const values: Partial<Note> = { updatedAt: new Date() };
-  if (patch.title !== undefined && patch.title.trim() && patch.title.trim() !== current.title) {
-    values.title = patch.title.trim();
-    values.slug = await freeSlug(projectId, slugify(values.title), id);
-  }
   if (patch.body !== undefined) values.body = patch.body;
   if (patch.tags !== undefined) values.tags = patch.tags;
   if (patch.folderId !== undefined) values.folderId = patch.folderId;
@@ -192,7 +188,6 @@ export async function updateNote(
   if (patch.error !== undefined) values.error = patch.error;
   const [row] = await db.update(notes).set(values).where(eq(notes.id, id)).returning();
   if (patch.body !== undefined) await syncLinks(projectId, 'note', id, patch.body);
-  if (values.title) await adoptUnresolved(projectId, id, values.title);
   return row;
 }
 
@@ -250,7 +245,7 @@ export async function syncLinks(
   if (rows.length > 0) await db.insert(links).values(rows).onConflictDoNothing();
 }
 
-/** When a note gains a title, dangling links with that name start pointing at it. */
+/** When a note is created, dangling links with that name start pointing at it. */
 async function adoptUnresolved(projectId: string, noteId: string, title: string): Promise<void> {
   await db
     .update(links)

@@ -94,6 +94,13 @@
   border-radius: var(--eg-radius-control);
   padding: 6px 8px;
 }
+.titleError {
+  margin: 0;
+  padding: 6px 16px 6px 24px;
+  font: 400 13px / 1.4 var(--eg-font-ui);
+  color: var(--eg-danger, #b3261e);
+  border-bottom: 1px solid var(--eg-rule);
+}
 .status {
   font: 400 12px / 1 var(--eg-font-mono);
   color: var(--eg-muted);
