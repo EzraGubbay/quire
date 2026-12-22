@@ -118,7 +118,7 @@ function titleErrorText(r: RenameNoteResult | undefined): string | undefined {
     return `Text saved. Title not saved: a ${r.by.kind} named “${r.by.title}” already exists.`;
   }
   if (r?.status === 'invalid-title')
-    return 'Text saved. Title not saved: it has a character that cannot be used.';
+    return 'Text saved. Title not saved: it is empty or has a character that cannot be used.';
   return undefined;
 }
 
