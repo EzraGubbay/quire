@@ -3,6 +3,8 @@
 // Only PUT is exported, so every other verb is a 405, and there is no CORS handling, so a cross-origin
 // browser PUT fails its preflight. Logs mention only the uploadId, never the token (a 500 logs the full error).
 
+import { type ErrorContext, withReference } from '@/lib/error-log';
+import { reportInternal } from '@/lib/mcp/safe-errors';
 import { scopeOf } from '@/lib/mcp/scope';
 import {
   ingestMarkdown,
@@ -14,6 +16,7 @@ import {
 } from '@/lib/mcp/upload';
 import { claimLink, type Link, linkConfig, peekLink, setStatus, TOKEN_RE } from '@/lib/mcp/upload-links';
 import { getProjectById } from '@/lib/projects';
+import { UserFacingError } from '@/lib/user-error';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -21,6 +24,18 @@ export const dynamic = 'force-dynamic';
 const json = (body: unknown, status: number) => Response.json(body, { status });
 const GONE =
   'This upload link is invalid, already used or expired. Ask Claude for a new one (create_upload_link).';
+
+/** An internal failure that is already in the error log: its text is the generic one, with the reference. */
+class LoggedFailure extends UserFacingError {}
+const logged = (err: unknown, ctx: ErrorContext): LoggedFailure =>
+  err instanceof LoggedFailure
+    ? err
+    : new LoggedFailure(
+        withReference(
+          'The upload failed on the server. Ask Claude for a new link and retry.',
+          reportInternal(err, ctx),
+        ),
+      );
 
 type BodyResult = { ok: true; bytes: Uint8Array } | { ok: false; reason: 'too-large' | 'mismatch' };
 
@@ -88,13 +103,14 @@ export async function PUT(req: Request, ctx: { params: Promise<{ token: string }
     return json({ error, uploadId }, status);
   };
 
+  // What the error log gets with an internal failure: never the token, only the uploadId.
+  const { projectId, scope, section, filename } = link;
+  const args = { uploadId, projectId, section, filename, bytes: declared };
+  const errorCtx = { where: `mcp ${scope}`, tool: 'upload link PUT', args };
   try {
-    return await ingestUpload(link, declared, req, fail);
+    return await ingestUpload(link, declared, req, fail, errorCtx);
   } catch (err) {
-    // Not a message written for the user (a DB or filesystem error): the full error goes to the server log (it never
-    // contains the token; the prefix carries only the uploadId), the client gets a generic text.
-    console.error(`[mcp upload-link ${uploadId}] failed:`, err);
-    return fail('The upload failed on the server. Ask Claude for a new link and retry.', 500);
+    return fail(logged(err, errorCtx).message, 500);
   }
 }
 
@@ -103,6 +119,7 @@ async function ingestUpload(
   declared: number,
   req: Request,
   fail: (error: string, status: number) => Response,
+  errorCtx: ErrorContext,
 ): Promise<Response> {
   const { uploadId } = link;
   let read: BodyResult;
@@ -152,17 +169,16 @@ async function ingestUpload(
       setStatus(uploadId, { state: r.status === 'duplicate' ? 'duplicate' : 'created', result: { ...r } });
       return r;
     },
-    (err: Error) => {
-      setStatus(uploadId, {
-        state: 'failed',
-        error: err instanceof UploadError ? err.message : 'The upload failed on the server.',
-      });
-      throw err;
+    (err: unknown) => {
+      // Logged here, not by whoever waits: after the deadline only the status can still carry the reference.
+      const shown = err instanceof UploadError ? err : logged(err, errorCtx);
+      setStatus(uploadId, { state: 'failed', error: shown.message });
+      throw shown;
     },
   );
   let result: UploadResult | null;
   try {
-    result = await raceDeadline(record, linkConfig().deadlineMs);
+    result = await raceDeadline(record, linkConfig().deadlineMs, errorCtx);
   } catch (err) {
     if (err instanceof UploadError) return json({ error: err.message, uploadId }, 422);
     throw err;

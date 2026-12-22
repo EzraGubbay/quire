@@ -4,6 +4,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { FOLDER_SCOPES } from '@quire/shared';
 import { z } from 'zod';
+import { InternalToolError } from './safe-errors';
 import type { McpScope } from './scope';
 import { text } from './tool-results';
 import { UploadError } from './upload';
@@ -16,15 +17,14 @@ export const folderArg = (where: string) =>
 
 type Data = typeof import('./folders');
 
-/** Runs a data function: its UploadError text reaches the model; anything else is logged and replaced. */
-async function run<T>(tool: string, fn: (m: Data) => Promise<T>): Promise<T> {
+/** Runs a data function: its UploadError text reaches the model; anything else gets a generic text (safe-errors.ts logs it). */
+async function run<T>(fn: (m: Data) => Promise<T>): Promise<T> {
   const m = await import('./folders');
   try {
     return await fn(m);
   } catch (err) {
     if (err instanceof UploadError) throw err;
-    console.error(`[mcp ${tool}] failed:`, err);
-    throw new Error('The folder tool failed on the server. Try again.');
+    throw new InternalToolError('The folder tool failed on the server. Try again.', { cause: err });
   }
 }
 
@@ -44,9 +44,7 @@ export function registerFolderTools(server: McpServer, scope: McpScope, opts: { 
     },
     { readOnlyHint: true },
     async (args) =>
-      text(
-        await run('list_folders', (m) => m.listFoldersTool({ ref: ref(args), section: args.section }, scope)),
-      ),
+      text(await run((m) => m.listFoldersTool({ ref: ref(args), section: args.section }, scope))),
   );
 
   if (!opts.write) return;
@@ -65,7 +63,7 @@ export function registerFolderTools(server: McpServer, scope: McpScope, opts: { 
     { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     async (args) =>
       text(
-        await run('create_folder', (m) =>
+        await run((m) =>
           m.createFolderTool(
             { ref: ref(args), section: args.section, name: args.name, parent: args.parent },
             scope,

@@ -29,7 +29,8 @@ vi.mock('@/lib/session-companions', () => ({
   documentTitles,
 }));
 
-const { getSessionCompanion, putSessionCompanion, CompanionToolError } = await import('./companion');
+const { getSessionCompanion, putSessionCompanion } = await import('./companion');
+const { InternalToolError } = await import('./safe-errors');
 const { CompanionInputError } = await import('@/lib/session-companions');
 
 const lecture = { id: SID, kind: 'lecture', number: 1, title: 'Intro' };
@@ -203,16 +204,15 @@ describe('put', () => {
 });
 
 describe('internal errors', () => {
-  it('log only the error name and answer with the generic text', async () => {
-    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+  it('answer with the generic text and carry the original for the error log', async () => {
     class DbBoom extends Error {
       override name = 'DbBoom';
     }
-    putCompanion.mockRejectedValue(new DbBoom('secret answer text https://private.example/x'));
+    const boom = new DbBoom('secret answer text https://private.example/x');
+    putCompanion.mockRejectedValue(boom);
     const err = await putSessionCompanion({ ...base, recordingUrl: null }).catch((e) => e);
-    expect(err).toBeInstanceOf(CompanionToolError);
+    expect(err).toBeInstanceOf(InternalToolError);
     expect(err.message).toBe('The session companion tool failed on the server.');
-    expect(spy).toHaveBeenCalledWith('[mcp companion]', 'DbBoom');
-    spy.mockRestore();
+    expect(err.cause).toBe(boom);
   });
 });

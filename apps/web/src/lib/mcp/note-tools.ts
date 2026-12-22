@@ -3,6 +3,7 @@
 // server modules) never pulls in the database for tests that partially mock the data layer.
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
+import { InternalToolError } from './safe-errors';
 import type { McpScope } from './scope';
 import { type Content, text } from './tool-results';
 import { kb, uploadLimits } from './upload';
@@ -11,15 +12,14 @@ const READ_ONLY = { readOnlyHint: true } as const;
 
 type Data = typeof import('./notes');
 
-/** Runs a data function: its NoteToolError text reaches the model; anything else is logged and replaced. */
-async function run<T>(tool: string, fn: (m: Data) => Promise<T>): Promise<T> {
+/** Runs a data function: its NoteToolError text reaches the model; anything else gets a generic text (safe-errors.ts logs it). */
+async function run<T>(fn: (m: Data) => Promise<T>): Promise<T> {
   const m = await import('./notes');
   try {
     return await fn(m);
   } catch (err) {
     if (err instanceof m.NoteToolError) throw err;
-    console.error(`[mcp ${tool}] failed:`, err);
-    throw new m.NoteToolError('The note tool failed on the server. Try again.');
+    throw new InternalToolError('The note tool failed on the server. Try again.', { cause: err });
   }
 }
 
@@ -38,7 +38,7 @@ export function registerNoteTools(server: McpServer, scope: McpScope, opts: { wr
         'recitation it belongs to, and when it last changed. Read one with get_note.',
       { [scope.arg]: owner },
       READ_ONLY,
-      async (args) => text(await run('list_notes', (m) => m.listNotesTool(ref(args), scope))),
+      async (args) => text(await run((m) => m.listNotesTool(ref(args), scope))),
     );
   }
 
@@ -49,7 +49,7 @@ export function registerNoteTools(server: McpServer, scope: McpScope, opts: { wr
     { [scope.arg]: owner, noteId },
     READ_ONLY,
     async (args) => {
-      const r = await run('get_note', (m) => m.getNoteTool({ ref: ref(args), noteId: args.noteId }, scope));
+      const r = await run((m) => m.getNoteTool({ ref: ref(args), noteId: args.noteId }, scope));
       const content: Content[] = [...text(r.markdown).content, ...text(r.meta).content];
       return { content };
     },
@@ -73,7 +73,7 @@ export function registerNoteTools(server: McpServer, scope: McpScope, opts: { wr
     { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     async (args) =>
       text(
-        await run('replace_note', (m) =>
+        await run((m) =>
           m.replaceNoteTool(
             { ref: ref(args), noteId: args.noteId, version: args.version, markdown: args.markdown },
             scope,

@@ -14,7 +14,11 @@ vi.mock('@/auth', () => ({
 
 import { proxy } from './proxy';
 
-const RKEY = 'qk_r_research';
+// Both research keys follow the same rule here; the route decides which projects each may reach.
+const KEYS = [
+  ['QUIRE_RESEARCH_API_KEY', 'qk_r_research'],
+  ['QUIRE_RESEARCH_LIMITED_KEY', 'qk_rl_limited'],
+] as const;
 const run = (method: string, path: string, headers: Record<string, string> = {}) =>
   proxy(new NextRequest(`http://localhost:3000${path}`, { method, headers }), {} as never) as Response;
 const passes = (method: string, path: string, headers: Record<string, string> = {}) =>
@@ -24,14 +28,14 @@ const bearer = (k: string) => ({ authorization: `Bearer ${k}` });
 beforeEach(() => {
   h.mode = 'github';
   process.env.QUIRE_API_KEY = 'master';
-  process.env.QUIRE_RESEARCH_API_KEY = RKEY;
+  for (const [name, key] of KEYS) process.env[name] = key;
 });
 afterEach(() => {
   delete process.env.QUIRE_API_KEY;
-  delete process.env.QUIRE_RESEARCH_API_KEY;
+  for (const [name] of KEYS) delete process.env[name];
 });
 
-describe('research key in the proxy', () => {
+describe.each(KEYS)('%s in the proxy', (NAME, RKEY) => {
   it('passes at exactly /research/mcp for GET, POST and DELETE', () => {
     for (const m of ['GET', 'POST', 'DELETE']) expect(passes(m, '/research/mcp', bearer(RKEY))).toBe(true);
   });
@@ -57,8 +61,9 @@ describe('research key in the proxy', () => {
   it('no bearer at /research/mcp is a 401, not a redirect', () => {
     expect(run('POST', '/research/mcp').status).toBe(401);
   });
-  it('an unset research key never passes', () => {
-    delete process.env.QUIRE_RESEARCH_API_KEY;
+  it('once removed, it loses access', () => {
+    delete process.env[NAME];
+    expect(run('POST', '/research/mcp', bearer(RKEY)).status).toBe(401);
     expect(passes('POST', '/research/mcp', { authorization: 'Bearer ' })).toBe(false);
   });
   it('the master key still passes at /mcp (regression)', () => {

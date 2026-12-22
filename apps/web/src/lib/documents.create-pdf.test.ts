@@ -50,7 +50,7 @@ describe('createPdfDocument extraction enqueue', () => {
   });
 
   it('wraps an extractor failure in a PdfReadError that keeps the message and cause', async () => {
-    const cause = new Error('bad xref');
+    const cause = Object.assign(new Error('bad xref'), { name: 'FormatError' });
     extractPdf.mockRejectedValueOnce(cause);
     const err = await createPdfDocument('p1', upload).catch((e) => e);
     expect(err).toBeInstanceOf(PdfReadError);

@@ -11,12 +11,15 @@ import { titleFromFileName } from '@/core/intake/title';
 import { H1_RE, stripTitleHeading } from '@/core/markdown/document';
 import type { Project } from '@/db/schema';
 import { listFolders, type PdfUpload } from '@/lib/documents';
+import type { ErrorContext } from '@/lib/error-log';
 import { sha256 } from '@/lib/files';
 import { intakeDeps } from '@/lib/intake';
 import { PdfReadError } from '@/lib/pdf-read-error';
 import { projectBase } from '@/lib/projects';
+import { UserFacingError } from '@/lib/user-error';
 import { resolveInScope } from './resolve';
-import { FetchRefused, fetchPublicPdf, hasPdfMagic } from './safe-fetch';
+import { InternalToolError, isClientMessage, reportInternal } from './safe-errors';
+import { fetchPublicPdf, hasPdfMagic } from './safe-fetch';
 import { allowsProject, COURSE_SCOPE, type McpScope, mcpWriteEnabled } from './scope';
 
 // Re-exported for existing importers (drive/import.ts).
@@ -46,23 +49,20 @@ export const mb = (n: number) => `${Math.round(n / (1024 * 1024))} MB`;
 const MAX_TITLE = 200;
 
 /** A failure whose message is written for the user/model. Anything else is an internal error: log it, show a generic text. */
-export class UploadError extends Error {}
+export class UploadError extends UserFacingError {}
 
-const GENERIC_UPLOAD_FAILURE =
-  'The upload failed on the server. Try again; if it keeps failing, the server log has the details.';
+const GENERIC_UPLOAD_FAILURE = 'The upload failed on the server. Try again in a minute.';
 
 /**
- * Runs an MCP upload tool body. Only `UploadError` and `FetchRefused` messages are written for the model and pass
- * through; anything else (a database or filesystem error, a refused internal connection) is logged in full and
- * replaced by a generic message.
+ * Runs an MCP upload tool body. Messages written for the user pass through; anything else (a database or filesystem
+ * error, a refused internal connection) gets a generic message. safe-errors.ts logs the original.
  */
-export async function userFacing<T>(tool: string, work: () => T | Promise<T>): Promise<T> {
+export async function userFacing<T>(work: () => T | Promise<T>): Promise<T> {
   try {
     return await work();
   } catch (err) {
-    if (err instanceof UploadError || err instanceof FetchRefused) throw err;
-    console.error(`[mcp ${tool}] failed:`, err);
-    throw new Error(GENERIC_UPLOAD_FAILURE);
+    if (err instanceof UserFacingError || err instanceof InternalToolError) throw err;
+    throw new InternalToolError(GENERIC_UPLOAD_FAILURE, { cause: err });
   }
 }
 
@@ -172,15 +172,25 @@ export function once(key: string, work: () => Promise<UploadResult>): Promise<Up
   return p;
 }
 
-/** Resolves with the result, or null when `ms` pass first (the work keeps running; failures are logged). */
-export async function raceDeadline(work: Promise<UploadResult>, ms: number): Promise<UploadResult | null> {
+/**
+ * Resolves with the result, or null when `ms` pass first. The work then keeps running, and an internal failure is
+ * logged with `ctx`: nobody is waiting for its error any more.
+ */
+export async function raceDeadline(
+  work: Promise<UploadResult>,
+  ms: number,
+  ctx: ErrorContext,
+): Promise<UploadResult | null> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<null>((resolve) => {
     timer = setTimeout(() => resolve(null), ms);
   });
   try {
     const first = await Promise.race([work, late]);
-    if (first === null) work.catch((err) => console.error('[mcp upload] background finish failed:', err));
+    if (first === null)
+      work.catch((err) => {
+        if (!isClientMessage(err)) reportInternal(err, ctx);
+      });
     return first;
   } finally {
     clearTimeout(timer);
@@ -547,6 +557,10 @@ export async function uploadPdfFromUrl(
   const work = ingestPdf(project, { data, fileName, title, folder, sourceUrl: args.url.trim() }, scope);
   // Fetch + ingest must answer inside the client's 60 s: give ingest what is left of ~50 s (at least 5 s).
   const budget = Math.min(uploadLimits().deadlineMs, Math.max(5_000, 50_000 - (Date.now() - started)));
-  const result = await raceDeadline(work, budget);
+  const result = await raceDeadline(work, budget, {
+    where: `mcp ${scope.kind}`,
+    tool: 'upload_pdf (after its deadline)',
+    args,
+  });
   return result ?? processingResult(project, 'documents', title ?? fileName, folder, data.byteLength, scope);
 }

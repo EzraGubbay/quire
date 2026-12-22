@@ -135,7 +135,8 @@ npx @modelcontextprotocol/inspector
   are additive, deduped and visible in the UI. `replace_note` can overwrite a note: keep it on *Needs approval* in the
   client.
 - `MCP_UPLOAD_MAX_MARKDOWN_BYTES` — max UTF-8 size of `upload_markdown` text (default `524288`).
-- `MCP_UPLOAD_LINK_TTL_MS` (default `600000`), `MCP_UPLOAD_LINK_MAX_OPEN` (`50`),
+- `MCP_UPLOAD_LINK_TTL_MS` (default `600000`), `MCP_UPLOAD_LINK_MAX_OPEN` (`50`; unused links open at one time, shared
+  by all keys),
   `MCP_UPLOAD_LINK_MAX_PDF_BYTES` (`99614720` = 95 MB: Cloudflare's edge limit is 100 MB per request),
   `MCP_UPLOAD_LINK_MAX_MD_BYTES` (`2097152`), `MCP_UPLOAD_LINK_DEADLINE_MS` (`90000`, kept under Cloudflare's
   100 s origin timeout), `MCP_UPLOAD_DEADLINE_MS` (`40000`). All are passed through by `infra/compose.yml`.
@@ -242,6 +243,29 @@ to a private address fails. The response must be a 200 with `%PDF-` content, is 
 `MCP_UPLOAD_MAX_URL_BYTES` (aborted mid-stream) and the whole fetch has a 25 s budget. Errors never echo
 resolved addresses.
 - `MCP_UPLOAD_MAX_URL_BYTES` — max size of a fetched PDF (default `52428800`).
+
+## When a tool fails
+
+A client sees either a message written for it ("No course found for ...") or, for an internal error such as a database
+failure, a plain sentence with an 8-character code. It never sees the error itself. A malformed id reads like a missing
+one.
+
+The full error is in `/data/logs/errors.jsonl` in the `app` container, on its own volume, so it survives deploys. Each
+line is one JSON object: time, code (`ref`), server, tool, arguments, and the error with its SQL, parameters, database
+code, stack and causes. Long values are shortened and credentials removed. It can still hold note text and file names,
+so do not paste it anywhere public.
+
+An upload that fails after its call was answered with `processing` is logged too, with the call's arguments. For an
+upload link, `get_upload_status` then gives the code. On the Pi:
+
+```sh
+docker exec quire-app-1 grep -h <code> /data/logs/errors.jsonl /data/logs/errors.jsonl.1   # one error
+docker exec quire-app-1 tail -n 5 /data/logs/errors.jsonl                                   # the latest
+```
+
+It rotates at 5 MB and keeps three older files. The container's console only gets the code, tool and error type, because
+a failed deploy prints the console in a public log. The backup job does not copy this volume. Without `LOG_DIR` (local
+development) the full error goes to the console.
 
 ## Research MCP server
 

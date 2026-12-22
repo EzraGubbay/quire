@@ -7,6 +7,7 @@ import { allowsProject, type McpScope, resolveProjectIn } from '@/lib/mcp/scope'
 import { listNotes } from '@/lib/notes';
 import { listProjects } from '@/lib/projects';
 import { listSources } from '@/lib/sources';
+import { UserFacingError } from '@/lib/user-error';
 
 const snippet = (s: string | null | undefined, n = 300) => (s ?? '').slice(0, n);
 
@@ -46,7 +47,9 @@ export interface ResearchDocument {
 export async function requireResearchProject(ref: string, scope: McpScope) {
   const project = await resolveProjectIn(scope, ref);
   if (!project) {
-    throw new Error(`No research project found for "${ref}". Call list_projects for the valid slugs.`);
+    throw new UserFacingError(
+      `No research project found for "${ref}". Call list_projects for the valid slugs.`,
+    );
   }
   return project;
 }

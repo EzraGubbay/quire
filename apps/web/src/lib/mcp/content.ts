@@ -25,6 +25,7 @@ import { getDocument, getDocumentPages } from '@/lib/documents';
 import { filePath, readStoredFile } from '@/lib/files';
 import { openPdfAnalyzer } from '@/lib/pdf';
 import { MCP_IMAGE_CACHE, renderPages } from '@/lib/slides';
+import { UserFacingError } from '@/lib/user-error';
 import { resolveInScope } from './resolve';
 import { COURSE_SCOPE, type McpScope } from './scope';
 
@@ -175,9 +176,9 @@ export interface LoadedDoc {
 
 export async function loadDoc(course: string, fileId: string, scope: McpScope): Promise<LoadedDoc> {
   const project = await resolveInScope(scope, course);
-  if (!project) throw new Error(`No ${scope.noun} found for "${course}"`);
+  if (!project) throw new UserFacingError(`No ${scope.noun} found for "${course}"`);
   const doc = await getDocument(project.id, fileId);
-  if (!doc) throw new Error(`No file "${fileId}" in ${scope.noun} "${project.slug}"`);
+  if (!doc) throw new UserFacingError(`No file "${fileId}" in ${scope.noun} "${project.slug}"`);
   return { doc, courseName: project.name, slug: project.slug };
 }
 

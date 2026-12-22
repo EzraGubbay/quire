@@ -16,6 +16,7 @@ import { registerDriveTools } from './drive/tools';
 import { folderArg, registerFolderTools } from './folder-tools';
 import { registerNoteTools } from './note-tools';
 import { registerQuickTestTools } from './quick-test-tools';
+import { safely, withSafeErrors } from './safe-errors';
 import { COURSE_SCOPE, mcpWriteEnabled } from './scope';
 import { fileToolResult, imagesToolResult, readFileResource, text, textToolResult } from './tool-results';
 import {
@@ -55,7 +56,7 @@ function registerWriteTools(server: McpServer): void {
       folder: folderArg('in that section'),
     },
     { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-    async (args) => text(await userFacing('upload_markdown', () => uploadMarkdown(args, COURSE_SCOPE))),
+    async (args) => text(await userFacing(() => uploadMarkdown(args, COURSE_SCOPE))),
   );
 
   server.tool(
@@ -72,7 +73,7 @@ function registerWriteTools(server: McpServer): void {
       folder: folderArg('in Documents'),
     },
     { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
-    async (args) => text(await userFacing('upload_pdf', () => uploadPdfFromUrl(args, COURSE_SCOPE))),
+    async (args) => text(await userFacing(() => uploadPdfFromUrl(args, COURSE_SCOPE))),
   );
 
   server.tool(
@@ -92,8 +93,7 @@ function registerWriteTools(server: McpServer): void {
       folder: folderArg('in that section'),
     },
     { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
-    async (args) =>
-      text(await userFacing('create_upload_link', () => createUploadLinkTool(args, COURSE_SCOPE))),
+    async (args) => text(await userFacing(() => createUploadLinkTool(args, COURSE_SCOPE))),
   );
 
   server.tool(
@@ -102,8 +102,7 @@ function registerWriteTools(server: McpServer): void {
       'or expired, with the new file or note id once done.',
     { uploadId: z.string().describe('the uploadId returned by create_upload_link') },
     READ_ONLY,
-    async ({ uploadId }) =>
-      text(await userFacing('get_upload_status', () => uploadStatusTool({ uploadId }, COURSE_SCOPE))),
+    async ({ uploadId }) => text(await userFacing(() => uploadStatusTool({ uploadId }, COURSE_SCOPE))),
   );
 
   registerQuickTestTools(server);
@@ -113,7 +112,10 @@ function registerWriteTools(server: McpServer): void {
   if (drive.enabled) registerDriveTools(server, drive);
 }
 
-export function registerQuireMcp(server: McpServer): void {
+const WHERE = 'mcp course';
+
+export function registerQuireMcp(rawServer: McpServer): void {
+  const server = withSafeErrors(rawServer, WHERE);
   server.tool(
     'list_courses',
     "List all Quire courses. Each has a stable slug (use it as the course id elsewhere), name, code, semester, file count, learnedThrough ({lecture, recitation}: the last lecture and recitation the student has learned, null when unset) and quickTests ({classifyFormat, gradingMode}: the course's exam format for classify questions, and whether quick tests are graded in Quire or in chat).",
@@ -183,7 +185,7 @@ export function registerQuireMcp(server: McpServer): void {
   server.resource(
     'course-file',
     new ResourceTemplate('quire://course/{slug}/file/{docId}', {
-      list: async () => ({ resources: await listAllFileResources() }),
+      list: safely(WHERE, 'resources/list', async () => ({ resources: await listAllFileResources() })),
     }),
     async (uri, variables) =>
       readFileResource(

@@ -110,4 +110,16 @@ describe('Drive tool registration', () => {
     expect(r.isError).toBe(true);
     expect(r.content).toHaveLength(1);
   });
+
+  it('tells the model what a usable fileId looks like when it sends a malformed one', async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    process.env.DRIVE_SERVICE_ACCOUNT_JSON_BASE64 = cred;
+    process.env.QUIRE_DRIVE_INBOX_FOLDER_ID = INBOX;
+    const r = await (await connect()).callTool({
+      name: 'import_from_drive',
+      arguments: { fileId: 'not a file id', course: 'c', section: 'documents' },
+    });
+    expect(r.isError).toBe(true);
+    expect((r.content as { text: string }[])[0]?.text).toMatch(/^fileId must be a Google Drive file id/);
+  });
 });

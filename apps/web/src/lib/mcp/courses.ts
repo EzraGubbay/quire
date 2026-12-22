@@ -15,6 +15,7 @@ import { lemidaFilesByProject } from '@/lib/lemida/files';
 import { listProjects, projectMeta } from '@/lib/projects';
 import { listSessions } from '@/lib/sessions';
 import { UserFacingError } from '@/lib/user-error';
+import { StoredFileError } from './safe-errors';
 import { COURSE_SCOPE, type McpScope, resolveProjectIn } from './scope';
 
 export type FileFormat = 'pdf' | 'original' | 'markdown';
@@ -115,7 +116,7 @@ export async function listCourseFiles(
   course: string,
 ): Promise<{ course: { slug: string; name: string }; files: CourseFile[] }> {
   const project = await resolveCourse(course);
-  if (!project) throw new Error(`No course found for "${course}"`);
+  if (!project) throw new UserFacingError(`No course found for "${course}"`);
   const files = (await loadCatalog(project)).map(toMcpCourseFile);
   return { course: { slug: project.slug, name: project.name }, files };
 }
@@ -146,10 +147,13 @@ const OFFICE_MIME: Record<string, string> = {
 
 const extOf = (p: string): string => /\.([a-z0-9]+)$/i.exec(p)?.[1]?.toLowerCase() ?? '';
 
-/** Size of a stored file, or a clean error that never leaks the absolute server path to the client. */
+/** The cause names the server path, so it is only ever logged. */
+const cannotOpen = (cause: unknown) => new StoredFileError('File is missing on disk.', { cause });
+
 async function sizeOnDisk(rel: string): Promise<number> {
-  const info = await stat(filePath(rel)).catch(() => null);
-  if (!info) throw new UserFacingError('File is missing on disk.');
+  const info = await stat(filePath(rel)).catch((err) => {
+    throw cannotOpen(err);
+  });
   return info.size;
 }
 
@@ -219,6 +223,6 @@ export async function resolveFile(
 }
 
 export const readFileBytes = (rel: string): Promise<Buffer> =>
-  readStoredFile(rel).catch(() => {
-    throw new Error('File is missing on disk.');
+  readStoredFile(rel).catch((err) => {
+    throw cannotOpen(err);
   });

@@ -1,6 +1,7 @@
 // Minimal Google Drive v3 REST client (plain fetch). Only www.googleapis.com is ever called, always with a
 // fixed base and an encoded file id: no SSRF surface. Reads only (the service account is a Viewer). Logs and
 // errors carry nothing from Drive response bodies.
+import { UserFacingError } from '@/lib/user-error';
 import type { EnabledDriveConfig } from './config';
 import { DRIVE_ID_RE } from './config';
 import { DriveError, networkError, serviceTokenSource, type TokenSource } from './google-auth';
@@ -40,7 +41,7 @@ export function parseDriveFileId(input: string): string {
     const id = m?.[1] ?? url.searchParams.get('id');
     if (id && DRIVE_ID_RE.test(id)) return id;
   }
-  throw new Error(
+  throw new UserFacingError(
     'fileId must be a Google Drive file id or a drive.google.com / docs.google.com link to the file.',
   );
 }

@@ -3,6 +3,7 @@
 // unguarded downloadPdf. With no fetchable PDF it records a metadata-only paper, as the UI does.
 import { createPaperStub } from '@/lib/documents';
 import { parseReference, resolveReference } from '@/lib/ingest';
+import { InternalToolError } from '@/lib/mcp/safe-errors';
 import { FetchRefused, fetchPublicPdf } from '@/lib/mcp/safe-fetch';
 import type { McpScope } from '@/lib/mcp/scope';
 import {
@@ -18,6 +19,7 @@ import {
 } from '@/lib/mcp/upload';
 import { findPaperByRef } from '@/lib/mcp/upload-store';
 import { projectBase } from '@/lib/projects';
+import { RefLookupError } from '@/lib/ref-lookup-error';
 
 const PUBLIC_BASE = () =>
   (process.env.QUIRE_PUBLIC_URL ?? 'https://quire.ezragubbay.com').replace(/\/+$/, '');
@@ -47,7 +49,11 @@ export async function addPaper(
   try {
     meta = await resolveReference(ref);
   } catch (err) {
-    throw new UploadError(`Could not look that paper up: ${(err as Error).message}`);
+    // Only RefLookupError's text is written for the user; a network error names hosts and addresses.
+    if (err instanceof RefLookupError) throw new UploadError(`Could not look that paper up: ${err.message}`);
+    throw new InternalToolError('Could not look that paper up right now. Try again in a minute.', {
+      cause: err,
+    });
   }
   const arxivId = ref.kind === 'arxiv' ? baseArxiv(ref.id) : meta.arxivId ? baseArxiv(meta.arxivId) : null;
   const doi = ref.kind === 'doi' ? ref.doi : (meta.doi ?? null);
@@ -105,7 +111,11 @@ async function run(
         scope,
       );
       const budget = Math.min(uploadLimits().deadlineMs, Math.max(5_000, 50_000 - (Date.now() - started)));
-      const result = await raceDeadline(work, budget);
+      const result = await raceDeadline(work, budget, {
+        where: `mcp ${scope.kind}`,
+        tool: 'add_paper (after its deadline)',
+        args: { project: project.slug, arxivId, doi, folder: folder.name },
+      });
       return (
         result ?? {
           status: 'processing',

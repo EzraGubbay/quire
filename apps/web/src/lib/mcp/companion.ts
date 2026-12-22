@@ -21,10 +21,12 @@ import {
   putCompanion,
 } from '@/lib/session-companions';
 import { listSessions, SESSION_LABEL } from '@/lib/sessions';
+import { UserFacingError } from '@/lib/user-error';
 import { resolveCourse } from './courses';
+import { InternalToolError } from './safe-errors';
 
 /** A refusal with text meant for the assistant that called the tool. */
-export class CompanionToolError extends Error {}
+export class CompanionToolError extends UserFacingError {}
 
 const GENERIC = 'The session companion tool failed on the server.';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -121,7 +123,7 @@ function body(project: Project, session: Session, row: SessionCompanion | undefi
 
 const where = (s: Session): string => `the ${SESSION_LABEL[s.kind].one} ${s.number} page in Quire`;
 
-/** Runs a tool body: refusals pass through, anything else is logged by name only and replaced by a generic text. */
+/** Runs a tool body: refusals pass through, anything else gets this tool's generic text (safe-errors.ts logs it). */
 async function run<T>(fn: () => Promise<T>): Promise<T> {
   try {
     return await fn();
@@ -131,8 +133,7 @@ async function run<T>(fn: () => Promise<T>): Promise<T> {
       // The shared schema's text already names the field; do not repeat it.
       throw new CompanionToolError(err.message.replace(/^recordingUrl: (?=recordingUrl must)/, ''));
     }
-    console.error('[mcp companion]', err instanceof Error ? err.name : 'unknown');
-    throw new CompanionToolError(GENERIC);
+    throw new InternalToolError(GENERIC, { cause: err });
   }
 }
 

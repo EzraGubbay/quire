@@ -5,6 +5,8 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { CLASSIFY_CHOICES, CLASSIFY_FORMATS, QUESTION_TYPES, VERDICTS } from '@quire/shared';
 import { z } from 'zod';
+import { UserFacingError } from '@/lib/user-error';
+import { InternalToolError } from './safe-errors';
 import { text } from './tool-results';
 
 const course = z.string().describe('course slug or id, from list_courses');
@@ -108,7 +110,7 @@ const WRITE = {
   openWorldHint: false,
 } as const;
 
-/** Passes user-facing errors through; anything else is logged without content and hidden from the client. */
+/** Passes user-facing errors through; anything else gets a generic text (safe-errors.ts logs it). */
 async function run(work: () => Promise<unknown>): Promise<{ content: { type: 'text'; text: string }[] }> {
   try {
     return text(await work()) as { content: { type: 'text'; text: string }[] };
@@ -117,14 +119,14 @@ async function run(work: () => Promise<unknown>): Promise<{ content: { type: 'te
       import('./quick-tests'),
       import('@/lib/test-submissions'),
     ]);
-    if (err instanceof QuickTestToolError || err instanceof SubmissionError) throw err;
+    if (err instanceof QuickTestToolError) throw err;
+    if (err instanceof SubmissionError) throw new UserFacingError(err.message);
     if (err instanceof z.ZodError) {
-      throw new Error(
+      throw new UserFacingError(
         `Invalid input: ${err.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')}`,
       );
     }
-    console.error('[mcp tests]', (err as Error)?.name ?? 'error');
-    throw new Error('The test tool failed on the server.');
+    throw new InternalToolError('The test tool failed on the server.', { cause: err });
   }
 }
 

@@ -10,11 +10,12 @@ import type { Note, Project } from '@/db/schema';
 import { indexOwner } from '@/lib/ai/index';
 import { listFolders } from '@/lib/documents';
 import { getNote, listNotes, syncLinks } from '@/lib/notes';
+import { UserFacingError } from '@/lib/user-error';
 import { type McpScope, resolveProjectIn } from './scope';
 import { kb, mcpEffects, normalizeMd, noteUrl, uploadLimits } from './upload';
 
 /** A failure whose message is written for the model. Anything else is an internal error: log it, show a generic text. */
-export class NoteToolError extends Error {}
+export class NoteToolError extends UserFacingError {}
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

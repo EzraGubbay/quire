@@ -10,7 +10,9 @@ import { ConvertUnavailable, officeToPdf } from './convert';
 import { DocumentNotFoundError } from './document-not-found-error';
 import { filePath, removeStoredFile, sha256, storeFile, storeSpooledFile } from './files';
 import { extractPdf } from './pdf';
-import { PdfReadError } from './pdf-read-error';
+import { pdfReadError } from './pdf-read-error';
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export async function listFolders(projectId: string, scope: FolderScope = 'documents'): Promise<Folder[]> {
   return db
@@ -39,6 +41,8 @@ export async function listDocuments(projectId: string): Promise<Document[]> {
 }
 
 export async function getDocument(projectId: string, id: string): Promise<Document | undefined> {
+  // A malformed id would reach the uuid column and come back as a database error.
+  if (!UUID_RE.test(id)) return undefined;
   const rows = await db
     .select()
     .from(documents)
@@ -111,7 +115,7 @@ export async function createPdfDocument(projectId: string, upload: PdfUpload): P
   try {
     extracted = await extractPdf(upload.data);
   } catch (err) {
-    throw new PdfReadError((err as Error).message, { cause: err });
+    throw pdfReadError(err, { projectId, fileName: upload.fileName });
   }
   const title = documentTitle({
     explicit: upload.meta?.title,
@@ -268,7 +272,7 @@ export async function attachPdf(projectId: string, id: string, data: Uint8Array)
   try {
     extracted = await extractPdf(data);
   } catch (err) {
-    throw new PdfReadError((err as Error).message, { cause: err });
+    throw pdfReadError(err, { projectId, documentId: id });
   }
   const rel = await storeFile(projectId, id, 'pdf', data);
   await db.delete(documentPages).where(eq(documentPages.documentId, id));
