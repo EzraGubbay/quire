@@ -111,7 +111,11 @@ async function run(
         scope,
       );
       const budget = Math.min(uploadLimits().deadlineMs, Math.max(5_000, 50_000 - (Date.now() - started)));
-      const result = await raceDeadline(work, budget);
+      const result = await raceDeadline(work, budget, {
+        where: `mcp ${scope.kind}`,
+        tool: 'add_paper (after its deadline)',
+        args: { project: project.slug, arxivId, doi, folder: folder.name },
+      });
       return (
         result ?? {
           status: 'processing',

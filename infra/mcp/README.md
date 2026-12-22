@@ -253,7 +253,10 @@ one.
 The full error is in `/data/logs/errors.jsonl` in the `app` container, on its own volume, so it survives deploys. Each
 line is one JSON object: time, code (`ref`), server, tool, arguments, and the error with its SQL, parameters, database
 code, stack and causes. Long values are shortened and credentials removed. It can still hold note text and file names,
-so do not paste it anywhere public. On the Pi:
+so do not paste it anywhere public.
+
+An upload that fails after its call was answered with `processing` is logged too, with the call's arguments. For an
+upload link, `get_upload_status` then gives the code. On the Pi:
 
 ```sh
 docker exec quire-app-1 grep -h <code> /data/logs/errors.jsonl /data/logs/errors.jsonl.1   # one error

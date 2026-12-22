@@ -9,7 +9,7 @@ import path from 'node:path';
 import { inArray, sql } from 'drizzle-orm';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { db, getSql } from '@/db/client';
-import { projects } from '@/db/schema';
+import { documents as documents_, projects } from '@/db/schema';
 import * as documents from '@/lib/documents';
 import { registerQuireResearchMcp } from '@/lib/mcp-research/server';
 import { createCourse, createProject } from '@/lib/projects';
@@ -71,6 +71,21 @@ describe.skipIf(!run)('MCP errors (integration)', () => {
     const e = (await client.readResource({ uri }).catch((x: Error) => x)) as Error;
     expect(e.message).toContain('No file');
     expect(e.message).not.toMatch(LEAK);
+  });
+
+  it('a stored file that is gone from the disk is logged, and the client gets a code', async () => {
+    const p = await createProject({ name: `Errors ${randomUUID().slice(0, 8)}`, description: '' });
+    created.push(p.id);
+    const row = { projectId: p.id, kind: 'pdf', title: 'Gone', filePath: `${p.id}/gone.pdf` } as const;
+    const [doc] = await db.insert(documents_).values(row).returning();
+    const client = await connectMcp(registerQuireResearchMcp);
+    const args = { project: p.slug, fileId: doc?.id, format: 'pdf' };
+    const r = await client.callTool({ name: 'get_file', arguments: args });
+    const text = (r.content as { text: string }[])[0]?.text ?? '';
+    expect(text).toMatch(/^File is missing on disk\. .*code: [0-9a-f]{8}$/);
+    const entry = JSON.parse(readFileSync(path.join(dir, 'errors.jsonl'), 'utf8'));
+    expect(entry).toMatchObject({ tool: 'get_file', args, error: { code: 'ENOENT' } });
+    expect(entry.error.path).toContain('gone.pdf');
   });
 
   it('a real database failure shows a reference that finds the full entry in the log', async () => {

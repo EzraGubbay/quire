@@ -299,7 +299,11 @@ export async function importFromDrive(
     };
   }
 
-  const first = await raceDeadline(work, deadlineMs);
+  const first = await raceDeadline(work, deadlineMs, {
+    where: 'mcp course',
+    tool: 'import_from_drive (after its deadline)',
+    args,
+  });
   if (first) return first as DriveImportResult;
   return {
     status: 'processing',

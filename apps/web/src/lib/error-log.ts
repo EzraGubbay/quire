@@ -53,14 +53,24 @@ const SECRETS: [RegExp, string][] = [
   [/\bya29\.[\w.-]+/g, '[removed]'],
   [/\beyJ[\w-]+\.[\w-]+\.[\w-]+/g, '[removed]'],
   [/(upload-links\/)[\w-]{43}/g, '$1[removed]'],
-  [/(:\/\/[^\s:/"@]+:)[^\s@"\\]+@/g, '$1[removed]@'],
-  [/([?&](?:[\w-]*token|sig|signature|key|x-amz-[\w-]+)=)[^&\s"\\]+/gi, '$1[removed]'],
+  // The whole user part of a URL: a token can stand there alone, and a password can contain "@" or "/".
+  [/(:\/\/)(?:[^\s"\\/@:]*:[^\s"\\]*|[^\s"\\/]+)@/g, '$1[removed]@'],
+  [
+    /([?&#](?:[\w.-]*(?:token|secret|password|passwd|pwd|auth|credential|signature|sig|key)|x-amz-[\w-]+)=)[^&\s"\\]+/gi,
+    '$1[removed]',
+  ],
 ];
+const REMOVED = '[removed]';
+/** The patterns only ever see this much of a value: their cost grows with the square of its length. */
+const MAX_SCAN = 4 * MAX_TEXT;
 
 function clean(value: string): string {
-  // Shorten last: a secret cut in half would no longer match.
-  const s = SECRETS.reduce((t, [re, to]) => t.replace(re, to), value);
-  return s.length > MAX_TEXT ? `${s.slice(0, MAX_TEXT)}… [${s.length - MAX_TEXT} more characters]` : s;
+  // Shorten to the final length last: a secret cut in half would no longer match.
+  const s = SECRETS.reduce((t, [re, to]) => t.replace(re, to), value.slice(0, MAX_SCAN));
+  if (value.length <= MAX_SCAN && s.length <= MAX_TEXT) return s;
+  // When so much was removed that the cut at MAX_SCAN shows, half a secret may follow the last removed one.
+  const end = s.length > MAX_TEXT ? MAX_TEXT : s.lastIndexOf(REMOVED) + REMOVED.length;
+  return `${s.slice(0, end)}… [shortened from ${value.length} characters]`;
 }
 
 function plain(value: unknown, depth = 0): unknown {

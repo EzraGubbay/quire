@@ -442,20 +442,34 @@ describe('ingestPdf', () => {
   });
 });
 
+const RACE = { where: 'mcp course', tool: 'upload_pdf', args: { course: 'algo' } };
 describe('raceDeadline', () => {
   it('returns null when late, finishes in the background, and does not leak rejections', async () => {
     const err = vi.spyOn(console, 'error').mockImplementation(() => {});
     const unhandled = vi.fn();
     process.on('unhandledRejection', unhandled);
     const late = new Promise<never>((_, rej) => setTimeout(() => rej(new Error('late')), 40));
-    expect(await raceDeadline(late, 10)).toBeNull();
+    expect(await raceDeadline(late, 10, RACE)).toBeNull();
     await vi.waitFor(() => expect(err).toHaveBeenCalled());
     await new Promise((r) => setTimeout(r, 10));
     process.off('unhandledRejection', unhandled);
     expect(unhandled).not.toHaveBeenCalled();
     err.mockRestore();
     const ok = { status: 'created' } as never;
-    expect(await raceDeadline(Promise.resolve(ok), 1000)).toBe(ok);
+    expect(await raceDeadline(Promise.resolve(ok), 1000, RACE)).toBe(ok);
+  });
+
+  it('logs what a late internal failure was working on, and not a message meant for the user', async () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const failLate = (e: Error) =>
+      raceDeadline(new Promise<never>((_, rej) => setTimeout(() => rej(e), 20)), 5, RACE);
+    await failLate(new UploadError('A note titled "x" already exists'));
+    const cause = new Error('disk full');
+    await failLate(new InternalToolError('own text', { cause }));
+    await vi.waitFor(() => expect(err).toHaveBeenCalled());
+    expect(err).toHaveBeenCalledTimes(1);
+    expect(err.mock.calls[0]).toEqual([expect.stringContaining('mcp course upload_pdf'), cause]);
+    err.mockRestore();
   });
 });
 

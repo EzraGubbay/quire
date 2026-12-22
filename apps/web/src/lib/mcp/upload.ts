@@ -11,14 +11,14 @@ import { titleFromFileName } from '@/core/intake/title';
 import { H1_RE, stripTitleHeading } from '@/core/markdown/document';
 import type { Project } from '@/db/schema';
 import { listFolders, type PdfUpload } from '@/lib/documents';
-import { reportError } from '@/lib/error-log';
+import type { ErrorContext } from '@/lib/error-log';
 import { sha256 } from '@/lib/files';
 import { intakeDeps } from '@/lib/intake';
 import { PdfReadError } from '@/lib/pdf-read-error';
 import { projectBase } from '@/lib/projects';
 import { UserFacingError } from '@/lib/user-error';
 import { resolveInScope } from './resolve';
-import { InternalToolError } from './safe-errors';
+import { InternalToolError, reportInternal } from './safe-errors';
 import { fetchPublicPdf, hasPdfMagic } from './safe-fetch';
 import { allowsProject, COURSE_SCOPE, type McpScope, mcpWriteEnabled } from './scope';
 
@@ -172,8 +172,15 @@ export function once(key: string, work: () => Promise<UploadResult>): Promise<Up
   return p;
 }
 
-/** Resolves with the result, or null when `ms` pass first (the work keeps running; failures are logged). */
-export async function raceDeadline(work: Promise<UploadResult>, ms: number): Promise<UploadResult | null> {
+/**
+ * Resolves with the result, or null when `ms` pass first. The work then keeps running, and an internal failure is
+ * logged with `ctx`: nobody is waiting for its error any more.
+ */
+export async function raceDeadline(
+  work: Promise<UploadResult>,
+  ms: number,
+  ctx: ErrorContext,
+): Promise<UploadResult | null> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<null>((resolve) => {
     timer = setTimeout(() => resolve(null), ms);
@@ -181,7 +188,9 @@ export async function raceDeadline(work: Promise<UploadResult>, ms: number): Pro
   try {
     const first = await Promise.race([work, late]);
     if (first === null)
-      work.catch((err) => reportError(err, { where: 'mcp', tool: 'upload finishing in the background' }));
+      work.catch((err) => {
+        if (!(err instanceof UserFacingError)) reportInternal(err, ctx);
+      });
     return first;
   } finally {
     clearTimeout(timer);
@@ -548,6 +557,10 @@ export async function uploadPdfFromUrl(
   const work = ingestPdf(project, { data, fileName, title, folder, sourceUrl: args.url.trim() }, scope);
   // Fetch + ingest must answer inside the client's 60 s: give ingest what is left of ~50 s (at least 5 s).
   const budget = Math.min(uploadLimits().deadlineMs, Math.max(5_000, 50_000 - (Date.now() - started)));
-  const result = await raceDeadline(work, budget);
+  const result = await raceDeadline(work, budget, {
+    where: `mcp ${scope.kind}`,
+    tool: 'upload_pdf (after its deadline)',
+    args,
+  });
   return result ?? processingResult(project, 'documents', title ?? fileName, folder, data.byteLength, scope);
 }

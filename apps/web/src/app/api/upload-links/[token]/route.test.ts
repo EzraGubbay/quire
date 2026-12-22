@@ -244,6 +244,32 @@ describe('PUT /api/upload-links/<token>', () => {
     await vi.waitFor(() => expect(links.getStatus(uploadId)?.state).toBe('created'));
   });
 
+  it.each([
+    ['before', '5000', 500],
+    ['after', '10', 202],
+  ])(
+    'gives the status the code of an internal failure %s the deadline, logged once',
+    async (_w, ms, http) => {
+      process.env.MCP_UPLOAD_LINK_DEADLINE_MS = ms;
+      const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const boom = new Error('relation "documents" does not exist');
+      createPdfDocument.mockImplementation(() => new Promise((_, rej) => setTimeout(() => rej(boom), 40)));
+      const { token, uploadId } = mint();
+      const res = await put(token, pdf);
+      expect(res.status).toBe(http);
+      await vi.waitFor(() => expect(links.getStatus(uploadId)?.state).toBe('failed'));
+      const error = links.getStatus(uploadId)?.error ?? '';
+      const ref = /report this code: ([0-9a-f]{8})$/.exec(error)?.[1];
+      expect(ref, error).toBeTruthy();
+      expect(error).not.toContain('relation');
+      if (http === 500) expect((await res.json()).error).toBe(error);
+      await new Promise((r) => setTimeout(r, 10));
+      expect(log).toHaveBeenCalledTimes(1);
+      expect(log.mock.calls[0]?.[0]).toContain(`[error ${ref}] mcp course upload link PUT`);
+      log.mockRestore();
+    },
+  );
+
   it('answers 400 and marks failed when the body stream errors mid-upload', async () => {
     const { token, uploadId } = mint();
     const stream = new ReadableStream<Uint8Array>({

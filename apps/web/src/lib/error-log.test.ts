@@ -84,6 +84,37 @@ describe('reportError', () => {
     expect(entries()[0].args.url).toContain('b=1');
   });
 
+  it.each([
+    'https://h/p?api_key=s3cret&b=1',
+    'https://h/p?apikey=s3cret&b=1',
+    'https://h/p?password=s3cret&b=1',
+    'https://h/p?auth=s3cret&b=1',
+    'https://h/p?X-Goog-Signature=s3cret&b=1',
+    'https://h/p#access_token=s3cret&b=1',
+    'https://s3cret@h/p?b=1',
+    'postgres://quire:s3cret@s3cret/s3cret@db:5432/quire?b=1',
+  ])('removes the credential in %s', (url) => {
+    reportError(new Error(`failed: ${url}`), { ...ctx, args: { url } });
+    const raw = readFileSync(file(), 'utf8');
+    expect(raw).not.toContain('s3cret');
+    expect(entries()[0].args.url).toContain('b=1');
+  });
+
+  it('never leaves half a credential where a long value was cut', () => {
+    const tokens = Array.from(
+      { length: 40 },
+      () => `eyJ${'a'.repeat(300)}.${'b'.repeat(300)}.${'c'.repeat(300)}`,
+    );
+    reportError(new Error('x'), { ...ctx, args: { text: tokens.join(' ') } });
+    expect(readFileSync(file(), 'utf8')).not.toMatch(/a{50}|b{50}|c{50}/);
+  });
+
+  it('stays fast on text made to slow the credential patterns down', () => {
+    const start = performance.now();
+    reportError(new Error('x'), { ...ctx, args: { a: '://a:'.repeat(20_000), b: '-eyJ'.repeat(20_000) } });
+    expect(performance.now() - start).toBeLessThan(500);
+  });
+
   it('shortens long values and survives odd ones', () => {
     const loop: Record<string, unknown> = { big: 1n, list: Array.from({ length: 500 }, (_, i) => i) };
     loop.self = loop;
