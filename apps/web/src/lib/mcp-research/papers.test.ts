@@ -37,7 +37,9 @@ vi.mock('@/lib/mcp/safe-fetch', async (orig) => ({
   fetchPublicPdf,
 }));
 
-const { addPaper } = await import('./papers');
+const { addPaper: addPaperIn } = await import('./papers');
+const { RESEARCH_SCOPE } = await import('@/lib/mcp/scope');
+const addPaper = (args: Parameters<typeof addPaperIn>[0]) => addPaperIn(args, RESEARCH_SCOPE);
 const { FetchRefused } = await import('@/lib/mcp/safe-fetch');
 const { UploadError } = await import('@/lib/mcp/upload');
 

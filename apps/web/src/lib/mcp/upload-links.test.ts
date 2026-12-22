@@ -95,7 +95,13 @@ describe('upload link store', () => {
     // setStatus never creates statuses (only createLink does), so seed real rows to exercise the count cap.
     const { statuses } = __storeForTests();
     for (let i = 0; i < 520; i++) {
-      statuses.set(`u${i}`, { uploadId: `u${i}`, scope: 'course', state: 'created', updatedAt: t + i });
+      statuses.set(`u${i}`, {
+        uploadId: `u${i}`,
+        scope: 'course',
+        projectId: 'p1',
+        state: 'created',
+        updatedAt: t + i,
+      });
     }
     expect(statuses.size).toBeGreaterThan(500);
     getStatus('x');

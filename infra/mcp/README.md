@@ -264,6 +264,12 @@ course server above never serves research projects, and this one never serves co
   `QUIRE_API_KEY` is **rejected** here: one credential per connector. An unset key closes the endpoint (401).
   `AUTH_MODE=none` (local) is open. Provisioning: Keychain -> GitHub Actions secret -> the `deploy.yml` step
   "Sync research MCP key into .env" -> `/srv/quire/.env`. Never commit or paste the key.
+- **Limited key (optional):** `QUIRE_RESEARCH_LIMITED_KEY` (`qk_rl_...`) opens the same endpoint with the same tools,
+  but only for the projects in `QUIRE_RESEARCH_LIMITED_PROJECTS` (comma-separated project ids from `list_projects`).
+  Give it to a client that should not see every research project. Listings leave the other projects out, and naming
+  one answers exactly like a missing project. An empty list means no projects. Both are Actions secrets, written to
+  `.env` by the `deploy.yml` step "Sync limited research MCP key into .env"; to change the key or the list, update the
+  secret and run that workflow by hand.
 - **Write flag:** `MCP_RESEARCH_WRITE_ENABLED=false` hides the write tools and makes research upload links 404.
   Independent of `MCP_WRITE_ENABLED`. Upload links and statuses are bound to the server that minted them.
 - **No Drive inbox:** the Drive inbox exists for clients that cannot run `curl` (claude.ai mobile/voice) and is

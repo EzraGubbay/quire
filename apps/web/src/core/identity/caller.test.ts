@@ -396,6 +396,40 @@ const CASES: Case[] = [
     env: { masterKey: undefined },
     kind: 'needs-session',
   },
+  // limited research key: opens exactly what the research key opens
+  ...(
+    [
+      ['POST', '/research/mcp', 'research-key'],
+      ['PUT', '/research/mcp', 'needs-session'],
+      ['POST', '/research/mcp/', 'needs-session'],
+      ['POST', '/mcp', 'needs-session'],
+      ['POST', '/api/projects/x/runs', 'needs-session'],
+      ['GET', '/', 'needs-session'],
+    ] as const
+  ).map(([method, path, kind]) => ({
+    label: `${method} ${path} limited key`,
+    method,
+    path,
+    headers: B('LK'),
+    env: { limitedResearchKey: 'LK' },
+    kind,
+  })),
+  {
+    label: 'POST /research/mcp limited key [next-action]',
+    method: 'POST',
+    path: '/research/mcp',
+    headers: { ...B('LK'), 'next-action': '0'.repeat(40) },
+    env: { limitedResearchKey: 'LK' },
+    kind: 'needs-session',
+  },
+  {
+    label: 'POST /research/mcp limited key, unset',
+    method: 'POST',
+    path: '/research/mcp',
+    headers: B('LK'),
+    env: { limitedResearchKey: undefined },
+    kind: 'needs-session',
+  },
   // both keys equal
   {
     label: 'POST /research/mcp K, keys equal',

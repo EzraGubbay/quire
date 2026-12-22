@@ -17,7 +17,7 @@ import { PdfReadError } from '@/lib/pdf-read-error';
 import { projectBase } from '@/lib/projects';
 import { resolveInScope } from './resolve';
 import { FetchRefused, fetchPublicPdf, hasPdfMagic } from './safe-fetch';
-import { COURSE_SCOPE, type McpScope, mcpWriteEnabled } from './scope';
+import { allowsProject, COURSE_SCOPE, type McpScope, mcpWriteEnabled } from './scope';
 
 // Re-exported for existing importers (drive/import.ts).
 export { hasPdfMagic };
@@ -514,14 +514,14 @@ export async function createUploadLinkTool(
 export function uploadStatusTool(
   args: { uploadId: string },
   scope: McpScope,
-): Omit<UploadStatus, 'scope'> | string {
+): Omit<UploadStatus, 'scope' | 'projectId'> | string {
   const s = getStatus(args.uploadId.trim(), scope.kind);
-  if (!s) {
+  if (!s || !allowsProject(scope, s.projectId)) {
     return 'Unknown uploadId: the link may be older than 24 h or the server restarted; create a new link with create_upload_link.';
   }
   const iso = (t?: number) => (t === undefined ? undefined : new Date(t).toISOString());
-  // `scope` is internal bookkeeping (it binds the status to its server); never part of the tool's output.
-  const { scope: _scope, ...rest } = s;
+  // `scope` and `projectId` are internal bookkeeping (they bind the status to its server); never part of the output.
+  const { scope: _scope, projectId: _projectId, ...rest } = s;
   return { ...rest, expiresAt: iso(s.expiresAt) as never, updatedAt: iso(s.updatedAt) as never };
 }
 

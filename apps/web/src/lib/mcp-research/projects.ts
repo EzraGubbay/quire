@@ -1,9 +1,9 @@
 // Read-only data assembly for the Quire Research MCP server. Only ever resolves kind='research' projects
-// (RESEARCH_SCOPE), so a course slug or id is "No research project found", exactly like a missing slug.
+// the caller's scope allows, so a course slug or id is "No research project found", exactly like a missing slug.
 import { folderPaths } from '@/core/folders/tree';
 import type { Document } from '@/db/schema';
 import { countDocuments, listDocuments, listFolders } from '@/lib/documents';
-import { RESEARCH_SCOPE, resolveProjectIn } from '@/lib/mcp/scope';
+import { allowsProject, type McpScope, resolveProjectIn } from '@/lib/mcp/scope';
 import { listNotes } from '@/lib/notes';
 import { listProjects } from '@/lib/projects';
 import { listSources } from '@/lib/sources';
@@ -43,16 +43,19 @@ export interface ResearchDocument {
   resourceUri: string;
 }
 
-export async function requireResearchProject(ref: string) {
-  const project = await resolveProjectIn(RESEARCH_SCOPE, ref);
+export async function requireResearchProject(ref: string, scope: McpScope) {
+  const project = await resolveProjectIn(scope, ref);
   if (!project) {
     throw new Error(`No research project found for "${ref}". Call list_projects for the valid slugs.`);
   }
   return project;
 }
 
-export async function listResearchProjects(): Promise<ResearchProjectSummary[]> {
-  const projects = await listProjects({ kind: 'research' });
+const projectsIn = async (scope: McpScope) =>
+  (await listProjects({ kind: 'research' })).filter((p) => allowsProject(scope, p.id));
+
+export async function listResearchProjects(scope: McpScope): Promise<ResearchProjectSummary[]> {
+  const projects = await projectsIn(scope);
   return Promise.all(
     projects.map(async (p) => {
       const [documentCount, notes, sources] = await Promise.all([
@@ -85,8 +88,8 @@ export function paperOf(d: Document): ResearchDocument['paper'] {
   };
 }
 
-export async function listProjectFiles(ref: string) {
-  const project = await requireResearchProject(ref);
+export async function listProjectFiles(ref: string, scope: McpScope) {
+  const project = await requireResearchProject(ref, scope);
   const [docs, docFolders, notes, noteFolders, sources] = await Promise.all([
     listDocuments(project.id),
     listFolders(project.id, 'documents'),
@@ -112,7 +115,7 @@ export async function listProjectFiles(ref: string) {
         readingStatus: d.readingStatus,
         tags: d.tags ?? [],
         paper: paperOf(d),
-        resourceUri: `${RESEARCH_SCOPE.uriPrefix}/${project.slug}/file/${d.id}`,
+        resourceUri: `${scope.uriPrefix}/${project.slug}/file/${d.id}`,
       }),
     ),
     notes: notes.map((n) => ({
@@ -132,11 +135,11 @@ export async function listProjectFiles(ref: string) {
   };
 }
 
-export async function listAllResearchFileResources(): Promise<
-  { uri: string; name: string; mimeType: string; description: string }[]
-> {
-  const projects = await listProjects({ kind: 'research' });
-  const per = await Promise.all(projects.map((p) => listProjectFiles(p.slug)));
+export async function listAllResearchFileResources(
+  scope: McpScope,
+): Promise<{ uri: string; name: string; mimeType: string; description: string }[]> {
+  const projects = await projectsIn(scope);
+  const per = await Promise.all(projects.map((p) => listProjectFiles(p.slug, scope)));
   return per.flatMap(({ project, documents }) =>
     documents.map((f) => ({
       uri: f.resourceUri,

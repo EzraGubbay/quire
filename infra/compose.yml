@@ -40,6 +40,9 @@ services:
       QUIRE_TRUSTED_PROXY: ${QUIRE_TRUSTED_PROXY:-cloudflare}
       # Research MCP connector key (/research/mcp only). Managed by deploy.yml from the QUIRE_RESEARCH_API_KEY secret.
       QUIRE_RESEARCH_API_KEY: ${QUIRE_RESEARCH_API_KEY:-}
+      # A second key for the same endpoint that reaches only the listed research projects (comma-separated ids).
+      QUIRE_RESEARCH_LIMITED_KEY: ${QUIRE_RESEARCH_LIMITED_KEY:-}
+      QUIRE_RESEARCH_LIMITED_PROJECTS: ${QUIRE_RESEARCH_LIMITED_PROJECTS:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       # Claude generation routes (OpenAI still does embeddings + is the failover). Pick the route in Settings → AI.
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}

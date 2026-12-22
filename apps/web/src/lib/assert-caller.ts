@@ -18,6 +18,7 @@ export async function assertRouteCaller(req: Request, cap: RouteCap): Promise<Re
         githubConfigured: Boolean(process.env.AUTH_GITHUB_ID && process.env.AUTH_GITHUB_SECRET),
         masterKey: process.env.QUIRE_API_KEY,
         researchKey: process.env.QUIRE_RESEARCH_API_KEY,
+        limitedResearchKey: process.env.QUIRE_RESEARCH_LIMITED_KEY,
       },
       allowedLogin: process.env.ALLOWED_GITHUB_LOGIN ?? '',
       session: async () => (await import('@/auth')).auth(),
