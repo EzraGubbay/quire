@@ -8,6 +8,7 @@ import { afterAll, describe, expect, it, vi } from 'vitest';
 import { db, getSql } from '@/db/client';
 import { notes, projects } from '@/db/schema';
 import { backlinksTo, createNote, syncLinks, unresolvedFrom, updateNote } from '@/lib/notes';
+import { renameNote } from './rename';
 import { noteVersion, replaceNoteBody } from './replace';
 
 const run = process.env.QUIRE_DB_TESTS === '1' && !!process.env.DATABASE_URL;
@@ -68,12 +69,13 @@ describe.skipIf(!run)('replaceNoteBody (integration)', () => {
   });
 
   it.each([
-    ['its text was edited', { body: 'edited by the user' }],
-    ['it was renamed', { title: 'Gamma' }],
-  ])('refuses when %s after the read', async (_label, patch) => {
+    ['its text was edited', (p: string, id: string) => updateNote(p, id, { body: 'edited by the user' })],
+    ['it was renamed', (p: string, id: string) => renameNote(db, p, id, 'Gamma')],
+  ])('refuses when %s after the read', async (_label, change) => {
     const p = await newProject();
     const note = await createNote(p, 'Alpha', 'old');
-    const edited = await updateNote(p, note.id, patch);
+    await change(p, note.id);
+    const edited = await stored(note.id);
     const r = await replaceNoteBody(db, p, note.id, { version: noteVersion(note), body: 'new' }, deps);
     expect(r).toEqual({ status: 'conflict', reason: 'stale' });
     expect((await stored(note.id))?.body).toBe(edited?.body);

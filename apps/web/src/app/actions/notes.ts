@@ -4,6 +4,8 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { after } from 'next/server';
 import { z } from 'zod';
+import { type RenameNoteResult, renameNote } from '@/core/notes/rename';
+import { db } from '@/db/client';
 import type { Note } from '@/db/schema';
 import { indexOwner, removeOwner } from '@/lib/ai/index';
 import {
@@ -111,21 +113,38 @@ export async function noteVersionAction(slug: string, id: string): Promise<strin
   return note ? note.updatedAt.toISOString() : null;
 }
 
+function titleErrorText(r: RenameNoteResult | undefined): string | undefined {
+  if (r?.status === 'title-taken') {
+    return `Text saved. Title not saved: a ${r.by.kind} named “${r.by.title}” already exists.`;
+  }
+  if (r?.status === 'invalid-title')
+    return 'Text saved. Title not saved: it has a character that cannot be used.';
+  return undefined;
+}
+
+/**
+ * Saves the editor's text, tags and title. The text is saved first and on its own, so a title that cannot be used
+ * never costs the user what they wrote: the old title stays and `titleError` says why.
+ */
 export async function updateNoteAction(
   slug: string,
   id: string,
   patch: z.input<typeof patchSchema>,
-): Promise<ActionState & { noteSlug?: string }> {
+): Promise<ActionState & { noteSlug?: string; titleError?: string }> {
   await requireSession();
   const parsed = patchSchema.safeParse(patch);
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? 'Invalid input' };
   const project = await projectOr404(slug);
-  const row = await updateNote(project.id, id, parsed.data);
-  if (!row) return { error: 'Note not found' };
+  const { title, ...rest } = parsed.data;
+  const saved = await updateNote(project.id, id, rest);
+  if (!saved) return { error: 'Note not found' };
+  const renamed = title === undefined ? undefined : await renameNote(db, project.id, id, title);
+  const row = renamed && 'note' in renamed ? renamed.note : saved;
+  const titleError = titleErrorText(renamed);
   after(() => indexOwner(project.id, 'note', id).catch(() => {}));
   revalidatePath(`${projectBase(project)}/notes`);
   revalidatePath(`${projectBase(project)}/notes/${row.slug}`);
-  return { ok: true, noteSlug: row.slug };
+  return { ok: true, noteSlug: row.slug, ...(titleError ? { titleError } : {}) };
 }
 
 export async function deleteNoteAction(slug: string, id: string): Promise<void> {

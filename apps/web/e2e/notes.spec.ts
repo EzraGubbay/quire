@@ -50,3 +50,32 @@ test('notes: create, edit with a wiki link, follow it to create the target, see 
   await page.waitForURL(/\/documents\/[0-9a-f-]{36}$/);
   await expect(page.locator('[class*="barTitle"]')).toContainText('ELBO tightness');
 });
+
+test('notes: a title that is already used is refused, and the text is still saved', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'New project' }).click();
+  await page.getByLabel('Name').fill(`Note titles ${Date.now()}`);
+  await page.getByRole('button', { name: 'Create project' }).click();
+  await page.waitForURL(/\/overview$/);
+  await page.getByRole('link', { name: 'Notes', exact: true }).click();
+  for (const title of ['First note', 'Second note']) {
+    await page.getByRole('button', { name: 'New note' }).click();
+    await page.getByRole('dialog').getByLabel('Title').fill(title);
+    await page.getByRole('button', { name: 'Create note' }).click();
+    await page.waitForURL(new RegExp(`/notes/${title.toLowerCase().replace(' ', '-')}\\?edit=1$`));
+  }
+
+  const titleBox = page.getByRole('textbox', { name: 'Title', exact: true });
+  await page.locator('.cm-content').click();
+  await page.keyboard.type('Text that must survive.');
+  await titleBox.fill('first NOTE');
+  await expect(page.getByText('a note named “First note” already exists')).toBeVisible({ timeout: 5000 });
+  await expect(page.locator('[data-status="error"]')).toHaveText('Title not saved');
+  await page.reload();
+  await expect(titleBox).toHaveValue('Second note');
+  await expect(page.locator('.cm-content')).toContainText('Text that must survive.');
+
+  await titleBox.fill('Third note');
+  await page.waitForURL(/\/notes\/third-note\?edit=1$/);
+  await expect(page.getByText('already exists')).toHaveCount(0);
+});

@@ -310,6 +310,8 @@ function NoteEditor({
   const [body, setBody] = useState(note.body);
   const [html, setHtml] = useState('');
   const [status, setStatus] = useState<'idle' | 'dirty' | 'saving' | 'saved' | 'error'>('idle');
+  /** Why the last save kept the old title, although it saved the text. */
+  const [titleError, setTitleError] = useState<string>();
   const [pending, start] = useTransition();
   // Latest values for the debounced save and the close/unload flush, which run outside render.
   const titleRef = useRef(title);
@@ -339,17 +341,23 @@ function NoteEditor({
       setStatus('saving');
       try {
         const res = await updateNoteAction(slug, note.id, { title: titleRef.current, body: bodyRef.current });
+        setTitleError(res.titleError);
         if (res.error) {
           setStatus('error');
           return;
         }
-        setStatus('saved');
         announceNoteChange(note.id);
+        if (res.titleError) {
+          setStatus('error');
+          return;
+        }
+        setStatus('saved');
         const renamed = !!res.noteSlug && res.noteSlug !== slugRef.current;
         if (res.noteSlug) slugRef.current = res.noteSlug;
         if (close) start(() => router.push(`${base}/notes/${slugRef.current}`));
         else if (renamed) start(() => router.replace(`${base}/notes/${slugRef.current}?edit=1`));
       } catch {
+        setTitleError(undefined);
         setStatus('error');
       }
     },
@@ -389,7 +397,9 @@ function NoteEditor({
       : status === 'dirty'
         ? 'Unsaved changes'
         : status === 'error'
-          ? 'Save failed'
+          ? titleError
+            ? 'Title not saved'
+            : 'Save failed'
           : 'Saved';
 
   return (
@@ -403,6 +413,7 @@ function NoteEditor({
         <input
           className={s.titleInput}
           aria-label="Title"
+          aria-invalid={!!titleError}
           value={title}
           onChange={(e) => {
             setTitle(e.target.value);
@@ -434,6 +445,11 @@ function NoteEditor({
           Done
         </Button>
       </div>
+      {titleError && (
+        <p role="alert" className={s.titleError}>
+          {titleError}
+        </p>
+      )}
       {lite ? (
         <textarea
           className={s.liteEditor}
