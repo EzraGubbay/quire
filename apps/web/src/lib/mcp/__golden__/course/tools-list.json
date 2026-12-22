@@ -350,6 +350,81 @@
       }
     },
     {
+      "name": "list_folders",
+      "description": "Show a course's folder trees. Notes and documents have separate trees. Each folder has a folderId, name, path, the number of items directly in it, and its nested folders; topLevelItems counts the items in no folder. A folder marked builtin was made by Quire.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "course": {
+            "type": "string",
+            "description": "course slug or id, from list_courses"
+          },
+          "section": {
+            "description": "one tree only; default: both",
+            "type": "string",
+            "enum": [
+              "documents",
+              "notes"
+            ]
+          }
+        },
+        "required": [
+          "course"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "create_folder",
+      "description": "WRITES to Quire: creates one folder in a course's notes or documents, at the top level or inside another folder. A folder with that name already there is returned instead (status \"exists\"). Look at list_folders first and reuse a folder that fits. Then pass the returned path or folderId as folder to an upload tool. Never renames, moves or deletes.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "course": {
+            "type": "string",
+            "description": "course slug or id, from list_courses"
+          },
+          "section": {
+            "type": "string",
+            "enum": [
+              "documents",
+              "notes"
+            ],
+            "description": "which tree: notes or documents"
+          },
+          "name": {
+            "type": "string",
+            "description": "1-80 characters, without \"/\""
+          },
+          "parent": {
+            "description": "the folder to create it in: a path like \"Ideas/Robots\", a name or an id, from list_folders; default: top level",
+            "type": "string"
+          }
+        },
+        "required": [
+          "course",
+          "section",
+          "name"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
       "name": "upload_markdown",
       "description": "WRITES to Quire: creates a new Markdown note (section=\"notes\", the default) or Markdown document (section=\"documents\") in a course, optionally inside an existing folder. Never edits or deletes. Re-sending the same title and text returns the existing item instead of a copy; note titles are unique per course. Max 512 KB. For Markdown you write yourself; to upload an existing .md file use create_upload_link.",
       "inputSchema": {
@@ -376,7 +451,7 @@
             "type": "string"
           },
           "folder": {
-            "description": "existing folder name or id in that section; default: top level",
+            "description": "existing folder in that section: a path like \"Ideas/Robots\", a name or an id, from list_folders; default: top level",
             "type": "string"
           }
         },
@@ -416,7 +491,7 @@
             "type": "string"
           },
           "folder": {
-            "description": "existing Documents folder name or id; default: top level",
+            "description": "existing folder in Documents: a path like \"Ideas/Robots\", a name or an id, from list_folders; default: top level",
             "type": "string"
           }
         },
@@ -467,7 +542,7 @@
             "type": "string"
           },
           "folder": {
-            "description": "existing folder name or id in that section; default: top level",
+            "description": "existing folder in that section: a path like \"Ideas/Robots\", a name or an id, from list_folders; default: top level",
             "type": "string"
           }
         },

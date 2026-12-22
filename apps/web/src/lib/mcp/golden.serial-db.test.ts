@@ -143,11 +143,12 @@ describe.skipIf(!run)('MCP golden transcripts (integration)', () => {
   }
 
   async function writeCounts() {
-    const { listDocuments } = await import('@/lib/documents');
+    const { listDocuments, listFolders } = await import('@/lib/documents');
     const { listNotes } = await import('@/lib/notes');
     const out: number[] = [];
     for (const id of [seed.course.id, seed.research.id]) {
       out.push((await listDocuments(id)).length, (await listNotes(id)).length);
+      out.push((await listFolders(id, 'documents')).length, (await listFolders(id, 'notes')).length);
     }
     return out;
   }
@@ -192,6 +193,11 @@ describe.skipIf(!run)('MCP golden transcripts (integration)', () => {
     'get_note',
     'get_note.research-note',
     'replace_note.stale-version',
+    'list_folders',
+    'list_folders.research-slug',
+    'create_folder.exists',
+    'create_folder.missing-parent',
+    'upload_markdown.missing-folder',
   ];
 
   it('course server transcript', async () => {
@@ -329,6 +335,25 @@ describe.skipIf(!run)('MCP golden transcripts (integration)', () => {
       markdown: 'replacement',
     });
 
+    await tool(client, S, 'list_folders', 'list_folders', { course: slug });
+    await tool(client, S, 'list_folders.research-slug', 'list_folders', { course: seed.research.slug });
+    await tool(client, S, 'create_folder.exists', 'create_folder', {
+      course: slug,
+      section: 'documents',
+      name: 'course MATERIAL',
+    });
+    await tool(client, S, 'create_folder.missing-parent', 'create_folder', {
+      course: slug,
+      section: 'documents',
+      name: 'X',
+      parent: 'Nowhere',
+    });
+    await tool(client, S, 'upload_markdown.missing-folder', 'upload_markdown', {
+      course: slug,
+      markdown: '# T\nbody',
+      folder: 'Ideas/Robots',
+    });
+
     expect(await writeCounts(), 'write-tool error paths must not write').toEqual(before);
     await assertNoStale(golden(S).dir, COURSE_STEPS);
   });
@@ -349,6 +374,10 @@ describe.skipIf(!run)('MCP golden transcripts (integration)', () => {
     'get_note',
     'get_note.missing',
     'replace_note.stale-version',
+    'list_folders',
+    'list_folders.course-slug',
+    'create_folder.exists',
+    'create_folder.missing-parent',
     'resources.list',
     'resources.read.paper',
     'upload_markdown.missing-project',
@@ -398,6 +427,19 @@ describe.skipIf(!run)('MCP golden transcripts (integration)', () => {
     await tool(client, S, 'get_page_images.paper.p1', 'get_page_images', f('paper', { pages: '1' }));
     await tool(client, S, 'get_note', 'get_note', { project: slug, noteId: id.note });
     await tool(client, S, 'get_note.missing', 'get_note', { project: slug, noteId: MISSING });
+    await tool(client, S, 'list_folders', 'list_folders', { project: slug });
+    await tool(client, S, 'list_folders.course-slug', 'list_folders', { project: seed.course.slug });
+    await tool(client, S, 'create_folder.exists', 'create_folder', {
+      project: slug,
+      section: 'notes',
+      name: 'Reading notes',
+    });
+    await tool(client, S, 'create_folder.missing-parent', 'create_folder', {
+      project: slug,
+      section: 'notes',
+      name: 'X',
+      parent: 'Papers',
+    });
     await tool(client, S, 'replace_note.stale-version', 'replace_note', {
       project: slug,
       noteId: id.note,

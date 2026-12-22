@@ -5,6 +5,7 @@
 // actionable text; the SDK turns them into isError results.
 import type { FolderScope } from '@quire/shared';
 import { revalidatePath } from 'next/cache';
+import { findFolder, folderPaths } from '@/core/folders/tree';
 import { type IngestEffects, IngestError, ingest } from '@/core/intake/ingest';
 import { titleFromFileName } from '@/core/intake/title';
 import { H1_RE, stripTitleHeading } from '@/core/markdown/document';
@@ -42,7 +43,6 @@ export { mcpWriteEnabled };
 
 export const kb = (n: number) => `${Math.round(n / 1024)} KB`;
 export const mb = (n: number) => `${Math.round(n / (1024 * 1024))} MB`;
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_TITLE = 200;
 
 /** A failure whose message is written for the user/model. Anything else is an internal error: log it, show a generic text. */
@@ -97,6 +97,7 @@ export const resolveUploadCourse = (course: string): Promise<Project> =>
 
 export interface ResolvedFolder {
   id: string | null;
+  /** The folder's path ("Ideas/Robots"), which is its name at the top level. */
   name: string | null;
 }
 
@@ -108,23 +109,19 @@ export async function resolveFolder(
   const wanted = folder?.trim();
   if (!wanted) return { id: null, name: null };
   const folders = await listFolders(project.id, scope);
-  const byId = UUID_RE.test(wanted)
-    ? folders.find((f) => f.id.toLowerCase() === wanted.toLowerCase())
-    : undefined;
-  if (byId) return { id: byId.id, name: byId.name };
-  const matches = folders.filter((f) => f.name.trim().toLowerCase() === wanted.toLowerCase());
-  if (matches.length === 1 && matches[0]) return { id: matches[0].id, name: matches[0].name };
-  if (matches.length > 1) {
+  const r = findFolder(folders, wanted);
+  if (r.status === 'found') return { id: r.folder.id, name: r.path };
+  if (r.status === 'ambiguous') {
     throw new UploadError(
       `Several ${scope} folders in "${project.name}" are named "${wanted}": pass one of these ids instead: ` +
-        matches.map((f) => f.id).join(', '),
+        r.matches.map((m) => `${m.id} (${m.path})`).join(', '),
     );
   }
-  const names = folders.map((f) => `"${f.name}"`).join(', ');
+  const names = [...folderPaths(folders).values()].map((path) => `"${path}"`).join(', ');
   throw new UploadError(
     `No ${scope} folder "${wanted}" in "${project.name}". ` +
       (names ? `Existing folders: ${names}. ` : 'It has no folders. ') +
-      'Omit folder to put it at the top level.',
+      'Create it with create_folder, or leave it out for the top level.',
   );
 }
 
@@ -220,9 +217,7 @@ export async function placeOf(
   folderId: string | null,
   requested: ResolvedFolder,
 ): Promise<{ folder: string | null; note: string }> {
-  const name = folderId
-    ? ((await listFolders(project.id, scope)).find((f) => f.id === folderId)?.name ?? null)
-    : null;
+  const name = folderId ? (folderPaths(await listFolders(project.id, scope)).get(folderId) ?? null) : null;
   const differs = (folderId ?? null) !== (requested.id ?? null);
   return {
     folder: name,

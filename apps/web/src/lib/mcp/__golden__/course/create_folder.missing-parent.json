@@ -1,0 +1,21 @@
+{
+  "request": {
+    "method": "tools/call",
+    "name": "create_folder",
+    "arguments": {
+      "course": "<slug:course>",
+      "section": "documents",
+      "name": "X",
+      "parent": "Nowhere"
+    }
+  },
+  "response": {
+    "isError": true,
+    "content": [
+      {
+        "type": "text",
+        "text": "No documents folder \"Nowhere\" in \"Golden Course <run>\". Existing folders: \"Course material\", \"Practice Exams\". Create it with create_folder, or leave it out for the top level."
+      }
+    ]
+  }
+}

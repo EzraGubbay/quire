@@ -37,7 +37,14 @@ afterEach(() => {
   delete process.env.MCP_RESEARCH_WRITE_ENABLED;
 });
 
-const READ = ['list_projects', 'list_project_files', 'get_file', 'get_page_images', 'get_note'];
+const READ = [
+  'list_projects',
+  'list_project_files',
+  'get_file',
+  'get_page_images',
+  'get_note',
+  'list_folders',
+];
 const WRITE = [
   'upload_markdown',
   'upload_pdf',
@@ -45,6 +52,7 @@ const WRITE = [
   'create_upload_link',
   'get_upload_status',
   'replace_note',
+  'create_folder',
 ];
 
 describe('research upload tools hide internal errors', () => {

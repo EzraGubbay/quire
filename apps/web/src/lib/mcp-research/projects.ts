@@ -1,6 +1,6 @@
 // Read-only data assembly for the Quire Research MCP server. Only ever resolves kind='research' projects
 // (RESEARCH_SCOPE), so a course slug or id is "No research project found", exactly like a missing slug.
-import { buildNoteContexts } from '@/core/notes/context';
+import { folderPaths } from '@/core/folders/tree';
 import type { Document } from '@/db/schema';
 import { countDocuments, listDocuments, listFolders } from '@/lib/documents';
 import { RESEARCH_SCOPE, resolveProjectIn } from '@/lib/mcp/scope';
@@ -94,8 +94,8 @@ export async function listProjectFiles(ref: string) {
     listFolders(project.id, 'notes'),
     listSources(project.id),
   ]);
-  const docFolder = new Map(docFolders.map((f) => [f.id, f.name]));
-  const noteCtx = buildNoteContexts(notes, noteFolders, []);
+  const docPaths = folderPaths(docFolders);
+  const notePaths = folderPaths(noteFolders);
   return {
     project: { slug: project.slug, name: project.name },
     documents: docs.map(
@@ -103,7 +103,7 @@ export async function listProjectFiles(ref: string) {
         fileId: d.id,
         title: d.title,
         kind: d.kind,
-        folder: d.folderId ? (docFolder.get(d.folderId) ?? null) : null,
+        folder: docPaths.get(d.folderId ?? '') ?? null,
         pageCount: d.pageCount,
         sizeBytes: d.fileSize,
         hasPdf: Boolean(d.filePath),
@@ -118,7 +118,7 @@ export async function listProjectFiles(ref: string) {
     notes: notes.map((n) => ({
       noteId: n.id,
       title: n.title,
-      folder: noteCtx.get(n.id)?.folder ?? null,
+      folder: notePaths.get(n.folderId ?? '') ?? null,
       updatedAt: n.updatedAt.toISOString(),
     })),
     sources: sources.map((s) => ({

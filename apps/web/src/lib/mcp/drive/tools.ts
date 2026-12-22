@@ -2,6 +2,7 @@
 // enabled and writes are on. Neither tool takes bytes: the file reaches Quire through Drive.
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
+import { folderArg } from '../folder-tools';
 import type { EnabledDriveConfig } from './config';
 import { driveInboxStatus, importFromDrive } from './import';
 
@@ -27,10 +28,7 @@ export function registerDriveTools(server: McpServer, config: EnabledDriveConfig
       section: z
         .enum(['documents', 'notes'])
         .describe('documents (PDF or Markdown) or notes (Markdown only)'),
-      folder: z
-        .string()
-        .optional()
-        .describe('existing folder name or id in that section; default: top level'),
+      folder: folderArg('in that section'),
       title: z.string().optional().describe('1-200 characters; default: from the file'),
     },
     { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },

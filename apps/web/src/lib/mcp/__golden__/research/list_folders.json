@@ -1,0 +1,46 @@
+{
+  "request": {
+    "method": "tools/call",
+    "name": "list_folders",
+    "arguments": {
+      "project": "<slug:research>"
+    }
+  },
+  "response": {
+    "content": [
+      {
+        "type": "text",
+        "json": {
+          "project": {
+            "slug": "<slug:research>",
+            "name": "Golden Research <run>"
+          },
+          "documents": {
+            "topLevelItems": 2,
+            "folders": [
+              {
+                "folderId": "<id:papers>",
+                "name": "Papers",
+                "path": "Papers",
+                "items": 1,
+                "folders": []
+              }
+            ]
+          },
+          "notes": {
+            "topLevelItems": 0,
+            "folders": [
+              {
+                "folderId": "<id:reading>",
+                "name": "Reading notes",
+                "path": "Reading notes",
+                "items": 1,
+                "folders": []
+              }
+            ]
+          }
+        }
+      }
+    ]
+  }
+}

@@ -27,9 +27,19 @@ An [MCP](https://modelcontextprotocol.io) endpoint that lets a Claude client bro
   safe. Same size limit as `upload_markdown`. There is no undo: the old text is only in the database backups. It is
   annotated `destructiveHint: true`, so a client can ask before each call. A web editor that already has the note open
   does not see the change, and its next autosave overwrites it.
+- **`list_folders`** (`course`, `section?`): the folder trees of the notes and the documents, which are separate. Each
+  folder has `{folderId, name, path, builtin?, items, folders}`; `items` counts what is directly in it, and
+  `topLevelItems` what is in no folder.
+- **`create_folder`** (`course`, `section`, `name`, `parent?`) **writes**: creates one folder, at the top level or in
+  `parent`. A folder with that name already there (ignoring case) is returned with `status: "exists"`, so a retry is
+  safe. A name is one line of 1 to 80 characters without `/`; a nested folder takes one call per level. Folders are
+  never renamed, moved or deleted.
+- **Folder references** (`folder` on the upload tools, `parent` on `create_folder`): a path such as `Ideas/Robots`, an
+  id, or a name. A path wins over a name, so a bare name means the top-level folder when nested folders share it.
+  Uploads never create a folder. `list_course_files` still shows a folder's own name, not its path.
 - **`upload_markdown`** (`course`, `markdown`, `section?`, `title?`, `folder?`) — **writes**: creates a Markdown
   note (`section: "notes"`, default) or Markdown document (`"documents"`) in a course, optionally in an existing
-  folder (name or id; folders are never created). Never edits or deletes. Same title + text again returns
+  folder. Never edits or deletes. Same title + text again returns
   `status: "duplicate"` with the existing id; a *note* with an existing title but different text is an error
   (note titles are unique per course because `[[wiki links]]` resolve by title; the tool enforces this, the database does not, so two concurrent calls with the same title and different text could both succeed). A leading `# Title` line
   supplies the title when `title` is omitted and is stripped from the body. Max `MCP_UPLOAD_MAX_MARKDOWN_BYTES`
@@ -241,7 +251,8 @@ course server above never serves research projects, and this one never serves co
 - **URL:** `https://quire.ezragubbay.com/research/mcp` (Streamable HTTP, stateless;
   `apps/web/src/app/research/mcp/route.ts`).
 - **Tools:** read: `list_projects`, `list_project_files` (documents with paper metadata, notes, sources),
-  `get_file`, `get_page_images`, `get_note`. Write: `replace_note` (as on the course server), and the additive tools
+  `get_file`, `get_page_images`, `get_note`, `list_folders`. Write: `replace_note` and `create_folder` (as on the
+  course server), and the additive tools
   (idempotent except `create_upload_link`): `upload_markdown` (notes or
   documents, e.g. a Markdown document into `<project-slug>`), `upload_pdf {url}` (SSRF-guarded fetch), `add_paper`
   (arXiv id/URL or DOI, with metadata; dedupes by arXiv base id or DOI), `create_upload_link`; `get_upload_status` is read-only. Resource template `quire://research/{slug}/file/{docId}`.

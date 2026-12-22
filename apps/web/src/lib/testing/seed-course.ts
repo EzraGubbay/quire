@@ -117,9 +117,11 @@ export async function seedGolden(run: string): Promise<GoldenSeed> {
 
   const practice = await builtinFolder(cid, 'practice_exams');
   const raw = await builtinFolder(cid, 'raw');
-  if (!practice || !raw) throw new Error('builtin folders missing');
+  const synthesized = await builtinFolder(cid, 'synthesized');
+  if (!practice || !raw || !synthesized) throw new Error('builtin folders missing');
   ids['practice-folder'] = practice.id;
   ids['raw-folder'] = raw.id;
+  ids['synthesized-folder'] = synthesized.id;
   track('exam', 'documents', await createMarkdownDocument(cid, 'Practice exam 2025', MD_EXAM, practice.id));
 
   const sheet = track(

@@ -1,0 +1,29 @@
+{
+  "request": {
+    "method": "tools/call",
+    "name": "create_folder",
+    "arguments": {
+      "course": "<slug:course>",
+      "section": "documents",
+      "name": "course MATERIAL"
+    }
+  },
+  "response": {
+    "content": [
+      {
+        "type": "text",
+        "json": {
+          "status": "exists",
+          "course": {
+            "slug": "<slug:course>",
+            "name": "Golden Course <run>"
+          },
+          "section": "documents",
+          "folderId": "<id:course-material>",
+          "name": "Course material",
+          "path": "Course material"
+        }
+      }
+    ]
+  }
+}
