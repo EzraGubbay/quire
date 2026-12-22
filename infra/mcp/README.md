@@ -30,10 +30,12 @@ An [MCP](https://modelcontextprotocol.io) endpoint that lets a Claude client bro
 - **`rename_note`** (`course`, `noteId`, `title`) **writes**: gives the note a new title. The id, text, folder and
   incoming links stay; the slug, and so the page address, follows the title as in the web app. The title is one line of
   1 to 200 characters. Nothing is written if the id is not in that course, or if another note, document or source there
-  already has the title (ignoring case); the message names that item. The same title again answers
-  `status: "unchanged"`. The text of `[[links]]` that use the old title is not rewritten: if they stop working, the
-  result lists the items in `linkedFrom`. It is annotated `destructiveHint: true`. A web editor that already has the
-  note open writes the old title back at its next autosave.
+  already has the title; the message names that item. Case, kinds of spaces and invisible characters do not make two
+  titles different, and a run of spaces is stored as one. An item created at the same moment can still end up with the
+  same title. The same title again answers `status: "unchanged"`, without the list of links described next. The text of
+  `[[links]]` that use the old title is not rewritten: if they stop working, the result lists the items in
+  `linkedFrom`. It is annotated `destructiveHint: true`. A web editor that already has the note open writes the old
+  title back at its next autosave.
 - **`list_folders`** (`course`, `section?`): the folder trees of the notes and the documents, which are separate. Each
   folder has `{folderId, name, path, builtin?, items, folders}`; `items` counts what is directly in it, and
   `topLevelItems` what is in no folder.

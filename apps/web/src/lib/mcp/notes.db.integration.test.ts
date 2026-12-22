@@ -9,7 +9,9 @@ import { inArray } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { db, getSql } from '@/db/client';
 import { projects } from '@/db/schema';
-import { createNote, getNote, updateNote } from '@/lib/notes';
+import { setSynthesizedFrom } from '@/lib/ai/synthesis';
+import { createMarkdownDocument } from '@/lib/documents';
+import { createNote, getNote, syncLinks, updateNote } from '@/lib/notes';
 import { createCourse, createProject } from '@/lib/projects';
 import { connectMcp } from '@/lib/testing/mcp-golden';
 
@@ -195,6 +197,25 @@ describe.skipIf(!run)('MCP note tools (integration)', () => {
     expect(out.linkedFrom).toEqual([{ kind: 'note', noteId: from.id, title: 'Linking note' }]);
     expect(out.next).toContain('[[LINKED note]]');
     expect((await getNote(course.id, from.id))?.body).toBe('see [[Linked note]]');
+  });
+
+  it('does not name items that never used the old name', async () => {
+    const note = await createNote(course.id, 'Raw note', 'text');
+    const synthesized = await createNote(course.id, 'Synthesized note', 'no links');
+    await setSynthesizedFrom(course.id, synthesized.id, note.id);
+    await createNote(course.id, 'Uses the new name', '[[Clean note]]');
+    const out = json(await call(course, 'rename_note', { noteId: note.id, title: 'Clean note' }));
+    expect(out.status).toBe('renamed');
+    expect(out).not.toHaveProperty('linkedFrom');
+    expect(out).not.toHaveProperty('next');
+  });
+
+  it('finds the old name in a document, and in a link with a heading', async () => {
+    const note = await createNote(course.id, 'Cited note', 'text');
+    const doc = await createMarkdownDocument(course.id, 'Citing document', 'see [[cited NOTE#part]]', null);
+    await syncLinks(course.id, 'document', doc.id, doc.markdownBody ?? '');
+    const out = json(await call(course, 'rename_note', { noteId: note.id, title: 'Recited note' }));
+    expect(out.linkedFrom).toEqual([{ kind: 'document', fileId: doc.id, title: 'Citing document' }]);
   });
 
   it('refuses a replacement based on a read from before the rename', async () => {

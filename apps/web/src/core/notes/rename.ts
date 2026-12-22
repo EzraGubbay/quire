@@ -20,26 +20,40 @@ export type RenameNoteResult =
   | { status: 'renamed' | 'unchanged'; note: Note; previousTitle: string }
   | { status: 'title-taken'; by: NamedItem }
   | { status: 'not-found' }
-  /** Empty, too long, or with a line break or another control character. */
+  /** Nothing visible, too long, or with a line break or another control character. */
   | { status: 'invalid-title' };
 
-/** Another item of the project with this title, ignoring case. */
+/** The title as it is stored: composed letters and single plain spaces. Undefined when it cannot be used. */
+function usableTitle(input: string): string | undefined {
+  if (/[\p{Cc}\p{Zl}\p{Zp}]/u.test(input.trim())) return undefined;
+  const title = input.normalize('NFC').replace(/\s+/g, ' ').trim();
+  return nameKey(title) && title.length <= MAX_TITLE ? title : undefined;
+}
+
+/** Equal for two names a reader cannot tell apart: case, kinds of spaces and invisible characters do not count. */
+const nameKey = (title: string): string =>
+  title
+    .normalize('NFC')
+    .replace(/\p{Default_Ignorable_Code_Point}/gu, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+
+/** Another item of the project whose name looks the same. */
 async function holderOf(
   tx: Tx,
   projectId: string,
   title: string,
   noteId: string,
 ): Promise<NamedItem | undefined> {
+  const key = nameKey(title);
   for (const [kind, t] of [
     ['note', notes],
     ['document', documents],
     ['source', sources],
   ] as const) {
-    const [row] = await tx
-      .select({ id: t.id, title: t.title })
-      .from(t)
-      .where(and(eq(t.projectId, projectId), ne(t.id, noteId), sql`lower(${t.title}) = lower(${title})`))
-      .limit(1);
+    const rows = await tx.select({ id: t.id, title: t.title }).from(t).where(eq(t.projectId, projectId));
+    const row = rows.find((r) => r.id !== noteId && nameKey(r.title) === key);
     if (row) return { kind, ...row };
   }
   return undefined;
@@ -83,11 +97,10 @@ export async function renameNote(
   noteId: string,
   newTitle: string,
 ): Promise<RenameNoteResult> {
-  const title = newTitle.trim();
-  if (!title || title.length > MAX_TITLE || /\p{Cc}/u.test(title)) return { status: 'invalid-title' };
   return db.transaction(async (tx): Promise<RenameNoteResult> => {
     // One rename at a time per project, so two notes cannot take the same name together. This lock mode lets other
-    // writers keep inserting rows that reference the project.
+    // writers keep inserting rows that reference the project, so an item created at the same moment can still end up
+    // with the same name.
     await tx
       .select({ id: projects.id })
       .from(projects)
@@ -99,7 +112,12 @@ export async function renameNote(
       .where(and(eq(notes.id, noteId), eq(notes.projectId, projectId)))
       .for('update');
     if (!row) return { status: 'not-found' };
-    if (row.title === title) return { status: 'unchanged', note: row, previousTitle: row.title };
+    const title = usableTitle(newTitle);
+    // The stored title sent back as it is stays, even if it is from before these rules.
+    if (row.title === newTitle.trim() || row.title === title) {
+      return { status: 'unchanged', note: row, previousTitle: row.title };
+    }
+    if (!title) return { status: 'invalid-title' };
     const by = await holderOf(tx, projectId, title, noteId);
     if (by) return { status: 'title-taken', by };
     const slug = await freeSlug(projectId, slugify(title), noteId, tx);

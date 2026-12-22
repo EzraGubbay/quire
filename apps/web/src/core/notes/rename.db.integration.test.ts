@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { afterAll, describe, expect, it } from 'vitest';
 import { db, getSql } from '@/db/client';
-import { documents, notes, projects, sources } from '@/db/schema';
+import { documents, links, notes, projects, sources } from '@/db/schema';
 import { backlinksTo, createNote, unresolvedFrom } from '@/lib/notes';
 import { renameNote } from './rename';
 
@@ -103,12 +103,52 @@ describe.skipIf(!run)('renameNote (integration)', () => {
     expect(await stored(note.id)).toEqual(note);
   });
 
-  it.each(['', '  ', 'a\nb', 'a\0b', 'x'.repeat(201)])('refuses the title %j', async (title) => {
+  it.each([
+    ['composed and decomposed letters', 'Caf\u00e9', 'Cafe\u0301'],
+    ['a double space', 'Two words', 'Two  words'],
+    ['a non-breaking space', 'Two words', 'Two\u00a0words'],
+    ['an invisible direction mark', '\u05e9\u05dc\u05d5\u05dd', '\u05e9\u05dc\u05d5\u05dd\u200f'],
+    ['a zero-width space', 'Two words', 'Two wo\u200brds'],
+  ])('refuses a name that looks the same: %s', async (_label, taken, title) => {
+    const p = await newProject();
+    const other = await createNote(p, taken);
+    const note = await createNote(p, 'Alpha');
+    expect(await renameNote(db, p, note.id, title)).toMatchObject({
+      status: 'title-taken',
+      by: { id: other.id },
+    });
+    // And the other way round: the stored name is the unusual one.
+    const q = await newProject();
+    await createNote(q, title);
+    const note2 = await createNote(q, 'Alpha');
+    expect((await renameNote(db, q, note2.id, taken)).status).toBe('title-taken');
+  });
+
+  it('stores one plain space for any run of spaces, and keeps direction marks', async () => {
     const p = await newProject();
     const note = await createNote(p, 'Alpha');
-    expect(await renameNote(db, p, note.id, title)).toEqual({ status: 'invalid-title' });
-    expect(await stored(note.id)).toEqual(note);
+    await renameNote(db, p, note.id, 'Cafe\u0301  \u00a0two\u200f');
+    expect((await stored(note.id))?.title).toBe('Caf\u00e9 two\u200f');
   });
+
+  it('leaves a title from before these rules alone when it is sent back unchanged', async () => {
+    const p = await newProject();
+    for (const title of ['Odd  one', 'With\ttab', 'y'.repeat(300)]) {
+      const note = await createNote(p, title);
+      expect((await renameNote(db, p, note.id, title)).status).toBe('unchanged');
+      expect(await stored(note.id)).toEqual(note);
+    }
+  });
+
+  it.each(['', '  ', 'a\nb', 'a\0b', 'a\u2028b', '\u200b', '\u200f \u2060', 'x'.repeat(201)])(
+    'refuses the title %j',
+    async (title) => {
+      const p = await newProject();
+      const note = await createNote(p, 'Alpha');
+      expect(await renameNote(db, p, note.id, title)).toEqual({ status: 'invalid-title' });
+      expect(await stored(note.id)).toEqual(note);
+    },
+  );
 
   it('points links that were waiting for the new name at the note', async () => {
     const p = await newProject();
@@ -129,10 +169,32 @@ describe.skipIf(!run)('renameNote (integration)', () => {
     expect(await unresolvedFrom(p, 'note', note.id)).toEqual([]);
   });
 
-  it('lets exactly one of two notes take a name at the same moment', async () => {
+  it('leaves links that wait for the same name in another project alone', async () => {
     const p = await newProject();
-    const [a, b] = [await createNote(p, 'Alpha'), await createNote(p, 'Beta')];
-    const rs = await Promise.all([a, b].map((n) => renameNote(db, p, n.id, 'Gamma')));
-    expect(rs.map((r) => r.status).sort()).toEqual(['renamed', 'title-taken']);
+    const q = await newProject();
+    const note = await createNote(p, 'Alpha');
+    const elsewhere = await createNote(q, 'Waiting', '[[Beta]]');
+    await renameNote(db, p, note.id, 'Beta');
+    expect(await unresolvedFrom(q, 'note', elsewhere.id)).toEqual(['Beta']);
+  });
+
+  it('keeps a waiting link next to a link of another kind', async () => {
+    const p = await newProject();
+    const note = await createNote(p, 'Alpha');
+    const from = await createNote(p, 'From', '[[Beta]]');
+    const edge = { projectId: p, fromKind: 'note', fromId: from.id, toKind: 'note', toId: note.id } as const;
+    await db.insert(links).values({ ...edge, kind: 'synthesized' });
+    await renameNote(db, p, note.id, 'Beta');
+    const kinds = (await db.select().from(links).where(eq(links.toId, note.id))).map((l) => l.kind);
+    expect(kinds.sort()).toEqual(['synthesized', 'wiki']);
+  });
+
+  it('lets exactly one of several notes take a name at the same moment', async () => {
+    const p = await newProject();
+    const mine = await Promise.all([1, 2, 3, 4].map((i) => createNote(p, `Start ${i}`)));
+    for (let round = 0; round < 10; round++) {
+      const rs = await Promise.all(mine.map((n) => renameNote(db, p, n.id, `Round ${round}`)));
+      expect(rs.map((r) => r.status).sort()).toEqual(['renamed', ...Array(3).fill('title-taken')]);
+    }
   });
 });

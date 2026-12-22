@@ -87,7 +87,7 @@ export function registerNoteTools(server: McpServer, scope: McpScope, opts: { wr
     'WRITES to Quire: gives an existing note a new title. Its noteId, text and folder stay. Refused if the noteId is ' +
       `not in that ${noun}, or if another note, document or source there already has the title (ignoring case). The ` +
       "note's page address changes with the title. [[Links]] elsewhere that use the old title are not rewritten; the " +
-      'result lists the items that have them. Call get_note again before a replace_note.',
+      'result lists the items that have them (a retry answers "unchanged" without that list). Call get_note again before a replace_note.',
     {
       [scope.arg]: owner,
       noteId,
