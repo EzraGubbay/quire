@@ -7,6 +7,7 @@ import type { FolderScope } from '@quire/shared';
 import { revalidatePath } from 'next/cache';
 import { type IngestEffects, IngestError, ingest } from '@/core/intake/ingest';
 import { titleFromFileName } from '@/core/intake/title';
+import { H1_RE, stripTitleHeading } from '@/core/markdown/document';
 import type { Project } from '@/db/schema';
 import { listFolders, type PdfUpload } from '@/lib/documents';
 import { sha256 } from '@/lib/files';
@@ -135,8 +136,6 @@ function checkTitle(title: string): string {
 }
 
 const normalizeMd = (s: string) => s.replace(/\r\n?/g, '\n').trimEnd();
-// Closing #s only count after whitespace ("# C#" is the title C#); 4+ spaces of indent is a code block.
-const H1_RE = /^(?:[ \t]*\n)*[ \t]{0,3}#[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*(?:\n|$)/;
 
 /** Title and body: an explicit title wins; otherwise the leading `# H1`. A matching leading H1 is stripped
  *  from the body, because get_file prepends `# title` itself. */
@@ -146,8 +145,7 @@ export function splitTitle(markdown: string, title?: string): { title: string; b
   const h1 = m?.[1]?.trim();
   if (title?.trim()) {
     const t = checkTitle(title);
-    const strip = m && h1?.toLowerCase() === t.toLowerCase();
-    return { title: t, body: strip ? text.slice(m[0].length).replace(/^\n+/, '') : text };
+    return { title: t, body: stripTitleHeading(text, t) };
   }
   if (!m || !h1) {
     throw new UploadError('No title: pass `title`, or start the markdown with a "# Heading" line.');
