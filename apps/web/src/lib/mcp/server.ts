@@ -3,8 +3,8 @@
 // them) plus additive write tools (upload_markdown, create_upload_link, get_upload_status, the quick-test tools
 // create_test, get_test_submission, post_test_feedback, and put_session_companion; off with
 // MCP_WRITE_ENABLED=false). Uploads never edit or delete; put_course_index replaces a course index by key,
-// put_session_companion replaces the stored link, questions and chapter map of one session, and replace_note
-// replaces a note's text under a version check.
+// put_session_companion replaces the stored link, questions and chapter map of one session, replace_note replaces
+// a note's text under a version check, and rename_note changes a note's title.
 import { type McpServer, ResourceTemplate } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { registerCompanionReadTools, registerCompanionWriteTools } from './companion-tools';

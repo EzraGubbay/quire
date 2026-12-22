@@ -1,0 +1,29 @@
+{
+  "request": {
+    "method": "tools/call",
+    "name": "rename_note",
+    "arguments": {
+      "course": "<slug:course>",
+      "noteId": "<id:course-note>",
+      "title": "Lecture 1 notes"
+    }
+  },
+  "response": {
+    "content": [
+      {
+        "type": "text",
+        "json": {
+          "status": "unchanged",
+          "course": {
+            "slug": "<slug:course>",
+            "name": "Golden Course <run>"
+          },
+          "noteId": "<id:course-note>",
+          "title": "Lecture 1 notes",
+          "previousTitle": "Lecture 1 notes",
+          "openUrl": "https://quire.ezragubbay.com/c/<slug:course>/notes/lecture-1-notes"
+        }
+      }
+    ]
+  }
+}

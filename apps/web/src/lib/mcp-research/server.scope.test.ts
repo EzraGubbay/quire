@@ -123,6 +123,7 @@ describe.each([
     ['get_page_images', { project: ref, fileId: 'd1', pages: '1' }],
     ['get_note', { project: ref, noteId: 'n1' }],
     ['replace_note', { project: ref, noteId: 'n1', version: 'v', markdown: 'text' }],
+    ['rename_note', { project: ref, noteId: 'n1', title: 'New' }],
     ['list_folders', { project: ref }],
     ['create_folder', { project: ref, section: 'notes', name: 'X' }],
     ['upload_markdown', { project: ref, markdown: '# T\n\nbody' }],

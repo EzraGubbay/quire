@@ -1,15 +1,17 @@
-// Data functions behind list_notes, get_note and replace_note: resolve the project in the server's scope, call the
+// Data functions behind list_notes, get_note, replace_note and rename_note: resolve the project in the server's scope, call the
 // core note rules, and shape the answer for a model. Errors are thrown as NoteToolError with actionable text; the SDK
 // turns them into isError results.
 import { folderPaths } from '@/core/folders/tree';
+import { MAX_TITLE } from '@/core/intake/title';
 import { stripTitleHeading } from '@/core/markdown/document';
 import { noteContexts, noteMarkdown } from '@/core/notes/context';
+import { renameNote } from '@/core/notes/rename';
 import { noteVersion, replaceNoteBody } from '@/core/notes/replace';
 import { db } from '@/db/client';
 import type { Note, Project } from '@/db/schema';
 import { indexOwner } from '@/lib/ai/index';
 import { listFolders } from '@/lib/documents';
-import { getNote, listNotes, syncLinks } from '@/lib/notes';
+import { backlinksTo, getNote, listNotes, resolveTarget, syncLinks } from '@/lib/notes';
 import { UserFacingError } from '@/lib/user-error';
 import { type McpScope, resolveProjectIn } from './scope';
 import { kb, mcpEffects, normalizeMd, noteUrl, uploadLimits } from './upload';
@@ -118,5 +120,56 @@ export async function replaceNoteTool(
     title: r.note.title,
     version: noteVersion(r.note),
     openUrl: noteUrl(project, r.note.slug),
+  };
+}
+
+/** Items whose text may still say [[previousTitle]], when that name no longer leads to the note. */
+async function brokenLinks(project: Project, note: Note, previousTitle: string) {
+  const [target, from] = await Promise.all([
+    resolveTarget(project.id, previousTitle),
+    backlinksTo(project.id, 'note', note.id),
+  ]);
+  if (target?.id === note.id || from.length === 0) return {};
+  return {
+    linkedFrom: from.map((b) => ({
+      kind: b.fromKind,
+      ...(b.fromKind === 'note' ? { noteId: b.fromId } : {}),
+      ...(b.fromKind === 'document' ? { fileId: b.fromId } : {}),
+      title: b.title,
+    })),
+    next:
+      `Links written as [[${previousTitle}]] no longer open this note, and Quire did not change their text. ` +
+      'Tell the user which items in linkedFrom may need the new name, and offer to update the notes.',
+  };
+}
+
+export async function renameNoteTool(args: { ref: string; noteId: string; title: string }, scope: McpScope) {
+  const project = await projectOr(args.ref, scope);
+  const current = await noteOr(args.noteId, project, scope);
+  const r = await renameNote(db, project.id, current.id, args.title);
+  if (r.status === 'not-found') throw noNote(args.noteId, project, scope);
+  if (r.status === 'invalid-title') {
+    throw new NoteToolError(`title must be one line of 1-${MAX_TITLE} characters.`);
+  }
+  if (r.status === 'title-taken') {
+    throw new NoteToolError(
+      `This ${scope.noun} already has a ${r.by.kind} named "${r.by.title}" (${r.by.id}). Nothing was renamed; ` +
+        'choose another title.',
+    );
+  }
+  if (r.status === 'renamed') {
+    const effects = mcpEffects(project);
+    effects.defer(() => indexOwner(project.id, 'note', r.note.id));
+    effects.revalidate('notes');
+  }
+  // No version here: the caller may not have read the current text, and a version is the proof that it did.
+  return {
+    status: r.status,
+    [scope.arg]: { slug: project.slug, name: project.name },
+    noteId: r.note.id,
+    title: r.note.title,
+    previousTitle: r.previousTitle,
+    openUrl: noteUrl(project, r.note.slug),
+    ...(r.status === 'renamed' ? await brokenLinks(project, r.note, r.previousTitle) : {}),
   };
 }

@@ -1,0 +1,20 @@
+{
+  "request": {
+    "method": "tools/call",
+    "name": "rename_note",
+    "arguments": {
+      "course": "<slug:course>",
+      "noteId": "<id:course-note>",
+      "title": "practice EXAM 2025"
+    }
+  },
+  "response": {
+    "isError": true,
+    "content": [
+      {
+        "type": "text",
+        "text": "This course already has a document named \"Practice exam 2025\" (<id:exam>). Nothing was renamed; choose another title."
+      }
+    ]
+  }
+}
