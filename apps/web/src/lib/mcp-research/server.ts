@@ -1,7 +1,7 @@
 // Registers the Quire Research MCP server (/research/mcp). Research-worded and scope-locked to
 // kind='research' projects: it never registers course or Drive tools. Read tools always; write tools unless
-// MCP_RESEARCH_WRITE_ENABLED=false. Uploads only add; replace_note replaces a note's text under a version check.
-// Nothing deletes.
+// MCP_RESEARCH_WRITE_ENABLED=false. Uploads only add; replace_note replaces a note's text under a version check,
+// and rename_note changes a note's title. Nothing deletes.
 import { type McpServer, ResourceTemplate } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { MAX_IMAGES_PER_CALL, TEXT_BUDGET } from '@/lib/mcp/content';

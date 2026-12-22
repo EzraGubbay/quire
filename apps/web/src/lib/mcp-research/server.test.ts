@@ -52,6 +52,7 @@ const WRITE = [
   'create_upload_link',
   'get_upload_status',
   'replace_note',
+  'rename_note',
   'create_folder',
 ];
 

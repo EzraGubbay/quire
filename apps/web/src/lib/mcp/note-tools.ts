@@ -61,8 +61,8 @@ export function registerNoteTools(server: McpServer, scope: McpScope, opts: { wr
     "WRITES to Quire: replaces a note's whole text. The note keeps its noteId, title, folder and the links that " +
       'point at it. There is no undo and nothing is merged: call get_note first, send back the complete Markdown ' +
       'with your changes, and keep everything the user did not ask to change. Refused if the note was edited or ' +
-      'renamed after that read. A leading "# Title" line equal to the title is dropped; the title itself cannot be ' +
-      `changed here. Max ${kb(uploadLimits().maxMarkdownBytes)}.`,
+      'renamed after that read. A leading "# Title" line equal to the title is dropped; to change the title use ' +
+      `rename_note. Max ${kb(uploadLimits().maxMarkdownBytes)}.`,
     {
       [scope.arg]: owner,
       noteId,
@@ -79,6 +79,25 @@ export function registerNoteTools(server: McpServer, scope: McpScope, opts: { wr
             scope,
           ),
         ),
+      ),
+  );
+
+  server.tool(
+    'rename_note',
+    'WRITES to Quire: gives an existing note a new title. Its noteId, text and folder stay. Refused if the noteId is ' +
+      `not in that ${noun}, or if another note, document or source there already has the title (ignoring case). The ` +
+      "note's page address changes with the title. [[Links]] elsewhere that use the old title are not rewritten; the " +
+      'result lists the items that have them (a retry answers "unchanged" without that list). Call get_note again before a replace_note.',
+    {
+      [scope.arg]: owner,
+      noteId,
+      title: z.string().describe('the new title: one line, 1-200 characters'),
+    },
+    // Not additive: the old title is gone. Idempotent: the same title again changes nothing.
+    { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+    async (args) =>
+      text(
+        await run((m) => m.renameNoteTool({ ref: ref(args), noteId: args.noteId, title: args.title }, scope)),
       ),
   );
 }

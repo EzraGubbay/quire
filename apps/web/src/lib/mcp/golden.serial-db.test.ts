@@ -193,6 +193,8 @@ describe.skipIf(!run)('MCP golden transcripts (integration)', () => {
     'get_note',
     'get_note.research-note',
     'replace_note.stale-version',
+    'rename_note.unchanged',
+    'rename_note.title-taken',
     'list_folders',
     'list_folders.research-slug',
     'create_folder.exists',
@@ -334,6 +336,16 @@ describe.skipIf(!run)('MCP golden transcripts (integration)', () => {
       version: 'outdated',
       markdown: 'replacement',
     });
+    await tool(client, S, 'rename_note.unchanged', 'rename_note', {
+      course: slug,
+      noteId: id['course-note'],
+      title: 'Lecture 1 notes',
+    });
+    await tool(client, S, 'rename_note.title-taken', 'rename_note', {
+      course: slug,
+      noteId: id['course-note'],
+      title: 'practice EXAM 2025',
+    });
 
     await tool(client, S, 'list_folders', 'list_folders', { course: slug });
     await tool(client, S, 'list_folders.research-slug', 'list_folders', { course: seed.research.slug });
@@ -374,6 +386,8 @@ describe.skipIf(!run)('MCP golden transcripts (integration)', () => {
     'get_note',
     'get_note.missing',
     'replace_note.stale-version',
+    'rename_note.unchanged',
+    'rename_note.title-taken',
     'list_folders',
     'list_folders.course-slug',
     'create_folder.exists',
@@ -445,6 +459,16 @@ describe.skipIf(!run)('MCP golden transcripts (integration)', () => {
       noteId: id.note,
       version: 'outdated',
       markdown: 'replacement',
+    });
+    await tool(client, S, 'rename_note.unchanged', 'rename_note', {
+      project: slug,
+      noteId: id.note,
+      title: 'Reading log',
+    });
+    await tool(client, S, 'rename_note.title-taken', 'rename_note', {
+      project: slug,
+      noteId: id.note,
+      title: 'example SOURCE',
     });
 
     const resources = await seededResources(client, slug);

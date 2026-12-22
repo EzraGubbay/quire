@@ -26,8 +26,13 @@ afterEach(() => vi.unstubAllEnvs());
 
 describe('note tools', () => {
   it('gives courses list_notes, and research only what its file list does not cover', () => {
-    expect([...register(COURSE_SCOPE).keys()]).toEqual(['list_notes', 'get_note', 'replace_note']);
-    expect([...register(RESEARCH_SCOPE).keys()]).toEqual(['get_note', 'replace_note']);
+    expect([...register(COURSE_SCOPE).keys()]).toEqual([
+      'list_notes',
+      'get_note',
+      'replace_note',
+      'rename_note',
+    ]);
+    expect([...register(RESEARCH_SCOPE).keys()]).toEqual(['get_note', 'replace_note', 'rename_note']);
   });
   it('takes the project reference under the name that server uses', () => {
     expect(Object.keys(register(COURSE_SCOPE).get('replace_note')?.shape ?? {})).toEqual([
@@ -36,29 +41,37 @@ describe('note tools', () => {
       'version',
       'markdown',
     ]);
+    expect(Object.keys(register(RESEARCH_SCOPE).get('rename_note')?.shape ?? {})).toEqual([
+      'project',
+      'noteId',
+      'title',
+    ]);
     expect(Object.keys(register(RESEARCH_SCOPE).get('get_note')?.shape ?? {})).toEqual(['project', 'noteId']);
   });
   it.each([COURSE_SCOPE, RESEARCH_SCOPE])(
-    'marks replace_note destructive and the reads read-only: $kind',
+    'marks replace_note and rename_note destructive and the reads read-only: $kind',
     (scope) => {
       const tools = register(scope);
-      expect(tools.get('replace_note')?.description).toMatch(/^WRITES to Quire/);
-      expect(tools.get('replace_note')?.annotations).toEqual({
-        readOnlyHint: false,
-        destructiveHint: true,
-        idempotentHint: true,
-        openWorldHint: false,
-      });
+      for (const name of ['replace_note', 'rename_note']) {
+        expect(tools.get(name)?.description).toMatch(/^WRITES to Quire/);
+        expect(tools.get(name)?.annotations).toEqual({
+          readOnlyHint: false,
+          destructiveHint: true,
+          idempotentHint: true,
+          openWorldHint: false,
+        });
+      }
       expect(tools.get('get_note')?.annotations).toEqual({ readOnlyHint: true });
     },
   );
   it.each([
     [COURSE_SCOPE, 'MCP_WRITE_ENABLED'],
     [RESEARCH_SCOPE, 'MCP_RESEARCH_WRITE_ENABLED'],
-  ])('hides only replace_note when writes are off: %o %s', (scope, flag) => {
+  ])('hides only the note writes when writes are off: %o %s', (scope, flag) => {
     vi.stubEnv(flag, 'false');
     const names = [...register(scope).keys()];
     expect(names).toContain('get_note');
     expect(names).not.toContain('replace_note');
+    expect(names).not.toContain('rename_note');
   });
 });

@@ -117,8 +117,13 @@ export async function resolveTarget(projectId: string, name: string): Promise<Ta
   return undefined;
 }
 
-async function freeSlug(projectId: string, base: string, excludeId?: string): Promise<string> {
-  const rows = await db
+export async function freeSlug(
+  projectId: string,
+  base: string,
+  excludeId?: string,
+  exec: Pick<typeof db, 'select'> = db,
+): Promise<string> {
+  const rows = await exec
     .select({ slug: notes.slug, id: notes.id })
     .from(notes)
     .where(and(eq(notes.projectId, projectId), sql`${notes.slug} like ${`${base}%`}`));

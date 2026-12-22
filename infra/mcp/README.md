@@ -27,6 +27,15 @@ An [MCP](https://modelcontextprotocol.io) endpoint that lets a Claude client bro
   safe. Same size limit as `upload_markdown`. There is no undo: the old text is only in the database backups. It is
   annotated `destructiveHint: true`, so a client can ask before each call. A web editor that already has the note open
   does not see the change, and its next autosave overwrites it.
+- **`rename_note`** (`course`, `noteId`, `title`) **writes**: gives the note a new title. The id, text, folder and
+  incoming links stay; the slug, and so the page address, follows the title as in the web app. The title is one line of
+  1 to 200 characters. Nothing is written if the id is not in that course, or if another note, document or source there
+  already has the title; the message names that item. Case, kinds of spaces and invisible characters do not make two
+  titles different, and a run of spaces is stored as one. An item created at the same moment can still end up with the
+  same title. The same title again answers `status: "unchanged"`, without the list of links described next. The text of
+  `[[links]]` that use the old title is not rewritten: if they stop working, the result lists the items in
+  `linkedFrom`. It is annotated `destructiveHint: true`. A web editor that already has the note open writes the old
+  title back at its next autosave.
 - **`list_folders`** (`course`, `section?`): the folder trees of the notes and the documents, which are separate. Each
   folder has `{folderId, name, path, builtin?, items, folders}`; `items` counts what is directly in it, and
   `topLevelItems` what is in no folder.
@@ -132,8 +141,8 @@ npx @modelcontextprotocol/inspector
   `tools/list`). Kill switch: set `MCP_WRITE_ENABLED=false` in `/srv/quire/.env` and restart the app
   (`infra/compose.yml` passes it through). The bearer key already allows writes through the web API, so the tools
   add no privilege; the residual risk is prompt-injected course content steering a client into calling them. Uploads
-  are additive, deduped and visible in the UI. `replace_note` can overwrite a note: keep it on *Needs approval* in the
-  client.
+  are additive, deduped and visible in the UI. `replace_note` can overwrite a note and `rename_note` can change
+  its title: keep them on *Needs approval* in the client.
 - `MCP_UPLOAD_MAX_MARKDOWN_BYTES` — max UTF-8 size of `upload_markdown` text (default `524288`).
 - `MCP_UPLOAD_LINK_TTL_MS` (default `600000`), `MCP_UPLOAD_LINK_MAX_OPEN` (`50`; unused links open at one time, shared
   by all keys),
@@ -275,8 +284,8 @@ course server above never serves research projects, and this one never serves co
 - **URL:** `https://quire.ezragubbay.com/research/mcp` (Streamable HTTP, stateless;
   `apps/web/src/app/research/mcp/route.ts`).
 - **Tools:** read: `list_projects`, `list_project_files` (documents with paper metadata, notes, sources),
-  `get_file`, `get_page_images`, `get_note`, `list_folders`. Write: `replace_note` and `create_folder` (as on the
-  course server), and the additive tools
+  `get_file`, `get_page_images`, `get_note`, `list_folders`. Write: `replace_note`, `rename_note` and `create_folder`
+  (as on the course server), and the additive tools
   (idempotent except `create_upload_link`): `upload_markdown` (notes or
   documents, e.g. a Markdown document into `<project-slug>`), `upload_pdf {url}` (SSRF-guarded fetch), `add_paper`
   (arXiv id/URL or DOI, with metadata; dedupes by arXiv base id or DOI), `create_upload_link`; `get_upload_status` is read-only. Resource template `quire://research/{slug}/file/{docId}`.
