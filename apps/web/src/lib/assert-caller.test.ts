@@ -17,6 +17,7 @@ const ENV = [
   'AUTH_GITHUB_SECRET',
   'QUIRE_API_KEY',
   'QUIRE_RESEARCH_API_KEY',
+  'QUIRE_RESEARCH_LIMITED_KEY',
   'ALLOWED_GITHUB_LOGIN',
 ];
 const call = (path: string, cap: 'user' | 'research-mcp', authorization?: string) =>
@@ -85,6 +86,12 @@ describe('assertRouteCaller', () => {
     h.session = { user: { login: 'owner' } };
     expect((await call('/research/mcp', 'research-mcp'))?.status).toBe(401);
     expect(h.authCalls).toBe(0);
+  });
+  it('the limited research key opens the research MCP and nothing else', async () => {
+    expect((await call('/research/mcp', 'research-mcp', 'Bearer qk_rl'))?.status).toBe(401);
+    process.env.QUIRE_RESEARCH_LIMITED_KEY = 'qk_rl';
+    expect(await call('/research/mcp', 'research-mcp', 'Bearer qk_rl')).toBeNull();
+    expect((await call('/mcp', 'user', 'Bearer qk_rl'))?.status).toBe(401);
   });
   it('AUTH_MODE=GitHub is enforced (only exactly none is open)', async () => {
     process.env.AUTH_MODE = 'GitHub';

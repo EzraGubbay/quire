@@ -251,6 +251,41 @@ jobs:
           fi
           chmod --reference=.env "$tmp"
           mv -f "$tmp" .env
+      - name: Sync limited research MCP key into .env
+        working-directory: /srv/quire
+        # Same discipline as the step above, for the second research key and the project ids it may reach. Both are
+        # secrets, so neither shows up in this public log. Written only as a pair: one without the other disables it.
+        shell: bash
+        env:
+          LKEY: ${{ secrets.QUIRE_RESEARCH_LIMITED_KEY }}
+          LPROJECTS: ${{ secrets.QUIRE_RESEARCH_LIMITED_PROJECTS }}
+        run: |
+          set -euo pipefail
+          test -f .env || { echo "/srv/quire/.env missing (see infra/.env.example)"; exit 1; }
+          key=$(printf '%s' "${LKEY:-}" | tr -d '\r\n ')
+          ids=$(printf '%s' "${LPROJECTS:-}" | tr -d '\r\n ')
+          if [[ -n "$key" && ! "$key" =~ ^qk_rl_[A-Za-z0-9_-]{40,}$ ]]; then
+            echo "::error::QUIRE_RESEARCH_LIMITED_KEY is not a qk_rl_ key of 40+ URL-safe characters (value not shown)"
+            exit 1
+          fi
+          uuid='[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}'
+          if [[ -n "$ids" && ! "$ids" =~ ^$uuid(,$uuid)*$ ]]; then
+            echo "::error::QUIRE_RESEARCH_LIMITED_PROJECTS is not a comma-separated list of project ids (value not shown)"
+            exit 1
+          fi
+          umask 077
+          tmp=$(mktemp .env.lkey.XXXXXX)
+          trap 'rm -f "$tmp"' EXIT
+          grep -vE '^QUIRE_RESEARCH_LIMITED_(KEY|PROJECTS)=' < .env > "$tmp" || [ $? -eq 1 ]
+          if [[ -n "$key" && -n "$ids" ]]; then
+            printf 'QUIRE_RESEARCH_LIMITED_KEY=%s\n' "$key" >> "$tmp"
+            printf 'QUIRE_RESEARCH_LIMITED_PROJECTS=%s\n' "$ids" >> "$tmp"
+            echo "limited research MCP key: written to .env"
+          else
+            echo "limited research MCP key disabled: key or project list not set"
+          fi
+          chmod --reference=.env "$tmp"
+          mv -f "$tmp" .env
       - name: Pull, migrate, restart
         working-directory: /srv/quire
         env:

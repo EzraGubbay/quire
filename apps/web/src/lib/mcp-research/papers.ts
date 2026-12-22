@@ -4,7 +4,7 @@
 import { createPaperStub } from '@/lib/documents';
 import { parseReference, resolveReference } from '@/lib/ingest';
 import { FetchRefused, fetchPublicPdf } from '@/lib/mcp/safe-fetch';
-import { RESEARCH_SCOPE } from '@/lib/mcp/scope';
+import type { McpScope } from '@/lib/mcp/scope';
 import {
   ingestPdf,
   once,
@@ -25,11 +25,10 @@ const PUBLIC_BASE = () =>
 const ARXIV_ID_RE = /^(\d{4}\.\d{4,5}(v\d+)?|[a-z-]+(\.[A-Z]{2})?\/\d{7}(v\d+)?)$/i;
 const baseArxiv = (id: string) => id.replace(/v\d+$/i, '');
 
-export async function addPaper(args: {
-  project: string;
-  reference: string;
-  folder?: string;
-}): Promise<UploadResult> {
+export async function addPaper(
+  args: { project: string; reference: string; folder?: string },
+  scope: McpScope,
+): Promise<UploadResult> {
   const started = Date.now();
   const ref = parseReference(args.reference);
   if (!ref)
@@ -42,7 +41,7 @@ export async function addPaper(args: {
       `"${ref.id}" is not a valid arXiv id (expected e.g. 2401.01234 or hep-th/9901001).`,
     );
   }
-  const project = await resolveUploadProject(args.project, RESEARCH_SCOPE);
+  const project = await resolveUploadProject(args.project, scope);
   const folder = await resolveFolder(project, 'documents', args.folder);
   let meta: Awaited<ReturnType<typeof resolveReference>>;
   try {
@@ -53,7 +52,7 @@ export async function addPaper(args: {
   const arxivId = ref.kind === 'arxiv' ? baseArxiv(ref.id) : meta.arxivId ? baseArxiv(meta.arxivId) : null;
   const doi = ref.kind === 'doi' ? ref.doi : (meta.doi ?? null);
   const key = `paper:${project.id}:${arxivId ?? doi!.toLowerCase()}`;
-  return once(key, () => run(project, folder, { arxivId, doi, meta }, started));
+  return once(key, () => run(project, folder, { arxivId, doi, meta }, started, scope));
 }
 
 async function run(
@@ -61,6 +60,7 @@ async function run(
   folder: ResolvedFolder,
   p: { arxivId: string | null; doi: string | null; meta: Awaited<ReturnType<typeof resolveReference>> },
   started: number,
+  scope: McpScope,
 ): Promise<UploadResult> {
   const { arxivId, doi, meta } = p;
   const owner = { project: { slug: project.slug, name: project.name } };
@@ -102,7 +102,7 @@ async function run(
           doi,
           meta: paperMeta,
         },
-        RESEARCH_SCOPE,
+        scope,
       );
       const budget = Math.min(uploadLimits().deadlineMs, Math.max(5_000, 50_000 - (Date.now() - started)));
       const result = await raceDeadline(work, budget);

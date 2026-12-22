@@ -28,7 +28,10 @@ vi.mock('@/lib/sources', () => ({
   ]),
 }));
 
-const { listProjectFiles, listResearchProjects } = await import('./projects');
+const { RESEARCH_SCOPE } = await import('@/lib/mcp/scope');
+const projects = await import('./projects');
+const listProjectFiles = (ref: string) => projects.listProjectFiles(ref, RESEARCH_SCOPE);
+const listResearchProjects = () => projects.listResearchProjects(RESEARCH_SCOPE);
 
 beforeEach(() => {
   vi.clearAllMocks();

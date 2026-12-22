@@ -30,6 +30,7 @@ function callerEnv(): CallerEnv {
     githubConfigured,
     masterKey: process.env.QUIRE_API_KEY,
     researchKey: process.env.QUIRE_RESEARCH_API_KEY,
+    limitedResearchKey: process.env.QUIRE_RESEARCH_LIMITED_KEY,
   };
 }
 
