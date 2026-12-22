@@ -5,6 +5,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { INDEX_KEY_RE, INDEX_KINDS, RELATION_TYPES, TREE_ITEM_TYPES } from '@quire/shared';
 import { z } from 'zod';
+import { InternalToolError } from './safe-errors';
 import { text } from './tool-results';
 
 // MCP transport limit for one put_course_index call. It exists only because of MCP's inline tool-argument
@@ -54,15 +55,14 @@ const key = z
 
 type Data = typeof import('./course-indexes');
 
-/** Runs a data function: its IndexToolError text reaches the model; anything else is logged by name only. */
+/** Runs a data function: its IndexToolError text reaches the model; anything else gets a generic text (safe-errors.ts logs it). */
 async function run(fn: (m: Data) => Promise<unknown>) {
   const m = await import('./course-indexes');
   try {
     return text(await fn(m));
   } catch (err) {
     if (err instanceof m.IndexToolError) throw err;
-    console.error('[mcp indexes]', err instanceof Error ? err.name : 'unknown');
-    throw new m.IndexToolError('The index tool failed on the server.');
+    throw new InternalToolError('The index tool failed on the server.', { cause: err });
   }
 }
 

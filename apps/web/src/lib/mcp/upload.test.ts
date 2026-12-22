@@ -26,6 +26,7 @@ vi.mock('./safe-fetch', async (orig) => ({
 }));
 
 const upload = await import('./upload');
+const { InternalToolError } = await import('./safe-errors');
 const { COURSE_SCOPE } = await import('./scope');
 const { raceDeadline, splitTitle, UploadError, userFacing } = upload;
 const { PdfReadError } = await import('@/lib/pdf-read-error');
@@ -508,26 +509,25 @@ describe('userFacing', () => {
   it('lets UploadError and FetchRefused messages through verbatim', async () => {
     const { FetchRefused } = await import('./safe-fetch');
     await expect(
-      userFacing('t', () => {
+      userFacing(() => {
         throw new UploadError('title is empty.');
       }),
     ).rejects.toThrow('title is empty.');
     await expect(
-      userFacing('t', async () => {
+      userFacing(async () => {
         throw new FetchRefused('Only https URLs can be fetched.');
       }),
     ).rejects.toThrow('Only https URLs can be fetched.');
   });
-  it('logs anything else in full and replaces it with a generic message', async () => {
-    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+  it('replaces anything else with a generic message and carries the original for the error log', async () => {
     const original = new Error('connect ECONNREFUSED 10.0.0.5:5432');
-    const err = await userFacing('upload_pdf', () => Promise.reject(original)).catch((e) => e);
+    const err = await userFacing(() => Promise.reject(original)).catch((e) => e);
     expect(err.message).toMatch(/^The upload failed on the server/);
     expect(err.message).not.toMatch(/ECONNREFUSED|10\.0\.0\.5/);
-    expect(log).toHaveBeenCalledWith('[mcp upload_pdf] failed:', original);
-    log.mockRestore();
+    expect(err).toBeInstanceOf(InternalToolError);
+    expect(err.cause).toBe(original);
   });
   it('returns the value on success', async () => {
-    expect(await userFacing('t', () => 7)).toBe(7);
+    expect(await userFacing(() => 7)).toBe(7);
   });
 });

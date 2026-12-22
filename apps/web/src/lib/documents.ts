@@ -12,6 +12,8 @@ import { filePath, removeStoredFile, sha256, storeFile, storeSpooledFile } from 
 import { extractPdf } from './pdf';
 import { PdfReadError } from './pdf-read-error';
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export async function listFolders(projectId: string, scope: FolderScope = 'documents'): Promise<Folder[]> {
   return db
     .select()
@@ -39,6 +41,8 @@ export async function listDocuments(projectId: string): Promise<Document[]> {
 }
 
 export async function getDocument(projectId: string, id: string): Promise<Document | undefined> {
+  // A malformed id would reach the uuid column and come back as a database error.
+  if (!UUID_RE.test(id)) return undefined;
   const rows = await db
     .select()
     .from(documents)

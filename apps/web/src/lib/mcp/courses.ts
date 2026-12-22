@@ -15,6 +15,7 @@ import { lemidaFilesByProject } from '@/lib/lemida/files';
 import { listProjects, projectMeta } from '@/lib/projects';
 import { listSessions } from '@/lib/sessions';
 import { UserFacingError } from '@/lib/user-error';
+import { InternalToolError } from './safe-errors';
 import { COURSE_SCOPE, type McpScope, resolveProjectIn } from './scope';
 
 export type FileFormat = 'pdf' | 'original' | 'markdown';
@@ -115,7 +116,7 @@ export async function listCourseFiles(
   course: string,
 ): Promise<{ course: { slug: string; name: string }; files: CourseFile[] }> {
   const project = await resolveCourse(course);
-  if (!project) throw new Error(`No course found for "${course}"`);
+  if (!project) throw new UserFacingError(`No course found for "${course}"`);
   const files = (await loadCatalog(project)).map(toMcpCourseFile);
   return { course: { slug: project.slug, name: project.name }, files };
 }
@@ -219,6 +220,6 @@ export async function resolveFile(
 }
 
 export const readFileBytes = (rel: string): Promise<Buffer> =>
-  readStoredFile(rel).catch(() => {
-    throw new Error('File is missing on disk.');
+  readStoredFile(rel).catch((err) => {
+    throw new InternalToolError('Quire could not open this file.', { cause: err });
   });

@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+const DOC = vi.hoisted(() => '11111111-1111-4111-8111-111111111111');
 const enqueueExtraction = vi.hoisted(() => vi.fn());
 const sets = vi.hoisted(() => [] as Record<string, unknown>[]);
 const doc = vi.hoisted(() => ({
-  id: 'd1',
+  id: DOC,
   projectId: 'p1',
   kind: 'pdf',
   filePath: null,
@@ -50,7 +51,7 @@ describe('attachPdf extraction enqueue', () => {
 
   it('keeps the original hash for a deck with an original', async () => {
     enqueueExtraction.mockResolvedValue({ queued: true });
-    await attachPdf('p1', 'd1', new Uint8Array([1]));
+    await attachPdf('p1', DOC, new Uint8Array([1]));
     expect(sets.some((s) => 'contentHash' in s)).toBe(false);
   });
 
@@ -58,7 +59,7 @@ describe('attachPdf extraction enqueue', () => {
     const original = doc.originalPath;
     Object.assign(doc, { originalPath: null });
     try {
-      await attachPdf('p1', 'd1', new Uint8Array([1]));
+      await attachPdf('p1', DOC, new Uint8Array([1]));
       expect(sets.some((s) => s.contentHash === 'hash-of-bytes')).toBe(true);
     } finally {
       Object.assign(doc, { originalPath: original });
@@ -67,10 +68,10 @@ describe('attachPdf extraction enqueue', () => {
 
   it('enqueues the deck with its new rendering', async () => {
     enqueueExtraction.mockResolvedValue({ queued: true });
-    await attachPdf('p1', 'd1', new Uint8Array([1]));
+    await attachPdf('p1', DOC, new Uint8Array([1]));
     expect(enqueueExtraction).toHaveBeenCalledTimes(1);
     expect(enqueueExtraction.mock.calls[0]?.[1]).toMatchObject({
-      id: 'd1',
+      id: DOC,
       filePath: 'p1/d1.pdf',
       pageCount: 2,
       originalPath: 'p1/d1.original.pptx',
@@ -81,7 +82,7 @@ describe('attachPdf extraction enqueue', () => {
     const original = doc.originalPath;
     Object.assign(doc, { originalPath: null });
     try {
-      await attachPdf('p1', 'd1', new Uint8Array([1]));
+      await attachPdf('p1', DOC, new Uint8Array([1]));
       expect(enqueueExtraction).not.toHaveBeenCalled();
     } finally {
       Object.assign(doc, { originalPath: original });
@@ -90,7 +91,7 @@ describe('attachPdf extraction enqueue', () => {
 
   it('still resolves when enqueueing throws', async () => {
     enqueueExtraction.mockRejectedValue(new TypeError('secret detail'));
-    await expect(attachPdf('p1', 'd1', new Uint8Array([1]))).resolves.toBeUndefined();
+    await expect(attachPdf('p1', DOC, new Uint8Array([1]))).resolves.toBeUndefined();
     expect(console.warn).toHaveBeenCalledWith('[extract] enqueue failed', 'TypeError');
   });
 });

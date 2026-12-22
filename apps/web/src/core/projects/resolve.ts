@@ -20,6 +20,8 @@ export async function resolveProject(
   kind: ProjectKind,
   ref: string,
 ): Promise<Project | undefined> {
+  // Postgres text cannot hold NUL, so such a slug would be a database error instead of a missing project.
+  if (ref.includes('\0')) return undefined;
   const project = UUID_RE.test(ref) ? await lookup.byId(ref) : await lookup.bySlug(ref);
   return project?.kind === kind ? project : undefined;
 }

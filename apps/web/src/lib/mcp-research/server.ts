@@ -8,6 +8,7 @@ import { MAX_IMAGES_PER_CALL, TEXT_BUDGET } from '@/lib/mcp/content';
 import type { FileFormat } from '@/lib/mcp/courses';
 import { folderArg, registerFolderTools } from '@/lib/mcp/folder-tools';
 import { registerNoteTools } from '@/lib/mcp/note-tools';
+import { safely, withSafeErrors } from '@/lib/mcp/safe-errors';
 import { type McpScope, RESEARCH_SCOPE } from '@/lib/mcp/scope';
 import {
   fileToolResult,
@@ -54,7 +55,7 @@ function registerWriteTools(server: McpServer, S: McpScope): void {
     },
     { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     async ({ project, ...rest }) =>
-      text(await userFacing('upload_markdown', () => uploadMarkdown({ course: project, ...rest }, S))),
+      text(await userFacing(() => uploadMarkdown({ course: project, ...rest }, S))),
   );
 
   server.tool(
@@ -72,7 +73,7 @@ function registerWriteTools(server: McpServer, S: McpScope): void {
     },
     { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     async ({ project, ...rest }) =>
-      text(await userFacing('upload_pdf', () => uploadPdfFromUrl({ course: project, ...rest }, S))),
+      text(await userFacing(() => uploadPdfFromUrl({ course: project, ...rest }, S))),
   );
 
   server.tool(
@@ -87,7 +88,7 @@ function registerWriteTools(server: McpServer, S: McpScope): void {
       folder: folderArg('in Documents'),
     },
     { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
-    async (args) => text(await userFacing('add_paper', () => addPaper(args, S))),
+    async (args) => text(await userFacing(() => addPaper(args, S))),
   );
 
   server.tool(
@@ -108,9 +109,7 @@ function registerWriteTools(server: McpServer, S: McpScope): void {
     },
     { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     async ({ project, ...rest }) =>
-      text(
-        await userFacing('create_upload_link', () => createUploadLinkTool({ course: project, ...rest }, S)),
-      ),
+      text(await userFacing(() => createUploadLinkTool({ course: project, ...rest }, S))),
   );
 
   server.tool(
@@ -119,13 +118,14 @@ function registerWriteTools(server: McpServer, S: McpScope): void {
       'or expired, with the new file or note id once done.',
     { uploadId: z.string().describe('the uploadId returned by create_upload_link') },
     READ_ONLY,
-    async ({ uploadId }) =>
-      text(await userFacing('get_upload_status', () => uploadStatusTool({ uploadId }, S))),
+    async ({ uploadId }) => text(await userFacing(() => uploadStatusTool({ uploadId }, S))),
   );
 }
 
 /** `S` is what the caller's key may reach: all research projects, or LIMITED_RESEARCH_SCOPE. */
-export function registerQuireResearchMcp(server: McpServer, S: McpScope = RESEARCH_SCOPE): void {
+export function registerQuireResearchMcp(rawServer: McpServer, S: McpScope = RESEARCH_SCOPE): void {
+  const where = S.projectIds ? 'mcp research (limited key)' : 'mcp research';
+  const server = withSafeErrors(rawServer, where);
   server.tool(
     'list_projects',
     'List all Quire research projects. Each has a stable slug (use it as the project id elsewhere), name, description and counts of documents, notes and sources.',
@@ -190,7 +190,9 @@ export function registerQuireResearchMcp(server: McpServer, S: McpScope = RESEAR
   server.resource(
     'research-file',
     new ResourceTemplate('quire://research/{slug}/file/{docId}', {
-      list: async () => ({ resources: await listAllResearchFileResources(S) }),
+      list: safely(where, 'resources/list', async () => ({
+        resources: await listAllResearchFileResources(S),
+      })),
     }),
     async (uri, variables) =>
       readFileResource(

@@ -3,6 +3,8 @@
 // Only PUT is exported, so every other verb is a 405, and there is no CORS handling, so a cross-origin
 // browser PUT fails its preflight. Logs mention only the uploadId, never the token (a 500 logs the full error).
 
+import { reportError } from '@/lib/error-log';
+import { withReference } from '@/lib/mcp/safe-errors';
 import { scopeOf } from '@/lib/mcp/scope';
 import {
   ingestMarkdown,
@@ -91,10 +93,15 @@ export async function PUT(req: Request, ctx: { params: Promise<{ token: string }
   try {
     return await ingestUpload(link, declared, req, fail);
   } catch (err) {
-    // Not a message written for the user (a DB or filesystem error): the full error goes to the server log (it never
-    // contains the token; the prefix carries only the uploadId), the client gets a generic text.
-    console.error(`[mcp upload-link ${uploadId}] failed:`, err);
-    return fail('The upload failed on the server. Ask Claude for a new link and retry.', 500);
+    // Not a message written for the user (a DB or filesystem error): the full error goes to the error log (never with
+    // the token, only the uploadId), the client gets a generic text and a reference.
+    const { projectId, scope, section, filename } = link;
+    const args = { uploadId, projectId, section, filename, bytes: declared };
+    const ref = reportError(err, { where: `mcp ${scope}`, tool: 'upload link PUT', args });
+    return fail(
+      withReference('The upload failed on the server. Ask Claude for a new link and retry.', ref),
+      500,
+    );
   }
 }
 

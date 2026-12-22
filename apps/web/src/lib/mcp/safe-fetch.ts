@@ -5,13 +5,14 @@
 import dns from 'node:dns';
 import https from 'node:https';
 import net from 'node:net';
+import { UserFacingError } from '@/lib/user-error';
 
 const envNum = (v: string | undefined, d: number) => {
   const n = Number(v);
   return v !== undefined && v !== '' && Number.isFinite(n) && n > 0 ? n : d;
 };
 
-export class FetchRefused extends Error {}
+export class FetchRefused extends UserFacingError {}
 
 const PRIVATE_MSG =
   'That URL points to a private or local network address; only public https URLs can be fetched.';

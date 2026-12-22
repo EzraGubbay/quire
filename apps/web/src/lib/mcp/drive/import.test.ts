@@ -1,5 +1,6 @@
 import { createHash, generateKeyPairSync } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { InternalToolError } from '../safe-errors';
 import { UploadError } from '../upload';
 import type { DriveClient, DriveMeta } from './client';
 import type { EnabledDriveConfig } from './config';
@@ -342,14 +343,14 @@ describe('ingest arguments', () => {
     expect(e).toBeInstanceOf(UploadError);
     expect((e as Error).message).toMatch(/already exists/);
   });
-  it('turns an unexpected error into a fixed message and logs only its name', async () => {
-    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
-    hoisted.ingestPdf.mockRejectedValue(new Error('relation "documents" does not exist at /data/files/x'));
+  it('turns an unexpected error into a fixed message and carries the original for the error log', async () => {
+    const boom = new Error('relation "documents" does not exist at /data/files/x');
+    hoisted.ingestPdf.mockRejectedValue(boom);
     const e: unknown = await run({}, fakeClient(meta())).catch((x: unknown) => x);
-    expect(e).toBeInstanceOf(UploadError);
+    expect(e).toBeInstanceOf(InternalToolError);
     expect((e as Error).message).toContain('unexpected error importing that Drive file');
     expect((e as Error).message).not.toContain('/data/files');
-    expect(JSON.stringify(log.mock.calls)).not.toContain('/data/files');
+    expect((e as Error).cause).toBe(boom);
   });
 });
 

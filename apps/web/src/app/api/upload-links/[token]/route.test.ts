@@ -301,7 +301,8 @@ describe('PUT /api/upload-links/<token>', () => {
     const text = JSON.stringify(await res.json());
     expect(text).not.toMatch(/ECONNREFUSED|10\.0\.0\.5/);
     expect(links.getStatus(uploadId)?.state).toBe('failed');
-    expect(err).toHaveBeenCalledWith(expect.stringContaining(uploadId), expect.any(Error));
+    const ref = /report this code: ([0-9a-f]{8})/.exec(text)?.[1];
+    expect(err).toHaveBeenCalledWith(expect.stringContaining(`[error ${ref}]`), expect.any(Error));
     expect(JSON.stringify(err.mock.calls.map((c) => c.map(String)))).not.toContain(token);
     err.mockRestore();
   });
