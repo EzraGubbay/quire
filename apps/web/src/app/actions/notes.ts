@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { after } from 'next/server';
 import { z } from 'zod';
+import { MAX_TITLE } from '@/core/intake/title';
 import { type RenameNoteResult, renameNote } from '@/core/notes/rename';
 import { db } from '@/db/client';
 import type { Note } from '@/db/schema';
@@ -99,7 +100,8 @@ export async function moveNoteAction(slug: string, noteId: string, folderId: str
 }
 
 const patchSchema = z.object({
-  title: z.string().trim().min(1).max(200).optional(),
+  // Judged by `renameNote` after the text is saved: refusing a title here would lose the text with it.
+  title: z.string().optional(),
   body: z.string().max(2_000_000).optional(),
   tags: z.array(z.string().trim().min(1).max(40)).optional(),
 });
@@ -117,8 +119,9 @@ function titleErrorText(r: RenameNoteResult | undefined): string | undefined {
   if (r?.status === 'title-taken') {
     return `Text saved. Title not saved: a ${r.by.kind} named “${r.by.title}” already exists.`;
   }
-  if (r?.status === 'invalid-title')
-    return 'Text saved. Title not saved: it is empty or has a character that cannot be used.';
+  if (r?.status === 'invalid-title') {
+    return `Text saved. Title not saved: it is empty, longer than ${MAX_TITLE} characters or has a character that cannot be used.`;
+  }
   return undefined;
 }
 

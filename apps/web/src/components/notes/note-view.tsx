@@ -417,6 +417,7 @@ function NoteEditor({
           value={title}
           onChange={(e) => {
             setTitle(e.target.value);
+            setTitleError(undefined);
             scheduleSave();
           }}
         />

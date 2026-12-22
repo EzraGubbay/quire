@@ -75,6 +75,15 @@ test('notes: a title that is already used is refused, and the text is still save
   await expect(titleBox).toHaveValue('Second note');
   await expect(page.locator('.cm-content')).toContainText('Text that must survive.');
 
+  await page.locator('.cm-content').click();
+  await page.keyboard.press('ControlOrMeta+End');
+  await page.keyboard.type(' So must this.');
+  await titleBox.fill('');
+  await expect(page.getByText('Title not saved: it is empty')).toBeVisible({ timeout: 5000 });
+  await page.reload();
+  await expect(titleBox).toHaveValue('Second note');
+  await expect(page.locator('.cm-content')).toContainText('Text that must survive. So must this.');
+
   await titleBox.fill('Third note');
   await page.waitForURL(/\/notes\/third-note\?edit=1$/);
   await expect(page.getByText('already exists')).toHaveCount(0);

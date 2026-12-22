@@ -61,6 +61,35 @@ describe.skipIf(!run)('updateNoteAction renames (integration)', () => {
     },
   );
 
+  it.each([
+    ['empty', ''],
+    ['only spaces', '   '],
+    ['invisible', '\u200b'],
+    ['too long', 'x'.repeat(201)],
+  ])('keeps the old title but saves the text when the title is %s', async (_, title) => {
+    const { updateNoteAction } = await import('./notes');
+    const p = await newProject();
+    const note = await createNote(p.id, 'Alpha', 'old');
+    const res = await updateNoteAction(p.slug, note.id, { title, body: 'new' });
+    expect(res).toEqual({
+      ok: true,
+      noteSlug: 'alpha',
+      titleError:
+        'Text saved. Title not saved: it is empty, longer than 200 characters or has a character that cannot be used.',
+    });
+    expect(await getNote(p.id, note.id)).toMatchObject({ title: 'Alpha', slug: 'alpha', body: 'new' });
+  });
+
+  it('still saves a note whose own unchanged title is longer than the limit', async () => {
+    const { updateNoteAction } = await import('./notes');
+    const p = await newProject();
+    const title = 'x'.repeat(300);
+    const note = await createNote(p.id, title, 'old');
+    const res = await updateNoteAction(p.slug, note.id, { title, body: 'new' });
+    expect(res).toEqual({ ok: true, noteSlug: note.slug });
+    expect(await getNote(p.id, note.id)).toMatchObject({ title, body: 'new' });
+  });
+
   it('still saves a note whose own unchanged title is a duplicate from before this check', async () => {
     const { updateNoteAction } = await import('./notes');
     const p = await newProject();
