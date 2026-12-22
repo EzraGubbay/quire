@@ -1,6 +1,6 @@
 # Quire MCP server
 
-An [MCP](https://modelcontextprotocol.io) endpoint that lets a Claude client browse Quire and add Markdown and PDFs to it (the read tools are read-only; the write tools are additive, never edit or delete, and can be switched off):
+An [MCP](https://modelcontextprotocol.io) endpoint that lets a Claude client browse Quire, add Markdown and PDFs to it and edit notes (the read tools are read-only; the upload tools only add; nothing deletes; the write tools can be switched off):
 
 - **`list_courses`** — every course (stable `slug`, name, code, semester, file count).
 - **`list_course_files`** (`course`) — the course's files, each labeled `lecture` / `recitation` /
@@ -17,6 +17,16 @@ An [MCP](https://modelcontextprotocol.io) endpoint that lets a Claude client bro
   formulas, tables and scans: at most 4 pages per call, each image at most 72 KB, and about 100k base64
   characters per call in total (always at least one page). Pages that did not fit are named in a closing
   `pages="…"` hint. Rendered pages are cached.
+- **`list_notes`** (`course`): the course's notes, last edited first: `noteId`, title, folder, session, status and
+  `updatedAt`.
+- **`get_note`** (`course`, `noteId`): the whole note as Markdown (`# title`, then the text; never cut), and a second
+  text item with `{noteId, title, folder, version}`.
+- **`replace_note`** (`course`, `noteId`, `version`, `markdown`) **writes**: replaces the note's whole text. The id,
+  title, folder and incoming links stay. `version` comes from `get_note`; if the title or text changed since, nothing
+  is written and the tool says to read the note again. Identical text answers `status: "unchanged"`, so a retry is
+  safe. Same size limit as `upload_markdown`. There is no undo: the old text is only in the database backups. It is
+  annotated `destructiveHint: true`, so a client can ask before each call. A web editor that already has the note open
+  does not see the change, and its next autosave overwrites it.
 - **`upload_markdown`** (`course`, `markdown`, `section?`, `title?`, `folder?`) — **writes**: creates a Markdown
   note (`section: "notes"`, default) or Markdown document (`"documents"`) in a course, optionally in an existing
   folder (name or id; folders are never created). Never edits or deletes. Same title + text again returns
@@ -24,7 +34,7 @@ An [MCP](https://modelcontextprotocol.io) endpoint that lets a Claude client bro
   (note titles are unique per course because `[[wiki links]]` resolve by title; the tool enforces this, the database does not, so two concurrent calls with the same title and different text could both succeed). A leading `# Title` line
   supplies the title when `title` is omitted and is stripped from the body. Max `MCP_UPLOAD_MAX_MARKDOWN_BYTES`
   (512 KB). Results are one JSON text item: `{status, section, course, noteId|fileId, title, folder, openUrl, next}`.
-  Read tools (and `get_upload_status`) carry `readOnlyHint: true`; the write tools carry `readOnlyHint: false,
+  Read tools (and `get_upload_status`) carry `readOnlyHint: true`; the upload tools carry `readOnlyHint: false,
   destructiveHint: false` (and `idempotentHint: true`, except `create_upload_link`), so clients can auto-allow
   reads and confirm writes.
 - **`upload_pdf`** (`course`, `url`, `title?`, `folder?`) — **writes**: the *server* downloads a public https PDF
@@ -111,8 +121,9 @@ npx @modelcontextprotocol/inspector
 - `MCP_WRITE_ENABLED` — default on. `0`/`false`/`off`/`no` stops registering the write tools (they vanish from
   `tools/list`). Kill switch: set `MCP_WRITE_ENABLED=false` in `/srv/quire/.env` and restart the app
   (`infra/compose.yml` passes it through). The bearer key already allows writes through the web API, so the tools
-  add no privilege; the residual risk is prompt-injected course content steering a client into calling them. Writes
-  are additive, deduped and visible in the UI.
+  add no privilege; the residual risk is prompt-injected course content steering a client into calling them. Uploads
+  are additive, deduped and visible in the UI. `replace_note` can overwrite a note: keep it on *Needs approval* in the
+  client.
 - `MCP_UPLOAD_MAX_MARKDOWN_BYTES` — max UTF-8 size of `upload_markdown` text (default `524288`).
 - `MCP_UPLOAD_LINK_TTL_MS` (default `600000`), `MCP_UPLOAD_LINK_MAX_OPEN` (`50`),
   `MCP_UPLOAD_LINK_MAX_PDF_BYTES` (`99614720` = 95 MB: Cloudflare's edge limit is 100 MB per request),
@@ -230,7 +241,8 @@ course server above never serves research projects, and this one never serves co
 - **URL:** `https://quire.ezragubbay.com/research/mcp` (Streamable HTTP, stateless;
   `apps/web/src/app/research/mcp/route.ts`).
 - **Tools:** read: `list_projects`, `list_project_files` (documents with paper metadata, notes, sources),
-  `get_file`, `get_page_images`, `get_note`. Write (additive; idempotent except `create_upload_link`): `upload_markdown` (notes or
+  `get_file`, `get_page_images`, `get_note`. Write: `replace_note` (as on the course server), and the additive tools
+  (idempotent except `create_upload_link`): `upload_markdown` (notes or
   documents, e.g. a Markdown document into `<project-slug>`), `upload_pdf {url}` (SSRF-guarded fetch), `add_paper`
   (arXiv id/URL or DOI, with metadata; dedupes by arXiv base id or DOI), `create_upload_link`; `get_upload_status` is read-only. Resource template `quire://research/{slug}/file/{docId}`.
 - **Reading:** `get_file` (with `pages`) and `get_page_images` behave as on the course server, with the same

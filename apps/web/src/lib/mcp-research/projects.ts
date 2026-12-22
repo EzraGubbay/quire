@@ -1,10 +1,10 @@
 // Read-only data assembly for the Quire Research MCP server. Only ever resolves kind='research' projects
 // (RESEARCH_SCOPE), so a course slug or id is "No research project found", exactly like a missing slug.
-import { buildNoteContexts, noteMarkdown } from '@/core/notes/context';
+import { buildNoteContexts } from '@/core/notes/context';
 import type { Document } from '@/db/schema';
 import { countDocuments, listDocuments, listFolders } from '@/lib/documents';
 import { RESEARCH_SCOPE, resolveProjectIn } from '@/lib/mcp/scope';
-import { getNote, listNotes } from '@/lib/notes';
+import { listNotes } from '@/lib/notes';
 import { listProjects } from '@/lib/projects';
 import { listSources } from '@/lib/sources';
 
@@ -145,11 +145,4 @@ export async function listAllResearchFileResources(): Promise<
       description: f.paper ? 'paper' : f.kind,
     })),
   );
-}
-
-export async function getNoteMarkdown(ref: string, noteId: string): Promise<string> {
-  const project = await requireResearchProject(ref);
-  const note = await getNote(project.id, noteId);
-  if (!note) throw new Error(`No note "${noteId}" in project "${project.slug}"`);
-  return noteMarkdown(note);
 }

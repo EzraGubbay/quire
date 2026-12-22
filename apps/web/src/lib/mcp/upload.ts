@@ -7,6 +7,7 @@ import type { FolderScope } from '@quire/shared';
 import { revalidatePath } from 'next/cache';
 import { type IngestEffects, IngestError, ingest } from '@/core/intake/ingest';
 import { titleFromFileName } from '@/core/intake/title';
+import { H1_RE, stripTitleHeading } from '@/core/markdown/document';
 import type { Project } from '@/db/schema';
 import { listFolders, type PdfUpload } from '@/lib/documents';
 import { sha256 } from '@/lib/files';
@@ -134,9 +135,7 @@ function checkTitle(title: string): string {
   return t;
 }
 
-const normalizeMd = (s: string) => s.replace(/\r\n?/g, '\n').trimEnd();
-// Closing #s only count after whitespace ("# C#" is the title C#); 4+ spaces of indent is a code block.
-const H1_RE = /^(?:[ \t]*\n)*[ \t]{0,3}#[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*(?:\n|$)/;
+export const normalizeMd = (s: string) => s.replace(/\r\n?/g, '\n').trimEnd();
 
 /** Title and body: an explicit title wins; otherwise the leading `# H1`. A matching leading H1 is stripped
  *  from the body, because get_file prepends `# title` itself. */
@@ -146,8 +145,7 @@ export function splitTitle(markdown: string, title?: string): { title: string; b
   const h1 = m?.[1]?.trim();
   if (title?.trim()) {
     const t = checkTitle(title);
-    const strip = m && h1?.toLowerCase() === t.toLowerCase();
-    return { title: t, body: strip ? text.slice(m[0].length).replace(/^\n+/, '') : text };
+    return { title: t, body: stripTitleHeading(text, t) };
   }
   if (!m || !h1) {
     throw new UploadError('No title: pass `title`, or start the markdown with a "# Heading" line.');
@@ -193,7 +191,7 @@ export async function raceDeadline(work: Promise<UploadResult>, ms: number): Pro
 }
 
 /** Index in the background and revalidate; neither may fail the upload. */
-const mcpEffects = (project: Project): IngestEffects => ({
+export const mcpEffects = (project: Project): IngestEffects => ({
   defer: (task) => void task().catch(() => {}),
   revalidate: (section) => {
     try {
@@ -209,9 +207,11 @@ const ownerOf = (p: Project, scope: McpScope) => {
   return scope.kind === 'course' ? { course: owner } : { project: owner };
 };
 export const docUrl = (p: Project, id: string) => `${PUBLIC_BASE()}${projectBase(p)}/documents/${id}`;
-const noteUrl = (p: Project, slug: string) => `${PUBLIC_BASE()}${projectBase(p)}/notes/${slug}`;
+export const noteUrl = (p: Project, slug: string) => `${PUBLIC_BASE()}${projectBase(p)}/notes/${slug}`;
 const readBack = (p: Project, id: string, scope: McpScope) =>
   `Read it back with get_file {${scope.arg}:"${p.slug}", fileId:"${id}"}.`;
+const readNoteBack = (p: Project, id: string, scope: McpScope) =>
+  `get_note {${scope.arg}:"${p.slug}", noteId:"${id}"}`;
 
 /** Where an existing item really lives (the requested folder is ignored by the duplicate lookups). */
 export async function placeOf(
@@ -258,7 +258,8 @@ export function ingestMarkdown(
       if (r.status === 'title_taken') {
         throw new UploadError(
           `A note titled "${existing.title}" already exists in "${project.name}" (noteId ${existing.id}) with ` +
-            `different text. Note titles are unique per ${scope.noun} (wiki links resolve by title); choose another title.`,
+            `different text. Note titles are unique per ${scope.noun} (wiki links resolve by title). ` +
+            `Choose another title, or edit that note: ${readNoteBack(project, existing.id, scope)}, then replace_note.`,
         );
       }
       if (r.status === 'duplicate') {
@@ -278,7 +279,7 @@ export function ingestMarkdown(
         ...base,
         noteId: existing.id,
         openUrl: noteUrl(project, existing.slug),
-        next: 'Notes are not exposed through get_file; open the link to view it.',
+        next: `Read it back with ${readNoteBack(project, existing.id, scope)}.`,
       };
     }
     const doc = r.document;

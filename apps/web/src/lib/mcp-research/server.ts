@@ -1,10 +1,12 @@
 // Registers the Quire Research MCP server (/research/mcp). Research-worded and scope-locked to
-// kind='research' projects: it never registers course or Drive tools. Read tools always; additive write tools
-// unless MCP_RESEARCH_WRITE_ENABLED=false. Nothing edits or deletes.
+// kind='research' projects: it never registers course or Drive tools. Read tools always; write tools unless
+// MCP_RESEARCH_WRITE_ENABLED=false. Uploads only add; replace_note replaces a note's text under a version check.
+// Nothing deletes.
 import { type McpServer, ResourceTemplate } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { MAX_IMAGES_PER_CALL, TEXT_BUDGET } from '@/lib/mcp/content';
 import type { FileFormat } from '@/lib/mcp/courses';
+import { registerNoteTools } from '@/lib/mcp/note-tools';
 import { RESEARCH_SCOPE } from '@/lib/mcp/scope';
 import {
   fileToolResult,
@@ -23,12 +25,7 @@ import {
   userFacing,
 } from '@/lib/mcp/upload';
 import { addPaper } from './papers';
-import {
-  getNoteMarkdown,
-  listAllResearchFileResources,
-  listProjectFiles,
-  listResearchProjects,
-} from './projects';
+import { listAllResearchFileResources, listProjectFiles, listResearchProjects } from './projects';
 
 const FORMATS = ['pdf', 'original', 'markdown'] as const;
 const READ_ONLY = { readOnlyHint: true } as const;
@@ -190,13 +187,7 @@ export function registerQuireResearchMcp(server: McpServer): void {
     async ({ project, fileId, pages }) => imagesToolResult(project, fileId, pages, S),
   );
 
-  server.tool(
-    'get_note',
-    "Read a research project's note as Markdown.",
-    { project: PROJECT, noteId: z.string().describe('the noteId from list_project_files') },
-    READ_ONLY,
-    async ({ project, noteId }) => text(await getNoteMarkdown(project, noteId)),
-  );
+  registerNoteTools(server, S, { write: S.writeEnabled() });
 
   if (S.writeEnabled()) registerWriteTools(server);
 

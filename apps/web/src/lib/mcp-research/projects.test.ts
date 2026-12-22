@@ -17,9 +17,7 @@ vi.mock('@/lib/documents', () => ({
     scope === 'notes' ? [{ id: 'nf', name: 'Ideas' }] : [{ id: 'df', name: 'Papers' }],
   ),
 }));
-const getNote = vi.fn();
 vi.mock('@/lib/notes', () => ({
-  getNote,
   listNotes: vi.fn(async () => [
     { id: 'n1', title: 'N', folderId: 'nf', updatedAt: new Date('2026-01-01T00:00:00Z') },
   ]),
@@ -30,7 +28,7 @@ vi.mock('@/lib/sources', () => ({
   ]),
 }));
 
-const { getNoteMarkdown, listProjectFiles, listResearchProjects } = await import('./projects');
+const { listProjectFiles, listResearchProjects } = await import('./projects');
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -89,10 +87,5 @@ describe('research project data', () => {
     await expect(listProjectFiles('algo')).rejects.toThrow('No research project found');
     await expect(listProjectFiles(course.id)).rejects.toThrow('No research project found');
     expect(listDocuments).not.toHaveBeenCalled();
-  });
-  it('getNoteMarkdown returns Markdown and refuses a course', async () => {
-    getNote.mockResolvedValue({ title: 'T', body: 'b' });
-    expect(await getNoteMarkdown('kairos', 'n1')).toBe('# T\n\nb');
-    await expect(getNoteMarkdown('algo', 'n1')).rejects.toThrow('No research project found');
   });
 });

@@ -1,0 +1,31 @@
+{
+  "request": {
+    "method": "tools/call",
+    "name": "get_note",
+    "arguments": {
+      "course": "<slug:course>",
+      "noteId": "<id:course-note>"
+    }
+  },
+  "response": {
+    "content": [
+      {
+        "type": "text",
+        "lines": [
+          "# Lecture 1 notes",
+          "",
+          "synthetic"
+        ]
+      },
+      {
+        "type": "text",
+        "json": {
+          "noteId": "<id:course-note>",
+          "title": "Lecture 1 notes",
+          "folder": "Raw",
+          "version": "f724c67c3ea73de1"
+        }
+      }
+    ]
+  }
+}
