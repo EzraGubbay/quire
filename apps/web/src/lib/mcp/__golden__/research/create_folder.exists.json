@@ -1,0 +1,29 @@
+{
+  "request": {
+    "method": "tools/call",
+    "name": "create_folder",
+    "arguments": {
+      "project": "<slug:research>",
+      "section": "notes",
+      "name": "Reading notes"
+    }
+  },
+  "response": {
+    "content": [
+      {
+        "type": "text",
+        "json": {
+          "status": "exists",
+          "project": {
+            "slug": "<slug:research>",
+            "name": "Golden Research <run>"
+          },
+          "section": "notes",
+          "folderId": "<id:reading>",
+          "name": "Reading notes",
+          "path": "Reading notes"
+        }
+      }
+    ]
+  }
+}

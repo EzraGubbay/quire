@@ -6,6 +6,7 @@ import { type McpServer, ResourceTemplate } from '@modelcontextprotocol/sdk/serv
 import { z } from 'zod';
 import { MAX_IMAGES_PER_CALL, TEXT_BUDGET } from '@/lib/mcp/content';
 import type { FileFormat } from '@/lib/mcp/courses';
+import { folderArg, registerFolderTools } from '@/lib/mcp/folder-tools';
 import { registerNoteTools } from '@/lib/mcp/note-tools';
 import { RESEARCH_SCOPE } from '@/lib/mcp/scope';
 import {
@@ -50,10 +51,7 @@ function registerWriteTools(server: McpServer): void {
         .describe('the Markdown text; a leading "# Title" line is used as the title if none is given'),
       section: z.enum(['notes', 'documents']).optional().describe('notes (default) or documents'),
       title: z.string().optional().describe('1-200 characters; default: the first "# Heading"'),
-      folder: z
-        .string()
-        .optional()
-        .describe('existing folder name or id in that section; default: top level'),
+      folder: folderArg('in that section'),
     },
     { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     async ({ project, ...rest }) =>
@@ -71,7 +69,7 @@ function registerWriteTools(server: McpServer): void {
       project: PROJECT,
       url: z.string().max(2048).describe('public https link to the PDF'),
       title: z.string().optional().describe('1-200 characters; default: taken from the PDF'),
-      folder: z.string().optional().describe('existing Documents folder name or id; default: top level'),
+      folder: folderArg('in Documents'),
     },
     { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     async ({ project, ...rest }) =>
@@ -87,7 +85,7 @@ function registerWriteTools(server: McpServer): void {
     {
       project: PROJECT,
       reference: z.string().max(2048).describe('arXiv id or URL, or a DOI'),
-      folder: z.string().optional().describe('existing Documents folder name or id; default: top level'),
+      folder: folderArg('in Documents'),
     },
     { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     async (args) => text(await userFacing('add_paper', () => addPaper(args))),
@@ -107,10 +105,7 @@ function registerWriteTools(server: McpServer): void {
       filename: z.string().describe('name of the local file, ending in .pdf, .md or .markdown'),
       contentType: z.string().optional().describe('default application/pdf or text/markdown'),
       title: z.string().optional().describe('1-200 characters; default: from the file'),
-      folder: z
-        .string()
-        .optional()
-        .describe('existing folder name or id in that section; default: top level'),
+      folder: folderArg('in that section'),
     },
     { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     async ({ project, ...rest }) =>
@@ -188,6 +183,7 @@ export function registerQuireResearchMcp(server: McpServer): void {
   );
 
   registerNoteTools(server, S, { write: S.writeEnabled() });
+  registerFolderTools(server, S, { write: S.writeEnabled() });
 
   if (S.writeEnabled()) registerWriteTools(server);
 

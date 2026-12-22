@@ -1,12 +1,14 @@
 // Data functions behind list_notes, get_note and replace_note: resolve the project in the server's scope, call the
 // core note rules, and shape the answer for a model. Errors are thrown as NoteToolError with actionable text; the SDK
 // turns them into isError results.
+import { folderPaths } from '@/core/folders/tree';
 import { stripTitleHeading } from '@/core/markdown/document';
 import { noteContexts, noteMarkdown } from '@/core/notes/context';
 import { noteVersion, replaceNoteBody } from '@/core/notes/replace';
 import { db } from '@/db/client';
 import type { Note, Project } from '@/db/schema';
 import { indexOwner } from '@/lib/ai/index';
+import { listFolders } from '@/lib/documents';
 import { getNote, listNotes, syncLinks } from '@/lib/notes';
 import { type McpScope, resolveProjectIn } from './scope';
 import { kb, mcpEffects, normalizeMd, noteUrl, uploadLimits } from './upload';
@@ -33,16 +35,19 @@ async function noteOr(noteId: string, project: Project, scope: McpScope): Promis
   return note;
 }
 
+/** The path of every notes folder, by id: nested folders can share a name. */
+const notePaths = async (projectId: string) => folderPaths(await listFolders(projectId, 'notes'));
+
 export async function listNotesTool(ref: string, scope: McpScope) {
   const project = await projectOr(ref, scope);
   const rows = await listNotes(project.id);
-  const contexts = await noteContexts(project.id, rows);
+  const [contexts, paths] = await Promise.all([noteContexts(project.id, rows), notePaths(project.id)]);
   return {
     [scope.arg]: { slug: project.slug, name: project.name },
     notes: rows.map((n) => ({
       noteId: n.id,
       title: n.title,
-      folder: contexts.get(n.id)?.folder ?? null,
+      folder: paths.get(n.folderId ?? '') ?? null,
       session: contexts.get(n.id)?.session ?? null,
       status: n.status,
       updatedAt: n.updatedAt.toISOString(),
@@ -53,13 +58,13 @@ export async function listNotesTool(ref: string, scope: McpScope) {
 export async function getNoteTool(args: { ref: string; noteId: string }, scope: McpScope) {
   const project = await projectOr(args.ref, scope);
   const note = await noteOr(args.noteId, project, scope);
-  const contexts = await noteContexts(project.id, [note]);
+  const paths = await notePaths(project.id);
   return {
     markdown: noteMarkdown(note),
     meta: {
       noteId: note.id,
       title: note.title,
-      folder: contexts.get(note.id)?.folder ?? null,
+      folder: paths.get(note.folderId ?? '') ?? null,
       version: noteVersion(note),
     },
   };

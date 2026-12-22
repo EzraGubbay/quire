@@ -1,0 +1,21 @@
+{
+  "request": {
+    "method": "tools/call",
+    "name": "create_folder",
+    "arguments": {
+      "project": "<slug:research>",
+      "section": "notes",
+      "name": "X",
+      "parent": "Papers"
+    }
+  },
+  "response": {
+    "isError": true,
+    "content": [
+      {
+        "type": "text",
+        "text": "No notes folder \"Papers\" in \"Golden Research <run>\". Existing folders: \"Reading notes\". Create it with create_folder, or leave it out for the top level."
+      }
+    ]
+  }
+}

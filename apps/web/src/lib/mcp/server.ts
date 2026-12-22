@@ -13,6 +13,7 @@ import { registerCourseIndexTools } from './course-index-tools';
 import { type FileFormat, listAllFileResources, listCourseFiles, listCourses } from './courses';
 import { driveConfig } from './drive/config';
 import { registerDriveTools } from './drive/tools';
+import { folderArg, registerFolderTools } from './folder-tools';
 import { registerNoteTools } from './note-tools';
 import { registerQuickTestTools } from './quick-test-tools';
 import { COURSE_SCOPE, mcpWriteEnabled } from './scope';
@@ -51,10 +52,7 @@ function registerWriteTools(server: McpServer): void {
         .string()
         .optional()
         .describe('1-200 characters; default: the first "# Heading" of the markdown'),
-      folder: z
-        .string()
-        .optional()
-        .describe('existing folder name or id in that section; default: top level'),
+      folder: folderArg('in that section'),
     },
     { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     async (args) => text(await userFacing('upload_markdown', () => uploadMarkdown(args, COURSE_SCOPE))),
@@ -71,7 +69,7 @@ function registerWriteTools(server: McpServer): void {
       course: z.string().describe('course slug or id, from list_courses'),
       url: z.string().max(2048).describe('public https link to the PDF'),
       title: z.string().optional().describe('1-200 characters; default: taken from the PDF'),
-      folder: z.string().optional().describe('existing Documents folder name or id; default: top level'),
+      folder: folderArg('in Documents'),
     },
     { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     async (args) => text(await userFacing('upload_pdf', () => uploadPdfFromUrl(args, COURSE_SCOPE))),
@@ -91,10 +89,7 @@ function registerWriteTools(server: McpServer): void {
       filename: z.string().describe('name of the local file, ending in .pdf, .md or .markdown'),
       contentType: z.string().optional().describe('default application/pdf or text/markdown'),
       title: z.string().optional().describe('1-200 characters; default: from the file'),
-      folder: z
-        .string()
-        .optional()
-        .describe('existing folder name or id in that section; default: top level'),
+      folder: folderArg('in that section'),
     },
     { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     async (args) =>
@@ -181,6 +176,7 @@ export function registerQuireMcp(server: McpServer): void {
   registerCourseIndexTools(server, { write: mcpWriteEnabled() });
   registerCompanionReadTools(server);
   registerNoteTools(server, COURSE_SCOPE, { write: mcpWriteEnabled() });
+  registerFolderTools(server, COURSE_SCOPE, { write: mcpWriteEnabled() });
 
   if (mcpWriteEnabled()) registerWriteTools(server);
 
