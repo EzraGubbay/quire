@@ -24,7 +24,7 @@
 - Manual backup: `docker compose exec backup backup.sh`
 - Restore: `docker compose exec backup restore.sh`
 - Pre-deploy dumps: when a deploy changes `apps/web/drizzle/`, the deploy workflow first writes `/backups/predeploy/quire-predeploy-*.dump` (newest 5, local only). Restore one with `docker compose exec backup restore.sh /backups/predeploy/<file>`; this discards writes made after the dump. A plain `restore.sh` only replaces objects that are in the dump, so tables a bad migration created afterwards stay (it prints a warning naming them); for that case follow [Restore after a bad migration](#restore-after-a-bad-migration).
-- Roll back: set `QUIRE_IMAGE=ghcr.io/ezragubbay/quire:<previous sha>` in `.env` and `docker compose up -d app`
+- Roll back: set `QUIRE_IMAGE=ghcr.io/ezragubbay/quire:<previous sha>` in `.env` and `docker compose up -d app`. The Pi keeps the newest five versions (`infra/pi/prune-images.sh`), or only the running one when less than 3 GiB is free before a deploy; older ones are pulled from GHCR again.
 
 ## Restore after a bad migration
 

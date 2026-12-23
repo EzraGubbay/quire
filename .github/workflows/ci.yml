@@ -64,6 +64,8 @@ jobs:
         run: |
           docker cp infra/backup/. "${{ job.services.db.id }}":/tmp/backup
           docker exec -e PGUSER=quire "${{ job.services.db.id }}" bash /tmp/backup/restore.test.sh
+      - name: Image retention script test (stub docker)
+        run: bash infra/pi/prune-images.test.sh
       - name: Serial DB tests (settings row and global course listing)
         run: pnpm --filter web exec vitest run serial-db --no-file-parallelism
         env:
