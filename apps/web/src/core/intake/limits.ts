@@ -12,3 +12,4 @@ export const UPLOAD_LIMITS = {
 export const MAX_UPLOAD_BYTES = UPLOAD_LIMITS.pdfMaxBytes;
 export const MAX_MARKDOWN_UPLOAD_BYTES = UPLOAD_LIMITS.markdownMaxBytes;
 export const DECK_EXT = /\.(pdf|pptx?|key|odp)$/i;
+export const MARKDOWN_EXT = /\.(md|markdown)$/i;
