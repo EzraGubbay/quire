@@ -88,3 +88,34 @@ test('notes: a title that is already used is refused, and the text is still save
   await page.waitForURL(/\/notes\/third-note\?edit=1$/);
   await expect(page.getByText('already exists')).toHaveCount(0);
 });
+
+for (const side of ['research', 'courses'] as const) {
+  test(`notes: upload a Markdown file from the side panel (${side})`, async ({ page }) => {
+    await page.goto(side === 'courses' ? '/courses' : '/');
+    await page.getByRole('button', { name: side === 'courses' ? 'New course' : 'New project' }).click();
+    await page.getByLabel('Name').fill(`Note upload ${side} ${Date.now()}`);
+    await page.getByRole('button', { name: side === 'courses' ? 'Create course' : 'Create project' }).click();
+    await page.waitForURL(/\/overview$/);
+    await page.goto(page.url().replace(/overview$/, 'notes'));
+
+    const upload = async (name: string, text: string) => {
+      const [chooser] = await Promise.all([
+        page.waitForEvent('filechooser'),
+        page.getByRole('button', { name: 'Upload note' }).click(),
+      ]);
+      await chooser.setFiles({ name, mimeType: 'text/markdown', buffer: Buffer.from(text) });
+    };
+    const rail = page.getByRole('complementary', { name: 'Notes', exact: true });
+
+    await upload('draft.md', '# Uploaded note\n\nThe text of the file.');
+    await page.waitForURL(/\/notes\/uploaded-note$/);
+    await expect(page.getByTestId('markdown-view')).toContainText('The text of the file.');
+    await expect(rail.getByRole('link', { name: /Uploaded note/ }).first()).toBeVisible();
+
+    // The same title with other text is refused; the note that has it stays as it is.
+    await upload('other.md', '# Uploaded note\n\nSomething else.');
+    await expect(page.getByTestId('toast')).toContainText('already exists with different text');
+    await page.reload();
+    await expect(page.getByTestId('markdown-view')).toContainText('The text of the file.');
+  });
+}
