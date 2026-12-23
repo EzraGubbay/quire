@@ -4,6 +4,8 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { after } from 'next/server';
 import { z } from 'zod';
+import { type IngestResult, ingest } from '@/core/intake/ingest';
+import { MARKDOWN_EXT, MAX_MARKDOWN_UPLOAD_BYTES } from '@/core/intake/limits';
 import { MAX_TITLE } from '@/core/intake/title';
 import { type RenameNoteResult, renameNote } from '@/core/notes/rename';
 import { db } from '@/db/client';
@@ -18,6 +20,10 @@ import {
   synthesizedFrom,
 } from '@/lib/ai/synthesis';
 import { createFolder, createMarkdownDocument, getDocument } from '@/lib/documents';
+import { intakeDeps } from '@/lib/intake';
+import { requestEffects } from '@/lib/intake-effects';
+import { markdownFromFile } from '@/lib/mcp/upload';
+import { decodeMarkdown } from '@/lib/mobile/uploads';
 import {
   createNote,
   deleteNote,
@@ -70,6 +76,50 @@ export async function createNoteAction(_prev: ActionState, formData: FormData): 
   after(() => indexOwner(project.id, 'note', note.id).catch(() => {}));
   revalidatePath(`${projectBase(project)}/notes`);
   redirect(`${projectBase(project)}/notes/${note.slug}?edit=1`);
+}
+
+/**
+ * Creates a note from an uploaded Markdown file: the leading `# heading` (else the file name) is the title. The same
+ * title with the same text answers with the existing note; with other text it is refused, so nothing is overwritten.
+ */
+export async function uploadNoteAction(
+  formData: FormData,
+): Promise<ActionState & { noteSlug?: string; duplicate?: boolean }> {
+  await requireSession();
+  const folderId = optionalUuid.safeParse(formData.get('folderId') ?? '');
+  const file = formData.get('file');
+  if (!(file instanceof File)) return { error: 'Choose a Markdown file.' };
+  if (!MARKDOWN_EXT.test(file.name)) return { error: 'Only Markdown files (.md or .markdown) are accepted.' };
+  if (file.size > MAX_MARKDOWN_UPLOAD_BYTES) return { error: 'That file is larger than 2 MB.' };
+  const text = decodeMarkdown(new Uint8Array(await file.arrayBuffer()));
+  if (text === null) return { error: 'That file is not UTF-8 text.' };
+  if (!text.trim()) return { error: 'That file is empty.' };
+  const project = await projectOr404(String(formData.get('slug') ?? ''));
+  let result: IngestResult;
+  try {
+    result = await ingest(
+      {
+        projectId: project.id,
+        folderId: folderId.success ? folderId.data : null,
+        onDuplicate: 'return',
+        file: { kind: 'note', ...markdownFromFile(text, undefined, file.name) },
+      },
+      intakeDeps(requestEffects(project)),
+    );
+    if (result.section !== 'notes') throw new Error('unexpected ingest result');
+  } catch (err) {
+    return { error: actionErrorText(err, 'note-upload', 'Could not save that note. Try again.') };
+  }
+  if (result.status === 'title_taken') {
+    return {
+      error: `A note named “${result.note.title}” already exists with different text. Change the file’s title and try again.`,
+    };
+  }
+  return {
+    ok: true,
+    noteSlug: result.note.slug,
+    ...(result.status === 'duplicate' ? { duplicate: true } : {}),
+  };
 }
 
 const folderSchema = z.object({
