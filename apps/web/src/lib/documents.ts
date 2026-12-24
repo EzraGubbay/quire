@@ -2,6 +2,7 @@ import { openAsBlob } from 'node:fs';
 import type { BuiltinFolder, FolderScope } from '@quire/shared';
 import { and, asc, desc, eq, sql } from 'drizzle-orm';
 import { enqueueExtraction } from '@/core/extraction/enqueue';
+import { deleteExtractions } from '@/core/extraction/store';
 import type { SpooledFile } from '@/core/intake/ingest';
 import { documentTitle } from '@/core/intake/title';
 import { db } from '@/db/client';
@@ -274,6 +275,10 @@ export async function attachPdf(projectId: string, id: string, data: Uint8Array)
   } catch (err) {
     throw pdfReadError(err, { projectId, documentId: id });
   }
+  // pdf-v2 and the pdf-v1 baseline were read from the PDF being replaced. For a deck whose original is not a PPTX
+  // the freshness check has no hash to compare (comparableContentHash is null), so drop them now; the job queued
+  // below writes them again. pptx-v1 rows read the original and stay.
+  if (doc.filePath) await deleteExtractions(db, id, ['pdf-v2', 'pdf-v1']);
   const rel = await storeFile(projectId, id, 'pdf', data);
   await db.delete(documentPages).where(eq(documentPages.documentId, id));
   if (extracted.pages.length > 0) {
