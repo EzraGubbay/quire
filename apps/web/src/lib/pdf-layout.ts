@@ -30,6 +30,8 @@ export interface PdfTextItem {
   symbol?: boolean;
   /** The font is a TeX math-italic face, which never writes a real word space (v2 only). */
   mathItalic?: boolean;
+  /** Layout v2: the item's font is a TeX math symbol font, which holds the calligraphic capitals. */
+  mathSymbol?: boolean;
   /** Layout v2: the item's font is TeX's math extension font, whose glyphs may read as their codes. */
   mathExtension?: boolean;
   /**
@@ -1145,11 +1147,27 @@ export const isMathItalicFont = (name: string): boolean =>
 /** One space between two non-space characters, not after a punctuation mark that takes a space (`x, y`). */
 const FAKE_MATH_SPACE = /(?<=[^\s,;:.]) (?=\S)/g;
 
+/**
+ * TeX math symbols (Computer Modern / Latin Modern) by its BaseFont name. Its calligraphic capitals carry the same
+ * italic-correction kerns (`N P`), but it also paints symbols with real gaps between them.
+ */
+export const isMathSymbolFont = (name: string): boolean =>
+  /^(?:CMB?SY\d+|LMMathSymbols\d+-(?:Regular|Bold))$/i.test(name.replace(/^[A-Z]{6}\+/, ''));
+
+/** A space between two capitals in a math symbol font. */
+const FAKE_CALLIGRAPHIC_SPACE = /(?<=[A-Z]) (?=[A-Z])/g;
+
 function joinMathItalicRuns(items: PdfTextItem[]): PdfTextItem[] {
-  if (!items.some((it) => it.mathItalic && it.str.includes(' '))) return items;
-  return items.map((it) =>
-    it.mathItalic && it.str.includes(' ') ? { ...it, str: it.str.replace(FAKE_MATH_SPACE, '') } : it,
-  );
+  const fake = (it: PdfTextItem): RegExp | undefined => {
+    if (!it.str.includes(' ')) return undefined;
+    if (it.mathItalic) return FAKE_MATH_SPACE;
+    return it.mathSymbol ? FAKE_CALLIGRAPHIC_SPACE : undefined;
+  };
+  if (!items.some(fake)) return items;
+  return items.map((it) => {
+    const space = fake(it);
+    return space ? { ...it, str: it.str.replace(space, '') } : it;
+  });
 }
 
 // ---- v2: TeX math-extension glyphs read by their code -------------------------------------------------------

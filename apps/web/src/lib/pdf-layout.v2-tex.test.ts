@@ -316,7 +316,7 @@ describe('layout v2 on real TeX: big operators, delimiters, radicals and calligr
       '\u221Aa',
       '\\overline{b}',
       'A wide tilde \u02DCX stays on its letter, and (x) keeps its brackets.',
-      'Calligraphic classes N P and Poly are written in the symbol font.',
+      'Calligraphic classes NP and Poly are written in the symbol font.',
     ]);
   });
 });

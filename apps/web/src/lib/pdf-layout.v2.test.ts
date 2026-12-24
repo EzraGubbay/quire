@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   isMathExtensionFont,
   isMathItalicFont,
+  isMathSymbolFont,
   isSymbolFont,
   layoutPage,
   type PdfTextItem,
@@ -17,6 +18,7 @@ type Spec = {
   symbol?: boolean;
   mathItalic?: boolean;
   mathExtension?: boolean;
+  mathSymbol?: boolean;
   width?: number;
   eol?: boolean;
 };
@@ -35,6 +37,7 @@ const make = (str: string, x: number, y: number, o: Spec = {}): PdfTextItem => {
     ...(o.symbol ? { symbol: true } : {}),
     ...(o.mathItalic ? { mathItalic: true } : {}),
     ...(o.mathExtension ? { mathExtension: true } : {}),
+    ...(o.mathSymbol ? { mathSymbol: true } : {}),
   };
 };
 const v1 = (items: PdfTextItem[]) => layoutPage(items);
@@ -682,6 +685,27 @@ describe('layout v2: TeX math italic runs', () => {
   it('changes nothing when the flag is off, and v1 ignores it', () => {
     expect(v2(text('DSP ACE', false)).text).toBe('DSP ACE');
     expect(v1(text('DSP ACE')).text).toBe('DSP ACE');
+  });
+});
+
+describe('layout v2: TeX calligraphic runs', () => {
+  const text = (str: string, mathSymbol = true) => [make(str, 72, 700, { mathSymbol, eol: true })];
+
+  it('recognises math-symbol BaseFont names', () => {
+    for (const n of ['ABCDEF+CMSY10', 'CMBSY10', 'LMMathSymbols10-Regular', 'LMMathSymbols7-Bold'])
+      expect(isMathSymbolFont(n)).toBe(true);
+    for (const n of ['CMR10', 'CMMI10', 'CMEX10', 'Symbol', '']) expect(isMathSymbolFont(n)).toBe(false);
+  });
+
+  it('removes the fake space between two calligraphic capitals', () => {
+    expect(v2(text('N P')).text).toBe('NP');
+    expect(v2(text('P S P')).text).toBe('PSP');
+  });
+
+  it('keeps the gaps between symbols, and changes nothing without the flag or in v1', () => {
+    expect(v2(text('\u222A \u2265 \u2208')).text).toBe('\u222A \u2265 \u2208');
+    expect(v2(text('N P', false)).text).toBe('N P');
+    expect(v1(text('N P')).text).toBe('N P');
   });
 });
 
