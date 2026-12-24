@@ -90,7 +90,7 @@ describe.skipIf(!run)('extract job (integration)', () => {
     await getSql().end({ timeout: 5 });
   });
 
-  async function deck(pptx: Uint8Array, kind: 'pdf' = 'pdf') {
+  async function deck(pptx: Uint8Array, ext: 'pptx' | 'key' = 'pptx') {
     const [p] = await db
       .insert(projects)
       .values({ slug: `extract-it-${RUN}-${projectIds.length}`, name: 'it', kind: 'course' })
@@ -98,9 +98,9 @@ describe.skipIf(!run)('extract job (integration)', () => {
     if (!p) throw new Error('no project');
     projectIds.push(p.id);
     const { storeFile } = await import('@/lib/files');
-    const [d] = await db.insert(documents).values({ projectId: p.id, kind, title: 'it' }).returning();
+    const [d] = await db.insert(documents).values({ projectId: p.id, kind: 'pdf', title: 'it' }).returning();
     if (!d) throw new Error('no doc');
-    const originalPath = await storeFile(p.id, `${d.id}.original`, 'pptx', pptx);
+    const originalPath = await storeFile(p.id, `${d.id}.original`, ext, pptx);
     await db.update(documents).set({ originalPath }).where(eq(documents.id, d.id));
     return { projectId: p.id, docId: d.id };
   }
@@ -174,6 +174,56 @@ describe.skipIf(!run)('extract job (integration)', () => {
 
       const after = await db.select().from(documentPages).where(eq(documentPages.documentId, docId));
       expect(after).toEqual(before);
+    }));
+
+  const rowsOf = async (docId: string) =>
+    (
+      await db
+        .select()
+        .from(pageExtractions)
+        .where(eq(pageExtractions.documentId, docId))
+        .orderBy(pageExtractions.extractor, pageExtractions.version, pageExtractions.pageNo)
+    ).map((r) => `${r.extractor}@${r.version}:${r.pageNo}`);
+  const twoPages = [1, 2].map((pageNo) => ({
+    pageNo,
+    text: `old ${pageNo}`,
+    flags: { math: false, picture: false, chart: false, smartArt: false, table: false },
+  }));
+
+  it('replacing the PDF of a deck that is not a PPTX drops the rows read from the old PDF', () =>
+    inTx(async () => {
+      const { attachPdf, getDocument } = await import('./documents');
+      const { PDF_V2_VERSION } = await import('@/core/extraction/pdf-v2');
+      const { readExtraction, writeExtraction } = await import('@/core/extraction/store');
+      const { pickV2Source } = await import('@/core/content/page-text');
+      const deps = {
+        readExtraction: (id: string, extractor: Parameters<typeof readExtraction>[2], version: number) =>
+          readExtraction(db, id, extractor, version),
+        log: () => {},
+      };
+      const { projectId, docId } = await deck(new Uint8Array([1, 2, 3]), 'key');
+      await attachPdf(projectId, docId, pdfOf(2));
+      await writeExtraction(db, docId, 'pdf-v2', PDF_V2_VERSION, twoPages);
+      await writeExtraction(db, docId, 'pdf-v1', 1, twoPages);
+      const old = await getDocument(projectId, docId);
+      expect(old && (await pickV2Source(old, deps))?.extractor).toBe('pdf-v2');
+
+      await attachPdf(projectId, docId, pdfOf(2));
+      expect(await rowsOf(docId)).toEqual([]);
+      const updated = await getDocument(projectId, docId);
+      expect(updated && (await pickV2Source(updated, deps))).toBeUndefined();
+    }));
+
+  it('replacing the PDF of a PPTX deck keeps the rows read from the original', () =>
+    inTx(async () => {
+      const { attachPdf } = await import('./documents');
+      const { writeExtraction } = await import('@/core/extraction/store');
+      const { projectId, docId } = await deck(tinyPptx([slide('a'), slide('b')]));
+      await attachPdf(projectId, docId, pdfOf(2));
+      await writeExtraction(db, docId, 'pptx-v1', 5, twoPages);
+      await writeExtraction(db, docId, 'pdf-v1', 1, twoPages);
+      await attachPdf(projectId, docId, pdfOf(2));
+      expect(await rowsOf(docId)).toEqual(['pptx-v1@5:1', 'pptx-v1@5:2']);
     }));
 
   it('a deck whose slide count differs from its PDF ends dead with a readable skip reason', () =>
@@ -256,6 +306,41 @@ describe.skipIf(!run)('extract job (integration)', () => {
       expect(queued).toHaveLength(1);
       expect(queued[0]?.dedupeKey).toBe(`extract:${doc.id}:pdf-v2:${PDF_V2_VERSION}`);
       expect(queued[0]?.payload).toEqual({ documentId: doc.id, requestedBy: 'system' });
+    }));
+
+  it('replacing the PDF of a course document without an original queues its extraction again', () =>
+    inTx(async () => {
+      const { attachPdf, createPdfDocument, getDocument } = await import('./documents');
+      const { PDF_V2_VERSION } = await import('@/core/extraction/pdf-v2');
+      const [p] = await db
+        .insert(projects)
+        .values({ slug: `extract-it-${RUN}-${projectIds.length}`, name: 'it', kind: 'course' })
+        .returning();
+      if (!p) throw new Error('no project');
+      projectIds.push(p.id);
+      const doc = await createPdfDocument(p.id, { fileName: 'lecture.pdf', data: pdfOf(2) });
+      expect(await tickOnce(doc.id)).toBe('ran');
+      expect((await jobFor(doc.id))?.status).toBe('done');
+
+      const replacement = tinyPdf(
+        [1, 2].map((n) => ({
+          runs: [{ font: 'F1' as const, size: 12, x: 72, y: 700, glyphs: `new page ${n}` }],
+        })),
+      );
+      await attachPdf(p.id, doc.id, replacement);
+
+      const queued = await db
+        .select()
+        .from(jobs)
+        .where(and(eq(jobs.status, 'queued'), sql`${jobs.payload}->>'documentId' = ${doc.id}`));
+      expect(queued.map((j) => [j.type, j.dedupeKey, j.payload])).toEqual([
+        [
+          'extract',
+          `extract:${doc.id}:pdf-v2:${PDF_V2_VERSION}`,
+          { documentId: doc.id, requestedBy: 'system' },
+        ],
+      ]);
+      expect((await getDocument(p.id, doc.id))?.contentHash).toBe(sha(replacement));
     }));
 
   it('a research PDF uploaded through createPdfDocument queues nothing', () =>

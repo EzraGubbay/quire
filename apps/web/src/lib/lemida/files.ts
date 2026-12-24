@@ -9,7 +9,13 @@ import { assignments, type LemidaFile, lemidaFiles, type Project, projects } fro
 import { indexOwner } from '@/lib/ai/index';
 import { builtinFolder, createFolder, listFolders, moveDocument } from '@/lib/documents';
 import { createAssignment, nextAssignmentNumber, updateAssignment } from '@/lib/homework';
-import { attachDocumentToSession, createSession, listSessions, sessionFromFileName } from '@/lib/sessions';
+import {
+  attachDocumentToSession,
+  createSession,
+  listSessions,
+  SessionNumberTakenError,
+  sessionFromFileName,
+} from '@/lib/sessions';
 import { cleanTitle, homeworkNumber } from './classify';
 
 export interface ReviewItem extends LemidaFile {
@@ -83,10 +89,19 @@ export async function resolveReview(fileId: string, kind: LemidaKind): Promise<v
         await attachDocumentToSession(projectId, docId, null);
         delete placement.sessionId;
       } else {
-        const all = await listSessions(projectId, kind);
+        const find = async () =>
+          (await listSessions(projectId, kind)).find((s) => s.number === parsed.number);
         const session =
-          all.find((s) => s.number === parsed.number) ||
-          (await createSession(projectId, { kind, number: parsed.number, title: parsed.title }));
+          (await find()) ??
+          (await createSession(projectId, { kind, number: parsed.number, title: parsed.title }).catch(
+            async (err) => {
+              if (!(err instanceof SessionNumberTakenError)) throw err;
+              // Another import created it between the lookup and the insert.
+              const theirs = await find();
+              if (!theirs) throw err;
+              return theirs;
+            },
+          ));
         await attachDocumentToSession(projectId, docId, session.id);
         placement.sessionId = session.id;
       }

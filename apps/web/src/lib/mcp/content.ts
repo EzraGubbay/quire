@@ -66,10 +66,16 @@ export interface TextResult {
   math: number[];
 }
 
-/** A slide title as one safe header line: whitespace collapsed, no run of dashes that could fake a page break. */
+// biome-ignore lint/suspicious/noControlCharactersInRegex: C0 and C1 controls (NEL, U+0085, included) are not \s.
+const CONTROL_CHARS = /[\u0000-\u001f\u007f-\u009f]/g;
+
+/** A slide title as one safe header line: controls and whitespace collapsed, no run of dashes that could fake a page break. */
 function cleanTitle(raw: string): string {
-  const t = raw.replace(/\s+/g, ' ').replace(/-{3,}/g, '-').trim();
-  return t.length > 120 ? `${t.slice(0, 119)}\u2026` : t;
+  const t = raw.replace(CONTROL_CHARS, ' ').replace(/\s+/g, ' ').replace(/-{3,}/g, '-').trim();
+  if (t.length <= 120) return t;
+  // Don't split a surrogate pair (math letters such as U+1D465 are outside the BMP), as buildTextResult does.
+  const end = /[\uD800-\uDBFF]/.test(t.charAt(118)) ? 118 : 119;
+  return `${t.slice(0, end)}\u2026`;
 }
 
 /**
