@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { PermanentJobError } from '@/core/jobs/queue';
 import type { Job } from '@/db/schema';
 import { para, sp, tinyPptx } from '@/lib/testing/tiny-pptx';
+import type { ExpectedSource } from './commit';
 import {
   createExtractHandler,
   type ExtractDeps,
@@ -35,7 +36,7 @@ interface Rig {
   deps: ExtractDeps;
   writes: { extractor: string; version: number; pages: ExtractedPage[]; sourceHash: string }[];
   /** Every guarded write asked for: the extractors of its sets and what it expected of the source. */
-  commits: { sets: string[]; expected: { pdfHash?: string } }[];
+  commits: { sets: string[]; expected: ExpectedSource }[];
   log: ReturnType<typeof vi.fn>;
   openPdf: ReturnType<typeof vi.fn>;
   openPdfV2: ReturnType<typeof vi.fn>;
@@ -651,7 +652,9 @@ describe('extract job: a PDF replaced while it runs', () => {
   it('hands pdf-v2 and its baseline over in one write, with the hash of the PDF they were read from', async () => {
     const r = rig({ doc: pdfOnly() });
     await run(r);
-    expect(written(r)).toEqual([{ sets: ['pdf-v2', 'pdf-v1'], expected: { pdfHash: sha(PDF) } }]);
+    expect(written(r)).toEqual([
+      { sets: ['pdf-v2', 'pdf-v1'], expected: { pdfHash: sha(PDF), pdfSize: PDF.byteLength } },
+    ]);
   });
 
   it('writes nothing and asks to be retried when pdf-v2 read a replaced PDF', async () => {
@@ -663,7 +666,9 @@ describe('extract job: a PDF replaced while it runs', () => {
   it('hands pptx-v1 and its baseline over in one write, expecting a PDF only when the baseline read one', async () => {
     const both = rig({ original: deck() });
     await run(both);
-    expect(written(both)).toEqual([{ sets: ['pptx-v1', 'pdf-v1'], expected: { pdfHash: sha(PDF) } }]);
+    expect(written(both)).toEqual([
+      { sets: ['pptx-v1', 'pdf-v1'], expected: { pdfHash: sha(PDF), pdfSize: PDF.byteLength } },
+    ]);
 
     const big = rig({ original: deck(), doc: baseDoc({ fileSize: 5000 }) });
     await run(big);
@@ -806,13 +811,21 @@ describe('extract job: the check before a skip', () => {
       false,
       () => ({ doc: baseDoc({ originalPath: null, fileSize: 5000 }) }),
     ],
-    ['a document that is not a PDF', 'not_pdf_document', false, () => ({ doc: baseDoc({ kind: 'markdown' }) })],
+    [
+      'a document that is not a PDF',
+      'not_pdf_document',
+      false,
+      () => ({ doc: baseDoc({ kind: 'markdown' }) }),
+    ],
   ];
 
   it.each(skips)('ends with the skip while the source is unchanged (%s)', async (_n, reason, read, opts) => {
     const r = rig(opts());
     await expect(run(r)).rejects.toMatchObject({ reason });
-    expect(r.commits.at(-1)).toEqual({ sets: [], expected: read ? { pdfHash: sha(PDF) } : {} });
+    expect(r.commits.at(-1)).toEqual({
+      sets: [],
+      expected: read ? { pdfHash: sha(PDF), pdfSize: PDF.byteLength } : {},
+    });
   });
 
   it.each(skips)('asks to be retried when the source changed (%s)', async (_n, _reason, _read, opts) => {
@@ -822,6 +835,13 @@ describe('extract job: the check before a skip', () => {
     const err = await run(r).catch((e) => e);
     expect(err).toBeInstanceOf(SourceChanged);
     expect(err).not.toBeInstanceOf(PermanentJobError);
+  });
+
+  it('expects the size of a PDF too large to hash', async () => {
+    const big = new Uint8Array(3000);
+    const r = rig({ doc: pdfOnly(), deps: { readFile: async () => big } });
+    await expect(run(r)).rejects.toMatchObject({ reason: 'pdf_too_large' });
+    expect(r.commits).toEqual([{ sets: [], expected: { pdfSize: 3000 } }]);
   });
 
   it('does not ask for a document that is gone', async () => {

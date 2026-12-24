@@ -9,7 +9,7 @@
 import { createHash } from 'node:crypto';
 import { PermanentJobError } from '@/core/jobs/queue';
 import type { JobHandler } from '@/core/jobs/worker';
-import type { ExtractionSet } from './commit';
+import type { ExpectedSource, ExtractionSet } from './commit';
 import { PDF_V2_EXTRACTOR, PDF_V2_VERSION, type PdfV2PageInput, pdfV2Pages } from './pdf-v2';
 import {
   ExtractionSkipped,
@@ -57,7 +57,7 @@ export interface PdfV2Source {
 export type WriteIfCurrent = (
   doc: ExtractDoc,
   sets: ExtractionSet[],
-  expected: { pdfHash?: string },
+  expected: ExpectedSource,
 ) => Promise<boolean>;
 
 /**
@@ -102,7 +102,7 @@ export interface ExtractDeps {
 interface RunRead {
   doc?: ExtractDoc;
   /** The PDF, once read. */
-  pdf: { pdfHash?: string };
+  pdf: ExpectedSource;
 }
 
 const sha256 = (b: Uint8Array) => createHash('sha256').update(b).digest('hex');
@@ -150,8 +150,8 @@ export function createExtractHandler(deps: ExtractDeps): JobHandler<unknown> {
       if (overBudget()) throw new ExtractionSkipped('time_budget', `over ${Math.round(maxRunMs / 1000)} s`);
       await yieldNow();
     };
-    let wrote: { doc: ExtractDoc; expected: { pdfHash?: string } } | undefined;
-    const commit = async (doc: ExtractDoc, sets: ExtractionSet[], expected: { pdfHash?: string }) => {
+    let wrote: { doc: ExtractDoc; expected: ExpectedSource } | undefined;
+    const commit = async (doc: ExtractDoc, sets: ExtractionSet[], expected: ExpectedSource) => {
       ctx.signal.throwIfAborted();
       if (!(await deps.writeIfCurrent(doc, sets, expected))) throw new SourceChanged();
       wrote = { doc, expected };
@@ -179,9 +179,11 @@ export function createExtractHandler(deps: ExtractDeps): JobHandler<unknown> {
         throw err;
       }
       // The recorded size may be null or stale: the bytes read are what counts.
+      read.pdf = { pdfSize: bytes.byteLength };
       if (bytes.byteLength > deps.maxPdfBytes) throw tooLarge(bytes.byteLength);
       const sourceHash = sha256(bytes);
-      read.pdf = { pdfHash: sourceHash };
+      const pdf = { pdfHash: sourceHash, pdfSize: bytes.byteLength };
+      read.pdf = pdf;
       if (!force) {
         const [have, baseline] = await Promise.all([
           deps.readExtraction(documentId, PDF_V2_EXTRACTOR, version),
@@ -222,7 +224,7 @@ export function createExtractHandler(deps: ExtractDeps): JobHandler<unknown> {
           { extractor: PDF_V2_EXTRACTOR, version, pages: v2, sourceHash },
           { extractor: 'pdf-v1', version: PDF_V1_VERSION, pages: baseline, sourceHash },
         ],
-        { pdfHash: sourceHash },
+        pdf,
       );
       await announce();
       await cooldownAndRecheck();
@@ -284,8 +286,9 @@ export function createExtractHandler(deps: ExtractDeps): JobHandler<unknown> {
         // block only, so they are not held through the PPTX parse; an unreadable PDF falls through and phase 2
         // reports it without costing the PPTX text.
         try {
-          const pdfHash = sha256(await deps.readFile(doc.filePath));
-          read.pdf = { pdfHash };
+          const pdf = await deps.readFile(doc.filePath);
+          const pdfHash = sha256(pdf);
+          read.pdf = { pdfHash, pdfSize: pdf.byteLength };
           if (pdfHash === baseline.sourceHash) return;
         } catch {
           // fall through: phase 2 reports it
@@ -323,12 +326,14 @@ export function createExtractHandler(deps: ExtractDeps): JobHandler<unknown> {
     // Phase 2: the baseline. Its failure never fails the job.
     let baseline: ExtractedPage[] | undefined;
     let pdfHash = '';
+    let phase2: ExpectedSource = {};
     if (!pdfTooBig) {
       let analyzer: PdfPages | undefined;
       try {
         const pdf = await deps.readFile(doc.filePath);
         pdfHash = sha256(pdf);
-        read.pdf = { pdfHash };
+        phase2 = { pdfHash, pdfSize: pdf.byteLength };
+        read.pdf = phase2;
         analyzer = await deps.openPdf(pdf);
         const pages: ExtractedPage[] = [];
         for (let n = 1; n <= analyzer.pageCount; n++) {
@@ -357,7 +362,7 @@ export function createExtractHandler(deps: ExtractDeps): JobHandler<unknown> {
     if (baseline) {
       sets.push({ extractor: 'pdf-v1', version: PDF_V1_VERSION, pages: baseline, sourceHash: pdfHash });
     }
-    await commit(doc, sets, baseline ? { pdfHash } : {});
+    await commit(doc, sets, baseline ? phase2 : {});
     await announce();
     await cooldownAndRecheck();
   };
