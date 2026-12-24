@@ -6,7 +6,7 @@
 // that transaction and rolls back at the end, so the outcome is deterministic, no rows are left behind and the feed
 // head is untouched for other tests.
 import { randomUUID } from 'node:crypto';
-import { eq, sql } from 'drizzle-orm';
+import { asc, eq, sql } from 'drizzle-orm';
 import { afterAll, describe, expect, it } from 'vitest';
 import { type Db, db, getSql } from '@/db/client';
 import { changeLog } from '@/db/schema';
@@ -46,7 +46,9 @@ const insert = async (tx: Db, projectId: string, daysAgo: number) => {
   return r;
 };
 const ids = async (tx: Db, projectId: string) =>
-  (await tx.select().from(changeLog).where(eq(changeLog.projectId, projectId))).map((r) => r.id);
+  (
+    await tx.select().from(changeLog).where(eq(changeLog.projectId, projectId)).orderBy(asc(changeLog.id))
+  ).map((r) => r.id);
 
 describe.skipIf(!run)('pruneChangeLog (integration)', () => {
   afterAll(async () => {
