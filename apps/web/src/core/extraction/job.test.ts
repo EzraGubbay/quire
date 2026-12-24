@@ -766,6 +766,79 @@ describe('extract job: the check after the cooldown', () => {
   });
 });
 
+describe('extract job: the check before a skip', () => {
+  const pdfOnly = () => baseDoc({ originalPath: null });
+  // Each run ends in a skip; `pdfHash` says whether it had read the PDF by then.
+  const skips: [string, string, boolean, () => Parameters<typeof rig>[0]][] = [
+    [
+      'over the run budget (pdf-v2)',
+      'time_budget',
+      true,
+      () => {
+        let t = 0;
+        return { doc: pdfOnly(), deps: { now: () => (t += 400_000), maxRunMs: 600_000 } };
+      },
+    ],
+    [
+      'over the run budget (pptx-v1)',
+      'time_budget',
+      false,
+      () => {
+        let t = 0;
+        return { deps: { now: () => (t += 400_000), maxRunMs: 600_000 } };
+      },
+    ],
+    [
+      'a slide count mismatch after the fallback',
+      'slide_count_mismatch',
+      true,
+      () => ({ original: tinyPptx([slide('only')]) }),
+    ],
+    [
+      'a failed fallback',
+      'slide_count_mismatch',
+      true,
+      () => ({ original: tinyPptx([slide('only')]), source: new TypeError('pdf.js') }),
+    ],
+    [
+      'a PDF recorded as too large',
+      'pdf_too_large',
+      false,
+      () => ({ doc: baseDoc({ originalPath: null, fileSize: 5000 }) }),
+    ],
+    ['a document that is not a PDF', 'not_pdf_document', false, () => ({ doc: baseDoc({ kind: 'markdown' }) })],
+  ];
+
+  it.each(skips)('ends with the skip while the source is unchanged (%s)', async (_n, reason, read, opts) => {
+    const r = rig(opts());
+    await expect(run(r)).rejects.toMatchObject({ reason });
+    expect(r.commits.at(-1)).toEqual({ sets: [], expected: read ? { pdfHash: sha(PDF) } : {} });
+  });
+
+  it.each(skips)('asks to be retried when the source changed (%s)', async (_n, _reason, _read, opts) => {
+    // The writes of the run go through; only the last check finds the change.
+    const r = rig(opts());
+    r.deps.writeIfCurrent = async (_doc, sets) => sets.length > 0;
+    const err = await run(r).catch((e) => e);
+    expect(err).toBeInstanceOf(SourceChanged);
+    expect(err).not.toBeInstanceOf(PermanentJobError);
+  });
+
+  it('does not ask for a document that is gone', async () => {
+    const r = rig({ doc: undefined, stale: () => true });
+    await expect(run(r)).rejects.toMatchObject({ reason: 'document_gone' });
+    expect(r.commits).toEqual([]);
+  });
+
+  it('keeps the skip, without asking, when stopped', async () => {
+    const ac = new AbortController();
+    const r = rig({ doc: baseDoc({ kind: 'markdown' }), stale: () => true });
+    ac.abort();
+    await expect(run(r, { documentId: ID }, ac.signal)).rejects.toMatchObject({ reason: 'not_pdf_document' });
+    expect(r.commits).toEqual([]);
+  });
+});
+
 describe('extract job after-write hook', () => {
   it('is called once, after the rows are written, with who asked for the extraction', async () => {
     for (const doc of [baseDoc(), baseDoc({ originalPath: null })]) {

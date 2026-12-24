@@ -519,6 +519,21 @@ describe.skipIf(!run)('extract job (integration)', () => {
       ]);
     }));
 
+  it('a PDF replaced during a run that runs out of time: retried instead of ending with the skip', () =>
+    inTx(async () => {
+      const { attachPdf } = await import('./documents');
+      const { projectId, docId } = await deck(new Uint8Array([1, 2, 3]), 'key');
+      await attachPdf(projectId, docId, pdfTagged(2, 'old'));
+      const next = pdfTagged(2, 'new');
+
+      const over = { ...(await replaceOnRead(projectId, docId, next)), maxRunMs: -1 };
+      expect(await tickOnce(docId, over)).toBe('ran');
+      await expectRetrying(docId);
+
+      expect((await retry(docId))?.status).toBe('done');
+      expect(await setsOf(docId)).toEqual(fromPdf(next, 'new', 2));
+    }));
+
   it('a PDF replaced after the run wrote its rows is noticed after the cooldown, and extracted again', () =>
     inTx(async () => {
       const { attachPdf } = await import('./documents');
