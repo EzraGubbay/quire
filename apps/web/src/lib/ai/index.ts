@@ -3,7 +3,7 @@ import type { EntityKind } from '@quire/shared';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { db } from '@/db/client';
 import { annotations, documentPages, documents, embeddings, notes, sources } from '@/db/schema';
-import { chunkText } from './chunk';
+import { chunkText, documentChunks } from './chunk';
 import { estimateTokens, recordUsage } from './ledger';
 import { aiConfigured, embed } from './provider';
 import { getAiSettings } from './settings';
@@ -20,16 +20,16 @@ async function textsFor(projectId: string, kind: EntityKind, id: string): Promis
       .from(documents)
       .where(and(eq(documents.id, id), eq(documents.projectId, projectId)));
     if (!d) return null;
-    const head = [d.title, d.authors.join(', '), d.abstract].filter(Boolean).join('\n');
-    const chunks: OwnerText['chunks'] = head ? [{ text: head }] : [];
-    if (d.kind === 'markdown') for (const c of chunkText(d.markdownBody ?? '')) chunks.push({ text: c });
+    let chunks: OwnerText['chunks'];
+    if (d.kind === 'markdown')
+      chunks = [...documentChunks(d, []), ...chunkText(d.markdownBody ?? '').map((text) => ({ text }))];
     else {
       const pages = await db
         .select()
         .from(documentPages)
         .where(eq(documentPages.documentId, id))
         .orderBy(documentPages.pageNo);
-      for (const p of pages) for (const c of chunkText(p.text)) chunks.push({ text: c, pageNo: p.pageNo });
+      chunks = documentChunks(d, pages);
     }
     return { chunks, title: d.title };
   }

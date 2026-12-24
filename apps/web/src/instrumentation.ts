@@ -17,6 +17,12 @@ export async function register() {
     console.warn('[extract] handler failed to register', (err as Error)?.name ?? 'Error');
   }
   try {
+    const { registerPagesSyncJob } = await import('./lib/pages-sync-job');
+    registerPagesSyncJob();
+  } catch (err) {
+    console.warn('[pages-sync] handler failed to register', (err as Error)?.name ?? 'Error');
+  }
+  try {
     const { registerGradeTestJob } = await import('./lib/ai/grading');
     registerGradeTestJob();
   } catch (err) {

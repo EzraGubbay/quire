@@ -25,3 +25,14 @@ export function chunkText(text: string, size = 700, overlap = 80): string[] {
   if (cur) out.push(cur);
   return out;
 }
+
+/** The chunks a paged document is embedded as: a head chunk (title, authors, abstract), then each page's. */
+export function documentChunks(
+  doc: { title: string; authors: string[]; abstract: string },
+  pages: readonly { pageNo: number; text: string }[],
+): { text: string; pageNo?: number }[] {
+  const head = [doc.title, doc.authors.join(', '), doc.abstract].filter(Boolean).join('\n');
+  const chunks: { text: string; pageNo?: number }[] = head ? [{ text: head }] : [];
+  for (const p of pages) for (const c of chunkText(p.text)) chunks.push({ text: c, pageNo: p.pageNo });
+  return chunks;
+}

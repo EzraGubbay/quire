@@ -1,6 +1,8 @@
-// Operator setting `extraction.mcp`: which text MCP get_file serves. Stored at `settings.data.extraction.mcp`.
+// Operator settings for extraction v2, both under `settings.data.extraction`:
+// - `mcp`: which text MCP get_file serves.
+// - `pages`: which text `document_pages` holds, and so what search, AI chat and synthesis read.
 // Only an exact 'v2' selects v2; anything else (missing, malformed, a value a newer image wrote) reads as
-// 'legacy', so an image rollback can never serve v2 by accident. System-wide, not per-user. Written atomically per key (core/settings/store).
+// 'legacy', so an image rollback can never switch by accident. System-wide, not per-user. Written atomically per key (core/settings/store).
 import { eq } from 'drizzle-orm';
 import { settings } from '@/db/schema';
 import { mergeSettingsKey } from '../settings/store';
@@ -68,5 +70,48 @@ export async function setExtractionMcpMode(
     mcp: mode,
     mcpChangedBy: opts.by,
     mcpChangedAt: (opts.at ?? new Date()).toISOString(),
+  });
+}
+
+export const EXTRACTION_PAGES_MODES = ['legacy', 'v2'] as const;
+export type ExtractionPagesMode = (typeof EXTRACTION_PAGES_MODES)[number];
+export const DEFAULT_EXTRACTION_PAGES_MODE: ExtractionPagesMode = 'legacy';
+export type ExtractionPagesState = { mode: ExtractionPagesMode; changedBy?: string; changedAt?: string };
+
+/** Pure: the `pages` mode plus who switched it and when. Malformed audit fields are dropped. */
+export function parseExtractionPagesState(data: unknown): ExtractionPagesState {
+  const ex = (data as Data | null | undefined)?.extraction;
+  const o =
+    ex && typeof ex === 'object'
+      ? (ex as { pages?: unknown; pagesChangedBy?: unknown; pagesChangedAt?: unknown })
+      : {};
+  const state: ExtractionPagesState = { mode: o.pages === 'v2' ? 'v2' : DEFAULT_EXTRACTION_PAGES_MODE };
+  if (typeof o.pagesChangedBy === 'string' && o.pagesChangedBy) state.changedBy = o.pagesChangedBy;
+  if (typeof o.pagesChangedAt === 'string' && !Number.isNaN(Date.parse(o.pagesChangedAt)))
+    state.changedAt = o.pagesChangedAt;
+  return state;
+}
+
+export async function getExtractionPagesState(db: ExtractionDb): Promise<ExtractionPagesState> {
+  return parseExtractionPagesState((await readData(db)).data);
+}
+
+export async function getExtractionPagesMode(db: ExtractionDb): Promise<ExtractionPagesMode> {
+  return (await getExtractionPagesState(db)).mode;
+}
+
+/** Like `setExtractionMcpMode`, for `pages`: keeps sibling keys and records `pagesChangedBy` / `pagesChangedAt`. */
+export async function setExtractionPagesMode(
+  db: ExtractionDb,
+  mode: ExtractionPagesMode,
+  opts: { by: string; at?: Date },
+): Promise<void> {
+  if (!EXTRACTION_PAGES_MODES.includes(mode))
+    throw new RangeError(`unknown extraction.pages mode: ${String(mode)}`);
+  if (!opts.by) throw new RangeError('setExtractionPagesMode needs the acting login');
+  await mergeSettingsKey(db, 'extraction', {
+    pages: mode,
+    pagesChangedBy: opts.by,
+    pagesChangedAt: (opts.at ?? new Date()).toISOString(),
   });
 }

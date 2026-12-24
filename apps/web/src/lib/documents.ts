@@ -2,6 +2,7 @@ import { openAsBlob } from 'node:fs';
 import type { BuiltinFolder, FolderScope } from '@quire/shared';
 import { and, asc, desc, eq, sql } from 'drizzle-orm';
 import { enqueueExtraction } from '@/core/extraction/enqueue';
+import { dropUploadPages, lockDocumentPages } from '@/core/extraction/pages-store';
 import { deleteExtractions } from '@/core/extraction/store';
 import type { SpooledFile } from '@/core/intake/ingest';
 import { documentTitle } from '@/core/intake/title';
@@ -275,29 +276,35 @@ export async function attachPdf(projectId: string, id: string, data: Uint8Array)
   } catch (err) {
     throw pdfReadError(err, { projectId, documentId: id });
   }
-  // pdf-v2 and the pdf-v1 baseline were read from the PDF being replaced. For a deck whose original is not a PPTX
-  // the freshness check has no hash to compare (comparableContentHash is null), so drop them now; the job queued
-  // below writes them again. pptx-v1 rows read the original and stay.
-  if (doc.filePath) await deleteExtractions(db, id, ['pdf-v2', 'pdf-v1']);
   const rel = await storeFile(projectId, id, 'pdf', data);
-  await db.delete(documentPages).where(eq(documentPages.documentId, id));
-  if (extracted.pages.length > 0) {
-    await db
-      .insert(documentPages)
-      .values(extracted.pages.map((text, i) => ({ documentId: id, pageNo: i + 1, text })));
-  }
-  await db
-    .update(documents)
-    .set({
-      filePath: rel,
-      fileSize: data.byteLength,
-      pageCount: extracted.pageCount,
-      // A paper stub's source bytes are this PDF; a deck keeps the hash of its original.
-      ...(doc.originalPath ? {} : { contentHash: sha256(data) }),
-      conversionError: null,
-      updatedAt: new Date(),
-    })
-    .where(eq(documents.id, id));
+  // New rows are upload text again, so the kept upload text of the old PDF goes with the old rows. The document
+  // row changes in the same transaction: a flip of the rows must never see the new rows with the old PDF's facts.
+  await db.transaction(async (tx) => {
+    await lockDocumentPages(tx, id);
+    // pdf-v2 and the pdf-v1 baseline were read from the PDF being replaced. For a deck whose original is not a
+    // PPTX the freshness check has no hash to compare (comparableContentHash is null), so drop them now; the job
+    // queued below writes them again. pptx-v1 rows read the original and stay.
+    if (doc.filePath) await deleteExtractions(tx, id, ['pdf-v2', 'pdf-v1']);
+    await tx.delete(documentPages).where(eq(documentPages.documentId, id));
+    await dropUploadPages(tx, id);
+    if (extracted.pages.length > 0) {
+      await tx
+        .insert(documentPages)
+        .values(extracted.pages.map((text, i) => ({ documentId: id, pageNo: i + 1, text })));
+    }
+    await tx
+      .update(documents)
+      .set({
+        filePath: rel,
+        fileSize: data.byteLength,
+        pageCount: extracted.pageCount,
+        // A paper stub's source bytes are this PDF; a deck keeps the hash of its original.
+        ...(doc.originalPath ? {} : { contentHash: sha256(data) }),
+        conversionError: null,
+        updatedAt: new Date(),
+      })
+      .where(eq(documents.id, id));
+  });
   // Shadow extraction for a course PDF (a replaced rendering, a PDF attached to a document without one) and for any
   // deck with its original. Research papers are never extracted. Never lets a failure break the upload.
   try {
