@@ -681,6 +681,14 @@ describe('extract job after-write hook', () => {
     expect(onExtracted.mock.calls).toEqual([[ID, 'user-a']]);
   });
 
+  it('is called for the rows the pdf-v2 fallback writes, before the job ends with the skip', async () => {
+    const onExtracted = vi.fn();
+    const r = rig({ original: new Uint8Array([9, 9, 9, 9]), deps: { onExtracted } });
+    await expect(run(r)).rejects.toMatchObject({ reason: 'pptx_unreadable' });
+    expect(r.writes.map((w) => w.extractor)).toEqual(['pdf-v2', 'pdf-v1']);
+    expect(onExtracted.mock.calls).toEqual([[ID, 'system']]);
+  });
+
   it('never fails the job when it fails, and logs only the error name', async () => {
     const r = rig({
       deps: {
