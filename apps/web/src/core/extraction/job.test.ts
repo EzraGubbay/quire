@@ -660,6 +660,27 @@ describe('extract job after-write hook', () => {
     expect(onExtracted).not.toHaveBeenCalled();
   });
 
+  it('is called for a deck over the PDF limit whose rows are current: its page rows may be newer', async () => {
+    // A new rendering of the deck puts the upload text back in document_pages while the pptx-v1 rows stay current.
+    const onExtracted = vi.fn();
+    const original = tinyPptx([slide('one'), slide('two')]);
+    const r = rig({
+      doc: baseDoc({ fileSize: 2000 }),
+      original,
+      existing: {
+        [`pptx-v1@${PPTX_READER_VERSION}`]: {
+          extractor: 'pptx-v1',
+          sourceHash: sha(original),
+          pages: [{}, {}],
+        } as unknown as Extraction,
+      },
+      deps: { onExtracted },
+    });
+    await run(r, { documentId: ID, requestedBy: 'user-a' });
+    expect(r.writes).toEqual([]);
+    expect(onExtracted.mock.calls).toEqual([[ID, 'user-a']]);
+  });
+
   it('never fails the job when it fails, and logs only the error name', async () => {
     const r = rig({
       deps: {
