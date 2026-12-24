@@ -627,6 +627,54 @@ describe('extract job handler', () => {
   });
 });
 
+describe('extract job after-write hook', () => {
+  it('is called once, after the rows are written, with who asked for the extraction', async () => {
+    for (const doc of [baseDoc(), baseDoc({ originalPath: null })]) {
+      const calls: unknown[][] = [];
+      let written = 0;
+      const r = rig({ doc });
+      r.deps.onExtracted = async (documentId, requestedBy) => {
+        written = r.writes.length;
+        calls.push([documentId, requestedBy]);
+      };
+      await run(r, { documentId: ID, requestedBy: 'user-a' });
+      expect(calls).toEqual([[ID, 'user-a']]);
+      expect(written).toBe(2);
+    }
+  });
+
+  it('is not called when nothing was written', async () => {
+    const onExtracted = vi.fn();
+    const have = (extractor: string) =>
+      ({ extractor, sourceHash: sha(PDF), pages: [{}, {}] }) as unknown as Extraction;
+    const current = rig({
+      doc: baseDoc({ originalPath: null }),
+      existing: {
+        [`pdf-v2@${PDF_V2_VERSION}`]: have('pdf-v2'),
+        [`pdf-v1@${PDF_V1_VERSION}`]: have('pdf-v1'),
+      },
+      deps: { onExtracted },
+    });
+    await run(current);
+    await expect(run(rig({ doc: undefined, deps: { onExtracted } }))).rejects.toThrow(ExtractionSkipped);
+    expect(onExtracted).not.toHaveBeenCalled();
+  });
+
+  it('never fails the job when it fails, and logs only the error name', async () => {
+    const r = rig({
+      deps: {
+        onExtracted: async () => {
+          throw new TypeError('secret detail');
+        },
+      },
+    });
+    await run(r);
+    expect(r.writes).toHaveLength(2);
+    expect(r.log.mock.calls.join(' ')).toContain('TypeError');
+    expect(r.log.mock.calls.join(' ')).not.toContain('secret detail');
+  });
+});
+
 function pageInput(pageNo: number) {
   return {
     pageNo,

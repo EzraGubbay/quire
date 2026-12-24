@@ -2,7 +2,10 @@
 // it with the jobs worker. Registering a handler makes the worker poll the jobs table every couple of seconds.
 import { eq } from 'drizzle-orm';
 import { createExtractHandler, type ExtractDeps } from '@/core/extraction/job';
+import { enqueueDocumentPagesSync } from '@/core/extraction/pages-enqueue';
+import { planPages } from '@/core/extraction/pages-store';
 import { EXTRACT_JOB } from '@/core/extraction/plan';
+import { getExtractionPagesMode } from '@/core/extraction/settings';
 import { readExtraction, writeExtraction } from '@/core/extraction/store';
 import { registerJobHandler } from '@/core/jobs/worker';
 import { db } from '@/db/client';
@@ -35,6 +38,12 @@ export function extractDeps(): ExtractDeps {
     readExtraction: (documentId, extractor, version) => readExtraction(db, documentId, extractor, version),
     writeExtraction: (documentId, extractor, version, pages, opts) =>
       writeExtraction(db, documentId, extractor, version, pages, opts),
+    // While search and AI chat read the v2 text, fresh rows go straight to document_pages (course documents only).
+    onExtracted: async (documentId, requestedBy) => {
+      if ((await getExtractionPagesMode(db)) !== 'v2') return;
+      if (await planPages(db, documentId, 'v2'))
+        await enqueueDocumentPagesSync(db, documentId, 'v2', requestedBy);
+    },
     maxPdfBytes: MAX_ON_THE_FLY_BYTES,
     log: (message) => console.warn(message),
   };

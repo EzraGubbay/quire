@@ -226,6 +226,26 @@ describe.skipIf(!run)('extract job (integration)', () => {
       expect(await rowsOf(docId)).toEqual(['pptx-v1@5:1', 'pptx-v1@5:2']);
     }));
 
+  it('queues a pages-sync after an extraction only while extraction.pages is v2', () =>
+    inTx(async () => {
+      const { setExtractionPagesMode } = await import('@/core/extraction/settings');
+      const { extractDeps } = await import('./extraction-job');
+      const { docId } = await deck(tinyPptx([slide('a')]));
+      const queued = async () =>
+        (
+          await db
+            .select()
+            .from(jobs)
+            .where(sql`${jobs.type} = 'pages-sync' and ${jobs.payload}->>'documentId' = ${docId}`)
+        ).map((j) => j.payload);
+      await setExtractionPagesMode(db, 'legacy', { by: 'user-a' });
+      await extractDeps().onExtracted?.(docId, 'user-b');
+      expect(await queued()).toEqual([]);
+      await setExtractionPagesMode(db, 'v2', { by: 'user-a' });
+      await extractDeps().onExtracted?.(docId, 'user-b');
+      expect(await queued()).toEqual([{ documentId: docId, requestedBy: 'user-b' }]);
+    }));
+
   it('a deck whose slide count differs from its PDF falls back to pdf-v2 and ends dead with the reason', () =>
     inTx(async () => {
       const { attachPdf } = await import('./documents');
