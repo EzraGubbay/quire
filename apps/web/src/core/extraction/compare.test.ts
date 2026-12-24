@@ -85,6 +85,31 @@ describe('extractionStatus', () => {
       }),
     ).toMatchObject({ state: 'skipped', reason: 'slide_count_mismatch', detail: '3 slides, 2 pages' });
   });
+  describe('a deck read by the pdf-v2 fallback', () => {
+    const dead = job('dead', 'ExtractionSkipped: slide_count_mismatch: visible 2, PDF pages 3');
+    const at = (input: Partial<Parameters<typeof extractionStatus>[0]>) =>
+      extractionStatus({ plan: OK, job: dead, contentHash: null, ...input });
+    const rows = (version: number) => ({ extraction: { version, sourceHash: 'h' } });
+
+    it('is done when the rows are current and stale when they are older, keeping the reason', () => {
+      const from = { fallbackFrom: 'slide_count_mismatch' as const };
+      expect(at({ ...from, ...rows(2) })).toMatchObject({
+        state: 'done',
+        reason: 'slide_count_mismatch',
+        detail: 'read from the PDF rendering instead',
+        version: 2,
+      });
+      expect(at({ ...from, ...rows(1) })).toMatchObject({ state: 'stale', reason: 'slide_count_mismatch' });
+    });
+
+    it('stays skipped without rows, or when the job skipped for another reason', () => {
+      const skipped = { state: 'skipped', reason: 'slide_count_mismatch', detail: 'visible 2, PDF pages 3' };
+      expect(at({ fallbackFrom: 'slide_count_mismatch' })).toMatchObject(skipped);
+      expect(at({ fallbackFrom: 'pptx_unreadable', ...rows(2) })).toMatchObject(skipped);
+      expect(at(rows(2))).toMatchObject(skipped);
+    });
+  });
+
   it('reports the attempt of a retrying job', () => {
     expect(
       extractionStatus({ plan: OK, job: job('failed', 'Error: boom', 2), contentHash: null }),

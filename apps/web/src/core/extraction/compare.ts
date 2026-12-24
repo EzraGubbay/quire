@@ -76,7 +76,7 @@ export type ExtractionState =
 
 export interface ExtractionStatus {
   state: ExtractionState;
-  /** Machine reason for `skipped` and `not_eligible`. */
+  /** Machine reason for `skipped` and `not_eligible`, and the pptx-v1 skip behind a pdf-v2 fallback. */
   reason?: SkipReason;
   /** Human detail: the skip detail, or the last error of a failed or retrying job. */
   detail?: string;
@@ -103,6 +103,8 @@ export function extractionStatus(input: {
   /** The highest stored version of the primary extractor. */
   extraction?: { version: number; sourceHash: string | null };
   contentHash: string | null;
+  /** The pptx-v1 skip behind a pdf-v2 fallback (`pptxFallback`); `plan` and `extraction` are then pdf-v2's. */
+  fallbackFrom?: SkipReason;
 }): ExtractionStatus {
   const { plan, job, extraction, contentHash } = input;
   const sourceChanged =
@@ -125,7 +127,14 @@ export function extractionStatus(input: {
   }
   if (job?.status === 'dead') {
     const skip = parseSkip(job.lastError);
-    if (skip) return { ...base, state: 'skipped', reason: skip.reason, detail: skip.detail };
+    if (skip) {
+      // pptx-v1 could not read the deck, but the job read the PDF with pdf-v2: the caller passes those rows.
+      if (input.fallbackFrom === skip.reason && extraction) {
+        const state = extraction.version < plan.version ? 'stale' : 'done';
+        return { ...base, state, reason: skip.reason, detail: 'read from the PDF rendering instead' };
+      }
+      return { ...base, state: 'skipped', reason: skip.reason, detail: skip.detail };
+    }
     if (job.lastError?.startsWith(CANCELLED_PREFIX)) {
       if (!extraction) return { ...base, state: 'cancelled', detail: job.lastError };
     } else {
