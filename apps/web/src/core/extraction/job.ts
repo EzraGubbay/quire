@@ -9,13 +9,14 @@
 import { createHash } from 'node:crypto';
 import { PermanentJobError } from '@/core/jobs/queue';
 import type { JobHandler } from '@/core/jobs/worker';
-import { PDF_V2_EXTRACTOR, type PdfV2PageInput, pdfV2Pages } from './pdf-v2';
+import { PDF_V2_EXTRACTOR, PDF_V2_VERSION, type PdfV2PageInput, pdfV2Pages } from './pdf-v2';
 import {
   ExtractionSkipped,
   type ExtractPayload,
   extractPayload,
   PDF_V1_VERSION,
   type PlanDoc,
+  PPTX_FALLBACK_REASONS,
   planExtraction,
   wellFormed,
 } from './plan';
@@ -174,13 +175,30 @@ export function createExtractHandler(deps: ExtractDeps): JobHandler<unknown> {
       await cooldown(deps.cooldownMs ?? DEFAULT_COOLDOWN_MS, ctx.signal);
     };
 
+    /**
+     * pptx-v1 cannot read this deck: read the PDF rendering with pdf-v2 instead, then end with the skip anyway.
+     * The dead job (its dedupe key names the pptx-v1 version) is the record that pptx-v1 was tried; see
+     * `pptxFallback`. A failed fallback costs only the fallback; a shutdown still stops the job.
+     */
+    const fallBack = async (skip: ExtractionSkipped, doc: ExtractDoc): Promise<never> => {
+      if (PPTX_FALLBACK_REASONS.includes(skip.reason)) {
+        try {
+          await runPdfV2(doc, PDF_V2_VERSION);
+        } catch (err) {
+          if (ctx.signal.aborted) throw err;
+          const why = err instanceof ExtractionSkipped ? err.reason : ((err as Error)?.name ?? 'Error');
+          deps.log(`[extract] pdf-v2 fallback failed (${why})`);
+        }
+      }
+      throw skip;
+    };
+
     const doc = await deps.loadDocument(documentId);
     if (!doc) throw new ExtractionSkipped('document_gone');
     const plan = planExtraction(doc);
     if ('skip' in plan) throw new ExtractionSkipped(plan.skip, plan.detail);
     if (plan.extractor === PDF_V2_EXTRACTOR) return runPdfV2(doc, plan.version);
-    // Follow-up: pdf-v2 as the fallback when the PPTX extractor skips at run time. It needs an "extractor actually
-    // used" notion in the enqueue check and the preview first, so such decks are skipped for now.
+    // A run-time skip that leaves the PDF readable goes through `fallBack`.
     const pageCount = doc.pageCount ?? 0;
     const originalPath = doc.originalPath;
     if (!originalPath || !doc.filePath) throw new ExtractionSkipped('no_pdf_rendering');
@@ -189,7 +207,7 @@ export function createExtractHandler(deps: ExtractDeps): JobHandler<unknown> {
     try {
       original = await deps.readFile(originalPath);
     } catch (err) {
-      if (isEnoent(err)) throw new ExtractionSkipped('original_missing');
+      if (isEnoent(err)) return fallBack(new ExtractionSkipped('original_missing'), doc);
       throw err;
     }
     const sourceHash = sha256(original);
@@ -236,7 +254,8 @@ export function createExtractHandler(deps: ExtractDeps): JobHandler<unknown> {
         pptxPages.push(page);
       }
     } catch (err) {
-      if (err instanceof PptxError) throw new ExtractionSkipped('pptx_unreadable', err.code);
+      const skip = err instanceof PptxError ? new ExtractionSkipped('pptx_unreadable', err.code) : err;
+      if (skip instanceof ExtractionSkipped) return fallBack(skip, doc);
       throw err;
     }
 

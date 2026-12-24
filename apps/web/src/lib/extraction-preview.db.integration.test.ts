@@ -7,7 +7,7 @@ import { eq, inArray, sql } from 'drizzle-orm';
 import { afterAll, describe, expect, it } from 'vitest';
 import { enqueueExtraction } from '@/core/extraction/enqueue';
 import { PDF_V2_VERSION } from '@/core/extraction/pdf-v2';
-import { EXTRACT_JOB, PDF_V1_VERSION } from '@/core/extraction/plan';
+import { EXTRACT_JOB, extractDedupeKey, PDF_V1_VERSION } from '@/core/extraction/plan';
 import { PPTX_READER_VERSION } from '@/core/extraction/pptx';
 import { writeExtraction } from '@/core/extraction/store';
 import { db, getSql } from '@/db/client';
@@ -146,6 +146,40 @@ describe.runIf(run)('extraction preview loaders (db)', () => {
     expect((await loadExtractionOverview(projectId, { docId: plain.id })).docs[0]?.status.sourceChanged).toBe(
       true,
     );
+  });
+
+  it('shows a deck read by the pdf-v2 fallback as done, with the reason, and diffs against pdf-v2', async () => {
+    const projectId = await newProject();
+    const doc = await newDoc(projectId, { contentHash: 'hash-of-the-original' });
+    // Inserted as already dead, so no job worker on this database can claim it.
+    await db.insert(jobs).values({
+      type: EXTRACT_JOB,
+      payload: { documentId: doc.id, requestedBy: 'system' },
+      status: 'dead',
+      dedupeKey: extractDedupeKey(doc.id, 'pptx-v1', PPTX_READER_VERSION),
+      lastError: 'ExtractionSkipped: slide_count_mismatch: visible 3, PDF pages 2',
+    });
+    const pages = [1, 2].map((pageNo) => ({ pageNo, text: `v2 page ${pageNo}`, flags }));
+    await writeExtraction(db, doc.id, 'pdf-v2', PDF_V2_VERSION, pages, { sourceHash: 'hash-of-the-pdf' });
+
+    const { docs, counts } = await loadExtractionOverview(projectId);
+    expect(docs[0]).toMatchObject({
+      extractor: 'pdf-v2',
+      status: {
+        state: 'done',
+        reason: 'slide_count_mismatch',
+        detail: 'read from the PDF rendering instead',
+        sourceChanged: false,
+      },
+    });
+    expect(counts).toMatchObject({ done: 1, skipped: 0 });
+    const diff = await loadExtractionDiff(projectId, doc.id);
+    expect(diff).toMatchObject({
+      v2Extractor: 'pdf-v2',
+      v2Version: PDF_V2_VERSION,
+      claudeSource: { extractor: 'pdf-v2', version: PDF_V2_VERSION },
+    });
+    expect(diff?.pages.map((p) => p.v2?.text)).toEqual(['v2 page 1', 'v2 page 2']);
   });
 
   it('compares the baseline (or stored page text) with the v2 rows, per page', async () => {

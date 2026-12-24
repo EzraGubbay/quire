@@ -226,7 +226,7 @@ describe.skipIf(!run)('extract job (integration)', () => {
       expect(await rowsOf(docId)).toEqual(['pptx-v1@5:1', 'pptx-v1@5:2']);
     }));
 
-  it('a deck whose slide count differs from its PDF ends dead with a readable skip reason', () =>
+  it('a deck whose slide count differs from its PDF falls back to pdf-v2 and ends dead with the reason', () =>
     inTx(async () => {
       const { attachPdf } = await import('./documents');
       const { projectId, docId } = await deck(tinyPptx([slide('a'), slide('b')]));
@@ -235,8 +235,9 @@ describe.skipIf(!run)('extract job (integration)', () => {
       const job = await jobFor(docId);
       expect(job?.status).toBe('dead');
       expect(job?.lastError).toBe('ExtractionSkipped: slide_count_mismatch: visible 2, PDF pages 3');
-      expect(await db.select().from(pageExtractions).where(eq(pageExtractions.documentId, docId))).toEqual(
-        [],
+      const { PDF_V2_VERSION } = await import('@/core/extraction/pdf-v2');
+      expect(await rowsOf(docId)).toEqual(
+        ['pdf-v1@1', `pdf-v2@${PDF_V2_VERSION}`].flatMap((set) => [1, 2, 3].map((n) => `${set}:${n}`)),
       );
     }));
 
