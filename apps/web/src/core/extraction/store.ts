@@ -8,7 +8,7 @@
 // - Readers call `latestExtraction(db, docId, ['pptx-v1', 'pdf-v2'])`, and should use the result only when its
 //   `sourceHash` is null, the document's content hash is null, or the two are equal; otherwise fall back to the
 //   legacy path.
-import { and, asc, eq, max, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, max, sql } from 'drizzle-orm';
 import type { Db } from '@/db/client';
 import {
   type NewPageExtractionRow,
@@ -119,6 +119,27 @@ export async function writeExtraction(
       await tx.insert(pageExtractions).values(rows.slice(i, i + CHUNK));
   });
   return rows.length;
+}
+
+/**
+ * Delete every version of the named extractors' rows for one document. Returns the number of rows deleted.
+ * RangeError on an unknown extractor.
+ */
+export async function deleteExtractions(
+  db: ExtractionDb,
+  documentId: string,
+  extractors: readonly Extractor[],
+): Promise<number> {
+  const unknown = extractors.find((e) => !isExtractor(e));
+  if (unknown !== undefined) throw new RangeError(`unknown extractor: ${String(unknown)}`);
+  if (extractors.length === 0) return 0;
+  const gone = await db
+    .delete(pageExtractions)
+    .where(
+      and(eq(pageExtractions.documentId, documentId), inArray(pageExtractions.extractor, [...extractors])),
+    )
+    .returning({ pageNo: pageExtractions.pageNo });
+  return gone.length;
 }
 
 /** One extractor's pages at `version`, or at its highest stored version when omitted; undefined when none. */

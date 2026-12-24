@@ -224,6 +224,20 @@ describe('pageHeader', () => {
     expect(h).toBe(`--- Page 1 \u00b7 ${'a'.repeat(119)}\u2026 ---`);
   });
 
+  it('never splits a surrogate pair at the cap', () => {
+    const h = pageHeader(1, { title: `${'a'.repeat(118)}\uD835\uDC65${'b'.repeat(10)}`, figure: false });
+    expect(h).toBe(`--- Page 1 \u00b7 ${'a'.repeat(118)}\u2026 ---`);
+    expect(h).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
+  });
+
+  it('turns C0 and C1 controls, NEL included, into spaces', () => {
+    expect(pageHeader(1, { title: 'A\u0085B', figure: false })).toBe('--- Page 1 \u00b7 A B ---');
+    expect(pageHeader(1, { title: 'A\u0000\u0007\u001bB\u007f\u0080\u009fC', figure: false })).toBe(
+      '--- Page 1 \u00b7 A B C ---',
+    );
+    expect(pageHeader(1, { title: '\u0001\u0085\u009f', figure: false })).toBe('--- Page 1 ---');
+  });
+
   it('leaves a Hebrew title in logical order', () => {
     expect(
       pageHeader(2, {

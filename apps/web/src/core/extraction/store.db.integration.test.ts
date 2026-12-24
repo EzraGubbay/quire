@@ -8,7 +8,9 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { db, getSql } from '@/db/client';
 import { documents, pageExtractions, projects } from '@/db/schema';
 import {
+  deleteExtractions,
   type ExtractedPage,
+  type Extractor,
   latestExtraction,
   type PageFlags,
   readExtraction,
@@ -144,6 +146,39 @@ describe.skipIf(!run)('page extraction store (integration)', () => {
     await Promise.all([writeExtraction(db, doc, 'pdf-v2', 1, a), writeExtraction(db, doc, 'pdf-v2', 1, b)]);
     const got = (await readExtraction(db, doc, 'pdf-v2', 1))?.pages;
     expect([a, b]).toContainEqual(got);
+  });
+
+  it('deletes every version of the named extractors for one document only', async () => {
+    const doc = await newDoc();
+    const other = await newDoc();
+    for (const id of [doc, other]) {
+      await writeExtraction(db, id, 'pdf-v1', 1, [pg(1, 'v1')]);
+      await writeExtraction(db, id, 'pdf-v2', 1, [pg(1, 'old')]);
+      await writeExtraction(db, id, 'pdf-v2', 3, [pg(1, 'new'), pg(2, 'new')]);
+      await writeExtraction(db, id, 'pptx-v1', 5, [pg(1, 'deck')]);
+    }
+    const sets = async (documentId: string) =>
+      (
+        await db
+          .select()
+          .from(pageExtractions)
+          .where(eq(pageExtractions.documentId, documentId))
+          .orderBy(pageExtractions.extractor, pageExtractions.version, pageExtractions.pageNo)
+      ).map((r) => `${r.extractor}@${r.version}:${r.pageNo}`);
+    const untouched = await sets(other);
+
+    expect(await deleteExtractions(db, doc, ['pdf-v2', 'pdf-v1'])).toBe(4);
+    expect(await sets(doc)).toEqual(['pptx-v1@5:1']);
+    expect(await sets(other)).toEqual(untouched);
+    expect(await deleteExtractions(db, doc, [])).toBe(0);
+    expect(await sets(doc)).toEqual(['pptx-v1@5:1']);
+  });
+
+  it('refuses to delete for an unknown extractor', async () => {
+    const doc = await newDoc();
+    await writeExtraction(db, doc, 'pdf-v2', 1, [pg(1, 'a')]);
+    await expect(deleteExtractions(db, doc, ['pdf-v2', 'nope' as Extractor])).rejects.toThrow(RangeError);
+    expect(await count(doc)).toBe(1);
   });
 
   it('cascades when the document is deleted', async () => {
