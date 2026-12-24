@@ -1,4 +1,4 @@
-import { chunkText } from './chunk';
+import { chunkText, documentChunks } from './chunk';
 import { costFor } from './settings';
 
 describe('chunkText', () => {
@@ -27,5 +27,22 @@ describe('costFor', () => {
     ).toBeCloseTo(2 + 0.2 + 2);
     expect(costFor(prices, 'gpt-5.6-sol-2026-09', { input: 1_000_000, cached: 0, output: 0 })).toBeCloseTo(4);
     expect(costFor(prices, 'unknown', { input: 1_000_000, cached: 0, output: 0 })).toBe(0);
+  });
+});
+
+describe('documentChunks', () => {
+  it('is a head chunk, then the chunks of each page tagged with its number', () => {
+    const doc = { title: 'T', authors: ['A', 'B'], abstract: '' };
+    const pages = [
+      { pageNo: 1, text: 'one' },
+      { pageNo: 2, text: '  ' },
+      { pageNo: 3, text: 'three' },
+    ];
+    expect(documentChunks(doc, pages)).toEqual([
+      { text: 'T\nA, B' },
+      { text: 'one', pageNo: 1 },
+      { text: 'three', pageNo: 3 },
+    ]);
+    expect(documentChunks({ title: '', authors: [], abstract: '' }, [])).toEqual([]);
   });
 });
