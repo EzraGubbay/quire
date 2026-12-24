@@ -19,5 +19,17 @@
   },
   "h8-nhe8-prose-11pt p1": {
     "79442d7f8fd5": ["BETTER", "NHE8 bitmap: f (x) in order with its brackets; main read x( f)"]
+  },
+  "h9-he8-maqaf-11pt p1": {
+    "12f271410a14": [
+      "BETTER",
+      "classic HE8 with a maqaf, points, ligatures and a Latin word: every line reads as Hebrew; the base showed Latin-1"
+    ]
+  },
+  "h9-nhe8-maqaf-11pt p1": {
+    "10825ad044ba": [
+      "BETTER",
+      "NHE8 with a maqaf, points, ligatures, a sheqel and a Latin word: every line reads as Hebrew; the base showed Latin-1"
+    ]
   }
 }
