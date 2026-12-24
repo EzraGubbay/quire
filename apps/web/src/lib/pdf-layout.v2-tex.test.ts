@@ -293,3 +293,30 @@ describe('layout v2 on real TeX: 8-bit Hebrew fonts that hold a maqaf, points or
     ]);
   });
 });
+
+describe('layout v2 on real TeX: big operators, delimiters, radicals and calligraphic letters (#233)', () => {
+  it('reads the math-extension glyphs of a pdflatex page', () => {
+    // main's (wrong) reading; see #233
+    expect(lines('m5-cmex-math-11pt')).toEqual([
+      'The sum P^n_{i=1} i^2 and the product Q^m_{k=1} p_k grow quickly.',
+      '^nX',
+      'i=1',
+      'i = (n(n + 1))/2',
+      'Z_1',
+      '0',
+      'f(x) dx + [_j A_j',
+      'Big delimiters stand around a fraction in the recurrence below:',
+      'T(n) = 2T',
+      '\uFFFDn',
+      '\\overline{2}',
+      '\uFFFD',
+      '+ O(n)',
+      'A radical over a plain sum, and another over a fraction:',
+      'd = p\\overline{x^2 + y^{2}}, r =',
+      'ra',
+      '\\overline{b}',
+      'A wide tilde eX stays on its letter, and \uFFFDx\uFFFD keeps its brackets.',
+      'Calligraphic classes N P and Poly are written in the symbol font.',
+    ]);
+  });
+});
