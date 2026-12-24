@@ -308,6 +308,41 @@ describe.skipIf(!run)('extract job (integration)', () => {
       expect(queued[0]?.payload).toEqual({ documentId: doc.id, requestedBy: 'system' });
     }));
 
+  it('replacing the PDF of a course document without an original queues its extraction again', () =>
+    inTx(async () => {
+      const { attachPdf, createPdfDocument, getDocument } = await import('./documents');
+      const { PDF_V2_VERSION } = await import('@/core/extraction/pdf-v2');
+      const [p] = await db
+        .insert(projects)
+        .values({ slug: `extract-it-${RUN}-${projectIds.length}`, name: 'it', kind: 'course' })
+        .returning();
+      if (!p) throw new Error('no project');
+      projectIds.push(p.id);
+      const doc = await createPdfDocument(p.id, { fileName: 'lecture.pdf', data: pdfOf(2) });
+      expect(await tickOnce(doc.id)).toBe('ran');
+      expect((await jobFor(doc.id))?.status).toBe('done');
+
+      const replacement = tinyPdf(
+        [1, 2].map((n) => ({
+          runs: [{ font: 'F1' as const, size: 12, x: 72, y: 700, glyphs: `new page ${n}` }],
+        })),
+      );
+      await attachPdf(p.id, doc.id, replacement);
+
+      const queued = await db
+        .select()
+        .from(jobs)
+        .where(and(eq(jobs.status, 'queued'), sql`${jobs.payload}->>'documentId' = ${doc.id}`));
+      expect(queued.map((j) => [j.type, j.dedupeKey, j.payload])).toEqual([
+        [
+          'extract',
+          `extract:${doc.id}:pdf-v2:${PDF_V2_VERSION}`,
+          { documentId: doc.id, requestedBy: 'system' },
+        ],
+      ]);
+      expect((await getDocument(p.id, doc.id))?.contentHash).toBe(sha(replacement));
+    }));
+
   it('a research PDF uploaded through createPdfDocument queues nothing', () =>
     inTx(async () => {
       const { createPdfDocument } = await import('./documents');
