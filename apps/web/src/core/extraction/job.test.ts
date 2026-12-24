@@ -9,6 +9,7 @@ import {
   type ExtractDoc,
   type PdfPages,
   type PdfV2Source,
+  SourceChanged,
 } from './job';
 import { PDF_V2_VERSION } from './pdf-v2';
 import { ExtractionSkipped, PDF_V1_VERSION } from './plan';
@@ -33,6 +34,8 @@ const baseDoc = (over: Partial<ExtractDoc> = {}): ExtractDoc => ({
 interface Rig {
   deps: ExtractDeps;
   writes: { extractor: string; version: number; pages: ExtractedPage[]; sourceHash: string }[];
+  /** Every guarded write asked for: the extractors of its sets and what it expected of the source. */
+  commits: { sets: string[]; expected: { pdfHash?: string } }[];
   log: ReturnType<typeof vi.fn>;
   openPdf: ReturnType<typeof vi.fn>;
   openPdfV2: ReturnType<typeof vi.fn>;
@@ -45,8 +48,11 @@ function rig(opts: {
   source?: PdfV2Source | Error;
   existing?: Record<string, Extraction>;
   deps?: Partial<ExtractDeps>;
+  /** The document no longer holds what the job read. */
+  stale?: () => boolean;
 }): Rig {
   const writes: Rig['writes'] = [];
+  const commits: Rig['commits'] = [];
   const log = vi.fn();
   const doc = 'doc' in opts ? opts.doc : baseDoc();
   const analyzer: PdfPages =
@@ -100,9 +106,11 @@ function rig(opts: {
     openPdf,
     openPdfV2,
     readExtraction,
-    writeExtraction: async (_d, extractor, version, pages, o) => {
-      writes.push({ extractor, version, pages, sourceHash: o.sourceHash });
-      return pages.length;
+    writeIfCurrent: async (_doc, sets, expected) => {
+      commits.push({ sets: sets.map((s) => s.extractor), expected });
+      if (opts.stale?.()) return false;
+      writes.push(...sets);
+      return true;
     },
     maxPdfBytes: 1000,
     log,
@@ -110,7 +118,7 @@ function rig(opts: {
     cooldownMs: 0,
     ...opts.deps,
   };
-  return { deps, writes, log, openPdf, openPdfV2, readExtraction };
+  return { deps, writes, commits, log, openPdf, openPdfV2, readExtraction };
 }
 
 const run = (r: Rig, payload: unknown = { documentId: ID }, signal = new AbortController().signal) =>
@@ -624,6 +632,75 @@ describe('extract job handler', () => {
       await run(r);
       expect(r.writes[0]?.pages.map((p) => p.text)).toEqual(['Body 1', 'Body 2', 'Body 3', 'Body 4']);
     });
+  });
+});
+
+describe('extract job: a PDF replaced while it runs', () => {
+  const stale = () => true;
+  const pdfOnly = () => baseDoc({ originalPath: null });
+  const deck = () => tinyPptx([slide('a'), slide('b')]);
+  const written = (r: Rig) => r.commits.filter((c) => c.sets.length > 0);
+  const changed = async (r: Rig) => {
+    const err = await run(r).catch((e) => e);
+    expect(err).toBeInstanceOf(SourceChanged);
+    // Retried with a backoff, so the job stays live and the next run reads the new PDF.
+    expect(err).not.toBeInstanceOf(PermanentJobError);
+    expect(r.writes).toEqual([]);
+  };
+
+  it('hands pdf-v2 and its baseline over in one write, with the hash of the PDF they were read from', async () => {
+    const r = rig({ doc: pdfOnly() });
+    await run(r);
+    expect(written(r)).toEqual([{ sets: ['pdf-v2', 'pdf-v1'], expected: { pdfHash: sha(PDF) } }]);
+  });
+
+  it('writes nothing and asks to be retried when pdf-v2 read a replaced PDF', async () => {
+    const onExtracted = vi.fn();
+    await changed(rig({ doc: pdfOnly(), stale, deps: { onExtracted } }));
+    expect(onExtracted).not.toHaveBeenCalled();
+  });
+
+  it('hands pptx-v1 and its baseline over in one write, expecting a PDF only when the baseline read one', async () => {
+    const both = rig({ original: deck() });
+    await run(both);
+    expect(written(both)).toEqual([{ sets: ['pptx-v1', 'pdf-v1'], expected: { pdfHash: sha(PDF) } }]);
+
+    const big = rig({ original: deck(), doc: baseDoc({ fileSize: 5000 }) });
+    await run(big);
+    expect(written(big)).toEqual([{ sets: ['pptx-v1'], expected: {} }]);
+
+    const broken = rig({ original: deck(), analyzer: new TypeError('pdf.js') });
+    await run(broken);
+    expect(written(broken)).toEqual([{ sets: ['pptx-v1'], expected: {} }]);
+  });
+
+  it('writes nothing and asks to be retried when the pptx-v1 sets are out of date', async () => {
+    const onExtracted = vi.fn();
+    await changed(rig({ original: deck(), stale, deps: { onExtracted } }));
+    expect(onExtracted).not.toHaveBeenCalled();
+  });
+
+  it('ends the pdf-v2 fallback with the retry, not with the skip that would end the job', async () => {
+    const r = rig({ original: tinyPptx([slide('only')]), stale });
+    await changed(r);
+    expect(written(r)).toHaveLength(1);
+    expect(r.log).not.toHaveBeenCalledWith(expect.stringContaining('pdf-v2 fallback failed'));
+  });
+
+  it('stops with the abort, without asking to write, when aborted after the pages are read', async () => {
+    for (const doc of [pdfOnly(), baseDoc()]) {
+      const ac = new AbortController();
+      const close = async () => ac.abort();
+      const r = rig({
+        doc,
+        stale,
+        source: { pageCount: 0, page: async () => Promise.reject(new Error('no page')), close },
+        analyzer: { pageCount: 0, page: async () => Promise.reject(new Error('no page')), close },
+      });
+      const err = await run(r, { documentId: ID }, ac.signal).catch((e) => e);
+      expect(err).toBe(ac.signal.reason);
+      expect(r.commits).toEqual([]);
+    }
   });
 });
 

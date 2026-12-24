@@ -2,13 +2,14 @@
 // read by `pptx-v1`; any other document with a PDF (a PDF-only deck, a `.key` or `.odp` original) by `pdf-v2`
 // (layout v2 plus the cross-page passes). Next to either, a `pdf-v1` baseline mirrors what the MCP content loader
 // derives from the PDF today, so the two can be compared. Nothing reads these rows yet and `document_pages` is
-// never touched.
+// never touched. A run whose document's PDF was replaced underneath it writes nothing and is retried.
 //
 // Pure over injected deps (`lib/extraction-job.ts` wires the real ones) so it runs without a database or disk. The
 // handler acts on a document id only: it makes no assumption about who owns the document or who asked for the job.
 import { createHash } from 'node:crypto';
 import { PermanentJobError } from '@/core/jobs/queue';
 import type { JobHandler } from '@/core/jobs/worker';
+import type { ExtractionSet } from './commit';
 import { PDF_V2_EXTRACTOR, PDF_V2_VERSION, type PdfV2PageInput, pdfV2Pages } from './pdf-v2';
 import {
   ExtractionSkipped,
@@ -53,13 +54,22 @@ export interface PdfV2Source {
   close(): Promise<unknown> | unknown;
 }
 
-export type WriteExtraction = (
-  documentId: string,
-  extractor: Extractor,
-  version: number,
-  pages: ExtractedPage[],
-  opts: { sourceHash: string },
-) => Promise<number>;
+export type WriteIfCurrent = (
+  doc: ExtractDoc,
+  sets: ExtractionSet[],
+  expected: { pdfHash?: string },
+) => Promise<boolean>;
+
+/**
+ * The document's source changed during the run. Not permanent: the worker retries with a backoff, which keeps the
+ * job live, so the enqueue of the replaced PDF dedupes onto it and the retry reads the new one.
+ */
+export class SourceChanged extends Error {
+  constructor() {
+    super('the PDF of the document changed during the run');
+    this.name = 'SourceChanged';
+  }
+}
 
 export interface ExtractDeps {
   loadDocument(id: string): Promise<ExtractDoc | undefined>;
@@ -68,7 +78,8 @@ export interface ExtractDeps {
   /** The pdf-v2 page reader (baseline and layout v2 input in one pass). */
   openPdfV2(bytes: Uint8Array): Promise<PdfV2Source>;
   readExtraction(documentId: string, extractor: Extractor, version: number): Promise<Extraction | undefined>;
-  writeExtraction: WriteExtraction;
+  /** Writes all the sets, or nothing and false; see `writeExtractionsIfCurrent`. */
+  writeIfCurrent: WriteIfCurrent;
   /**
    * Called once an extraction has been written, and for a deck over `maxPdfBytes` whose rows were already current.
    * It must not be needed for the job to count as done.
@@ -128,6 +139,10 @@ export function createExtractHandler(deps: ExtractDeps): JobHandler<unknown> {
       if (overBudget()) throw new ExtractionSkipped('time_budget', `over ${Math.round(maxRunMs / 1000)} s`);
       await yieldNow();
     };
+    const commit = async (doc: ExtractDoc, sets: ExtractionSet[], expected: { pdfHash?: string }) => {
+      ctx.signal.throwIfAborted();
+      if (!(await deps.writeIfCurrent(doc, sets, expected))) throw new SourceChanged();
+    };
 
     const runPdfV2 = async (doc: ExtractDoc, version: number): Promise<void> => {
       if (!doc.filePath) throw new ExtractionSkipped('no_pdf_rendering');
@@ -179,10 +194,14 @@ export function createExtractHandler(deps: ExtractDeps): JobHandler<unknown> {
         await Promise.resolve(source.close()).catch(() => {});
       }
       const v2 = pdfV2Pages(raw).pages.map((p) => ({ ...p, text: wellFormed(p.text) }));
-      ctx.signal.throwIfAborted();
-      await deps.writeExtraction(documentId, PDF_V2_EXTRACTOR, version, v2, { sourceHash });
-      ctx.signal.throwIfAborted();
-      await deps.writeExtraction(documentId, 'pdf-v1', PDF_V1_VERSION, baseline, { sourceHash });
+      await commit(
+        doc,
+        [
+          { extractor: PDF_V2_EXTRACTOR, version, pages: v2, sourceHash },
+          { extractor: 'pdf-v1', version: PDF_V1_VERSION, pages: baseline, sourceHash },
+        ],
+        { pdfHash: sourceHash },
+      );
       await announce();
       // The work is saved: a stop during the cooldown completes the job instead of releasing it to be redone.
       await cooldown(deps.cooldownMs ?? DEFAULT_COOLDOWN_MS, ctx.signal);
@@ -198,7 +217,8 @@ export function createExtractHandler(deps: ExtractDeps): JobHandler<unknown> {
         try {
           await runPdfV2(doc, PDF_V2_VERSION);
         } catch (err) {
-          if (ctx.signal.aborted) throw err;
+          // Ending with the skip would leave no live job to read the replaced PDF.
+          if (ctx.signal.aborted || err instanceof SourceChanged) throw err;
           const why = err instanceof ExtractionSkipped ? err.reason : ((err as Error)?.name ?? 'Error');
           deps.log(`[extract] pdf-v2 fallback failed (${why})`);
         }
@@ -306,12 +326,13 @@ export function createExtractHandler(deps: ExtractDeps): JobHandler<unknown> {
       }
     }
 
-    ctx.signal.throwIfAborted();
-    await deps.writeExtraction(documentId, plan.extractor, plan.version, pptxPages, { sourceHash });
+    const sets: ExtractionSet[] = [
+      { extractor: plan.extractor, version: plan.version, pages: pptxPages, sourceHash },
+    ];
     if (baseline) {
-      ctx.signal.throwIfAborted();
-      await deps.writeExtraction(documentId, 'pdf-v1', PDF_V1_VERSION, baseline, { sourceHash: pdfHash });
+      sets.push({ extractor: 'pdf-v1', version: PDF_V1_VERSION, pages: baseline, sourceHash: pdfHash });
     }
+    await commit(doc, sets, baseline ? { pdfHash } : {});
     await announce();
     // The work is saved: a stop during the cooldown completes the job instead of releasing it to be redone.
     await cooldown(deps.cooldownMs ?? DEFAULT_COOLDOWN_MS, ctx.signal);

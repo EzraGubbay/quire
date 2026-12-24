@@ -1,12 +1,13 @@
 // Wires the `extract` job (core/extraction/job.ts) to the real database, file store and PDF analyzer, and registers
 // it with the jobs worker. Registering a handler makes the worker poll the jobs table every couple of seconds.
 import { eq } from 'drizzle-orm';
+import { writeExtractionsIfCurrent } from '@/core/extraction/commit';
 import { createExtractHandler, type ExtractDeps } from '@/core/extraction/job';
 import { enqueueDocumentPagesSync } from '@/core/extraction/pages-enqueue';
 import { planPages } from '@/core/extraction/pages-store';
 import { EXTRACT_JOB } from '@/core/extraction/plan';
 import { getExtractionPagesMode } from '@/core/extraction/settings';
-import { readExtraction, writeExtraction } from '@/core/extraction/store';
+import { readExtraction } from '@/core/extraction/store';
 import { registerJobHandler } from '@/core/jobs/worker';
 import { db } from '@/db/client';
 import { documents } from '@/db/schema';
@@ -36,8 +37,8 @@ export function extractDeps(): ExtractDeps {
     openPdf: (bytes) => openPdfAnalyzer(bytes, SPARSE_CHARS),
     openPdfV2: (bytes) => openPdfV2Reader(bytes, SPARSE_CHARS),
     readExtraction: (documentId, extractor, version) => readExtraction(db, documentId, extractor, version),
-    writeExtraction: (documentId, extractor, version, pages, opts) =>
-      writeExtraction(db, documentId, extractor, version, pages, opts),
+    writeIfCurrent: (doc, sets, expected) =>
+      writeExtractionsIfCurrent(db, readStoredFile, doc, sets, expected),
     // While search and AI chat read the v2 text, fresh rows go straight to document_pages (course documents only).
     onExtracted: async (documentId, requestedBy) => {
       if ((await getExtractionPagesMode(db)) !== 'v2') return;
