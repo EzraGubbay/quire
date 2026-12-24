@@ -19,6 +19,12 @@ describe('embedBatches', () => {
     ]);
   });
 
+  it('leaves token headroom for dense text, even at 1.5 tokens a character', () => {
+    const got = embedBatches(Array.from({ length: EMBED_BATCH }, () => 'x'.repeat(2800)));
+    const largest = Math.max(...got.map((b) => b.join('').length));
+    expect(largest * 1.5).toBeLessThanOrEqual(300_000);
+  });
+
   it('returns no request for no text', () => {
     expect(embedBatches([])).toEqual([]);
   });

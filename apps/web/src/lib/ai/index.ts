@@ -72,9 +72,9 @@ async function textsFor(projectId: string, kind: EntityKind, id: string): Promis
 export const EMBED_BATCH = 256;
 /**
  * Characters per embeddings request. The API takes at most 300k tokens per request and dense text (Hebrew,
- * maths) runs near 0.675 tokens per character, so this stays under it.
+ * maths) can pass one token per character, so this leaves room up to 1.5 tokens per character.
  */
-export const EMBED_BATCH_CHARS = 400_000;
+export const EMBED_BATCH_CHARS = 200_000;
 
 /** Splits inputs into requests of at most `EMBED_BATCH` items and `EMBED_BATCH_CHARS` characters, in order. */
 export function embedBatches(texts: string[]): string[][] {
