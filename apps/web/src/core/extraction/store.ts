@@ -23,7 +23,10 @@ type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 export type ExtractionDb = Db | Tx;
 
 export type Extractor = PageExtractor;
-const KNOWN: Record<Extractor, true> = { 'pdf-v1': true, 'pdf-v2': true, 'pptx-v1': true };
+const KNOWN: Record<Extractor, true> = { 'pdf-v1': true, 'pdf-v2': true, 'pptx-v1': true, upload: true };
+/** The set holding a document's `document_pages` rows as written at upload, while they hold the v2 text. */
+export const UPLOAD_EXTRACTOR: Extractor = 'upload';
+export const UPLOAD_VERSION = 1;
 export const EXTRACTORS = Object.keys(KNOWN) as Extractor[];
 export const isExtractor = (v: unknown): v is Extractor => typeof v === 'string' && Object.hasOwn(KNOWN, v);
 

@@ -9,7 +9,7 @@ import { enqueueExtraction } from '@/core/extraction/enqueue';
 import { PDF_V2_VERSION } from '@/core/extraction/pdf-v2';
 import { EXTRACT_JOB, extractDedupeKey, PDF_V1_VERSION } from '@/core/extraction/plan';
 import { PPTX_READER_VERSION } from '@/core/extraction/pptx';
-import { writeExtraction } from '@/core/extraction/store';
+import { UPLOAD_EXTRACTOR, UPLOAD_VERSION, writeExtraction } from '@/core/extraction/store';
 import { db, getSql } from '@/db/client';
 import { documentPages, documents, jobs, projects, sessions } from '@/db/schema';
 import { loadExtractionDiff, loadExtractionOverview } from './extraction-preview';
@@ -100,6 +100,14 @@ describe.runIf(run)('extraction preview loaders (db)', () => {
     expect((await loadExtractionOverview(projectId)).docs[0]?.status.sourceChanged).toBe(true);
     await writeExtraction(db, doc.id, 'pptx-v1', PPTX_READER_VERSION + 1, pages, { sourceHash: 'h1' });
     expect((await loadExtractionOverview(projectId)).docs[0]?.status.version).toBe(PPTX_READER_VERSION + 1);
+  });
+
+  it('does not count an upload set as an extraction', async () => {
+    const projectId = await newProject();
+    const doc = await newDoc(projectId);
+    const pages = [1, 2].map((pageNo) => ({ pageNo, text: `slide ${pageNo}`, flags }));
+    await writeExtraction(db, doc.id, UPLOAD_EXTRACTOR, UPLOAD_VERSION, pages);
+    expect((await loadExtractionOverview(projectId)).docs[0]?.status.state).not.toBe('done');
   });
 
   it("names the extraction Claude would be served with the reader's own rule, null when it would not serve one", async () => {

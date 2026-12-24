@@ -14,6 +14,8 @@ import {
   latestExtraction,
   type PageFlags,
   readExtraction,
+  UPLOAD_EXTRACTOR,
+  UPLOAD_VERSION,
   writeExtraction,
 } from './store';
 
@@ -179,6 +181,14 @@ describe.skipIf(!run)('page extraction store (integration)', () => {
     await writeExtraction(db, doc, 'pdf-v2', 1, [pg(1, 'a')]);
     await expect(deleteExtractions(db, doc, ['pdf-v2', 'nope' as Extractor])).rejects.toThrow(RangeError);
     expect(await count(doc)).toBe(1);
+  });
+
+  it('round-trips an upload set, the text kept as it was at upload', async () => {
+    const doc = await newDoc();
+    await writeExtraction(db, doc, UPLOAD_EXTRACTOR, UPLOAD_VERSION, [pg(1, 'a'), pg(2, '')]);
+    const got = await readExtraction(db, doc, UPLOAD_EXTRACTOR, UPLOAD_VERSION);
+    expect(got?.sourceHash).toBeNull();
+    expect(got?.pages).toEqual([pg(1, 'a'), pg(2, '')]);
   });
 
   it('cascades when the document is deleted', async () => {
