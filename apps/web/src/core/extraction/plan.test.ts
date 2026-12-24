@@ -8,6 +8,7 @@ import {
   extractPayload,
   parseSkip,
   planExtraction,
+  pptxFallback,
   wellFormed,
 } from './plan';
 import { PPTX_READER_VERSION } from './pptx';
@@ -95,6 +96,46 @@ describe('ExtractionSkipped', () => {
     expect(parseSkip('Error: boom')).toBeUndefined();
     expect(parseSkip('Cancelled: by the owner')).toBeUndefined();
     expect(parseSkip(null)).toBeUndefined();
+  });
+});
+
+describe('pptxFallback', () => {
+  const plan = { extractor: 'pptx-v1' as const, version: PPTX_READER_VERSION };
+  const job = (over: Record<string, unknown> = {}) => ({
+    dedupeKey: `extract:d1:pptx-v1:${PPTX_READER_VERSION}`,
+    status: 'dead',
+    lastError: 'ExtractionSkipped: slide_count_mismatch: visible 2, PDF pages 3',
+    ...over,
+  });
+
+  it('names the pptx-v1 skip of a dead job at the current reader version', () => {
+    for (const reason of ['slide_count_mismatch', 'pptx_unreadable', 'original_missing']) {
+      expect(pptxFallback('d1', plan, job({ lastError: `ExtractionSkipped: ${reason}` }))).toBe(reason);
+    }
+    expect(pptxFallback('d1', plan, job())).toBe('slide_count_mismatch');
+  });
+
+  it('is undefined for any other job', () => {
+    for (const over of [
+      { lastError: 'ExtractionSkipped: time_budget: over 600 s' },
+      { lastError: 'ExtractionSkipped: pdf_too_large: 30 MiB' },
+      { lastError: 'Cancelled: by someone' },
+      { lastError: null },
+      { status: 'done' },
+      { status: 'queued' },
+      { status: 'failed' },
+      { dedupeKey: `extract:d1:pptx-v1:${PPTX_READER_VERSION - 1}` },
+      { dedupeKey: `extract:other:pptx-v1:${PPTX_READER_VERSION}` },
+      { dedupeKey: null },
+    ]) {
+      expect(pptxFallback('d1', plan, job(over))).toBeUndefined();
+    }
+    expect(pptxFallback('d1', plan, undefined)).toBeUndefined();
+  });
+
+  it('applies to a pptx-v1 plan only', () => {
+    expect(pptxFallback('d1', { extractor: 'pdf-v2', version: PDF_V2_VERSION }, job())).toBeUndefined();
+    expect(pptxFallback('d1', { skip: 'no_pdf_rendering', detail: '' }, job())).toBeUndefined();
   });
 });
 
