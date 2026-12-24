@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 const root = path.resolve(process.env.FILES_DIR ?? './data/files');
@@ -40,6 +40,10 @@ export async function storeSpooledFile(
 
 export async function readStoredFile(rel: string): Promise<Buffer> {
   return readFile(filePath(rel));
+}
+
+export async function storedFileSize(rel: string): Promise<number> {
+  return (await stat(filePath(rel))).size;
 }
 
 export async function removeStoredFile(rel: string | null): Promise<void> {

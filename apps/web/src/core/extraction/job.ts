@@ -9,7 +9,7 @@
 import { createHash } from 'node:crypto';
 import { PermanentJobError } from '@/core/jobs/queue';
 import type { JobHandler } from '@/core/jobs/worker';
-import type { ExtractionSet } from './commit';
+import type { ExpectedSource, ExtractionSet } from './commit';
 import { PDF_V2_EXTRACTOR, PDF_V2_VERSION, type PdfV2PageInput, pdfV2Pages } from './pdf-v2';
 import {
   ExtractionSkipped,
@@ -57,7 +57,7 @@ export interface PdfV2Source {
 export type WriteIfCurrent = (
   doc: ExtractDoc,
   sets: ExtractionSet[],
-  expected: { pdfHash?: string },
+  expected: ExpectedSource,
 ) => Promise<boolean>;
 
 /**
@@ -98,6 +98,13 @@ export interface ExtractDeps {
   cooldown?: (ms: number, signal: AbortSignal) => Promise<void>;
 }
 
+/** What a run has read of its document so far: what a skip is decided from. */
+interface RunRead {
+  doc?: ExtractDoc;
+  /** The PDF, once read. */
+  pdf: ExpectedSource;
+}
+
 const sha256 = (b: Uint8Array) => createHash('sha256').update(b).digest('hex');
 const defaultYield = () => new Promise<void>((resolve) => setImmediate(resolve));
 const defaultCooldown = (ms: number, signal: AbortSignal) =>
@@ -121,7 +128,11 @@ export function createExtractHandler(deps: ExtractDeps): JobHandler<unknown> {
   const cooldown = deps.cooldown ?? defaultCooldown;
   const zipLimits = deps.zipLimits ?? EXTRACT_ZIP_LIMITS;
 
-  return async (job, ctx) => {
+  const run = async (
+    job: Parameters<JobHandler<unknown>>[0],
+    ctx: Parameters<JobHandler<unknown>>[1],
+    read: RunRead,
+  ): Promise<void> => {
     const parsed = extractPayload.safeParse(job.payload);
     if (!parsed.success) throw new PermanentJobError('invalid extract payload');
     const { documentId, force, requestedBy }: ExtractPayload = parsed.data;
@@ -139,15 +150,19 @@ export function createExtractHandler(deps: ExtractDeps): JobHandler<unknown> {
       if (overBudget()) throw new ExtractionSkipped('time_budget', `over ${Math.round(maxRunMs / 1000)} s`);
       await yieldNow();
     };
-    let wrote: { doc: ExtractDoc; expected: { pdfHash?: string } } | undefined;
-    const commit = async (doc: ExtractDoc, sets: ExtractionSet[], expected: { pdfHash?: string }) => {
+    let wrote: { doc: ExtractDoc; expected: ExpectedSource } | undefined;
+    const commit = async (doc: ExtractDoc, sets: ExtractionSet[], expected: ExpectedSource) => {
       ctx.signal.throwIfAborted();
       if (!(await deps.writeIfCurrent(doc, sets, expected))) throw new SourceChanged();
-      wrote = { doc, expected };
+      // A set with no pages stored no rows, so none can be expected of it later.
+      const present = sets
+        .filter((s) => s.pages.length > 0)
+        .map(({ extractor, version }) => ({ extractor, version }));
+      wrote = { doc, expected: { ...expected, present } };
     };
     // The work is saved: a stop during the cooldown completes the job instead of releasing it to be redone.
-    // A PDF replaced after the write and before the job ends drops the rows, and its enqueue dedupes onto this
-    // still-running job: failing here leaves the job live, so it runs again.
+    // A PDF attached after the write and before the job ends (a new one, or the same file again) drops the rows, and
+    // its enqueue dedupes onto this still-running job: failing here leaves the job live, so it runs again.
     const cooldownAndRecheck = async () => {
       await cooldown(deps.cooldownMs ?? DEFAULT_COOLDOWN_MS, ctx.signal);
       if (!wrote || ctx.signal.aborted) return;
@@ -168,8 +183,11 @@ export function createExtractHandler(deps: ExtractDeps): JobHandler<unknown> {
         throw err;
       }
       // The recorded size may be null or stale: the bytes read are what counts.
+      read.pdf = { pdfSize: bytes.byteLength };
       if (bytes.byteLength > deps.maxPdfBytes) throw tooLarge(bytes.byteLength);
       const sourceHash = sha256(bytes);
+      const pdf = { pdfHash: sourceHash, pdfSize: bytes.byteLength };
+      read.pdf = pdf;
       if (!force) {
         const [have, baseline] = await Promise.all([
           deps.readExtraction(documentId, PDF_V2_EXTRACTOR, version),
@@ -186,14 +204,14 @@ export function createExtractHandler(deps: ExtractDeps): JobHandler<unknown> {
       try {
         for (let n = 1; n <= source.pageCount; n++) {
           await checkpoint();
-          const read = await source.page(n);
-          raw.push(read.page);
+          const next = await source.page(n);
+          raw.push(next.page);
           baseline.push({
             pageNo: n,
-            text: wellFormed(read.baseline.text),
+            text: wellFormed(next.baseline.text),
             flags: {
-              math: read.baseline.math,
-              picture: read.baseline.figure,
+              math: next.baseline.math,
+              picture: next.baseline.figure,
               chart: false,
               smartArt: false,
               table: false,
@@ -210,7 +228,7 @@ export function createExtractHandler(deps: ExtractDeps): JobHandler<unknown> {
           { extractor: PDF_V2_EXTRACTOR, version, pages: v2, sourceHash },
           { extractor: 'pdf-v1', version: PDF_V1_VERSION, pages: baseline, sourceHash },
         ],
-        { pdfHash: sourceHash },
+        pdf,
       );
       await announce();
       await cooldownAndRecheck();
@@ -237,6 +255,7 @@ export function createExtractHandler(deps: ExtractDeps): JobHandler<unknown> {
 
     const doc = await deps.loadDocument(documentId);
     if (!doc) throw new ExtractionSkipped('document_gone');
+    read.doc = doc;
     const plan = planExtraction(doc);
     if ('skip' in plan) throw new ExtractionSkipped(plan.skip, plan.detail);
     if (plan.extractor === PDF_V2_EXTRACTOR) return runPdfV2(doc, plan.version);
@@ -271,7 +290,10 @@ export function createExtractHandler(deps: ExtractDeps): JobHandler<unknown> {
         // block only, so they are not held through the PPTX parse; an unreadable PDF falls through and phase 2
         // reports it without costing the PPTX text.
         try {
-          if (sha256(await deps.readFile(doc.filePath)) === baseline.sourceHash) return;
+          const pdf = await deps.readFile(doc.filePath);
+          const pdfHash = sha256(pdf);
+          read.pdf = { pdfHash, pdfSize: pdf.byteLength };
+          if (pdfHash === baseline.sourceHash) return;
         } catch {
           // fall through: phase 2 reports it
         }
@@ -308,11 +330,14 @@ export function createExtractHandler(deps: ExtractDeps): JobHandler<unknown> {
     // Phase 2: the baseline. Its failure never fails the job.
     let baseline: ExtractedPage[] | undefined;
     let pdfHash = '';
+    let phase2: ExpectedSource = {};
     if (!pdfTooBig) {
       let analyzer: PdfPages | undefined;
       try {
         const pdf = await deps.readFile(doc.filePath);
         pdfHash = sha256(pdf);
+        phase2 = { pdfHash, pdfSize: pdf.byteLength };
+        read.pdf = phase2;
         analyzer = await deps.openPdf(pdf);
         const pages: ExtractedPage[] = [];
         for (let n = 1; n <= analyzer.pageCount; n++) {
@@ -341,8 +366,22 @@ export function createExtractHandler(deps: ExtractDeps): JobHandler<unknown> {
     if (baseline) {
       sets.push({ extractor: 'pdf-v1', version: PDF_V1_VERSION, pages: baseline, sourceHash: pdfHash });
     }
-    await commit(doc, sets, baseline ? { pdfHash } : {});
+    // Checked against the PDF whenever it was read, even when analysing it failed.
+    await commit(doc, sets, phase2);
     await announce();
     await cooldownAndRecheck();
+  };
+
+  return async (job, ctx) => {
+    const read: RunRead = { pdf: {} };
+    try {
+      await run(job, ctx, read);
+    } catch (err) {
+      // A skip ends the job for good, and the enqueue of a PDF replaced during the run deduped onto it.
+      if (err instanceof ExtractionSkipped && read.doc && !ctx.signal.aborted) {
+        if (!(await deps.writeIfCurrent(read.doc, [], read.pdf))) throw new SourceChanged();
+      }
+      throw err;
+    }
   };
 }

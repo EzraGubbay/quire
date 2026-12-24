@@ -519,6 +519,60 @@ describe.skipIf(!run)('extract job (integration)', () => {
       ]);
     }));
 
+  it('a PPTX deck replaced during a baseline that then fails writes nothing, then both sets', () =>
+    inTx(async () => {
+      const { attachPdf } = await import('./documents');
+      const pptx = tinyPptx([slide('a'), slide('b')]);
+      const { projectId, docId } = await deck(pptx);
+      await attachPdf(projectId, docId, pdfTagged(2, 'old'));
+      const next = pdfTagged(2, 'new');
+      const over = {
+        ...(await replaceOnRead(projectId, docId, next)),
+        openPdf: async () => {
+          throw new TypeError('pdf.js');
+        },
+      };
+
+      expect(await tickOnce(docId, over)).toBe('ran');
+      await expectRetrying(docId);
+
+      expect((await retry(docId))?.status).toBe('done');
+      expect(await setsOf(docId)).toEqual([
+        ['pdf-v1', sha(next), texts('new', 2)],
+        ['pptx-v1', sha(pptx), ['a', 'b']],
+      ]);
+    }));
+
+  it('a PDF replaced during a run that runs out of time: retried instead of ending with the skip', () =>
+    inTx(async () => {
+      const { attachPdf } = await import('./documents');
+      const { projectId, docId } = await deck(new Uint8Array([1, 2, 3]), 'key');
+      await attachPdf(projectId, docId, pdfTagged(2, 'old'));
+      const next = pdfTagged(2, 'new');
+
+      const over = { ...(await replaceOnRead(projectId, docId, next)), maxRunMs: -1 };
+      expect(await tickOnce(docId, over)).toBe('ran');
+      await expectRetrying(docId);
+
+      expect((await retry(docId))?.status).toBe('done');
+      expect(await setsOf(docId)).toEqual(fromPdf(next, 'new', 2));
+    }));
+
+  it('the same PDF attached again after the write drops the rows: noticed, and extracted again', () =>
+    inTx(async () => {
+      const { attachPdf } = await import('./documents');
+      const { projectId, docId } = await deck(new Uint8Array([1, 2, 3]), 'key');
+      const pdf = pdfTagged(2, 'same');
+      await attachPdf(projectId, docId, pdf);
+      const cooldown = () => replace(projectId, docId, pdf);
+
+      expect(await tickOnce(docId, { cooldownMs: 1, cooldown })).toBe('ran');
+      await expectRetrying(docId);
+
+      expect((await retry(docId))?.status).toBe('done');
+      expect(await setsOf(docId)).toEqual(fromPdf(pdf, 'same', 2));
+    }));
+
   it('a PDF replaced after the run wrote its rows is noticed after the cooldown, and extracted again', () =>
     inTx(async () => {
       const { attachPdf } = await import('./documents');

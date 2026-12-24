@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { PermanentJobError } from '@/core/jobs/queue';
 import type { Job } from '@/db/schema';
 import { para, sp, tinyPptx } from '@/lib/testing/tiny-pptx';
+import type { ExpectedSource } from './commit';
 import {
   createExtractHandler,
   type ExtractDeps,
@@ -35,7 +36,7 @@ interface Rig {
   deps: ExtractDeps;
   writes: { extractor: string; version: number; pages: ExtractedPage[]; sourceHash: string }[];
   /** Every guarded write asked for: the extractors of its sets and what it expected of the source. */
-  commits: { sets: string[]; expected: { pdfHash?: string } }[];
+  commits: { sets: string[]; expected: ExpectedSource }[];
   log: ReturnType<typeof vi.fn>;
   openPdf: ReturnType<typeof vi.fn>;
   openPdfV2: ReturnType<typeof vi.fn>;
@@ -651,7 +652,9 @@ describe('extract job: a PDF replaced while it runs', () => {
   it('hands pdf-v2 and its baseline over in one write, with the hash of the PDF they were read from', async () => {
     const r = rig({ doc: pdfOnly() });
     await run(r);
-    expect(written(r)).toEqual([{ sets: ['pdf-v2', 'pdf-v1'], expected: { pdfHash: sha(PDF) } }]);
+    expect(written(r)).toEqual([
+      { sets: ['pdf-v2', 'pdf-v1'], expected: { pdfHash: sha(PDF), pdfSize: PDF.byteLength } },
+    ]);
   });
 
   it('writes nothing and asks to be retried when pdf-v2 read a replaced PDF', async () => {
@@ -660,10 +663,12 @@ describe('extract job: a PDF replaced while it runs', () => {
     expect(onExtracted).not.toHaveBeenCalled();
   });
 
-  it('hands pptx-v1 and its baseline over in one write, expecting a PDF only when the baseline read one', async () => {
+  it('hands pptx-v1 and its baseline over in one write, expecting the PDF whenever it was read', async () => {
     const both = rig({ original: deck() });
     await run(both);
-    expect(written(both)).toEqual([{ sets: ['pptx-v1', 'pdf-v1'], expected: { pdfHash: sha(PDF) } }]);
+    expect(written(both)).toEqual([
+      { sets: ['pptx-v1', 'pdf-v1'], expected: { pdfHash: sha(PDF), pdfSize: PDF.byteLength } },
+    ]);
 
     const big = rig({ original: deck(), doc: baseDoc({ fileSize: 5000 }) });
     await run(big);
@@ -671,7 +676,21 @@ describe('extract job: a PDF replaced while it runs', () => {
 
     const broken = rig({ original: deck(), analyzer: new TypeError('pdf.js') });
     await run(broken);
-    expect(written(broken)).toEqual([{ sets: ['pptx-v1'], expected: {} }]);
+    expect(written(broken)).toEqual([
+      { sets: ['pptx-v1'], expected: { pdfHash: sha(PDF), pdfSize: PDF.byteLength } },
+    ]);
+
+    const unreadable = rig({
+      original: deck(),
+      deps: {
+        readFile: async (rel) => {
+          if (rel.includes('original')) return deck();
+          throw Object.assign(new Error('denied'), { code: 'EACCES' });
+        },
+      },
+    });
+    await run(unreadable);
+    expect(written(unreadable)).toEqual([{ sets: ['pptx-v1'], expected: {} }]);
   });
 
   it('writes nothing and asks to be retried when the pptx-v1 sets are out of date', async () => {
@@ -723,7 +742,18 @@ describe('extract job: the check after the cooldown', () => {
     await run(r);
     expect(commitsAtCooldown).toBe(1);
     expect(r.commits).toHaveLength(2);
-    expect(r.commits[1]).toEqual({ sets: [], expected: r.commits[0]?.expected });
+    const present = r.writes.map(({ extractor, version }) => ({ extractor, version }));
+    expect(present).toHaveLength(2);
+    expect(r.commits[1]).toEqual({ sets: [], expected: { ...r.commits[0]?.expected, present } });
+  });
+
+  it('does not expect rows of a set with no pages: writing it stored nothing', async () => {
+    const r = rig({
+      doc: baseDoc({ originalPath: null }),
+      source: { pageCount: 0, page: async () => Promise.reject(new Error('no page')), close: async () => {} },
+    });
+    await run(r);
+    expect(r.commits[1]?.expected.present).toEqual([]);
   });
 
   it.each(docs)('asks to be retried when the PDF was replaced after the write (%s)', async (_name, doc) => {
@@ -762,6 +792,94 @@ describe('extract job: the check after the cooldown', () => {
       },
     });
     await run(r);
+    expect(r.commits).toEqual([]);
+  });
+});
+
+describe('extract job: the check before a skip', () => {
+  const pdfOnly = () => baseDoc({ originalPath: null });
+  // Each run ends in a skip; `pdfHash` says whether it had read the PDF by then.
+  const skips: [string, string, boolean, () => Parameters<typeof rig>[0]][] = [
+    [
+      'over the run budget (pdf-v2)',
+      'time_budget',
+      true,
+      () => {
+        let t = 0;
+        return { doc: pdfOnly(), deps: { now: () => (t += 400_000), maxRunMs: 600_000 } };
+      },
+    ],
+    [
+      'over the run budget (pptx-v1)',
+      'time_budget',
+      false,
+      () => {
+        let t = 0;
+        return { deps: { now: () => (t += 400_000), maxRunMs: 600_000 } };
+      },
+    ],
+    [
+      'a slide count mismatch after the fallback',
+      'slide_count_mismatch',
+      true,
+      () => ({ original: tinyPptx([slide('only')]) }),
+    ],
+    [
+      'a failed fallback',
+      'slide_count_mismatch',
+      true,
+      () => ({ original: tinyPptx([slide('only')]), source: new TypeError('pdf.js') }),
+    ],
+    [
+      'a PDF recorded as too large',
+      'pdf_too_large',
+      false,
+      () => ({ doc: baseDoc({ originalPath: null, fileSize: 5000 }) }),
+    ],
+    [
+      'a document that is not a PDF',
+      'not_pdf_document',
+      false,
+      () => ({ doc: baseDoc({ kind: 'markdown' }) }),
+    ],
+  ];
+
+  it.each(skips)('ends with the skip while the source is unchanged (%s)', async (_n, reason, read, opts) => {
+    const r = rig(opts());
+    await expect(run(r)).rejects.toMatchObject({ reason });
+    expect(r.commits.at(-1)).toEqual({
+      sets: [],
+      expected: read ? { pdfHash: sha(PDF), pdfSize: PDF.byteLength } : {},
+    });
+  });
+
+  it.each(skips)('asks to be retried when the source changed (%s)', async (_n, _reason, _read, opts) => {
+    // The writes of the run go through; only the last check finds the change.
+    const r = rig(opts());
+    r.deps.writeIfCurrent = async (_doc, sets) => sets.length > 0;
+    const err = await run(r).catch((e) => e);
+    expect(err).toBeInstanceOf(SourceChanged);
+    expect(err).not.toBeInstanceOf(PermanentJobError);
+  });
+
+  it('expects the size of a PDF too large to hash', async () => {
+    const big = new Uint8Array(3000);
+    const r = rig({ doc: pdfOnly(), deps: { readFile: async () => big } });
+    await expect(run(r)).rejects.toMatchObject({ reason: 'pdf_too_large' });
+    expect(r.commits).toEqual([{ sets: [], expected: { pdfSize: 3000 } }]);
+  });
+
+  it('does not ask for a document that is gone', async () => {
+    const r = rig({ doc: undefined, stale: () => true });
+    await expect(run(r)).rejects.toMatchObject({ reason: 'document_gone' });
+    expect(r.commits).toEqual([]);
+  });
+
+  it('keeps the skip, without asking, when stopped', async () => {
+    const ac = new AbortController();
+    const r = rig({ doc: baseDoc({ kind: 'markdown' }), stale: () => true });
+    ac.abort();
+    await expect(run(r, { documentId: ID }, ac.signal)).rejects.toMatchObject({ reason: 'not_pdf_document' });
     expect(r.commits).toEqual([]);
   });
 });
