@@ -2,8 +2,9 @@
 // this (bearer today, OAuth later) without touching anything here. Read tools (get_session_companion among
 // them) plus additive write tools (upload_markdown, create_upload_link, get_upload_status, the quick-test tools
 // create_test, get_test_submission, post_test_feedback, and put_session_companion; off with
-// MCP_WRITE_ENABLED=false). Uploads never edit or delete; put_course_index replaces a course index by key, and
-// put_session_companion replaces the stored link, questions and chapter map of one session.
+// MCP_WRITE_ENABLED=false). Uploads never edit or delete; put_course_index replaces a course index by key,
+// put_session_companion replaces the stored link, questions and chapter map of one session, replace_note replaces
+// a note's text under a version check, and rename_note changes a note's title.
 import { type McpServer, ResourceTemplate } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { registerCompanionReadTools, registerCompanionWriteTools } from './companion-tools';
@@ -12,7 +13,10 @@ import { registerCourseIndexTools } from './course-index-tools';
 import { type FileFormat, listAllFileResources, listCourseFiles, listCourses } from './courses';
 import { driveConfig } from './drive/config';
 import { registerDriveTools } from './drive/tools';
+import { folderArg, registerFolderTools } from './folder-tools';
+import { registerNoteTools } from './note-tools';
 import { registerQuickTestTools } from './quick-test-tools';
+import { safely, withSafeErrors } from './safe-errors';
 import { COURSE_SCOPE, mcpWriteEnabled } from './scope';
 import { fileToolResult, imagesToolResult, readFileResource, text, textToolResult } from './tool-results';
 import {
@@ -49,13 +53,10 @@ function registerWriteTools(server: McpServer): void {
         .string()
         .optional()
         .describe('1-200 characters; default: the first "# Heading" of the markdown'),
-      folder: z
-        .string()
-        .optional()
-        .describe('existing folder name or id in that section; default: top level'),
+      folder: folderArg('in that section'),
     },
     { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-    async (args) => text(await userFacing('upload_markdown', () => uploadMarkdown(args, COURSE_SCOPE))),
+    async (args) => text(await userFacing(() => uploadMarkdown(args, COURSE_SCOPE))),
   );
 
   server.tool(
@@ -69,10 +70,10 @@ function registerWriteTools(server: McpServer): void {
       course: z.string().describe('course slug or id, from list_courses'),
       url: z.string().max(2048).describe('public https link to the PDF'),
       title: z.string().optional().describe('1-200 characters; default: taken from the PDF'),
-      folder: z.string().optional().describe('existing Documents folder name or id; default: top level'),
+      folder: folderArg('in Documents'),
     },
     { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
-    async (args) => text(await userFacing('upload_pdf', () => uploadPdfFromUrl(args, COURSE_SCOPE))),
+    async (args) => text(await userFacing(() => uploadPdfFromUrl(args, COURSE_SCOPE))),
   );
 
   server.tool(
@@ -89,14 +90,10 @@ function registerWriteTools(server: McpServer): void {
       filename: z.string().describe('name of the local file, ending in .pdf, .md or .markdown'),
       contentType: z.string().optional().describe('default application/pdf or text/markdown'),
       title: z.string().optional().describe('1-200 characters; default: from the file'),
-      folder: z
-        .string()
-        .optional()
-        .describe('existing folder name or id in that section; default: top level'),
+      folder: folderArg('in that section'),
     },
     { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
-    async (args) =>
-      text(await userFacing('create_upload_link', () => createUploadLinkTool(args, COURSE_SCOPE))),
+    async (args) => text(await userFacing(() => createUploadLinkTool(args, COURSE_SCOPE))),
   );
 
   server.tool(
@@ -105,8 +102,7 @@ function registerWriteTools(server: McpServer): void {
       'or expired, with the new file or note id once done.',
     { uploadId: z.string().describe('the uploadId returned by create_upload_link') },
     READ_ONLY,
-    async ({ uploadId }) =>
-      text(await userFacing('get_upload_status', () => uploadStatusTool({ uploadId }, COURSE_SCOPE))),
+    async ({ uploadId }) => text(await userFacing(() => uploadStatusTool({ uploadId }, COURSE_SCOPE))),
   );
 
   registerQuickTestTools(server);
@@ -116,7 +112,10 @@ function registerWriteTools(server: McpServer): void {
   if (drive.enabled) registerDriveTools(server, drive);
 }
 
-export function registerQuireMcp(server: McpServer): void {
+const WHERE = 'mcp course';
+
+export function registerQuireMcp(rawServer: McpServer): void {
+  const server = withSafeErrors(rawServer, WHERE);
   server.tool(
     'list_courses',
     "List all Quire courses. Each has a stable slug (use it as the course id elsewhere), name, code, semester, file count, learnedThrough ({lecture, recitation}: the last lecture and recitation the student has learned, null when unset) and quickTests ({classifyFormat, gradingMode}: the course's exam format for classify questions, and whether quick tests are graded in Quire or in chat).",
@@ -178,13 +177,15 @@ export function registerQuireMcp(server: McpServer): void {
 
   registerCourseIndexTools(server, { write: mcpWriteEnabled() });
   registerCompanionReadTools(server);
+  registerNoteTools(server, COURSE_SCOPE, { write: mcpWriteEnabled() });
+  registerFolderTools(server, COURSE_SCOPE, { write: mcpWriteEnabled() });
 
   if (mcpWriteEnabled()) registerWriteTools(server);
 
   server.resource(
     'course-file',
     new ResourceTemplate('quire://course/{slug}/file/{docId}', {
-      list: async () => ({ resources: await listAllFileResources() }),
+      list: safely(WHERE, 'resources/list', async () => ({ resources: await listAllFileResources() })),
     }),
     async (uri, variables) =>
       readFileResource(

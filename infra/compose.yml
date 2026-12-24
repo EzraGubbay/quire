@@ -29,6 +29,8 @@ services:
     environment:
       DATABASE_URL: postgres://quire:${POSTGRES_PASSWORD}@db:5432/quire
       FILES_DIR: /data/files
+      # Detailed internal errors (errors.jsonl), kept across deploys. See "When a tool fails" in infra/mcp/README.md.
+      LOG_DIR: /data/logs
       AUTH_MODE: ${AUTH_MODE:-github}
       AUTH_URL: ${AUTH_URL:-https://quire.ezragubbay.com}
       AUTH_SECRET: ${AUTH_SECRET:?set in .env}
@@ -40,6 +42,9 @@ services:
       QUIRE_TRUSTED_PROXY: ${QUIRE_TRUSTED_PROXY:-cloudflare}
       # Research MCP connector key (/research/mcp only). Managed by deploy.yml from the QUIRE_RESEARCH_API_KEY secret.
       QUIRE_RESEARCH_API_KEY: ${QUIRE_RESEARCH_API_KEY:-}
+      # A second key for the same endpoint that reaches only the listed research projects (comma-separated ids).
+      QUIRE_RESEARCH_LIMITED_KEY: ${QUIRE_RESEARCH_LIMITED_KEY:-}
+      QUIRE_RESEARCH_LIMITED_PROJECTS: ${QUIRE_RESEARCH_LIMITED_PROJECTS:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       # Claude generation routes (OpenAI still does embeddings + is the failover). Pick the route in Settings → AI.
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
@@ -69,6 +74,7 @@ services:
       DRIVE_IMPORT_MAX_MD_BYTES: ${DRIVE_IMPORT_MAX_MD_BYTES:-2097152}
     volumes:
       - files:/data/files
+      - logs:/data/logs
     ports:
       - "127.0.0.1:3000:3000"
 
@@ -117,4 +123,5 @@ services:
 volumes:
   pgdata:
   files:
+  logs:
   backups:

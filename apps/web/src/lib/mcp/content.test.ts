@@ -6,7 +6,9 @@ vi.mock('@/lib/pdf', () => ({ openPdfAnalyzer: vi.fn() }));
 vi.mock('@/lib/slides', () => ({ renderPages: vi.fn() }));
 vi.mock('./courses', () => ({ resolveCourse: vi.fn() }));
 
-const { buildTextResult, formatRanges, pageHeader, parsePageSpec, SPARSE_CHARS } = await import('./content');
+const { buildTextResult, formatRanges, pageHeader, parsePageSpec, pastEnd, SPARSE_CHARS } = await import(
+  './content'
+);
 
 describe('parsePageSpec', () => {
   it('defaults to every page', () => {
@@ -28,6 +30,16 @@ describe('parsePageSpec', () => {
   });
   it('returns nothing for an empty document', () => {
     expect(parsePageSpec(undefined, 0)).toEqual([]);
+  });
+});
+
+describe('pastEnd', () => {
+  it('is true only when the selection names a page after the last one', () => {
+    expect(pastEnd('1-6', 5)).toBe(true);
+    expect(pastEnd('6,1', 5)).toBe(true);
+    expect(pastEnd('1-5', 5)).toBe(false);
+    expect(pastEnd('3-', 5)).toBe(false);
+    expect(pastEnd(undefined, 5)).toBe(false);
   });
 });
 
@@ -89,6 +101,15 @@ describe('buildTextResult', () => {
   it('adds no left-out note when everything fits', () => {
     const r = buildTextResult({ ...base, pageTexts: () => 'short', wanted: [1, 2, 3, 4, 5] });
     expect(r.text).not.toContain('NOT shown');
+  });
+
+  it('says in the header that the file ends before the requested range does', () => {
+    const input = { ...base, pageTexts: () => 'short', wanted: [1, 2, 3, 4, 5] };
+    const plain = buildTextResult(input).text.split('\n')[1];
+    expect(plain).toBe('Course: Parallel Systems · 5 pages · showing pages 1-5');
+    expect(buildTextResult({ ...input, pastEnd: true }).text.split('\n')[1]).toBe(
+      `${plain} · the file ends at page 5`,
+    );
   });
 
   it('names a cut page in the header', () => {
@@ -222,6 +243,20 @@ describe('pageHeader', () => {
   it('caps a long title at 120 characters with an ellipsis', () => {
     const h = pageHeader(1, { title: 'a'.repeat(200), figure: false });
     expect(h).toBe(`--- Page 1 \u00b7 ${'a'.repeat(119)}\u2026 ---`);
+  });
+
+  it('never splits a surrogate pair at the cap', () => {
+    const h = pageHeader(1, { title: `${'a'.repeat(118)}\uD835\uDC65${'b'.repeat(10)}`, figure: false });
+    expect(h).toBe(`--- Page 1 \u00b7 ${'a'.repeat(118)}\u2026 ---`);
+    expect(h).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
+  });
+
+  it('turns C0 and C1 controls, NEL included, into spaces', () => {
+    expect(pageHeader(1, { title: 'A\u0085B', figure: false })).toBe('--- Page 1 \u00b7 A B ---');
+    expect(pageHeader(1, { title: 'A\u0000\u0007\u001bB\u007f\u0080\u009fC', figure: false })).toBe(
+      '--- Page 1 \u00b7 A B C ---',
+    );
+    expect(pageHeader(1, { title: '\u0001\u0085\u009f', figure: false })).toBe('--- Page 1 ---');
   });
 
   it('leaves a Hebrew title in logical order', () => {

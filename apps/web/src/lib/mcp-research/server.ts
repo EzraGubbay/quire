@@ -1,11 +1,15 @@
 // Registers the Quire Research MCP server (/research/mcp). Research-worded and scope-locked to
-// kind='research' projects: it never registers course or Drive tools. Read tools always; additive write tools
-// unless MCP_RESEARCH_WRITE_ENABLED=false. Nothing edits or deletes.
+// kind='research' projects: it never registers course or Drive tools. Read tools always; write tools unless
+// MCP_RESEARCH_WRITE_ENABLED=false. Uploads only add; replace_note replaces a note's text under a version check,
+// and rename_note changes a note's title. Nothing deletes.
 import { type McpServer, ResourceTemplate } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { MAX_IMAGES_PER_CALL, TEXT_BUDGET } from '@/lib/mcp/content';
 import type { FileFormat } from '@/lib/mcp/courses';
-import { RESEARCH_SCOPE } from '@/lib/mcp/scope';
+import { folderArg, registerFolderTools } from '@/lib/mcp/folder-tools';
+import { registerNoteTools } from '@/lib/mcp/note-tools';
+import { safely, withSafeErrors } from '@/lib/mcp/safe-errors';
+import { type McpScope, RESEARCH_SCOPE } from '@/lib/mcp/scope';
 import {
   fileToolResult,
   imagesToolResult,
@@ -23,21 +27,15 @@ import {
   userFacing,
 } from '@/lib/mcp/upload';
 import { addPaper } from './papers';
-import {
-  getNoteMarkdown,
-  listAllResearchFileResources,
-  listProjectFiles,
-  listResearchProjects,
-} from './projects';
+import { listAllResearchFileResources, listProjectFiles, listResearchProjects } from './projects';
 
 const FORMATS = ['pdf', 'original', 'markdown'] as const;
 const READ_ONLY = { readOnlyHint: true } as const;
 const asFormat = (v: string | null): FileFormat | undefined =>
   v && (FORMATS as readonly string[]).includes(v) ? (v as FileFormat) : undefined;
-const S = RESEARCH_SCOPE;
 const PROJECT = z.string().describe('research project slug or id, from list_projects');
 
-function registerWriteTools(server: McpServer): void {
+function registerWriteTools(server: McpServer, S: McpScope): void {
   const limits = uploadLimits();
   server.tool(
     'upload_markdown',
@@ -53,14 +51,11 @@ function registerWriteTools(server: McpServer): void {
         .describe('the Markdown text; a leading "# Title" line is used as the title if none is given'),
       section: z.enum(['notes', 'documents']).optional().describe('notes (default) or documents'),
       title: z.string().optional().describe('1-200 characters; default: the first "# Heading"'),
-      folder: z
-        .string()
-        .optional()
-        .describe('existing folder name or id in that section; default: top level'),
+      folder: folderArg('in that section'),
     },
     { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     async ({ project, ...rest }) =>
-      text(await userFacing('upload_markdown', () => uploadMarkdown({ course: project, ...rest }, S))),
+      text(await userFacing(() => uploadMarkdown({ course: project, ...rest }, S))),
   );
 
   server.tool(
@@ -74,11 +69,11 @@ function registerWriteTools(server: McpServer): void {
       project: PROJECT,
       url: z.string().max(2048).describe('public https link to the PDF'),
       title: z.string().optional().describe('1-200 characters; default: taken from the PDF'),
-      folder: z.string().optional().describe('existing Documents folder name or id; default: top level'),
+      folder: folderArg('in Documents'),
     },
     { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     async ({ project, ...rest }) =>
-      text(await userFacing('upload_pdf', () => uploadPdfFromUrl({ course: project, ...rest }, S))),
+      text(await userFacing(() => uploadPdfFromUrl({ course: project, ...rest }, S))),
   );
 
   server.tool(
@@ -90,10 +85,10 @@ function registerWriteTools(server: McpServer): void {
     {
       project: PROJECT,
       reference: z.string().max(2048).describe('arXiv id or URL, or a DOI'),
-      folder: z.string().optional().describe('existing Documents folder name or id; default: top level'),
+      folder: folderArg('in Documents'),
     },
     { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
-    async (args) => text(await userFacing('add_paper', () => addPaper(args))),
+    async (args) => text(await userFacing(() => addPaper(args, S))),
   );
 
   server.tool(
@@ -110,16 +105,11 @@ function registerWriteTools(server: McpServer): void {
       filename: z.string().describe('name of the local file, ending in .pdf, .md or .markdown'),
       contentType: z.string().optional().describe('default application/pdf or text/markdown'),
       title: z.string().optional().describe('1-200 characters; default: from the file'),
-      folder: z
-        .string()
-        .optional()
-        .describe('existing folder name or id in that section; default: top level'),
+      folder: folderArg('in that section'),
     },
     { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     async ({ project, ...rest }) =>
-      text(
-        await userFacing('create_upload_link', () => createUploadLinkTool({ course: project, ...rest }, S)),
-      ),
+      text(await userFacing(() => createUploadLinkTool({ course: project, ...rest }, S))),
   );
 
   server.tool(
@@ -128,18 +118,20 @@ function registerWriteTools(server: McpServer): void {
       'or expired, with the new file or note id once done.',
     { uploadId: z.string().describe('the uploadId returned by create_upload_link') },
     READ_ONLY,
-    async ({ uploadId }) =>
-      text(await userFacing('get_upload_status', () => uploadStatusTool({ uploadId }, S))),
+    async ({ uploadId }) => text(await userFacing(() => uploadStatusTool({ uploadId }, S))),
   );
 }
 
-export function registerQuireResearchMcp(server: McpServer): void {
+/** `S` is what the caller's key may reach: all research projects, or LIMITED_RESEARCH_SCOPE. */
+export function registerQuireResearchMcp(rawServer: McpServer, S: McpScope = RESEARCH_SCOPE): void {
+  const where = S.projectIds ? 'mcp research (limited key)' : 'mcp research';
+  const server = withSafeErrors(rawServer, where);
   server.tool(
     'list_projects',
     'List all Quire research projects. Each has a stable slug (use it as the project id elsewhere), name, description and counts of documents, notes and sources.',
     {},
     READ_ONLY,
-    async () => text({ projects: await listResearchProjects() }),
+    async () => text({ projects: await listResearchProjects(S) }),
   );
 
   server.tool(
@@ -147,7 +139,7 @@ export function registerQuireResearchMcp(server: McpServer): void {
     "List a research project's documents (papers carry authors, year, arXiv id, DOI, source URL and an abstract snippet), notes and web sources, each with a stable id.",
     { project: PROJECT },
     READ_ONLY,
-    async ({ project }) => text(await listProjectFiles(project)),
+    async ({ project }) => text(await listProjectFiles(project, S)),
   );
 
   server.tool(
@@ -190,20 +182,17 @@ export function registerQuireResearchMcp(server: McpServer): void {
     async ({ project, fileId, pages }) => imagesToolResult(project, fileId, pages, S),
   );
 
-  server.tool(
-    'get_note',
-    "Read a research project's note as Markdown.",
-    { project: PROJECT, noteId: z.string().describe('the noteId from list_project_files') },
-    READ_ONLY,
-    async ({ project, noteId }) => text(await getNoteMarkdown(project, noteId)),
-  );
+  registerNoteTools(server, S, { write: S.writeEnabled() });
+  registerFolderTools(server, S, { write: S.writeEnabled() });
 
-  if (S.writeEnabled()) registerWriteTools(server);
+  if (S.writeEnabled()) registerWriteTools(server, S);
 
   server.resource(
     'research-file',
     new ResourceTemplate('quire://research/{slug}/file/{docId}', {
-      list: async () => ({ resources: await listAllResearchFileResources() }),
+      list: safely(where, 'resources/list', async () => ({
+        resources: await listAllResearchFileResources(S),
+      })),
     }),
     async (uri, variables) =>
       readFileResource(

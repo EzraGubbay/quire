@@ -1,0 +1,35 @@
+{
+  "request": {
+    "method": "tools/call",
+    "name": "list_notes",
+    "arguments": {
+      "course": "<slug:course>"
+    }
+  },
+  "response": {
+    "content": [
+      {
+        "type": "text",
+        "json": {
+          "course": {
+            "slug": "<slug:course>",
+            "name": "Golden Course <run>"
+          },
+          "notes": [
+            {
+              "noteId": "<id:course-note>",
+              "title": "Lecture 1 notes",
+              "folder": "Raw",
+              "session": {
+                "kind": "lecture",
+                "number": 1
+              },
+              "status": "ready",
+              "updatedAt": "<ts>"
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

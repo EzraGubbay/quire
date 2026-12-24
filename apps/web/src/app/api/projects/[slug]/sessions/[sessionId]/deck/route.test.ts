@@ -3,6 +3,7 @@ import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { PdfReadError } from '@/lib/pdf-read-error';
 
 const tmp = await mkdtemp(path.join(os.tmpdir(), 'quire-deck-route-'));
 process.env.FILES_DIR = tmp; // lib/files.ts reads it at module load
@@ -68,6 +69,15 @@ describe('POST /api/projects/:slug/sessions/:id/deck', () => {
     expect(await incoming()).toEqual([]);
   });
 
+  it('hands a pptx to the deck store as the spool file, not as bytes', async () => {
+    const res = await post('Lecture 5.pptx');
+    expect(res.status).toBe(200);
+    const upload = h.createDeckDocument.mock.calls[0]?.[1];
+    expect(upload.data).toBeUndefined();
+    expect(upload.spool).toMatchObject({ size: 3 });
+    expect(await incoming()).toEqual([]);
+  });
+
   it('rejects a bad extension with 400 and an empty body with Choose a file.', async () => {
     const bad = await post('a.txt');
     expect(bad.status).toBe(400);
@@ -101,12 +111,26 @@ describe('POST /api/projects/:slug/sessions/:id/deck', () => {
     expect(await res.json()).toEqual({ id: 'd1' });
   });
 
-  it('422 keeps the name-prefixed text and removes the spool', async () => {
-    h.createDeckDocument.mockRejectedValue(new Error('bad file'));
+  it('422 shows generic name-prefixed text, logs the cause and removes the spool', async () => {
+    const cause = new Error('bad file');
+    h.createDeckDocument.mockRejectedValue(cause);
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
     const res = await post('Lecture 5.pdf');
     expect(res.status).toBe(422);
-    expect(await res.json()).toEqual({ error: 'Lecture 5.pdf: bad file' });
+    expect(await res.json()).toEqual({ error: 'Lecture 5.pdf: Could not save that file. Try again.' });
+    expect(log).toHaveBeenCalledWith('[intake] deck create failed:', cause);
+    log.mockRestore();
     expect(await incoming()).toEqual([]);
+  });
+
+  it('422 keeps a PdfReadError as read-error text and does not log it', async () => {
+    h.createDeckDocument.mockRejectedValue(new PdfReadError('Invalid PDF structure.'));
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const res = await post('broken.pdf');
+    expect(res.status).toBe(422);
+    expect(await res.json()).toEqual({ error: 'Could not read broken.pdf: Invalid PDF structure.' });
+    expect(log).not.toHaveBeenCalled();
+    log.mockRestore();
   });
 
   describe('caller check', () => {

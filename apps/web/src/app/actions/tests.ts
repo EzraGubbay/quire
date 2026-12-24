@@ -9,7 +9,6 @@ import { z } from 'zod';
 import { db } from '@/db/client';
 import { rereadItems, testQuestions, tests } from '@/db/schema';
 import { retryGrading } from '@/lib/ai/grading';
-import { BudgetError } from '@/lib/ai/ledger';
 import { estimateQuickTest, runQuickTestGeneration, startQuickTest } from '@/lib/ai/quick-tests';
 import { estimateTest, runReread, runTestGeneration, startTest, type TestEstimate } from '@/lib/ai/tests';
 import { removeStoredFile } from '@/lib/files';
@@ -23,6 +22,7 @@ import {
   submitQuickTest,
 } from '@/lib/test-submissions';
 import { getTest } from '@/lib/tests';
+import { actionErrorText } from '@/lib/user-error';
 
 export interface ActionState {
   error?: string;
@@ -58,7 +58,7 @@ export async function startTestAction(
     revalidatePath(`${projectBase(project)}/tests`);
     return { ok: true, testId: row.id };
   } catch (err) {
-    return { error: err instanceof BudgetError ? err.message : (err as Error).message };
+    return { error: actionErrorText(err, 'tests', 'Could not start that test. Try again.') };
   }
 }
 
@@ -80,7 +80,7 @@ export async function startQuickTestAction(
     revalidatePath(`${projectBase(project)}/tests`);
     return { ok: true, testId: row.id };
   } catch (err) {
-    return { error: err instanceof BudgetError ? err.message : (err as Error).message };
+    return { error: actionErrorText(err, 'tests', 'Could not start that test. Try again.') };
   }
 }
 

@@ -5,17 +5,22 @@
 // actionable text; the SDK turns them into isError results.
 import type { FolderScope } from '@quire/shared';
 import { revalidatePath } from 'next/cache';
+import { findFolder, folderPaths } from '@/core/folders/tree';
 import { type IngestEffects, IngestError, ingest } from '@/core/intake/ingest';
 import { titleFromFileName } from '@/core/intake/title';
+import { H1_RE, stripTitleHeading } from '@/core/markdown/document';
 import type { Project } from '@/db/schema';
 import { listFolders, type PdfUpload } from '@/lib/documents';
+import type { ErrorContext } from '@/lib/error-log';
 import { sha256 } from '@/lib/files';
 import { intakeDeps } from '@/lib/intake';
 import { PdfReadError } from '@/lib/pdf-read-error';
 import { projectBase } from '@/lib/projects';
+import { UserFacingError } from '@/lib/user-error';
 import { resolveInScope } from './resolve';
-import { FetchRefused, fetchPublicPdf, hasPdfMagic } from './safe-fetch';
-import { COURSE_SCOPE, type McpScope, mcpWriteEnabled } from './scope';
+import { InternalToolError, isClientMessage, reportInternal } from './safe-errors';
+import { fetchPublicPdf, hasPdfMagic } from './safe-fetch';
+import { allowsProject, COURSE_SCOPE, type McpScope, mcpWriteEnabled } from './scope';
 
 // Re-exported for existing importers (drive/import.ts).
 export { hasPdfMagic };
@@ -41,27 +46,23 @@ export { mcpWriteEnabled };
 
 export const kb = (n: number) => `${Math.round(n / 1024)} KB`;
 export const mb = (n: number) => `${Math.round(n / (1024 * 1024))} MB`;
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_TITLE = 200;
 
 /** A failure whose message is written for the user/model. Anything else is an internal error: log it, show a generic text. */
-export class UploadError extends Error {}
+export class UploadError extends UserFacingError {}
 
-const GENERIC_UPLOAD_FAILURE =
-  'The upload failed on the server. Try again; if it keeps failing, the server log has the details.';
+const GENERIC_UPLOAD_FAILURE = 'The upload failed on the server. Try again in a minute.';
 
 /**
- * Runs an MCP upload tool body. Only `UploadError` and `FetchRefused` messages are written for the model and pass
- * through; anything else (a database or filesystem error, a refused internal connection) is logged in full and
- * replaced by a generic message.
+ * Runs an MCP upload tool body. Messages written for the user pass through; anything else (a database or filesystem
+ * error, a refused internal connection) gets a generic message. safe-errors.ts logs the original.
  */
-export async function userFacing<T>(tool: string, work: () => T | Promise<T>): Promise<T> {
+export async function userFacing<T>(work: () => T | Promise<T>): Promise<T> {
   try {
     return await work();
   } catch (err) {
-    if (err instanceof UploadError || err instanceof FetchRefused) throw err;
-    console.error(`[mcp ${tool}] failed:`, err);
-    throw new Error(GENERIC_UPLOAD_FAILURE);
+    if (err instanceof UserFacingError || err instanceof InternalToolError) throw err;
+    throw new InternalToolError(GENERIC_UPLOAD_FAILURE, { cause: err });
   }
 }
 
@@ -96,6 +97,7 @@ export const resolveUploadCourse = (course: string): Promise<Project> =>
 
 export interface ResolvedFolder {
   id: string | null;
+  /** The folder's path ("Ideas/Robots"), which is its name at the top level. */
   name: string | null;
 }
 
@@ -107,23 +109,19 @@ export async function resolveFolder(
   const wanted = folder?.trim();
   if (!wanted) return { id: null, name: null };
   const folders = await listFolders(project.id, scope);
-  const byId = UUID_RE.test(wanted)
-    ? folders.find((f) => f.id.toLowerCase() === wanted.toLowerCase())
-    : undefined;
-  if (byId) return { id: byId.id, name: byId.name };
-  const matches = folders.filter((f) => f.name.trim().toLowerCase() === wanted.toLowerCase());
-  if (matches.length === 1 && matches[0]) return { id: matches[0].id, name: matches[0].name };
-  if (matches.length > 1) {
+  const r = findFolder(folders, wanted);
+  if (r.status === 'found') return { id: r.folder.id, name: r.path };
+  if (r.status === 'ambiguous') {
     throw new UploadError(
       `Several ${scope} folders in "${project.name}" are named "${wanted}": pass one of these ids instead: ` +
-        matches.map((f) => f.id).join(', '),
+        r.matches.map((m) => `${m.id} (${m.path})`).join(', '),
     );
   }
-  const names = folders.map((f) => `"${f.name}"`).join(', ');
+  const names = [...folderPaths(folders).values()].map((path) => `"${path}"`).join(', ');
   throw new UploadError(
     `No ${scope} folder "${wanted}" in "${project.name}". ` +
       (names ? `Existing folders: ${names}. ` : 'It has no folders. ') +
-      'Omit folder to put it at the top level.',
+      'Create it with create_folder, or leave it out for the top level.',
   );
 }
 
@@ -134,9 +132,7 @@ function checkTitle(title: string): string {
   return t;
 }
 
-const normalizeMd = (s: string) => s.replace(/\r\n?/g, '\n').trimEnd();
-// Closing #s only count after whitespace ("# C#" is the title C#); 4+ spaces of indent is a code block.
-const H1_RE = /^(?:[ \t]*\n)*[ \t]{0,3}#[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*(?:\n|$)/;
+export const normalizeMd = (s: string) => s.replace(/\r\n?/g, '\n').trimEnd();
 
 /** Title and body: an explicit title wins; otherwise the leading `# H1`. A matching leading H1 is stripped
  *  from the body, because get_file prepends `# title` itself. */
@@ -146,8 +142,7 @@ export function splitTitle(markdown: string, title?: string): { title: string; b
   const h1 = m?.[1]?.trim();
   if (title?.trim()) {
     const t = checkTitle(title);
-    const strip = m && h1?.toLowerCase() === t.toLowerCase();
-    return { title: t, body: strip ? text.slice(m[0].length).replace(/^\n+/, '') : text };
+    return { title: t, body: stripTitleHeading(text, t) };
   }
   if (!m || !h1) {
     throw new UploadError('No title: pass `title`, or start the markdown with a "# Heading" line.');
@@ -177,15 +172,25 @@ export function once(key: string, work: () => Promise<UploadResult>): Promise<Up
   return p;
 }
 
-/** Resolves with the result, or null when `ms` pass first (the work keeps running; failures are logged). */
-export async function raceDeadline(work: Promise<UploadResult>, ms: number): Promise<UploadResult | null> {
+/**
+ * Resolves with the result, or null when `ms` pass first. The work then keeps running, and an internal failure is
+ * logged with `ctx`: nobody is waiting for its error any more.
+ */
+export async function raceDeadline(
+  work: Promise<UploadResult>,
+  ms: number,
+  ctx: ErrorContext,
+): Promise<UploadResult | null> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<null>((resolve) => {
     timer = setTimeout(() => resolve(null), ms);
   });
   try {
     const first = await Promise.race([work, late]);
-    if (first === null) work.catch((err) => console.error('[mcp upload] background finish failed:', err));
+    if (first === null)
+      work.catch((err) => {
+        if (!isClientMessage(err)) reportInternal(err, ctx);
+      });
     return first;
   } finally {
     clearTimeout(timer);
@@ -193,7 +198,7 @@ export async function raceDeadline(work: Promise<UploadResult>, ms: number): Pro
 }
 
 /** Index in the background and revalidate; neither may fail the upload. */
-const mcpEffects = (project: Project): IngestEffects => ({
+export const mcpEffects = (project: Project): IngestEffects => ({
   defer: (task) => void task().catch(() => {}),
   revalidate: (section) => {
     try {
@@ -209,9 +214,11 @@ const ownerOf = (p: Project, scope: McpScope) => {
   return scope.kind === 'course' ? { course: owner } : { project: owner };
 };
 export const docUrl = (p: Project, id: string) => `${PUBLIC_BASE()}${projectBase(p)}/documents/${id}`;
-const noteUrl = (p: Project, slug: string) => `${PUBLIC_BASE()}${projectBase(p)}/notes/${slug}`;
+export const noteUrl = (p: Project, slug: string) => `${PUBLIC_BASE()}${projectBase(p)}/notes/${slug}`;
 const readBack = (p: Project, id: string, scope: McpScope) =>
   `Read it back with get_file {${scope.arg}:"${p.slug}", fileId:"${id}"}.`;
+const readNoteBack = (p: Project, id: string, scope: McpScope) =>
+  `get_note {${scope.arg}:"${p.slug}", noteId:"${id}"}`;
 
 /** Where an existing item really lives (the requested folder is ignored by the duplicate lookups). */
 export async function placeOf(
@@ -220,9 +227,7 @@ export async function placeOf(
   folderId: string | null,
   requested: ResolvedFolder,
 ): Promise<{ folder: string | null; note: string }> {
-  const name = folderId
-    ? ((await listFolders(project.id, scope)).find((f) => f.id === folderId)?.name ?? null)
-    : null;
+  const name = folderId ? (folderPaths(await listFolders(project.id, scope)).get(folderId) ?? null) : null;
   const differs = (folderId ?? null) !== (requested.id ?? null);
   return {
     folder: name,
@@ -258,7 +263,8 @@ export function ingestMarkdown(
       if (r.status === 'title_taken') {
         throw new UploadError(
           `A note titled "${existing.title}" already exists in "${project.name}" (noteId ${existing.id}) with ` +
-            `different text. Note titles are unique per ${scope.noun} (wiki links resolve by title); choose another title.`,
+            `different text. Note titles are unique per ${scope.noun} (wiki links resolve by title). ` +
+            `Choose another title, or edit that note: ${readNoteBack(project, existing.id, scope)}, then replace_note.`,
         );
       }
       if (r.status === 'duplicate') {
@@ -278,7 +284,7 @@ export function ingestMarkdown(
         ...base,
         noteId: existing.id,
         openUrl: noteUrl(project, existing.slug),
-        next: 'Notes are not exposed through get_file; open the link to view it.',
+        next: `Read it back with ${readNoteBack(project, existing.id, scope)}.`,
       };
     }
     const doc = r.document;
@@ -518,14 +524,14 @@ export async function createUploadLinkTool(
 export function uploadStatusTool(
   args: { uploadId: string },
   scope: McpScope,
-): Omit<UploadStatus, 'scope'> | string {
+): Omit<UploadStatus, 'scope' | 'projectId'> | string {
   const s = getStatus(args.uploadId.trim(), scope.kind);
-  if (!s) {
+  if (!s || !allowsProject(scope, s.projectId)) {
     return 'Unknown uploadId: the link may be older than 24 h or the server restarted; create a new link with create_upload_link.';
   }
   const iso = (t?: number) => (t === undefined ? undefined : new Date(t).toISOString());
-  // `scope` is internal bookkeeping (it binds the status to its server); never part of the tool's output.
-  const { scope: _scope, ...rest } = s;
+  // `scope` and `projectId` are internal bookkeeping (they bind the status to its server); never part of the output.
+  const { scope: _scope, projectId: _projectId, ...rest } = s;
   return { ...rest, expiresAt: iso(s.expiresAt) as never, updatedAt: iso(s.updatedAt) as never };
 }
 
@@ -551,6 +557,10 @@ export async function uploadPdfFromUrl(
   const work = ingestPdf(project, { data, fileName, title, folder, sourceUrl: args.url.trim() }, scope);
   // Fetch + ingest must answer inside the client's 60 s: give ingest what is left of ~50 s (at least 5 s).
   const budget = Math.min(uploadLimits().deadlineMs, Math.max(5_000, 50_000 - (Date.now() - started)));
-  const result = await raceDeadline(work, budget);
+  const result = await raceDeadline(work, budget, {
+    where: `mcp ${scope.kind}`,
+    tool: 'upload_pdf (after its deadline)',
+    args,
+  });
   return result ?? processingResult(project, 'documents', title ?? fileName, folder, data.byteLength, scope);
 }

@@ -14,6 +14,8 @@ import { listAssignments } from '@/lib/homework';
 import { lemidaFilesByProject } from '@/lib/lemida/files';
 import { listProjects, projectMeta } from '@/lib/projects';
 import { listSessions } from '@/lib/sessions';
+import { UserFacingError } from '@/lib/user-error';
+import { StoredFileError } from './safe-errors';
 import { COURSE_SCOPE, type McpScope, resolveProjectIn } from './scope';
 
 export type FileFormat = 'pdf' | 'original' | 'markdown';
@@ -114,7 +116,7 @@ export async function listCourseFiles(
   course: string,
 ): Promise<{ course: { slug: string; name: string }; files: CourseFile[] }> {
   const project = await resolveCourse(course);
-  if (!project) throw new Error(`No course found for "${course}"`);
+  if (!project) throw new UserFacingError(`No course found for "${course}"`);
   const files = (await loadCatalog(project)).map(toMcpCourseFile);
   return { course: { slug: project.slug, name: project.name }, files };
 }
@@ -145,10 +147,13 @@ const OFFICE_MIME: Record<string, string> = {
 
 const extOf = (p: string): string => /\.([a-z0-9]+)$/i.exec(p)?.[1]?.toLowerCase() ?? '';
 
-/** Size of a stored file, or a clean error that never leaks the absolute server path to the client. */
+/** The cause names the server path, so it is only ever logged. */
+const cannotOpen = (cause: unknown) => new StoredFileError('File is missing on disk.', { cause });
+
 async function sizeOnDisk(rel: string): Promise<number> {
-  const info = await stat(filePath(rel)).catch(() => null);
-  if (!info) throw new Error('File is missing on disk.');
+  const info = await stat(filePath(rel)).catch((err) => {
+    throw cannotOpen(err);
+  });
   return info.size;
 }
 
@@ -175,15 +180,15 @@ export async function resolveFile(
   scope: McpScope,
 ): Promise<ResolvedFile> {
   const project = await resolveProjectIn(scope, course);
-  if (!project) throw new Error(`No ${scope.noun} found for "${course}"`);
+  if (!project) throw new UserFacingError(`No ${scope.noun} found for "${course}"`);
   const doc = await getDocument(project.id, fileId);
-  if (!doc) throw new Error(`No file "${fileId}" in ${scope.noun} "${project.slug}"`);
+  if (!doc) throw new UserFacingError(`No file "${fileId}" in ${scope.noun} "${project.slug}"`);
   const chosen: FileFormat =
     format ?? (doc.filePath ? 'pdf' : doc.kind === 'markdown' ? 'markdown' : 'original');
   const base = { slug: project.slug, docId: doc.id, format: chosen };
 
   if (chosen === 'markdown') {
-    if (doc.kind !== 'markdown') throw new Error('This file has no markdown body.');
+    if (doc.kind !== 'markdown') throw new UserFacingError('This file has no markdown body.');
     const text = documentMarkdown(doc.title, doc.markdownBody);
     return {
       ...base,
@@ -195,7 +200,7 @@ export async function resolveFile(
     };
   }
   if (chosen === 'original') {
-    if (!doc.originalPath) throw new Error('This file has no original (pptx/key/odp) upload.');
+    if (!doc.originalPath) throw new UserFacingError('This file has no original (pptx/key/odp) upload.');
     const ext = extOf(doc.originalName ?? doc.originalPath);
     return {
       ...base,
@@ -206,7 +211,7 @@ export async function resolveFile(
       rel: doc.originalPath,
     };
   }
-  if (!doc.filePath) throw new Error('This file has no PDF.');
+  if (!doc.filePath) throw new UserFacingError('This file has no PDF.');
   return {
     ...base,
     kind: 'binary',
@@ -218,6 +223,6 @@ export async function resolveFile(
 }
 
 export const readFileBytes = (rel: string): Promise<Buffer> =>
-  readStoredFile(rel).catch(() => {
-    throw new Error('File is missing on disk.');
+  readStoredFile(rel).catch((err) => {
+    throw cannotOpen(err);
   });

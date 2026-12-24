@@ -26,6 +26,7 @@ vi.mock('./safe-fetch', async (orig) => ({
 }));
 
 const upload = await import('./upload');
+const { InternalToolError, StoredFileError } = await import('./safe-errors');
 const { COURSE_SCOPE } = await import('./scope');
 const { raceDeadline, splitTitle, UploadError, userFacing } = upload;
 const { PdfReadError } = await import('@/lib/pdf-read-error');
@@ -441,20 +442,35 @@ describe('ingestPdf', () => {
   });
 });
 
+const RACE = { where: 'mcp course', tool: 'upload_pdf', args: { course: 'algo' } };
 describe('raceDeadline', () => {
   it('returns null when late, finishes in the background, and does not leak rejections', async () => {
     const err = vi.spyOn(console, 'error').mockImplementation(() => {});
     const unhandled = vi.fn();
     process.on('unhandledRejection', unhandled);
     const late = new Promise<never>((_, rej) => setTimeout(() => rej(new Error('late')), 40));
-    expect(await raceDeadline(late, 10)).toBeNull();
+    expect(await raceDeadline(late, 10, RACE)).toBeNull();
     await vi.waitFor(() => expect(err).toHaveBeenCalled());
     await new Promise((r) => setTimeout(r, 10));
     process.off('unhandledRejection', unhandled);
     expect(unhandled).not.toHaveBeenCalled();
     err.mockRestore();
     const ok = { status: 'created' } as never;
-    expect(await raceDeadline(Promise.resolve(ok), 1000)).toBe(ok);
+    expect(await raceDeadline(Promise.resolve(ok), 1000, RACE)).toBe(ok);
+  });
+
+  it('logs what a late internal failure was working on, and not a message meant for the user', async () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const failLate = (e: Error) =>
+      raceDeadline(new Promise<never>((_, rej) => setTimeout(() => rej(e), 20)), 5, RACE);
+    await failLate(new UploadError('A note titled "x" already exists'));
+    const cause = new Error('disk full');
+    await failLate(new InternalToolError('own text', { cause }));
+    await failLate(new StoredFileError('File is missing on disk.', { cause }));
+    await vi.waitFor(() => expect(err).toHaveBeenCalledTimes(2));
+    for (const c of err.mock.calls)
+      expect(c).toEqual([expect.stringContaining('mcp course upload_pdf'), cause]);
+    err.mockRestore();
   });
 });
 
@@ -508,26 +524,25 @@ describe('userFacing', () => {
   it('lets UploadError and FetchRefused messages through verbatim', async () => {
     const { FetchRefused } = await import('./safe-fetch');
     await expect(
-      userFacing('t', () => {
+      userFacing(() => {
         throw new UploadError('title is empty.');
       }),
     ).rejects.toThrow('title is empty.');
     await expect(
-      userFacing('t', async () => {
+      userFacing(async () => {
         throw new FetchRefused('Only https URLs can be fetched.');
       }),
     ).rejects.toThrow('Only https URLs can be fetched.');
   });
-  it('logs anything else in full and replaces it with a generic message', async () => {
-    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+  it('replaces anything else with a generic message and carries the original for the error log', async () => {
     const original = new Error('connect ECONNREFUSED 10.0.0.5:5432');
-    const err = await userFacing('upload_pdf', () => Promise.reject(original)).catch((e) => e);
+    const err = await userFacing(() => Promise.reject(original)).catch((e) => e);
     expect(err.message).toMatch(/^The upload failed on the server/);
     expect(err.message).not.toMatch(/ECONNREFUSED|10\.0\.0\.5/);
-    expect(log).toHaveBeenCalledWith('[mcp upload_pdf] failed:', original);
-    log.mockRestore();
+    expect(err).toBeInstanceOf(InternalToolError);
+    expect(err.cause).toBe(original);
   });
   it('returns the value on success', async () => {
-    expect(await userFacing('t', () => 7)).toBe(7);
+    expect(await userFacing(() => 7)).toBe(7);
   });
 });

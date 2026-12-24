@@ -4,6 +4,8 @@
 // set on imports: lib/mcp/courses.ts would classify such a document as a paper.
 import type { Project } from '@/db/schema';
 import { sha256 } from '@/lib/files';
+import { UserFacingError } from '@/lib/user-error';
+import { InternalToolError } from '../safe-errors';
 import { COURSE_SCOPE } from '../scope';
 import {
   docUrl,
@@ -70,7 +72,7 @@ function resolveDeps(deps: DriveDeps): {
     deps.config ??
     (() => {
       const c = driveConfig();
-      if (!c.enabled) throw new Error('The Drive inbox is not configured on this Quire server.');
+      if (!c.enabled) throw new UserFacingError('The Drive inbox is not configured on this Quire server.');
       return c;
     })();
   return {
@@ -122,13 +124,12 @@ const UNEXPECTED =
 
 /**
  * Drive failures become their fixed text and ingestion's own UploadErrors pass through. Anything else may
- * carry internals (SQL, paths), so the model gets a fixed message and only the error name is logged.
+ * carry internals (SQL, paths), so the model gets a fixed message (safe-errors.ts logs the error).
  */
 function asUserError(e: unknown): Error {
   if (e instanceof UploadError) return e;
   if (e instanceof DriveError) return new UploadError(e.message);
-  console.error('[drive] import failed', e instanceof Error ? e.name : typeof e);
-  return new UploadError(UNEXPECTED);
+  return new InternalToolError(UNEXPECTED, { cause: e });
 }
 
 const notVisible = (inbox: string) =>
@@ -298,7 +299,11 @@ export async function importFromDrive(
     };
   }
 
-  const first = await raceDeadline(work, deadlineMs);
+  const first = await raceDeadline(work, deadlineMs, {
+    where: 'mcp course',
+    tool: 'import_from_drive (after its deadline)',
+    args,
+  });
   if (first) return first as DriveImportResult;
   return {
     status: 'processing',

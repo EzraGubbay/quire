@@ -26,6 +26,11 @@ export type CallerEnv = Readonly<{
   authMode: string;
   masterKey: string | undefined;
   researchKey: string | undefined;
+  /**
+   * A second research key, for some research projects only. It opens the same path, so it is a 'research-key' caller
+   * here; the research MCP route narrows what it may reach (LIMITED_RESEARCH_SCOPE).
+   */
+  limitedResearchKey?: string | undefined;
   githubConfigured: boolean;
 }>;
 
@@ -105,7 +110,10 @@ export function classify(req: CallerRequest, env: CallerEnv): Caller {
   if (isPublic(req.method, req.pathname, req.headers)) return { kind: 'public' };
   if (env.authMode === 'none') return { kind: 'local' };
   const authorization = req.headers.get('authorization');
-  if (isResearchMcpRequest(req) && bearerMatches(authorization, env.researchKey)) {
+  if (
+    isResearchMcpRequest(req) &&
+    (bearerMatches(authorization, env.researchKey) || bearerMatches(authorization, env.limitedResearchKey))
+  ) {
     return { kind: 'research-key' };
   }
   if (bearerMatches(authorization, env.masterKey)) return { kind: 'master-key' };

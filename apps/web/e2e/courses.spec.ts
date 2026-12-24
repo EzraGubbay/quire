@@ -102,10 +102,12 @@ test('course lifecycle: create, archive with undo, lectures, notes, synthesis, h
     await Promise.race([
       page.waitForURL(new RegExp(`/c/${slug}/lectures/[^/]+$`), { timeout: 30_000 }),
       page
-        .getByTestId('drop-error')
+        .locator('[data-testid="upload-item"][data-status="error"]')
         .waitFor({ timeout: 30_000 })
         .then(async () => {
-          throw new Error(`drop failed: ${await page.getByTestId('drop-error').innerText()}`);
+          throw new Error(
+            `drop failed: ${await page.locator('[data-testid="upload-item"][data-status="error"]').innerText()}`,
+          );
         }),
     ]);
     await expect(page.getByTestId('session-page')).toBeVisible();

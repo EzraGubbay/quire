@@ -8,6 +8,7 @@ import { indexOwner, removeOwner } from '@/lib/ai/index';
 import { getProjectBySlug, projectBase } from '@/lib/projects';
 import { requireSession } from '@/lib/require-session';
 import { createSource, deleteSource, snapshotUrl, updateSource } from '@/lib/sources';
+import { actionErrorText } from '@/lib/user-error';
 
 export interface ActionState {
   error?: string;
@@ -69,7 +70,7 @@ export async function saveSourceAction(_prev: ActionState, formData: FormData): 
     } catch (err) {
       if (!title)
         return {
-          error: `Could not fetch the page: ${(err as Error).message}. Give it a title to save anyway.`,
+          error: `Could not fetch the page: ${actionErrorText(err, 'source-snapshot', 'it could not be read')}. Give it a title to save anyway.`,
         };
     }
   }

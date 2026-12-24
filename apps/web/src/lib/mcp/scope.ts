@@ -18,6 +18,8 @@ export interface McpScope {
   uriPrefix: 'quire://course' | 'quire://research';
   /** Whether the write tools (and this scope's upload links) are on. Read per registration and per PUT. */
   writeEnabled(): boolean;
+  /** When set, the only project ids this scope may reach. Read per call. Absent = every project of the kind. */
+  projectIds?(): ReadonlySet<string>;
 }
 
 const flagOn = (name: string): boolean =>
@@ -48,6 +50,25 @@ export const RESEARCH_SCOPE: McpScope = {
   writeEnabled: mcpResearchWriteEnabled,
 };
 
+/**
+ * The research projects the limited key may reach: comma-separated project ids. Unset or empty means none. Ids, not
+ * slugs, so a rename changes nothing and a new project can never take over an old slug's access.
+ */
+const limitedProjectIds = (): ReadonlySet<string> =>
+  new Set(
+    (process.env.QUIRE_RESEARCH_LIMITED_PROJECTS ?? '')
+      .split(',')
+      .map((id) => id.trim().toLowerCase())
+      .filter(Boolean),
+  );
+
+/** The research scope behind QUIRE_RESEARCH_LIMITED_KEY: the same tools, only the listed projects. */
+export const LIMITED_RESEARCH_SCOPE: McpScope = { ...RESEARCH_SCOPE, projectIds: limitedProjectIds };
+
+/** Whether the scope may reach this project (of its own kind). Listings must filter with it. */
+export const allowsProject = (scope: McpScope, projectId: string): boolean =>
+  scope.projectIds?.().has(projectId.toLowerCase()) ?? true;
+
 export const scopeOf = (kind: ProjectKind): McpScope => (kind === 'research' ? RESEARCH_SCOPE : COURSE_SCOPE);
 
 // Lazy wrappers, so module-level test doubles of @/lib/projects are read at call time.
@@ -56,7 +77,11 @@ const projectLookup: ProjectLookup = {
   bySlug: (slug) => getProjectBySlug(slug),
 };
 
-/** The only project resolver MCP code may use: binds core's resolveProject to the scope's kind. */
+/**
+ * The only project resolver MCP code may use: binds core's resolveProject to the scope's kind and project list. A
+ * project outside the list answers exactly like a missing one.
+ */
 export async function resolveProjectIn(scope: McpScope, ref: string): Promise<Project | undefined> {
-  return resolveProject(projectLookup, scope.kind, ref);
+  const project = await resolveProject(projectLookup, scope.kind, ref);
+  return project && allowsProject(scope, project.id) ? project : undefined;
 }

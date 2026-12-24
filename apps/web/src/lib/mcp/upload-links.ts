@@ -47,6 +47,8 @@ export interface UploadStatus {
   uploadId: string;
   /** The scope that minted the link; get_upload_status only reveals statuses of its own scope. */
   scope: ProjectKind;
+  /** The project the link uploads into; a scope limited to some projects only sees their statuses. */
+  projectId: string;
   state: UploadState;
   updatedAt: number;
   expiresAt?: number;
@@ -101,7 +103,8 @@ export function createLink(binding: LinkBinding): { token: string; uploadId: str
   const uploadId = randomUUID();
   const expiresAt = now() + cfg.ttlMs;
   links.set(hashToken(token), { ...binding, uploadId, expiresAt });
-  statuses.set(uploadId, { uploadId, scope: binding.scope, state: 'pending', updatedAt: now(), expiresAt });
+  const { scope, projectId } = binding;
+  statuses.set(uploadId, { uploadId, scope, projectId, state: 'pending', updatedAt: now(), expiresAt });
   return { token, uploadId, expiresAt: new Date(expiresAt) };
 }
 

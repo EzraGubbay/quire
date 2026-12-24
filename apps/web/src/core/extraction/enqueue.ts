@@ -3,7 +3,7 @@ import { and, eq, inArray, sql } from 'drizzle-orm';
 import { type JobsExecutor, jobQueue } from '@/core/jobs/queue';
 import type { Db } from '@/db/client';
 import { documents, jobs, pageExtractions } from '@/db/schema';
-import { PDF_V2_EXTRACTOR } from './pdf-v2';
+import { PDF_V2_EXTRACTOR, PDF_V2_VERSION } from './pdf-v2';
 import {
   comparableContentHash,
   EXTRACT_JOB,
@@ -12,8 +12,10 @@ import {
   PDF_V1_VERSION,
   type PlanDoc,
   planExtraction,
+  pptxFallback,
   type SkipReason,
 } from './plan';
+import type { Extractor } from './store';
 
 /** `last_error` of a job cancelled by `login` (who cancelled is recorded for multi-user accounting). */
 export const cancelledError = (login: string) => `Cancelled: by ${login}`;
@@ -98,26 +100,31 @@ export async function enqueueProjectExtractions(
       sets.set(`${g.documentId}:${g.extractor}:${g.version}`, { rows: g.rows, hash: g.hash });
     }
   }
+  const latest = await latestExtractJobs(db, ids);
   for (const doc of docs) {
     const plan = planExtraction(doc);
     if ('skip' in plan) {
       counts.ineligible++;
       continue;
     }
+    // A deck pptx-v1 cannot read is counted by the pdf-v2 rows its last job wrote instead.
+    const counted: { extractor: Extractor; version: number } = pptxFallback(doc.id, plan, latest.get(doc.id))
+      ? { extractor: PDF_V2_EXTRACTOR, version: PDF_V2_VERSION }
+      : plan;
     // A PDF over the limit would die at once in the job: it is skipped here, not queued again on every run.
-    if (plan.extractor === PDF_V2_EXTRACTOR && (doc.fileSize ?? 0) > opts.maxPdfBytes) {
+    if (counted.extractor === PDF_V2_EXTRACTOR && (doc.fileSize ?? 0) > opts.maxPdfBytes) {
       counts.ineligible++;
       continue;
     }
     if (!opts.force) {
-      const main = sets.get(`${doc.id}:${plan.extractor}:${plan.version}`);
+      const main = sets.get(`${doc.id}:${counted.extractor}:${counted.version}`);
       const base = sets.get(`${doc.id}:pdf-v1:${PDF_V1_VERSION}`);
       const pages = doc.pageCount ?? 0;
       const mainOk =
         main?.rows === pages &&
         (main.hash === null ||
-          comparableContentHash(doc, plan.extractor) === null ||
-          main.hash === comparableContentHash(doc, plan.extractor));
+          comparableContentHash(doc, counted.extractor) === null ||
+          main.hash === comparableContentHash(doc, counted.extractor));
       const baseOk = (doc.fileSize ?? 0) > opts.maxPdfBytes || base?.rows === pages;
       if (mainOk && baseOk) {
         counts.upToDate++;

@@ -34,6 +34,21 @@ export interface DeckUpload {
   bytes: () => Promise<Uint8Array>;
 }
 
+/**
+ * The file as ingest takes it. A spooled non-PDF deck is handed over as the spool file (renamed into storage and
+ * streamed to conversion, never read into memory); PDFs need their bytes for parsing, so they are read.
+ */
+export async function deckFile(
+  read: DeckUpload,
+  title?: string,
+): Promise<
+  { kind: 'deck'; fileName: string; title?: string } & ({ data: Uint8Array } | { spool: SpooledFile })
+> {
+  const base = { kind: 'deck' as const, fileName: read.name, ...(title ? { title } : {}) };
+  if (read.spool && !/\.pdf$/i.test(read.name)) return { ...base, spool: read.spool };
+  return { ...base, data: await read.bytes() };
+}
+
 const header = (req: Request, name: string): string | null => {
   const v = req.headers.get(name);
   return v === null ? null : decodeURIComponent(v);

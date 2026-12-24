@@ -13,7 +13,7 @@ import { backoffMs, dispatchDue, sendTestPush } from './dispatcher';
 import { filesAdded, noteSynthesized } from './events';
 import { COALESCE_DELAY_MS, dbOutbox, enqueuePush } from './outbox';
 import { dbRegistrations } from './registrations';
-import { fakeTransport } from './transport';
+import { type FakeTransport, fakeTransport } from './transport';
 
 const run = process.env.QUIRE_DB_TESTS === '1' && !!process.env.DATABASE_URL;
 const OWNER = `push-it-${randomUUID()}`;
@@ -46,6 +46,21 @@ const rowsOf = (registrationId: string) =>
     .from(mobilePushOutbox)
     .where(eq(mobilePushOutbox.registrationId, registrationId))
     .orderBy(mobilePushOutbox.createdAt);
+
+// dispatchDue drains the whole shared outbox, so other suites' due rows (e.g. a homework.due from the deadlines
+// scan) can reach this fake transport. Assert only on messages to this run's own registrations.
+async function sentOf(fake: FakeTransport) {
+  const tokens = new Set(
+    (
+      await db
+        .select({ fcmToken: mobilePushRegistrations.fcmToken })
+        .from(mobilePushRegistrations)
+        .innerJoin(mobileTokens, eq(mobileTokens.id, mobilePushRegistrations.tokenId))
+        .where(eq(mobileTokens.ownerLogin, OWNER))
+    ).map((r) => r.fcmToken),
+  );
+  return fake.sent.filter((m) => tokens.has(m.token));
+}
 
 async function cleanup() {
   const ids = (
@@ -167,7 +182,7 @@ describe.skipIf(!run)('push SQL stores (integration)', () => {
       retryAfterMs: 300_000,
     });
     await dispatchDue(at(120_000), { store: dbOutbox, transport: fake, clock: () => at(120_000) });
-    const frozen = fake.sent[0]?.data;
+    const frozen = (await sentOf(fake))[0]?.data;
     expect(frozen).toMatchObject({ count: '2', fileId: 'doc-2' });
 
     await enqueuePush([OWNER], file(3), { store: dbOutbox, config: enabled, now: at(121_000) });
@@ -178,7 +193,7 @@ describe.skipIf(!run)('push SQL stores (integration)', () => {
     });
     expect(held?.held).toBe(1);
     await dispatchDue(at(420_001), { store: dbOutbox, transport: fake, clock: () => at(420_001) });
-    expect(fake.sent[1]?.data).toEqual(frozen);
+    expect((await sentOf(fake))[1]?.data).toEqual(frozen);
     const rows = await rowsOf(reg.id);
     expect(rows.slice(0, 2).every((r) => r.sentAt && r.attempts === 1)).toBe(true);
     expect(rows[2]).toMatchObject({ sentAt: null, batchId: null });
@@ -200,7 +215,7 @@ describe.skipIf(!run)('push SQL stores (integration)', () => {
     await db.update(mobileTokens).set({ revokedAt: t0 }).where(eq(mobileTokens.id, d.id)); // soft revoke only
     const fake = fakeTransport();
     await dispatchDue(at(60_000), { store: dbOutbox, transport: fake, clock: () => at(60_000) });
-    expect(fake.sent).toEqual([]);
+    expect(await sentOf(fake)).toEqual([]);
     expect((await rowsOf(reg.id))[0]?.sentAt).toBeNull();
   });
 
@@ -212,7 +227,7 @@ describe.skipIf(!run)('push SQL stores (integration)', () => {
     const [row] = await rowsOf(reg.id);
     expect(row).toMatchObject({ batchId: r.eventId, dedupeKey: `push.test:${r.eventId}`, sentAt: t0 });
     await dispatchDue(at(60_000), { store: dbOutbox, transport: fake, clock: () => at(60_000) });
-    expect(fake.sent).toHaveLength(1);
+    expect(await sentOf(fake)).toHaveLength(1);
     expect(
       (await db.select().from(mobilePushRegistrations).where(eq(mobilePushRegistrations.id, reg.id)))[0]
         ?.lastSentAt,

@@ -10,8 +10,14 @@ import {
   extractionStatus,
 } from '@/core/extraction/compare';
 import { latestExtractJobs } from '@/core/extraction/enqueue';
-import { PDF_V2_EXTRACTOR } from '@/core/extraction/pdf-v2';
-import { comparableContentHash, PDF_V1_VERSION, planExtraction } from '@/core/extraction/plan';
+import { PDF_V2_EXTRACTOR, PDF_V2_VERSION } from '@/core/extraction/pdf-v2';
+import {
+  comparableContentHash,
+  type ExtractionPlan,
+  PDF_V1_VERSION,
+  planExtraction,
+  pptxFallback,
+} from '@/core/extraction/plan';
 import { PPTX_EXTRACTOR } from '@/core/extraction/pptx';
 import { type Extractor, readExtraction } from '@/core/extraction/store';
 import { db } from '@/db/client';
@@ -26,7 +32,10 @@ export interface ExtractionOverviewDoc {
   sessionLabel?: string;
   pageCount: number;
   status: ExtractionStatus;
-  /** The extractor the document is planned for (pptx-v1 or pdf-v2); absent when it is not eligible. */
+  /**
+   * The extractor the document is read by (pptx-v1, or pdf-v2, also as the fallback for a deck pptx-v1 cannot
+   * read); absent when it is not eligible.
+   */
   extractor?: Extractor;
 }
 
@@ -106,7 +115,12 @@ export async function loadExtractionOverview(
   const counts = emptyCounts();
   const docs = rows.map((r): ExtractionOverviewDoc => {
     const job = jobs.get(r.id);
-    const plan = planExtraction(r);
+    const primary = planExtraction(r);
+    // A deck pptx-v1 cannot read is shown by the pdf-v2 rows its last job wrote instead.
+    const fallbackFrom = pptxFallback(r.id, primary, job);
+    const plan: ExtractionPlan = fallbackFrom
+      ? { extractor: PDF_V2_EXTRACTOR, version: PDF_V2_VERSION }
+      : primary;
     const planned = 'extractor' in plan ? plan.extractor : undefined;
     const extraction = planned ? top.get(`${r.id}:${planned}`) : undefined;
     const status = extractionStatus({
@@ -123,6 +137,7 @@ export async function loadExtractionOverview(
         : {}),
       ...(extraction ? { extraction } : {}),
       contentHash: planned ? comparableContentHash(r, planned) : r.contentHash,
+      ...(fallbackFrom ? { fallbackFrom } : {}),
     });
     counts[status.state]++;
     const doc: ExtractionOverviewDoc = { id: r.id, title: r.title, pageCount: r.pageCount ?? 0, status };

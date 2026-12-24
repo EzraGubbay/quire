@@ -1,6 +1,6 @@
 # Quire MCP server
 
-An [MCP](https://modelcontextprotocol.io) endpoint that lets a Claude client browse Quire and add Markdown and PDFs to it (the read tools are read-only; the write tools are additive, never edit or delete, and can be switched off):
+An [MCP](https://modelcontextprotocol.io) endpoint that lets a Claude client browse Quire, add Markdown and PDFs to it and edit notes (the read tools are read-only; the upload tools only add; nothing deletes; the write tools can be switched off):
 
 - **`list_courses`** — every course (stable `slug`, name, code, semester, file count).
 - **`list_course_files`** (`course`) — the course's files, each labeled `lecture` / `recitation` /
@@ -17,14 +17,43 @@ An [MCP](https://modelcontextprotocol.io) endpoint that lets a Claude client bro
   formulas, tables and scans: at most 4 pages per call, each image at most 72 KB, and about 100k base64
   characters per call in total (always at least one page). Pages that did not fit are named in a closing
   `pages="…"` hint. Rendered pages are cached.
+- **`list_notes`** (`course`): the course's notes, last edited first: `noteId`, title, folder, session, status and
+  `updatedAt`.
+- **`get_note`** (`course`, `noteId`): the whole note as Markdown (`# title`, then the text; never cut), and a second
+  text item with `{noteId, title, folder, version}`.
+- **`replace_note`** (`course`, `noteId`, `version`, `markdown`) **writes**: replaces the note's whole text. The id,
+  title, folder and incoming links stay. `version` comes from `get_note`; if the title or text changed since, nothing
+  is written and the tool says to read the note again. Identical text answers `status: "unchanged"`, so a retry is
+  safe. Same size limit as `upload_markdown`. There is no undo: the old text is only in the database backups. It is
+  annotated `destructiveHint: true`, so a client can ask before each call. A web editor that already has the note open
+  does not see the change, and its next autosave overwrites it.
+- **`rename_note`** (`course`, `noteId`, `title`) **writes**: gives the note a new title. The id, text, folder and
+  incoming links stay; the slug, and so the page address, follows the title as in the web app. The title is one line of
+  1 to 200 characters. Nothing is written if the id is not in that course, or if another note, document or source there
+  already has the title; the message names that item. Case, kinds of spaces and invisible characters do not make two
+  titles different, and a run of spaces is stored as one. An item created at the same moment can still end up with the
+  same title. The same title again answers `status: "unchanged"`, without the list of links described next. The text of
+  `[[links]]` that use the old title is not rewritten: if they stop working, the result lists the items in
+  `linkedFrom`. It is annotated `destructiveHint: true`. A web editor that already has the note open writes the old
+  title back at its next autosave.
+- **`list_folders`** (`course`, `section?`): the folder trees of the notes and the documents, which are separate. Each
+  folder has `{folderId, name, path, builtin?, items, folders}`; `items` counts what is directly in it, and
+  `topLevelItems` what is in no folder.
+- **`create_folder`** (`course`, `section`, `name`, `parent?`) **writes**: creates one folder, at the top level or in
+  `parent`. A folder with that name already there (ignoring case) is returned with `status: "exists"`, so a retry is
+  safe. A name is one line of 1 to 80 characters without `/`; a nested folder takes one call per level. Folders are
+  never renamed, moved or deleted.
+- **Folder references** (`folder` on the upload tools, `parent` on `create_folder`): a path such as `Ideas/Robots`, an
+  id, or a name. A path wins over a name, so a bare name means the top-level folder when nested folders share it.
+  Uploads never create a folder. `list_course_files` still shows a folder's own name, not its path.
 - **`upload_markdown`** (`course`, `markdown`, `section?`, `title?`, `folder?`) — **writes**: creates a Markdown
   note (`section: "notes"`, default) or Markdown document (`"documents"`) in a course, optionally in an existing
-  folder (name or id; folders are never created). Never edits or deletes. Same title + text again returns
+  folder. Never edits or deletes. Same title + text again returns
   `status: "duplicate"` with the existing id; a *note* with an existing title but different text is an error
   (note titles are unique per course because `[[wiki links]]` resolve by title; the tool enforces this, the database does not, so two concurrent calls with the same title and different text could both succeed). A leading `# Title` line
   supplies the title when `title` is omitted and is stripped from the body. Max `MCP_UPLOAD_MAX_MARKDOWN_BYTES`
   (512 KB). Results are one JSON text item: `{status, section, course, noteId|fileId, title, folder, openUrl, next}`.
-  Read tools (and `get_upload_status`) carry `readOnlyHint: true`; the write tools carry `readOnlyHint: false,
+  Read tools (and `get_upload_status`) carry `readOnlyHint: true`; the upload tools carry `readOnlyHint: false,
   destructiveHint: false` (and `idempotentHint: true`, except `create_upload_link`), so clients can auto-allow
   reads and confirm writes.
 - **`upload_pdf`** (`course`, `url`, `title?`, `folder?`) — **writes**: the *server* downloads a public https PDF
@@ -111,10 +140,12 @@ npx @modelcontextprotocol/inspector
 - `MCP_WRITE_ENABLED` — default on. `0`/`false`/`off`/`no` stops registering the write tools (they vanish from
   `tools/list`). Kill switch: set `MCP_WRITE_ENABLED=false` in `/srv/quire/.env` and restart the app
   (`infra/compose.yml` passes it through). The bearer key already allows writes through the web API, so the tools
-  add no privilege; the residual risk is prompt-injected course content steering a client into calling them. Writes
-  are additive, deduped and visible in the UI.
+  add no privilege; the residual risk is prompt-injected course content steering a client into calling them. Uploads
+  are additive, deduped and visible in the UI. `replace_note` can overwrite a note and `rename_note` can change
+  its title: keep them on *Needs approval* in the client.
 - `MCP_UPLOAD_MAX_MARKDOWN_BYTES` — max UTF-8 size of `upload_markdown` text (default `524288`).
-- `MCP_UPLOAD_LINK_TTL_MS` (default `600000`), `MCP_UPLOAD_LINK_MAX_OPEN` (`50`),
+- `MCP_UPLOAD_LINK_TTL_MS` (default `600000`), `MCP_UPLOAD_LINK_MAX_OPEN` (`50`; unused links open at one time, shared
+  by all keys),
   `MCP_UPLOAD_LINK_MAX_PDF_BYTES` (`99614720` = 95 MB: Cloudflare's edge limit is 100 MB per request),
   `MCP_UPLOAD_LINK_MAX_MD_BYTES` (`2097152`), `MCP_UPLOAD_LINK_DEADLINE_MS` (`90000`, kept under Cloudflare's
   100 s origin timeout), `MCP_UPLOAD_DEADLINE_MS` (`40000`). All are passed through by `infra/compose.yml`.
@@ -222,6 +253,29 @@ to a private address fails. The response must be a 200 with `%PDF-` content, is 
 resolved addresses.
 - `MCP_UPLOAD_MAX_URL_BYTES` — max size of a fetched PDF (default `52428800`).
 
+## When a tool fails
+
+A client sees either a message written for it ("No course found for ...") or, for an internal error such as a database
+failure, a plain sentence with an 8-character code. It never sees the error itself. A malformed id reads like a missing
+one.
+
+The full error is in `/data/logs/errors.jsonl` in the `app` container, on its own volume, so it survives deploys. Each
+line is one JSON object: time, code (`ref`), server, tool, arguments, and the error with its SQL, parameters, database
+code, stack and causes. Long values are shortened and credentials removed. It can still hold note text and file names,
+so do not paste it anywhere public.
+
+An upload that fails after its call was answered with `processing` is logged too, with the call's arguments. For an
+upload link, `get_upload_status` then gives the code. On the Pi:
+
+```sh
+docker exec quire-app-1 grep -h <code> /data/logs/errors.jsonl /data/logs/errors.jsonl.1   # one error
+docker exec quire-app-1 tail -n 5 /data/logs/errors.jsonl                                   # the latest
+```
+
+It rotates at 5 MB and keeps three older files. The container's console only gets the code, tool and error type, because
+a failed deploy prints the console in a public log. The backup job does not copy this volume. Without `LOG_DIR` (local
+development) the full error goes to the console.
+
 ## Research MCP server
 
 A separate connector for **research projects** (`kind='research'`), mirroring the Research/Courses split. The
@@ -230,7 +284,9 @@ course server above never serves research projects, and this one never serves co
 - **URL:** `https://quire.ezragubbay.com/research/mcp` (Streamable HTTP, stateless;
   `apps/web/src/app/research/mcp/route.ts`).
 - **Tools:** read: `list_projects`, `list_project_files` (documents with paper metadata, notes, sources),
-  `get_file`, `get_page_images`, `get_note`. Write (additive; idempotent except `create_upload_link`): `upload_markdown` (notes or
+  `get_file`, `get_page_images`, `get_note`, `list_folders`. Write: `replace_note`, `rename_note` and `create_folder`
+  (as on the course server), and the additive tools
+  (idempotent except `create_upload_link`): `upload_markdown` (notes or
   documents, e.g. a Markdown document into `<project-slug>`), `upload_pdf {url}` (SSRF-guarded fetch), `add_paper`
   (arXiv id/URL or DOI, with metadata; dedupes by arXiv base id or DOI), `create_upload_link`; `get_upload_status` is read-only. Resource template `quire://research/{slug}/file/{docId}`.
 - **Reading:** `get_file` (with `pages`) and `get_page_images` behave as on the course server, with the same
@@ -241,6 +297,12 @@ course server above never serves research projects, and this one never serves co
   `QUIRE_API_KEY` is **rejected** here: one credential per connector. An unset key closes the endpoint (401).
   `AUTH_MODE=none` (local) is open. Provisioning: Keychain -> GitHub Actions secret -> the `deploy.yml` step
   "Sync research MCP key into .env" -> `/srv/quire/.env`. Never commit or paste the key.
+- **Limited key (optional):** `QUIRE_RESEARCH_LIMITED_KEY` (`qk_rl_...`) opens the same endpoint with the same tools,
+  but only for the projects in `QUIRE_RESEARCH_LIMITED_PROJECTS` (comma-separated project ids from `list_projects`).
+  Give it to a client that should not see every research project. Listings leave the other projects out, and naming
+  one answers exactly like a missing project. An empty list means no projects. Both are Actions secrets, written to
+  `.env` by the `deploy.yml` step "Sync limited research MCP key into .env"; to change the key or the list, update the
+  secret and run that workflow by hand.
 - **Write flag:** `MCP_RESEARCH_WRITE_ENABLED=false` hides the write tools and makes research upload links 404.
   Independent of `MCP_WRITE_ENABLED`. Upload links and statuses are bound to the server that minted them.
 - **No Drive inbox:** the Drive inbox exists for clients that cannot run `curl` (claude.ai mobile/voice) and is

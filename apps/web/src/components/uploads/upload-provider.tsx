@@ -17,6 +17,10 @@ export interface EnqueueArgs {
    * page they started from; otherwise the upload just refreshes in the background.
    */
   openOnDone?: (id: string) => string;
+  /** Called once when the upload ends: done, failed or dismissed. Lets a caller chain uploads one after another. */
+  onSettled?: () => void;
+  /** Refresh the page when the upload fails too: the route may have created and then removed a row (a ghost in the list). */
+  refreshOnError?: boolean;
 }
 
 interface UploadCtx {
@@ -47,47 +51,72 @@ export function UploadProvider({ children }: { children: ReactNode }) {
   routerRef.current = router;
   const xhrs = useRef(new Map<string, XMLHttpRequest>());
   const seq = useRef(0);
-
-  const enqueue = useCallback(({ name, url, body, headers, openOnDone }: EnqueueArgs) => {
-    const id = `up-${Date.now()}-${++seq.current}`;
-    dispatch({ type: 'enqueue', id, name });
-    const originPath = window.location.pathname;
-    const xhr = new XMLHttpRequest();
-    xhrs.current.set(id, xhr);
-    xhr.open('POST', url);
-    for (const [k, v] of Object.entries(headers ?? {})) xhr.setRequestHeader(k, v);
-    xhr.upload.onprogress = (e) => {
-      if (e.lengthComputable && e.total > 0) dispatch({ type: 'progress', id, progress: e.loaded / e.total });
-    };
-    xhr.onload = () => {
-      xhrs.current.delete(id);
-      if (xhr.status >= 200 && xhr.status < 300) {
-        let newId: unknown;
-        let warning: unknown;
-        try {
-          const body = JSON.parse(xhr.responseText);
-          newId = body?.id;
-          warning = body?.warning;
-        } catch {}
-        dispatch({ type: 'done', id, warning: typeof warning === 'string' && warning ? warning : undefined });
-        if (openOnDone && typeof newId === 'string' && window.location.pathname === originPath)
-          routerRef.current.push(openOnDone(newId));
-        else routerRef.current.refresh();
-      } else dispatch({ type: 'error', id, error: errorOf(xhr) });
-    };
-    xhr.onerror = () => {
-      xhrs.current.delete(id);
-      dispatch({ type: 'error', id, error: errorOf(xhr) });
-    };
-    xhr.send(body);
-    return id;
+  const settlers = useRef(new Map<string, () => void>());
+  const settle = useCallback((id: string) => {
+    const fn = settlers.current.get(id);
+    settlers.current.delete(id);
+    fn?.();
   }, []);
 
-  const dismiss = useCallback((id: string) => {
-    xhrs.current.get(id)?.abort();
-    xhrs.current.delete(id);
-    dispatch({ type: 'dismiss', id });
-  }, []);
+  const enqueue = useCallback(
+    ({ name, url, body, headers, openOnDone, onSettled, refreshOnError }: EnqueueArgs) => {
+      const id = `up-${Date.now()}-${++seq.current}`;
+      dispatch({ type: 'enqueue', id, name });
+      const originPath = window.location.pathname;
+      const xhr = new XMLHttpRequest();
+      xhrs.current.set(id, xhr);
+      settlers.current.set(id, () => onSettled?.());
+      xhr.open('POST', url);
+      for (const [k, v] of Object.entries(headers ?? {})) xhr.setRequestHeader(k, v);
+      xhr.upload.onprogress = (e) => {
+        if (e.lengthComputable && e.total > 0)
+          dispatch({ type: 'progress', id, progress: e.loaded / e.total });
+      };
+      xhr.onload = () => {
+        xhrs.current.delete(id);
+        settle(id);
+        if (xhr.status >= 200 && xhr.status < 300) {
+          let newId: unknown;
+          let warning: unknown;
+          try {
+            const body = JSON.parse(xhr.responseText);
+            newId = body?.id;
+            warning = body?.warning;
+          } catch {}
+          dispatch({
+            type: 'done',
+            id,
+            warning: typeof warning === 'string' && warning ? warning : undefined,
+          });
+          if (openOnDone && typeof newId === 'string' && window.location.pathname === originPath)
+            routerRef.current.push(openOnDone(newId));
+          else routerRef.current.refresh();
+        } else {
+          dispatch({ type: 'error', id, error: errorOf(xhr) });
+          if (refreshOnError) routerRef.current.refresh();
+        }
+      };
+      xhr.onerror = () => {
+        xhrs.current.delete(id);
+        settle(id);
+        dispatch({ type: 'error', id, error: errorOf(xhr) });
+        if (refreshOnError) routerRef.current.refresh();
+      };
+      xhr.send(body);
+      return id;
+    },
+    [settle],
+  );
+
+  const dismiss = useCallback(
+    (id: string) => {
+      xhrs.current.get(id)?.abort();
+      xhrs.current.delete(id);
+      dispatch({ type: 'dismiss', id });
+      settle(id);
+    },
+    [settle],
+  );
 
   const value = useMemo(() => ({ uploads, enqueue, dismiss }), [uploads, enqueue, dismiss]);
   return <UploadContext.Provider value={value}>{children}</UploadContext.Provider>;

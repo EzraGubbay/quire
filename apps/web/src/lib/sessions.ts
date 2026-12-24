@@ -2,6 +2,7 @@ import type { LearnedThrough, SessionKind } from '@quire/shared';
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import { checkAttach } from '@/core/sessions/attach';
 import { parseSessionName } from '@/core/sessions/naming';
+import { isSessionNumberConflict } from '@/core/sessions/unique';
 import { db } from '@/db/client';
 import { type Document, documents, type Session, sessions } from '@/db/schema';
 import { getProjectById, projectMeta } from '@/lib/projects';
@@ -99,17 +100,29 @@ export async function nextNumber(projectId: string, kind: SessionKind): Promise<
   return (row?.max ?? 0) + 1;
 }
 
+/** Inserts tried before an auto-numbered create gives up on finding a free number. */
+const NUMBER_ATTEMPTS = 3;
+
 export async function createSession(
   projectId: string,
   input: { kind: SessionKind; number?: number; title: string; date?: string | null },
 ): Promise<Session> {
-  const number = input.number ?? (await nextNumber(projectId, input.kind));
-  const [row] = await db
-    .insert(sessions)
-    .values({ projectId, kind: input.kind, number, title: input.title, date: input.date ?? null })
-    .returning();
-  if (!row) throw new Error('insert returned no row');
-  return row;
+  for (let attempt = 1; ; attempt++) {
+    const number = input.number ?? (await nextNumber(projectId, input.kind));
+    try {
+      const [row] = await db
+        .insert(sessions)
+        .values({ projectId, kind: input.kind, number, title: input.title, date: input.date ?? null })
+        .returning();
+      if (!row) throw new Error('insert returned no row');
+      return row;
+    } catch (err) {
+      if (!isSessionNumberConflict(err)) throw err;
+      // A number the caller asked for is never swapped for another one.
+      if (input.number !== undefined || attempt === NUMBER_ATTEMPTS)
+        throw new SessionNumberTakenError(input.kind, number);
+    }
+  }
 }
 
 export async function updateSession(
@@ -117,10 +130,21 @@ export async function updateSession(
   id: string,
   patch: Partial<Pick<Session, 'number' | 'title' | 'date'>>,
 ): Promise<void> {
-  await db
-    .update(sessions)
-    .set({ ...patch, updatedAt: new Date() })
-    .where(and(eq(sessions.projectId, projectId), eq(sessions.id, id)));
+  const row = and(eq(sessions.projectId, projectId), eq(sessions.id, id));
+  try {
+    await db
+      .update(sessions)
+      .set({ ...patch, updatedAt: new Date() })
+      .where(row);
+  } catch (err) {
+    if (!isSessionNumberConflict(err)) throw err;
+    const [current] = await db
+      .select({ kind: sessions.kind, number: sessions.number })
+      .from(sessions)
+      .where(row);
+    if (!current) throw err;
+    throw new SessionNumberTakenError(current.kind, patch.number ?? current.number);
+  }
 }
 
 /** Deletes the session; its documents stay in the course (session_id becomes null). */
@@ -143,6 +167,17 @@ export const SESSION_LABEL: Record<SessionKind, { one: string; many: string }> =
   lecture: { one: 'Lecture', many: 'Lectures' },
   recitation: { one: 'Recitation', many: 'Recitations' },
 };
+
+/** The course already has a session of this kind with this number. The message is shown to the user. */
+export class SessionNumberTakenError extends Error {
+  constructor(
+    readonly kind: SessionKind,
+    readonly number: number,
+  ) {
+    super(`${SESSION_LABEL[kind].one} ${number} already exists.`);
+    this.name = 'SessionNumberTakenError';
+  }
+}
 
 /** "Lecture 2 — SIMD" style display title. */
 export const sessionTitle = (s: Pick<Session, 'kind' | 'number' | 'title'>): string =>

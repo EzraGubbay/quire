@@ -24,7 +24,7 @@
 - Manual backup: `docker compose exec backup backup.sh`
 - Restore: `docker compose exec backup restore.sh`
 - Pre-deploy dumps: when a deploy changes `apps/web/drizzle/`, the deploy workflow first writes `/backups/predeploy/quire-predeploy-*.dump` (newest 5, local only). Restore one with `docker compose exec backup restore.sh /backups/predeploy/<file>`; this discards writes made after the dump. A plain `restore.sh` only replaces objects that are in the dump, so tables a bad migration created afterwards stay (it prints a warning naming them); for that case follow [Restore after a bad migration](#restore-after-a-bad-migration).
-- Roll back: set `QUIRE_IMAGE=ghcr.io/ezragubbay/quire:<previous sha>` in `.env` and `docker compose up -d app`
+- Roll back: set `QUIRE_IMAGE=ghcr.io/ezragubbay/quire:<previous sha>` in `.env` and `docker compose up -d app`. The Pi keeps the newest five versions (`infra/pi/prune-images.sh`), or only the running one when less than 3 GiB is free before a deploy; older ones are pulled from GHCR again.
 
 ## Restore after a bad migration
 
@@ -43,3 +43,17 @@ dump's rows; the leftover objects are what break the next boot. Use a fresh rest
 5. Fix forward on main with a **new** migration file before the next deploy; never edit the migration that already ran.
 
 Writes made after the dump are lost. The files volume is not touched. Avoid 03:15 UTC (the nightly backup).
+
+## Change feed kill switch
+
+Migration `0023_change_log` adds commit-time triggers on `projects`, `sessions`, `documents` and `notes` that record
+changes for the mobile change feed (`GET /api/mobile/v1/changes`). Rolling back the image does not remove them. If the
+feed misbehaves in production:
+
+1. Stop capturing: in `docker compose exec db psql -U <user> -d <db>`, run
+   `ALTER TABLE <t> DISABLE TRIGGER change_log_<t>;` for each of `projects`, `sessions`, `documents` and `notes`.
+   Writes then stop serializing on the feed's advisory lock.
+2. To turn it back on, run `ALTER TABLE <t> ENABLE TRIGGER change_log_<t>;` for the same four tables, then
+   `TRUNCATE change_log;` (without `RESTART IDENTITY`). Changes made while the triggers were off were never recorded;
+   emptying the table makes every client's cursor either ahead of the head or below the oldest row, so each client
+   gets `reset` and does a full refresh instead of silently missing that gap.

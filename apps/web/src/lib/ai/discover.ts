@@ -4,6 +4,7 @@ import { eq } from 'drizzle-orm';
 import { XMLParser } from 'fast-xml-parser';
 import { db } from '@/db/client';
 import { documents, sources } from '@/db/schema';
+import { actionErrorText } from '@/lib/user-error';
 import { assertBudget, estimateTokens, recordUsage } from './ledger';
 import { aiMock } from './mock';
 import { chat } from './provider';
@@ -230,8 +231,14 @@ export async function discover(
       searchArxiv(q, fetchImpl),
       searchSemanticScholar(q, fetchImpl),
     ]);
-    if (ax.status === 'rejected') notes.push(`arXiv: ${(ax.reason as Error).message}`);
-    if (s2.status === 'rejected') notes.push(`Semantic Scholar: ${(s2.reason as Error).message}`);
+    if (ax.status === 'rejected') {
+      console.error('[discover] arXiv search failed:', ax.reason);
+      notes.push('arXiv: search unavailable');
+    }
+    if (s2.status === 'rejected') {
+      console.error('[discover] Semantic Scholar search failed:', s2.reason);
+      notes.push('Semantic Scholar: search unavailable');
+    }
     merged = mergeCandidates([
       ax.status === 'fulfilled' ? ax.value : [],
       s2.status === 'fulfilled' ? s2.value : [],
@@ -290,7 +297,8 @@ async function rank(
         })),
         ok: true,
       };
-    notes.push(`ranking skipped: ${(err as Error).message}`);
+    // A budget/limit message is written for the user; anything else is logged and replaced.
+    notes.push(`ranking skipped: ${actionErrorText(err, 'discover', 'ranking unavailable')}`);
     return fallback();
   }
 }

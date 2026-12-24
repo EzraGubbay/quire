@@ -130,6 +130,28 @@ describe('ingest deck', () => {
     await ingest({ ...base, onDuplicate: 'create', file }, d);
     expect(d.defer).toHaveBeenCalledTimes(1);
   });
+  it('passes a spooled deck through as the spool, without bytes', async () => {
+    const spool = { path: '/spool/a', size: 2, hash: 'h' };
+    const d = deps();
+    await ingest({ ...base, onDuplicate: 'create', file: { kind: 'deck', fileName: 'x.pptx', spool } }, d);
+    expect(d.createDeck).toHaveBeenCalledWith('p1', {
+      fileName: 'x.pptx',
+      spool,
+      folderId: 'f1',
+      sessionId: null,
+    });
+  });
+  it('dedupes a spooled deck by the spool hash', async () => {
+    const spool = { path: '/spool/a', size: 2, hash: 'h' };
+    const d = deps({ findDuplicate: vi.fn(async () => doc({ id: 'old' })) });
+    const r = await ingest(
+      { ...base, onDuplicate: 'return', file: { kind: 'deck', fileName: 'x.pptx', spool } },
+      d,
+    );
+    expect(d.findDuplicate).toHaveBeenCalledWith('p1', 'h');
+    expect(r).toMatchObject({ status: 'duplicate' });
+    expect(d.createDeck).not.toHaveBeenCalled();
+  });
 });
 
 describe('ingest markdown and notes', () => {

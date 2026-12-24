@@ -37,9 +37,12 @@ vi.mock('@/lib/mcp/safe-fetch', async (orig) => ({
   fetchPublicPdf,
 }));
 
-const { addPaper } = await import('./papers');
+const { addPaper: addPaperIn } = await import('./papers');
+const { RESEARCH_SCOPE } = await import('@/lib/mcp/scope');
+const addPaper = (args: Parameters<typeof addPaperIn>[0]) => addPaperIn(args, RESEARCH_SCOPE);
 const { FetchRefused } = await import('@/lib/mcp/safe-fetch');
 const { UploadError } = await import('@/lib/mcp/upload');
+const { RefLookupError } = await import('@/lib/ref-lookup-error');
 
 const pdf = new TextEncoder().encode('%PDF-1.7\n1 0 obj\n<<>>\nendobj\n%%EOF');
 const arxivMeta = {
@@ -126,10 +129,18 @@ describe('add_paper', () => {
     expect(resolveReference).not.toHaveBeenCalled();
   });
   it('wraps a failed lookup as an UploadError', async () => {
-    resolveReference.mockRejectedValue(new Error('arXiv API responded 503'));
+    resolveReference.mockRejectedValue(new RefLookupError('arXiv API responded 503'));
     const err = await addPaper({ project: 'kairos', reference: '1706.03762' }).catch((e) => e);
     expect(err).toBeInstanceOf(UploadError);
-    expect(err.message).toContain('Could not look that paper up');
+    expect(err.message).toBe('Could not look that paper up: arXiv API responded 503');
+  });
+  it('hides what a network failure says about the server', async () => {
+    const boom = new Error('connect ECONNREFUSED 10.0.0.5:443');
+    resolveReference.mockRejectedValue(boom);
+    const err = await addPaper({ project: 'kairos', reference: '1706.03762' }).catch((e) => e);
+    expect(err.message).toMatch(/^Could not look that paper up right now/);
+    expect(err.message).not.toContain('10.0.0.5');
+    expect(err.cause).toBe(boom);
   });
   it('a non-FetchRefused fetch error propagates (no stub)', async () => {
     fetchPublicPdf.mockRejectedValue(new Error('boom'));

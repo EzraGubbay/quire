@@ -4,9 +4,13 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { after } from 'next/server';
 import { z } from 'zod';
+import { type IngestResult, ingest } from '@/core/intake/ingest';
+import { MARKDOWN_EXT, MAX_MARKDOWN_UPLOAD_BYTES } from '@/core/intake/limits';
+import { MAX_TITLE } from '@/core/intake/title';
+import { type RenameNoteResult, renameNote } from '@/core/notes/rename';
+import { db } from '@/db/client';
 import type { Note } from '@/db/schema';
 import { indexOwner, removeOwner } from '@/lib/ai/index';
-import { BudgetError } from '@/lib/ai/ledger';
 import {
   estimateSynthesis,
   runSynthesis,
@@ -16,6 +20,10 @@ import {
   synthesizedFrom,
 } from '@/lib/ai/synthesis';
 import { createFolder, createMarkdownDocument, getDocument } from '@/lib/documents';
+import { intakeDeps } from '@/lib/intake';
+import { requestEffects } from '@/lib/intake-effects';
+import { markdownFromFile } from '@/lib/mcp/upload';
+import { decodeMarkdown } from '@/lib/mobile/uploads';
 import {
   createNote,
   deleteNote,
@@ -28,6 +36,7 @@ import {
 } from '@/lib/notes';
 import { getProjectBySlug, projectBase } from '@/lib/projects';
 import { requireSession } from '@/lib/require-session';
+import { actionErrorText } from '@/lib/user-error';
 
 async function projectOr404(slug: string) {
   const project = await getProjectBySlug(slug);
@@ -69,6 +78,50 @@ export async function createNoteAction(_prev: ActionState, formData: FormData): 
   redirect(`${projectBase(project)}/notes/${note.slug}?edit=1`);
 }
 
+/**
+ * Creates a note from an uploaded Markdown file: the leading `# heading` (else the file name) is the title. The same
+ * title with the same text answers with the existing note; with other text it is refused, so nothing is overwritten.
+ */
+export async function uploadNoteAction(
+  formData: FormData,
+): Promise<ActionState & { noteSlug?: string; duplicate?: boolean }> {
+  await requireSession();
+  const folderId = optionalUuid.safeParse(formData.get('folderId') ?? '');
+  const file = formData.get('file');
+  if (!(file instanceof File)) return { error: 'Choose a Markdown file.' };
+  if (!MARKDOWN_EXT.test(file.name)) return { error: 'Only Markdown files (.md or .markdown) are accepted.' };
+  if (file.size > MAX_MARKDOWN_UPLOAD_BYTES) return { error: 'That file is larger than 2 MB.' };
+  const text = decodeMarkdown(new Uint8Array(await file.arrayBuffer()));
+  if (text === null) return { error: 'That file is not UTF-8 text.' };
+  if (!text.trim()) return { error: 'That file is empty.' };
+  const project = await projectOr404(String(formData.get('slug') ?? ''));
+  let result: IngestResult;
+  try {
+    result = await ingest(
+      {
+        projectId: project.id,
+        folderId: folderId.success ? folderId.data : null,
+        onDuplicate: 'return',
+        file: { kind: 'note', ...markdownFromFile(text, undefined, file.name) },
+      },
+      intakeDeps(requestEffects(project)),
+    );
+    if (result.section !== 'notes') throw new Error('unexpected ingest result');
+  } catch (err) {
+    return { error: actionErrorText(err, 'note-upload', 'Could not save that note. Try again.') };
+  }
+  if (result.status === 'title_taken') {
+    return {
+      error: `A note named “${result.note.title}” already exists with different text. Change the file’s title and try again.`,
+    };
+  }
+  return {
+    ok: true,
+    noteSlug: result.note.slug,
+    ...(result.status === 'duplicate' ? { duplicate: true } : {}),
+  };
+}
+
 const folderSchema = z.object({
   slug: z.string().min(1),
   name: z.string().trim().min(1).max(80),
@@ -97,7 +150,8 @@ export async function moveNoteAction(slug: string, noteId: string, folderId: str
 }
 
 const patchSchema = z.object({
-  title: z.string().trim().min(1).max(200).optional(),
+  // Judged by `renameNote` after the text is saved: refusing a title here would lose the text with it.
+  title: z.string().optional(),
   body: z.string().max(2_000_000).optional(),
   tags: z.array(z.string().trim().min(1).max(40)).optional(),
 });
@@ -111,21 +165,39 @@ export async function noteVersionAction(slug: string, id: string): Promise<strin
   return note ? note.updatedAt.toISOString() : null;
 }
 
+function titleErrorText(r: RenameNoteResult | undefined): string | undefined {
+  if (r?.status === 'title-taken') {
+    return `Text saved. Title not saved: a ${r.by.kind} named “${r.by.title}” already exists.`;
+  }
+  if (r?.status === 'invalid-title') {
+    return `Text saved. Title not saved: it is empty, longer than ${MAX_TITLE} characters or has a character that cannot be used.`;
+  }
+  return undefined;
+}
+
+/**
+ * Saves the editor's text, tags and title. The text is saved first and on its own, so a title that cannot be used
+ * never costs the user what they wrote: the old title stays and `titleError` says why.
+ */
 export async function updateNoteAction(
   slug: string,
   id: string,
   patch: z.input<typeof patchSchema>,
-): Promise<ActionState & { noteSlug?: string }> {
+): Promise<ActionState & { noteSlug?: string; titleError?: string }> {
   await requireSession();
   const parsed = patchSchema.safeParse(patch);
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? 'Invalid input' };
   const project = await projectOr404(slug);
-  const row = await updateNote(project.id, id, parsed.data);
-  if (!row) return { error: 'Note not found' };
+  const { title, ...rest } = parsed.data;
+  const saved = await updateNote(project.id, id, rest);
+  if (!saved) return { error: 'Note not found' };
+  const renamed = title === undefined ? undefined : await renameNote(db, project.id, id, title);
+  const row = renamed && 'note' in renamed ? renamed.note : saved;
+  const titleError = titleErrorText(renamed);
   after(() => indexOwner(project.id, 'note', id).catch(() => {}));
   revalidatePath(`${projectBase(project)}/notes`);
   revalidatePath(`${projectBase(project)}/notes/${row.slug}`);
-  return { ok: true, noteSlug: row.slug };
+  return { ok: true, noteSlug: row.slug, ...(titleError ? { titleError } : {}) };
 }
 
 export async function deleteNoteAction(slug: string, id: string): Promise<void> {
@@ -201,7 +273,7 @@ export async function synthesizeAction(
   try {
     target = await startSynthesis(project.id, rawNoteId, clean);
   } catch (err) {
-    return { error: err instanceof BudgetError ? err.message : (err as Error).message };
+    return { error: actionErrorText(err, 'synthesis', 'Could not start the synthesis. Try again.') };
   }
   after(() => runSynthesis(project.id, target.id));
   revalidatePath(`${projectBase(project)}/notes`);
@@ -219,7 +291,7 @@ export async function retrySynthesisAction(slug: string, noteId: string): Promis
     const { assertBudget } = await import('@/lib/ai/ledger');
     await assertBudget(est.costUsd);
   } catch (err) {
-    return { error: (err as Error).message };
+    return { error: actionErrorText(err, 'synthesis-retry', 'Could not retry the synthesis. Try again.') };
   }
   await updateNote(project.id, noteId, { status: 'generating', error: null });
   after(() => runSynthesis(project.id, noteId));

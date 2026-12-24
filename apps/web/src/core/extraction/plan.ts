@@ -92,6 +92,31 @@ export function parseSkip(
   return m?.[1] ? { reason: m[1] as SkipReason, detail: m[2] ?? '' } : undefined;
 }
 
+/** Run-time pptx-v1 skips after which the job reads the PDF rendering with pdf-v2 instead. */
+export const PPTX_FALLBACK_REASONS: readonly SkipReason[] = [
+  'slide_count_mismatch',
+  'pptx_unreadable',
+  'original_missing',
+];
+
+/**
+ * The pptx-v1 skip behind a pdf-v2 fallback, or undefined. The record is the document's newest extract job: dead,
+ * for the plan's exact pptx-v1 version (its dedupe key), with a fallback reason. A reader version bump changes the
+ * key, so the deck is tried with pptx-v1 again.
+ */
+export function pptxFallback(
+  docId: string,
+  plan: ExtractionPlan,
+  job: { dedupeKey: string | null; status: string; lastError: string | null } | undefined,
+): SkipReason | undefined {
+  if (!('extractor' in plan) || plan.extractor !== PPTX_EXTRACTOR) return undefined;
+  if (job?.status !== 'dead' || job.dedupeKey !== extractDedupeKey(docId, plan.extractor, plan.version)) {
+    return undefined;
+  }
+  const reason = parseSkip(job.lastError)?.reason;
+  return reason && PPTX_FALLBACK_REASONS.includes(reason) ? reason : undefined;
+}
+
 const REPLACEMENT = String.fromCharCode(0xfffd);
 /** Replace lone surrogates with U+FFFD: Postgres jsonb rejects them. */
 export const wellFormed = (s: string): string =>

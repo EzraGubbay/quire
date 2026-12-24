@@ -25,10 +25,11 @@ import { projectBase, projectMeta } from '@/lib/projects';
 import { isLearned, listSessions } from '@/lib/sessions';
 import { getSubmission } from '@/lib/test-submissions';
 import { getTest } from '@/lib/tests';
+import { UserFacingError } from '@/lib/user-error';
 import { resolveCourse } from './courses';
 
 /** A failure whose message is written for the model. Anything else is an internal error: log it, show a generic text. */
-export class QuickTestToolError extends Error {}
+export class QuickTestToolError extends UserFacingError {}
 
 /** One question as the chat client sends it. `choices` is accepted and ignored (the server sets them). */
 export interface QuestionIn {

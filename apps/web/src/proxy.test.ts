@@ -195,11 +195,13 @@ describe('config.matcher', () => {
     '/api/upload-links/abc',
     '/api/projects/algo/documents/upload',
     '/api/projects/algo/sessions/s1/deck',
+    '/api/projects/algo/sessions/from-deck',
   ])('skips the proxy for upload path %s', (p) => expect(re.test(p)).toBe(false));
   it.each([
     '/api/projects/algo/documents',
     '/api/projects/algo/documents/upload/x',
     '/api/projects/algo/sessions/s1/deck/x',
+    '/api/projects/algo/sessions/from-deck/x',
     '/api/projects/algo/sessions/s1',
     '/api/projects/algo/lemida/import',
     '/api/upload-linksX/abc',

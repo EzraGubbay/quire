@@ -1,0 +1,63 @@
+{
+  "request": {
+    "method": "tools/call",
+    "name": "list_folders",
+    "arguments": {
+      "course": "<slug:course>"
+    }
+  },
+  "response": {
+    "content": [
+      {
+        "type": "text",
+        "json": {
+          "course": {
+            "slug": "<slug:course>",
+            "name": "Golden Course <run>"
+          },
+          "documents": {
+            "topLevelItems": 6,
+            "folders": [
+              {
+                "folderId": "<id:course-material>",
+                "name": "Course material",
+                "path": "Course material",
+                "items": 1,
+                "folders": []
+              },
+              {
+                "folderId": "<id:practice-folder>",
+                "name": "Practice Exams",
+                "path": "Practice Exams",
+                "builtin": "practice_exams",
+                "items": 1,
+                "folders": []
+              }
+            ]
+          },
+          "notes": {
+            "topLevelItems": 0,
+            "folders": [
+              {
+                "folderId": "<id:raw-folder>",
+                "name": "Raw",
+                "path": "Raw",
+                "builtin": "raw",
+                "items": 1,
+                "folders": []
+              },
+              {
+                "folderId": "<id:synthesized-folder>",
+                "name": "Synthesized",
+                "path": "Synthesized",
+                "builtin": "synthesized",
+                "items": 0,
+                "folders": []
+              }
+            ]
+          }
+        }
+      }
+    ]
+  }
+}

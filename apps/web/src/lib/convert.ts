@@ -22,7 +22,14 @@ async function post(path: string, form: FormData, timeoutMs: number): Promise<Ui
   const url = endpoint(path);
   let res: Response;
   try {
-    res = await fetch(url, { method: 'POST', body: form, signal: AbortSignal.timeout(timeoutMs) });
+    // redirect: 'error' because undici tees the request body to be able to replay it across a redirect, which
+    // buffers a whole file-backed Blob in memory; Gotenberg never redirects, so a redirect is a misconfiguration.
+    res = await fetch(url, {
+      method: 'POST',
+      body: form,
+      redirect: 'error',
+      signal: AbortSignal.timeout(timeoutMs),
+    });
   } catch (err) {
     throw new ConvertUnavailable(`Conversion service unreachable: ${(err as Error).message}`);
   }
@@ -33,14 +40,14 @@ async function post(path: string, form: FormData, timeoutMs: number): Promise<Ui
   return new Uint8Array(await res.arrayBuffer());
 }
 
-/** Office document (pptx, docx, …) → PDF via LibreOffice. */
+/** Office document (pptx, docx, …) → PDF via LibreOffice. A file-backed Blob (`openAsBlob`) is streamed from disk rather than first copied into a Buffer, which keeps memory well below the deck size. */
 export async function officeToPdf(
-  data: Uint8Array,
+  data: Uint8Array | Blob,
   fileName: string,
   timeoutMs = 180_000,
 ): Promise<Uint8Array> {
   const form = new FormData();
-  form.append('files', new Blob([data as BlobPart]), fileName);
+  form.append('files', data instanceof Blob ? data : new Blob([data as BlobPart]), fileName);
   return post('/forms/libreoffice/convert', form, timeoutMs);
 }
 

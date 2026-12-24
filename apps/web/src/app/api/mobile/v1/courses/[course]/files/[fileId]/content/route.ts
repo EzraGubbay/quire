@@ -5,6 +5,7 @@ import { type FileFormat, resolveFile } from '@/lib/mcp/courses';
 import { COURSE_SCOPE } from '@/lib/mcp/scope';
 import { requireDevice } from '@/lib/mobile/device-auth';
 import { fail } from '@/lib/mobile/respond';
+import { UserFacingError } from '@/lib/user-error';
 
 export const dynamic = 'force-dynamic';
 
@@ -25,7 +26,10 @@ export async function GET(req: Request, ctx: { params: Promise<{ course: string;
   try {
     file = await resolveFile(course, fileId, (fmt ?? 'pdf') as FileFormat, COURSE_SCOPE);
   } catch (e) {
-    return fail('not_found', e instanceof Error ? e.message : 'File not found');
+    // Only deliberate (user-facing) messages reach the client; anything else (e.g. a DB error) is logged, not leaked.
+    if (e instanceof UserFacingError) return fail('not_found', e.message);
+    console.error('[mobile] file content resolve failed:', e);
+    return fail('internal', 'Internal server error');
   }
 
   if (file.kind === 'markdown') {

@@ -13,6 +13,7 @@ import { type Session, type Test, testQuestions, tests } from '@/db/schema';
 import { getProjectById, projectMeta } from '@/lib/projects';
 import { learnedSessions } from '@/lib/sessions';
 import { practiceExamCount } from '@/lib/tests';
+import { UserFacingError } from '@/lib/user-error';
 import { assertBudget, estimateTokens, recordUsage } from './ledger';
 import { CLASSIFY_FORMAT_HINT, QUICK_SYSTEM, TYPE_HINT } from './prompts/tests';
 import { chat, ProviderError } from './provider';
@@ -63,11 +64,11 @@ async function assertLearned(
   projectId: string,
   sessionIds: string[],
 ): Promise<{ picked: Session[]; learned: Session[] }> {
-  if (sessionIds.length === 0) throw new Error('Pick at least one learned lecture or recitation.');
+  if (sessionIds.length === 0) throw new UserFacingError('Pick at least one learned lecture or recitation.');
   const learned = await learnedSessions(projectId);
   const picked = learned.filter((s) => sessionIds.includes(s.id));
   if (picked.length !== new Set(sessionIds).size)
-    throw new Error('Only learned sessions can go into a quick test.');
+    throw new UserFacingError('Only learned sessions can go into a quick test.');
   return { picked, learned };
 }
 

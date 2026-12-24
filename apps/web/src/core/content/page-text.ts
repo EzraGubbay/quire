@@ -9,6 +9,7 @@ import { PPTX_READER_VERSION } from '@/core/extraction/pptx';
 import type { ExtractionMcpMode } from '@/core/extraction/settings';
 import type { ExtractedPage, Extraction, Extractor } from '@/core/extraction/store';
 import type { Document } from '@/db/schema';
+import { UserFacingError } from '@/lib/user-error';
 
 /** A page with less extractable text than this is treated as a figure / scan. */
 export const SPARSE_CHARS = 40;
@@ -34,14 +35,22 @@ export function parsePageSpec(spec: string | undefined, pageCount: number): numb
     const part = raw.trim();
     if (!part) continue;
     const m = /^(\d+)\s*(?:-\s*(\d*))?$/.exec(part);
-    if (!m) throw new Error(`Bad page range "${part}". Use e.g. "3", "2-5", "1-3,7" or "10-".`);
+    if (!m) throw new UserFacingError(`Bad page range "${part}". Use e.g. "3", "2-5", "1-3,7" or "10-".`);
     const a = Number(m[1]);
     const b = m[2] === undefined ? a : m[2] === '' ? pageCount : Number(m[2]);
-    if (a < 1 || b < a) throw new Error(`Bad page range "${part}".`);
+    if (a < 1 || b < a) throw new UserFacingError(`Bad page range "${part}".`);
     for (let i = a; i <= Math.min(b, pageCount); i++) out.add(i);
   }
-  if (out.size === 0) throw new Error(`No pages in "${spec}": this file has ${pageCount} page(s).`);
+  if (out.size === 0) throw new UserFacingError(`No pages in "${spec}": this file has ${pageCount} page(s).`);
   return [...out].sort((x, y) => x - y);
+}
+
+/**
+ * Whether a selection that parsePageSpec accepted names a page after the last one ("1-6" on 5 pages). Those
+ * pages are clamped away, so the result has to say so.
+ */
+export function pastEnd(spec: string | undefined, pageCount: number): boolean {
+  return (spec?.match(/\d+/g) ?? []).some((n) => Number(n) > pageCount);
 }
 
 /** [1,2,3,7,9,10] → "1-3,7,9-10" (round-trips through parsePageSpec). */
@@ -137,7 +146,7 @@ async function loadLegacyPageContent(
   const tooLarge = (doc.fileSize ?? 0) > MAX_ON_THE_FLY_BYTES;
   if (!doc.filePath || tooLarge) {
     if (doc.filePath && rows.length === 0) {
-      throw new Error('No stored text for this large PDF. Use get_page_images to read its pages.');
+      throw new UserFacingError('No stored text for this large PDF. Use get_page_images to read its pages.');
     }
     const pageCount = doc.pageCount ?? texts.size;
     return {

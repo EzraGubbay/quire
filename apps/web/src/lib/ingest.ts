@@ -1,6 +1,7 @@
 // Turning a pasted reference (arXiv id/URL, DOI, direct PDF URL) into metadata and PDF bytes.
 import { XMLParser } from 'fast-xml-parser';
 import { dispositionFileName } from '@/core/http/disposition';
+import { RefLookupError } from '@/lib/ref-lookup-error';
 
 export type Reference =
   | { kind: 'arxiv'; id: string }
@@ -51,7 +52,7 @@ export async function fetchArxivMeta(id: string, fetchImpl: typeof fetch = fetch
     headers: { 'user-agent': UA },
     signal: AbortSignal.timeout(20000),
   });
-  if (!res.ok) throw new Error(`arXiv API responded ${res.status}`);
+  if (!res.ok) throw new RefLookupError(`arXiv API responded ${res.status}`);
   const xml = await res.text();
   const parsed = new XMLParser({ ignoreAttributes: false }).parse(xml) as {
     feed?: { entry?: ArxivEntry | ArxivEntry[] };
@@ -59,7 +60,7 @@ export async function fetchArxivMeta(id: string, fetchImpl: typeof fetch = fetch
   const entryRaw = parsed.feed?.entry;
   const entry = Array.isArray(entryRaw) ? entryRaw[0] : entryRaw;
   if (!entry || !entry.id || entry.id.includes('/api/errors')) {
-    throw new Error(`arXiv has no record for ${id}`);
+    throw new RefLookupError(`arXiv has no record for ${id}`);
   }
   const authorsRaw = entry.author;
   const authors = (Array.isArray(authorsRaw) ? authorsRaw : authorsRaw ? [authorsRaw] : []).map((a) =>
@@ -98,8 +99,8 @@ export async function fetchDoiMeta(doi: string, fetchImpl: typeof fetch = fetch)
     headers: { 'user-agent': UA, accept: 'application/json' },
     signal: AbortSignal.timeout(20000),
   });
-  if (res.status === 404) throw new Error(`Crossref has no record for ${doi}`);
-  if (!res.ok) throw new Error(`Crossref responded ${res.status}`);
+  if (res.status === 404) throw new RefLookupError(`Crossref has no record for ${doi}`);
+  if (!res.ok) throw new RefLookupError(`Crossref responded ${res.status}`);
   const { message: m } = (await res.json()) as { message: CrossrefWork };
   const year = m.issued?.['date-parts']?.[0]?.[0] ?? m.created?.['date-parts']?.[0]?.[0] ?? null;
   const authors = (m.author ?? [])
@@ -195,11 +196,11 @@ export async function downloadPdf(
     redirect: 'follow',
     signal: AbortSignal.timeout(60000),
   });
-  if (!res.ok) throw new Error(`Download failed (${res.status})`);
+  if (!res.ok) throw new RefLookupError(`Download failed (${res.status})`);
   const len = Number(res.headers.get('content-length') ?? 0);
-  if (len > MAX_PDF) throw new Error('PDF is larger than 80 MB');
+  if (len > MAX_PDF) throw new RefLookupError('PDF is larger than 80 MB');
   const buf = new Uint8Array(await res.arrayBuffer());
-  if (buf.byteLength > MAX_PDF) throw new Error('PDF is larger than 80 MB');
+  if (buf.byteLength > MAX_PDF) throw new RefLookupError('PDF is larger than 80 MB');
   const head = new TextDecoder().decode(buf.slice(0, 5));
   if (!head.startsWith('%PDF')) {
     const type = res.headers.get('content-type') ?? 'unknown';
@@ -207,11 +208,11 @@ export async function downloadPdf(
       const html = new TextDecoder().decode(buf.slice(0, 2_000_000));
       const pdfUrl = findPdfUrl(html, res.url || url);
       if (pdfUrl && pdfUrl !== url) return downloadPdf(pdfUrl, fetchImpl, 1);
-      throw new Error(
+      throw new RefLookupError(
         'That page does not link to a PDF that Quire can find. Download it yourself and upload it, or paste the direct PDF link.',
       );
     }
-    throw new Error(
+    throw new RefLookupError(
       `That link did not return a PDF (${type}). Paste a direct PDF link, an arXiv id, or a DOI.`,
     );
   }

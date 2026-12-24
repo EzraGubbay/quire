@@ -1,0 +1,29 @@
+{
+  "request": {
+    "method": "tools/call",
+    "name": "rename_note",
+    "arguments": {
+      "project": "<slug:research>",
+      "noteId": "<id:note>",
+      "title": "Reading log"
+    }
+  },
+  "response": {
+    "content": [
+      {
+        "type": "text",
+        "json": {
+          "status": "unchanged",
+          "project": {
+            "slug": "<slug:research>",
+            "name": "Golden Research <run>"
+          },
+          "noteId": "<id:note>",
+          "title": "Reading log",
+          "previousTitle": "Reading log",
+          "openUrl": "https://quire.ezragubbay.com/p/<slug:research>/notes/reading-log"
+        }
+      }
+    ]
+  }
+}

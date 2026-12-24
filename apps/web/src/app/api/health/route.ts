@@ -10,6 +10,8 @@ export async function GET() {
     const gotenberg = await convertHealth();
     return Response.json({ ok: true, db: 'up', gotenberg, version: process.env.QUIRE_VERSION ?? 'dev' });
   } catch (err) {
-    return Response.json({ ok: false, db: 'down', error: (err as Error).message }, { status: 503 });
+    // Public and unauthenticated: a fixed body, the cause (host, user, driver text) goes to the log only.
+    console.error('[health] db check failed:', err);
+    return Response.json({ ok: false, db: 'down' }, { status: 503 });
   }
 }

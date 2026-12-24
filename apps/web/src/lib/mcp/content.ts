@@ -15,6 +15,7 @@ import {
   type PageHeading,
   type PageTextDeps,
   parsePageSpec,
+  pastEnd,
   SPARSE_CHARS,
 } from '@/core/content/page-text';
 import { type ExtractionMcpMode, getExtractionMcpMode } from '@/core/extraction/settings';
@@ -25,6 +26,7 @@ import { getDocument, getDocumentPages } from '@/lib/documents';
 import { filePath, readStoredFile } from '@/lib/files';
 import { openPdfAnalyzer } from '@/lib/pdf';
 import { MCP_IMAGE_CACHE, renderPages } from '@/lib/slides';
+import { UserFacingError } from '@/lib/user-error';
 import { resolveInScope } from './resolve';
 import { COURSE_SCOPE, type McpScope } from './scope';
 
@@ -48,7 +50,7 @@ export const UNKNOWN_PAGE_CAP = 2000;
 
 export type { PageContent };
 // Moved to core/content/page-text.ts, re-exported so existing importers keep working.
-export { formatRanges, MAX_ON_THE_FLY_BYTES, parsePageSpec, SPARSE_CHARS };
+export { formatRanges, MAX_ON_THE_FLY_BYTES, parsePageSpec, pastEnd, SPARSE_CHARS };
 
 export interface TextResult {
   text: string;
@@ -64,10 +66,16 @@ export interface TextResult {
   math: number[];
 }
 
-/** A slide title as one safe header line: whitespace collapsed, no run of dashes that could fake a page break. */
+// biome-ignore lint/suspicious/noControlCharactersInRegex: C0 and C1 controls (NEL, U+0085, included) are not \s.
+const CONTROL_CHARS = /[\u0000-\u001f\u007f-\u009f]/g;
+
+/** A slide title as one safe header line: controls and whitespace collapsed, no run of dashes that could fake a page break. */
 function cleanTitle(raw: string): string {
-  const t = raw.replace(/\s+/g, ' ').replace(/-{3,}/g, '-').trim();
-  return t.length > 120 ? `${t.slice(0, 119)}\u2026` : t;
+  const t = raw.replace(CONTROL_CHARS, ' ').replace(/\s+/g, ' ').replace(/-{3,}/g, '-').trim();
+  if (t.length <= 120) return t;
+  // Don't split a surrogate pair (math letters such as U+1D465 are outside the BMP), as buildTextResult does.
+  const end = /[\uD800-\uDBFF]/.test(t.charAt(118)) ? 118 : 119;
+  return `${t.slice(0, end)}\u2026`;
 }
 
 /**
@@ -97,6 +105,8 @@ export function buildTextResult(input: {
   mathPages?: (pageNo: number) => boolean;
   /** Title and figure marker for a page served from the new extraction; undefined keeps the plain header. */
   pageHeading?: (pageNo: number) => PageHeading | undefined;
+  /** The page selection named pages after the last one. */
+  pastEnd?: boolean;
 }): TextResult {
   const budget = input.budget ?? TEXT_BUDGET;
   const shown: number[] = [];
@@ -132,11 +142,12 @@ export function buildTextResult(input: {
       ? ` · NOT shown (text budget): page${remaining.length === 1 ? '' : 's'} ${formatRanges(remaining)}; call get_file again with pages="${formatRanges(remaining)}"`
       : '';
   const cutNote = cutPage === undefined ? '' : ` · page ${cutPage} cut at ${budget} characters`;
+  const endNote = input.pastEnd ? ` · the file ends at page ${input.pageCount}` : '';
   const lines = [
     `# ${input.title}`,
     `Course: ${input.courseName} · ${input.pageCount} page${input.pageCount === 1 ? '' : 's'} · showing ${
       shown.length === 0 ? 'no pages' : `page${shown.length === 1 ? '' : 's'} ${formatRanges(shown)}`
-    }${leftOut}${cutNote}`,
+    }${leftOut}${cutNote}${endNote}`,
     '',
     ...sections,
   ];
@@ -175,9 +186,9 @@ export interface LoadedDoc {
 
 export async function loadDoc(course: string, fileId: string, scope: McpScope): Promise<LoadedDoc> {
   const project = await resolveInScope(scope, course);
-  if (!project) throw new Error(`No ${scope.noun} found for "${course}"`);
+  if (!project) throw new UserFacingError(`No ${scope.noun} found for "${course}"`);
   const doc = await getDocument(project.id, fileId);
-  if (!doc) throw new Error(`No file "${fileId}" in ${scope.noun} "${project.slug}"`);
+  if (!doc) throw new UserFacingError(`No file "${fileId}" in ${scope.noun} "${project.slug}"`);
   return { doc, courseName: project.name, slug: project.slug };
 }
 

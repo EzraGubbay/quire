@@ -14,11 +14,11 @@ vi.mock('./drive/tools', () => ({ registerDriveTools: vi.fn() }));
 const { registerQuireMcp } = await import('./server');
 
 describe('course server never registers research tools', () => {
-  it('has no list_projects, add_paper or get_note', () => {
+  it('has no list_projects, list_project_files or add_paper', () => {
     const names: string[] = [];
     registerQuireMcp({ tool: (n: string) => names.push(n), resource: vi.fn() } as never);
     expect(names).toContain('list_courses');
-    for (const n of ['list_projects', 'list_project_files', 'add_paper', 'get_note']) {
+    for (const n of ['list_projects', 'list_project_files', 'add_paper']) {
       expect(names).not.toContain(n);
     }
   });

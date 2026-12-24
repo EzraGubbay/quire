@@ -7,11 +7,12 @@ import { revalidatePath } from 'next/cache';
 import { getCourseIndex, listCourseIndexes, putCourseIndex } from '@/core/indexes/store';
 import { db } from '@/db/client';
 import { projectBase, projectMeta } from '@/lib/projects';
+import { UserFacingError } from '@/lib/user-error';
 import { indexLimits } from './course-index-tools';
 import { resolveCourse } from './courses';
 
 /** A failure whose message is written for the model. Anything else is an internal error: log it, show a generic text. */
-export class IndexToolError extends Error {}
+export class IndexToolError extends UserFacingError {}
 
 const kb = (n: number) => `${Math.round(n / 1024)} KB`;
 

@@ -1,17 +1,19 @@
 'use client';
 
 import { Button, Icon } from '@ezragubbay/folio';
-import { Download, FolderPlus, Plus, Waypoints } from 'lucide-react';
+import { Download, FolderPlus, Plus, SquareArrowUp, Waypoints } from 'lucide-react';
 import NextLink from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useActionState, useEffect, useMemo, useState, useTransition } from 'react';
+import { useActionState, useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import { deleteFolderAction } from '@/app/actions/documents';
-import { type ActionState, createNoteAction, moveNoteAction } from '@/app/actions/notes';
+import { type ActionState, createNoteAction, moveNoteAction, uploadNoteAction } from '@/app/actions/notes';
 import { buildTree, type FolderSelection, FolderTree } from '@/components/documents/folder-tree';
 import { useProject } from '@/components/project-context';
 import { Dialog, DialogActions } from '@/components/ui/dialog';
 import { Field, Input } from '@/components/ui/field';
 import { NewFolderDialog } from '@/components/ui/new-folder-dialog';
+import { useToast } from '@/components/ui/toast';
+import { MAX_MARKDOWN_UPLOAD_BYTES } from '@/core/intake/limits';
 import type { Folder, Note } from '@/db/schema';
 import { fuzzyScore } from '@/lib/fuzzy';
 import s from './notes.module.css';
@@ -42,6 +44,9 @@ export function NotesRail({
   const [folderOpen, setFolderOpen] = useState(false);
   const [folderId, setFolderId] = useState<FolderSelection>('all');
   const [, start] = useTransition();
+  const { toast } = useToast();
+  const uploadInput = useRef<HTMLInputElement>(null);
+  const [uploading, startUpload] = useTransition();
   const [state, action, pending] = useActionState<ActionState, FormData>(createNoteAction, {});
   const hasFolders = folders.length > 0;
   const active = notes.find((n) => n.slug === activeSlug);
@@ -82,6 +87,9 @@ export function NotesRail({
     if (folderId === null) return n.folderId === null;
     return descendants(folderId).includes(n.folderId ?? '');
   };
+  /** The folder new notes go into: the selected one, or '' for Unfiled. */
+  const openFolder =
+    typeof folderId === 'string' && folderId !== 'all' && folderId !== 'reading' ? folderId : '';
   const visible = useMemo(() => {
     const scoped = notes.filter(inFolder);
     if (!query.trim()) return scoped;
@@ -125,6 +133,26 @@ export function NotesRail({
     });
   };
 
+  const upload = (file: File) => {
+    const failed = (error: string) => toast({ message: `${file.name}: ${error}`, duration: 10_000 });
+    // Checked here too: a body over the server's own limit fails before the action can answer.
+    if (file.size > MAX_MARKDOWN_UPLOAD_BYTES) return failed('That file is larger than 2 MB.');
+    const form = new FormData();
+    form.set('slug', slug);
+    form.set('folderId', openFolder);
+    form.set('file', file);
+    startUpload(async () => {
+      try {
+        const res = await uploadNoteAction(form);
+        if (!res.noteSlug) return failed(res.error ?? 'Could not save that note. Try again.');
+        if (res.duplicate) toast({ message: `${file.name} is already here. Opened the existing note.` });
+        router.push(`${base}/notes/${res.noteSlug}`);
+      } catch {
+        failed('Could not upload that file. Try again.');
+      }
+    });
+  };
+
   const fixed = [
     { id: 'all' as FolderSelection, label: 'All notes', count: notes.length },
     { id: null as FolderSelection, label: 'Unfiled', count: counts.get(null) ?? 0 },
@@ -154,6 +182,32 @@ export function NotesRail({
               icon={<Icon icon={FolderPlus} />}
               onClick={() => setFolderOpen(true)}
             />
+          )}
+          {!phone && (
+            <>
+              <input
+                ref={uploadInput}
+                type="file"
+                accept=".md,.markdown,text/markdown"
+                aria-label="Markdown file"
+                hidden
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  // Cleared so that choosing the same file again after a failure fires another change.
+                  e.target.value = '';
+                  if (file) upload(file);
+                }}
+              />
+              <Button
+                variant="ghost"
+                size="sm"
+                aria-label="Upload note"
+                title="Upload a Markdown file as a note"
+                icon={<Icon icon={SquareArrowUp} />}
+                disabled={uploading}
+                onClick={() => uploadInput.current?.click()}
+              />
+            </>
           )}
           <Button
             variant="ghost"
@@ -267,13 +321,7 @@ export function NotesRail({
           </Field>
           {hasFolders && (
             <Field label="Folder">
-              <select
-                name="folderId"
-                className={s.chip}
-                defaultValue={
-                  typeof folderId === 'string' && folderId !== 'all' && folderId !== 'reading' ? folderId : ''
-                }
-              >
+              <select name="folderId" className={s.chip} defaultValue={openFolder}>
                 <option value="">Unfiled</option>
                 {folders.map((f) => (
                   <option key={f.id} value={f.id}>
