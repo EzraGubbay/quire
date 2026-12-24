@@ -7,6 +7,7 @@ const extractPdf = vi.hoisted(() => vi.fn());
 const storeFile = vi.hoisted(() => vi.fn());
 const projectRows = vi.hoisted(() => vi.fn());
 const sets = vi.hoisted(() => [] as Record<string, unknown>[]);
+const tx = vi.hoisted(() => ({ open: false }));
 const doc = vi.hoisted(() => ({
   id: DOC,
   projectId: 'p1',
@@ -17,7 +18,11 @@ const doc = vi.hoisted(() => ({
 }));
 
 vi.mock('@/core/extraction/enqueue', () => ({ enqueueExtraction }));
-vi.mock('@/core/extraction/store', () => ({ deleteExtractions }));
+// Partial: `pages-store`, which attachPdf uses for the lock and the upload set, imports the rest of the store.
+vi.mock('@/core/extraction/store', async (orig) => ({
+  ...(await orig<typeof import('@/core/extraction/store')>()),
+  deleteExtractions,
+}));
 vi.mock('@/lib/pdf', () => ({ extractPdf, guessTitle: vi.fn() }));
 vi.mock('@/lib/files', () => ({
   storeFile,
@@ -37,6 +42,15 @@ vi.mock('@/db/client', async () => {
   chain.delete = self;
   chain.insert = self;
   chain.values = async () => undefined;
+  chain.execute = async () => undefined;
+  chain.transaction = async (fn: (tx: unknown) => Promise<unknown>) => {
+    tx.open = true;
+    try {
+      return await fn(chain);
+    } finally {
+      tx.open = false;
+    }
+  };
   chain.update = self;
   chain.set = (v: Record<string, unknown>) => {
     sets.push(v);
@@ -75,13 +89,16 @@ describe('attachPdf extraction enqueue', () => {
     }
   });
 
-  it('drops the rows read from the old PDF before the new file is stored when it replaces one', async () => {
+  it('drops the rows read from the old PDF with the page swap when it replaces one', async () => {
     Object.assign(doc, { filePath: 'p1/d1.pdf' });
+    const inTx: boolean[] = [];
+    deleteExtractions.mockImplementation(async () => inTx.push(tx.open));
     try {
       await attachPdf('p1', DOC, new Uint8Array([1]));
       expect(deleteExtractions.mock.calls).toEqual([[expect.anything(), DOC, ['pdf-v2', 'pdf-v1']]]);
-      expect(deleteExtractions.mock.invocationCallOrder[0]).toBeLessThan(
-        storeFile.mock.invocationCallOrder[0] as number,
+      expect(inTx).toEqual([true]);
+      expect(storeFile.mock.invocationCallOrder[0]).toBeLessThan(
+        deleteExtractions.mock.invocationCallOrder[0] as number,
       );
     } finally {
       Object.assign(doc, { filePath: null });
