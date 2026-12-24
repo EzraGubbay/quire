@@ -34,6 +34,8 @@ export interface PdfTextItem {
   mathSymbol?: boolean;
   /** Layout v2: the item's font is TeX's math extension font, whose glyphs may read as their codes. */
   mathExtension?: boolean;
+  /** Set by layout v2 on such an item when its glyph codes were decoded: a sized TeX delimiter or operator. */
+  decoded?: boolean;
   /**
    * Already in logical order, brackets included (a converted 8-bit Hebrew run): never mirrored again. The value
    * is how its font stores brackets, so the run can still cast the page mirror vote it cast before conversion.
@@ -346,6 +348,10 @@ function gapIsSpace(a: Item, b: Item): boolean {
   return !CLOSING.test(r.str.trimStart()) && !OPENING.test(l.str.trimEnd());
 }
 
+/** `b` stands a word gap after `a`, a glyph decoded from the math extension font. */
+const offDelimiter = (a: Item | undefined, b: Item): boolean =>
+  a?.decoded === true && b.x - a.right >= SPACE_GAP * Math.max(a.fontSize, b.fontSize);
+
 /**
  * Drop the second piece of a stacked delimiter (TeX builds a tall `|` from two glyphs at the same x) and put
  * an overlaid combining mark (TeX's `\not` is a zero-width U+0338 *before* the `=`) after the character it
@@ -500,8 +506,10 @@ function tokenize(ordered: Item[], line: Line, stats: Stats, rules: Rules = V1_R
       continue;
     }
     const next = groups[i + 1];
-    // A stacked pair standing on its own (not hugging a base like x_i^2) is an inline fraction.
-    if (next?.role && next.role !== g.role && (i === 0 || g.space) && stacked(g, next)) {
+    // A stacked pair standing on its own (not hugging a base like x_i^2) is an inline fraction. A sized TeX
+    // delimiter is no base: the gap inside it sets the pair apart though a text bracket's would not.
+    const apart = i === 0 || g.space || offDelimiter(groups[i - 1]?.items.at(-1), g.items[0] as Item);
+    if (next?.role && next.role !== g.role && apart && stacked(g, next)) {
       const [num, den] = g.role === 'sup' ? [g, next] : [next, g];
       push(`${fractionPart(groupText(num))}/${fractionPart(groupText(den))}`, g.space, [g, next]);
       stats.stacked++;
@@ -1231,9 +1239,11 @@ function mapMathExtension(items: PdfTextItem[]): PdfTextItem[] {
   const coded = new Set(
     ext.filter((it) => CMEX_CODE.test(it.str) && !mapped.has(it.fontName)).map((it) => it.fontName),
   );
-  return items.map((it) =>
-    it.mathExtension && coded.has(it.fontName) ? { ...it, str: Array.from(it.str, decodeCmex).join('') } : it,
-  );
+  return items.map((it) => {
+    if (!it.mathExtension || !coded.has(it.fontName)) return it;
+    const str = Array.from(it.str, decodeCmex).join('');
+    return str === it.str ? it : { ...it, str, decoded: true };
+  });
 }
 
 // ---- v2: 8-bit Hebrew fonts shown as Latin-1 ----------------------------------------------------------------

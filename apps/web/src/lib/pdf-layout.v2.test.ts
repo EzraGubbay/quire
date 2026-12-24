@@ -753,6 +753,19 @@ describe('layout v2: TeX math-extension glyphs', () => {
     expect(v2(items).text).toBe('\u2211 ( \u220F');
   });
 
+  it('reads a stacked pair a little way inside a big parenthesis as a fraction', () => {
+    // A gap of 0.18 em, no word space after a typed `(`, whose pair would hang on it as scripts.
+    const inside = (first: PdfTextItem) =>
+      v2([
+        first,
+        make('z', 78.8, 704, { size: 7 }),
+        make('w', 78.8, 696, { size: 7 }),
+        make('.', 90, 700, { eol: true }),
+      ]).text;
+    expect(inside(make('(', 72, 700, { width: 5 }))).toContain('^z_w');
+    expect(inside(ext('\u0000'))).toContain('z/w');
+  });
+
   it('changes nothing in another font, and v1 ignores the flag', () => {
     expect(v2([make('P', 72, 700, { eol: true })]).text).toBe('P');
     expect(v1([ext('P')]).text).toBe('P');
