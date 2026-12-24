@@ -154,11 +154,15 @@ export function createExtractHandler(deps: ExtractDeps): JobHandler<unknown> {
     const commit = async (doc: ExtractDoc, sets: ExtractionSet[], expected: ExpectedSource) => {
       ctx.signal.throwIfAborted();
       if (!(await deps.writeIfCurrent(doc, sets, expected))) throw new SourceChanged();
-      wrote = { doc, expected };
+      // A set with no pages stored no rows, so none can be expected of it later.
+      const present = sets
+        .filter((s) => s.pages.length > 0)
+        .map(({ extractor, version }) => ({ extractor, version }));
+      wrote = { doc, expected: { ...expected, present } };
     };
     // The work is saved: a stop during the cooldown completes the job instead of releasing it to be redone.
-    // A PDF replaced after the write and before the job ends drops the rows, and its enqueue dedupes onto this
-    // still-running job: failing here leaves the job live, so it runs again.
+    // A PDF attached after the write and before the job ends (a new one, or the same file again) drops the rows, and
+    // its enqueue dedupes onto this still-running job: failing here leaves the job live, so it runs again.
     const cooldownAndRecheck = async () => {
       await cooldown(deps.cooldownMs ?? DEFAULT_COOLDOWN_MS, ctx.signal);
       if (!wrote || ctx.signal.aborted) return;

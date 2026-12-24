@@ -558,6 +558,21 @@ describe.skipIf(!run)('extract job (integration)', () => {
       expect(await setsOf(docId)).toEqual(fromPdf(next, 'new', 2));
     }));
 
+  it('the same PDF attached again after the write drops the rows: noticed, and extracted again', () =>
+    inTx(async () => {
+      const { attachPdf } = await import('./documents');
+      const { projectId, docId } = await deck(new Uint8Array([1, 2, 3]), 'key');
+      const pdf = pdfTagged(2, 'same');
+      await attachPdf(projectId, docId, pdf);
+      const cooldown = () => replace(projectId, docId, pdf);
+
+      expect(await tickOnce(docId, { cooldownMs: 1, cooldown })).toBe('ran');
+      await expectRetrying(docId);
+
+      expect((await retry(docId))?.status).toBe('done');
+      expect(await setsOf(docId)).toEqual(fromPdf(pdf, 'same', 2));
+    }));
+
   it('a PDF replaced after the run wrote its rows is noticed after the cooldown, and extracted again', () =>
     inTx(async () => {
       const { attachPdf } = await import('./documents');

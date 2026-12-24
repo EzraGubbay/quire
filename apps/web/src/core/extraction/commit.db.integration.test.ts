@@ -14,7 +14,7 @@ import {
   type SourceSnapshot,
   writeExtractionsIfCurrent,
 } from './commit';
-import { readExtraction, writeExtraction } from './store';
+import { deleteExtractions, readExtraction, writeExtraction } from './store';
 
 const run = process.env.QUIRE_DB_TESTS === '1' && !!process.env.DATABASE_URL;
 const RUN = randomUUID().slice(0, 8);
@@ -149,6 +149,22 @@ describe.skipIf(!run)('writeExtractionsIfCurrent (db)', () => {
     expect(await write(doc, files, { pdfHash: sha(PDF) }, [])).toBe(true);
     files.set(doc.filePath as string, new Uint8Array([4, 3, 2, 1]));
     expect(await write(doc, files, { pdfHash: sha(PDF) }, [])).toBe(false);
+  });
+
+  it('finds a set the run wrote missing once its rows are dropped', async () => {
+    const { doc, files } = await newDoc();
+    const expected: ExpectedSource = {
+      pdfHash: sha(PDF),
+      present: [
+        { extractor: 'pdf-v2', version: 1 },
+        { extractor: 'pdf-v1', version: 1 },
+      ],
+    };
+    expect(await write(doc, files)).toBe(true);
+    expect(await write(doc, files, expected, [])).toBe(true);
+    // The same file attached again: the rows go, the row and the bytes stay as they were.
+    await deleteExtractions(db, doc.id, ['pdf-v1']);
+    expect(await write(doc, files, expected, [])).toBe(false);
   });
 
   it('writes all sets or none', async () => {

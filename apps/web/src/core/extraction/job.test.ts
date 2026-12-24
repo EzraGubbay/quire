@@ -742,7 +742,18 @@ describe('extract job: the check after the cooldown', () => {
     await run(r);
     expect(commitsAtCooldown).toBe(1);
     expect(r.commits).toHaveLength(2);
-    expect(r.commits[1]).toEqual({ sets: [], expected: r.commits[0]?.expected });
+    const present = r.writes.map(({ extractor, version }) => ({ extractor, version }));
+    expect(present).toHaveLength(2);
+    expect(r.commits[1]).toEqual({ sets: [], expected: { ...r.commits[0]?.expected, present } });
+  });
+
+  it('does not expect rows of a set with no pages: writing it stored nothing', async () => {
+    const r = rig({
+      doc: baseDoc({ originalPath: null }),
+      source: { pageCount: 0, page: async () => Promise.reject(new Error('no page')), close: async () => {} },
+    });
+    await run(r);
+    expect(r.commits[1]?.expected.present).toEqual([]);
   });
 
   it.each(docs)('asks to be retried when the PDF was replaced after the write (%s)', async (_name, doc) => {
