@@ -1,0 +1,29 @@
+\documentclass[11pt]{article}
+\usepackage{amsmath,amssymb}
+\usepackage[ruled,vlined,linesnumbered]{algorithm2e}
+\begin{document}
+\section{Binary search}
+\begin{algorithm}[H]
+\caption{Binary search}
+\KwIn{sorted array $A[1..n]$, key $x$}
+\KwOut{index $i$ with $A[i] = x$, or $0$}
+$lo \leftarrow 1$; $hi \leftarrow n$\;
+\While{$lo \le hi$}{
+  $mid \leftarrow \lfloor \frac{lo + hi}{2} \rfloor$\;
+  \eIf{$A[mid] = x$}{\Return{$mid$}\;}{
+    \lIf{$A[mid] < x$}{$lo \leftarrow mid + 1$}
+    \lElse{$hi \leftarrow mid - 1$}
+  }
+}
+\Return{$0$}\;
+\end{algorithm}
+The running time satisfies $T(n) = T(\frac{n}{2}) + O(1)$, so $T(n) = O(\log n)$.
+\begin{algorithm}[H]
+\caption{Gradient descent with step $\frac{1}{L}$}
+\For{$k = 0, 1, \dots$}{
+  $x_{k+1} \leftarrow x_k - \frac{1}{L} \nabla f(x_k)$\;
+  \If{$\|\nabla f(x_{k+1})\| \le \varepsilon$}{\textbf{break}\;}
+}
+\end{algorithm}
+Then $f(x_k) - f^* \le \frac{L \|x_0 - x^*\|^2}{2k}$.
+\end{document}

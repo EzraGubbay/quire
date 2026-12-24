@@ -8,6 +8,9 @@
 
 import type { PdfRule } from '@/core/extraction/pdf-rules';
 
+/** How an 8-bit Hebrew font stores brackets: the shapes painted (classic HE8) or the codes (NHE8). */
+export type Convention = 'shapes' | 'codes';
+
 export interface PdfTextItem {
   /** Item text as pdf.js returns it: logical order inside the item. */
   str: string;
@@ -27,6 +30,17 @@ export interface PdfTextItem {
   symbol?: boolean;
   /** The font is a TeX math-italic face, which never writes a real word space (v2 only). */
   mathItalic?: boolean;
+  /** Layout v2: the item's font is a TeX math symbol font, which holds the calligraphic capitals. */
+  mathSymbol?: boolean;
+  /** Layout v2: the item's font is TeX's math extension font, whose glyphs may read as their codes. */
+  mathExtension?: boolean;
+  /** Set by layout v2 on such an item when its glyph codes were decoded: a sized TeX delimiter or operator. */
+  decoded?: boolean;
+  /**
+   * Already in logical order, brackets included (a converted 8-bit Hebrew run): never mirrored again. The value
+   * is how its font stores brackets, so the run can still cast the page mirror vote it cast before conversion.
+   */
+  logical?: Convention;
 }
 
 export interface PageLayout {
@@ -120,6 +134,8 @@ interface Token {
   /** A word gap precedes the token (in the order the tokens were listed). */
   space: boolean;
   rtl: boolean;
+  /** Every item is already in logical order, brackets included (`shapes` when every item's font stores shapes). */
+  logical?: Convention;
   fonts: string[];
   /** v2: a footnote marker, always set apart from the text next to it. */
   marker?: boolean;
@@ -138,12 +154,16 @@ export interface Seq {
   letters?: number;
   /** A word gap touches the token (so it cannot be a separator inside a number). */
   loose?: boolean;
+  /** Already in logical order, brackets included: its piece is never mirrored again. */
+  logical?: Convention;
 }
 
 /** A stretch of output text; `r` marks text at a right-to-left level (its brackets may need mirroring). */
 export interface Piece {
   text: string;
   r: boolean;
+  /** A converted 8-bit Hebrew run: final, but it still votes on the page's mirroring (see `balanced`). */
+  logical?: Convention;
 }
 
 interface Stats {
@@ -328,6 +348,10 @@ function gapIsSpace(a: Item, b: Item): boolean {
   return !CLOSING.test(r.str.trimStart()) && !OPENING.test(l.str.trimEnd());
 }
 
+/** `b` stands a word gap after `a`, a glyph decoded from the math extension font. */
+const offDelimiter = (a: Item | undefined, b: Item): boolean =>
+  a?.decoded === true && b.x - a.right >= SPACE_GAP * Math.max(a.fontSize, b.fontSize);
+
 /**
  * Drop the second piece of a stacked delimiter (TeX builds a tall `|` from two glyphs at the same x) and put
  * an overlaid combining mark (TeX's `\not` is a zero-width U+0338 *before* the `=`) after the character it
@@ -465,6 +489,9 @@ function tokenize(ordered: Item[], line: Line, stats: Stats, rules: Rules = V1_R
       text,
       space: space || forceSpace,
       rtl: items.some((it) => it.rtl),
+      ...(items.every((it) => it.logical)
+        ? { logical: items.every((it) => it.logical === 'shapes') ? 'shapes' : 'codes' }
+        : {}),
       fonts: items.map((it) => it.fontName),
       left: items.reduce((a, b) => (b.x < a.x ? b : a)),
       right: items.reduce((a, b) => (b.right > a.right ? b : a)),
@@ -479,8 +506,10 @@ function tokenize(ordered: Item[], line: Line, stats: Stats, rules: Rules = V1_R
       continue;
     }
     const next = groups[i + 1];
-    // A stacked pair standing on its own (not hugging a base like x_i^2) is an inline fraction.
-    if (next?.role && next.role !== g.role && (i === 0 || g.space) && stacked(g, next)) {
+    // A stacked pair standing on its own (not hugging a base like x_i^2) is an inline fraction. A sized TeX
+    // delimiter is no base: the gap inside it sets the pair apart though a text bracket's would not.
+    const apart = i === 0 || g.space || offDelimiter(groups[i - 1]?.items.at(-1), g.items[0] as Item);
+    if (next?.role && next.role !== g.role && apart && stacked(g, next)) {
       const [num, den] = g.role === 'sup' ? [g, next] : [next, g];
       push(`${fractionPart(groupText(num))}/${fractionPart(groupText(den))}`, g.space, [g, next]);
       stats.stacked++;
@@ -609,8 +638,12 @@ export function resolveLevels(seq: Seq[], base: Dir, opts: { n0?: boolean } = {}
 
 /** A neutral item keeps its glyphs in visual order (".)" for logical ")."): reversed at an R level. */
 const pieceOf = (t: Seq, level: number, neutral: boolean): Piece => {
-  const r = level % 2 === 1;
-  return { text: r && neutral ? codePoints(t.text).reverse().join('') : t.text, r };
+  const r = level % 2 === 1 && !t.logical;
+  return {
+    text: r && neutral ? codePoints(t.text).reverse().join('') : t.text,
+    r,
+    ...(t.logical ? { logical: t.logical } : {}),
+  };
 };
 
 /**
@@ -672,7 +705,7 @@ export function visualToLogical(tokens: Seq[], base: Dir): Piece[] {
 
 function classify(t: Token, ctx: PageContext): Seq {
   const letters = codePoints(t.text).filter((c) => LETTER.test(c)).length;
-  if (t.rtl) return { text: t.text, cls: 'R', letters };
+  if (t.rtl) return { text: t.text, cls: 'R', letters, ...(t.logical ? { logical: t.logical } : {}) };
   if (letters > 0) return { text: t.text, cls: 'L', letters };
   // TeX sets Latin and math in fonts of their own, and math is a hard left-to-right island.
   if (ctx.visualOrder && t.fonts.every((f) => !ctx.rtlFonts.has(f))) {
@@ -766,12 +799,19 @@ function layoutLine(line: Line, ctx: PageContext, stats: Stats, rules: Rules = V
     : layoutLogicalLine(items, line, ctx, stats, rules);
 }
 
+/**
+ * The line's brackets pair up when the page mirrors its right-to-left pieces (`mirror`) or not. A converted 8-bit
+ * Hebrew run is never mirrored, but it is weighed as it read before conversion (reversed only), so the page's
+ * other runs get the vote they got before: a font storing codes as a right-to-left piece, one storing shapes
+ * the other way round, as its brackets were mirrored on conversion.
+ */
 function balanced(pieces: Piece[], mirror: boolean): boolean {
   const stack: string[] = [];
   for (const p of pieces) {
+    const flip = p.logical === 'shapes' ? !mirror : p.logical === 'codes' ? mirror : mirror && p.r;
     for (const raw of p.text) {
       if (!BRACKET.test(raw)) continue;
-      const c = mirror && p.r ? (MIRROR[raw] as string) : raw;
+      const c = flip ? (MIRROR[raw] as string) : raw;
       if (c === '(' || c === '[' || c === '{') stack.push(c);
       else if (stack.pop() !== MIRROR[c]) return false;
     }
@@ -829,7 +869,7 @@ function layoutLines(lines: Line[], rules: Rules, stacked = 0, withLines = false
   let asIs = 0;
   let mirrored = 0;
   for (const pieces of laid) {
-    if (!pieces.some((p) => p.r && BRACKET.test(p.text))) continue;
+    if (!pieces.some((p) => (p.r || p.logical) && BRACKET.test(p.text))) continue;
     const a = balanced(pieces, false);
     const m = balanced(pieces, true);
     if (a && !m) asIs++;
@@ -888,7 +928,8 @@ function lineGeometry(line: Line, text: string, ctx: PageContext): LayoutLine {
 
 /** Layout v2: the v1 pipeline plus the repairs below (each one is opt-in through `version: 2`). */
 function layoutPageV2(items: PdfTextItem[], withLines = false, rules: PdfRule[] = []): PageLayout {
-  const repaired = repairGlyphs(mapSymbolPua(readLatin1Hebrew(joinMathItalicRuns(items))));
+  const decoded = readLatin1Hebrew(mapMathExtension(joinMathItalicRuns(items)));
+  const repaired = repairGlyphs(mapSymbolPua(decoded));
   const barred = applyRules(repaired.items, rules);
   const fractions = stackFractions(barred.items);
   return {
@@ -1114,11 +1155,95 @@ export const isMathItalicFont = (name: string): boolean =>
 /** One space between two non-space characters, not after a punctuation mark that takes a space (`x, y`). */
 const FAKE_MATH_SPACE = /(?<=[^\s,;:.]) (?=\S)/g;
 
+/**
+ * TeX math symbols (Computer Modern / Latin Modern) by its BaseFont name. Its calligraphic capitals carry the same
+ * italic-correction kerns (`N P`), but it also paints symbols with real gaps between them.
+ */
+export const isMathSymbolFont = (name: string): boolean =>
+  /^(?:CMB?SY\d+|LMMathSymbols\d+-(?:Regular|Bold))$/i.test(name.replace(/^[A-Z]{6}\+/, ''));
+
+/** A space between two capitals in a math symbol font. */
+const FAKE_CALLIGRAPHIC_SPACE = /(?<=[A-Z]) (?=[A-Z])/g;
+
 function joinMathItalicRuns(items: PdfTextItem[]): PdfTextItem[] {
-  if (!items.some((it) => it.mathItalic && it.str.includes(' '))) return items;
-  return items.map((it) =>
-    it.mathItalic && it.str.includes(' ') ? { ...it, str: it.str.replace(FAKE_MATH_SPACE, '') } : it,
+  const fake = (it: PdfTextItem): RegExp | undefined => {
+    if (!it.str.includes(' ')) return undefined;
+    if (it.mathItalic) return FAKE_MATH_SPACE;
+    return it.mathSymbol ? FAKE_CALLIGRAPHIC_SPACE : undefined;
+  };
+  if (!items.some(fake)) return items;
+  return items.map((it) => {
+    const space = fake(it);
+    return space ? { ...it, str: it.str.replace(space, '') } : it;
+  });
+}
+
+// ---- v2: TeX math-extension glyphs read by their code -------------------------------------------------------
+
+/**
+ * TeX's math extension font (big operators, sized delimiters, radicals, wide accents) by glyph code, 16 per row
+ * from 0x00, from the font metrics `cmex10.afm`. 0000 is a piece of a taller glyph and is dropped: the bottom
+ * piece of a delimiter or radical stands for it.
+ */
+const CMEX_ROWS = [
+  '0028 0029 005B 005D 230A 230B 2308 2309 007B 007D 27E8 27E9 007C 2016 002F 005C',
+  '0028 0029 0028 0029 005B 005D 230A 230B 2308 2309 007B 007D 27E8 27E9 002F 005C',
+  '0028 0029 005B 005D 230A 230B 2308 2309 007B 007D 27E8 27E9 002F 005C 002F 005C',
+  '0000 0000 0000 0000 005B 005D 0000 0000 0000 0000 007B 007D 0000 0000 0000 0000',
+  '0028 0029 0000 0000 27E8 27E9 2294 2294 222E 222E 2299 2299 2295 2295 2297 2297',
+  '2211 220F 222B 22C3 22C2 228E 22C0 22C1 2211 220F 222B 22C3 22C2 228E 22C0 22C1',
+  '2210 2210 02C6 02C6 02C6 02DC 02DC 02DC 005B 005D 230A 230B 2308 2309 007B 007D',
+  '221A 221A 221A 221A 221A 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000',
+];
+const CMEX_UNICODE: number[] = CMEX_ROWS.join(' ')
+  .split(' ')
+  .map((h) => Number.parseInt(h, 16));
+
+/** TeX math extension (Computer Modern / Latin Modern) by its BaseFont name, an optional subset prefix ignored. */
+export const isMathExtensionFont = (name: string): boolean =>
+  /^(?:CMEX\d+|LMMathExtension\d+-Regular)$/i.test(name.replace(/^[A-Z]{6}\+/, ''));
+
+/**
+ * A character only a glyph code gives. A font with its own Unicode map (XeTeX, Latin Modern) reads its
+ * delimiters as the ASCII ones and leaves a few unmapped pieces as `w`, `x`, `y`, `~` or U+007F.
+ */
+const CMEX_CODE = /[^\s()[\]{}/\\|wxy~\u007F\u0100-\uFFFF]/u;
+/** A character beyond Latin-1, other than the delimiter pieces pdf.js names itself: the font is Unicode mapped. */
+const CMEX_MAPPED = /[\u0100-\uF8E4\uF8FF-\uFFFF]/u;
+
+/** The Type1 font repeats codes 0x00-0x20 higher up, so that none need be a control character. */
+function cmexCode(c: number): number {
+  if (c === 0x80) return 0x20;
+  if (c >= 0xa1 && c <= 0xaa) return c - 0xa1;
+  if (c >= 0xad && c <= 0xc3) return c - 0xa3;
+  return c === 0xc4 ? 0x7f : c;
+}
+
+function decodeCmex(c: string): string {
+  // A space is pdf.js's own, not code 0x20.
+  if (/\s/u.test(c)) return c;
+  const code = CMEX_UNICODE[cmexCode(c.codePointAt(0) as number)];
+  if (code === undefined) return c;
+  return code === 0 ? '' : String.fromCharCode(code);
+}
+
+/**
+ * pdflatex embeds CMEX with no ToUnicode map, so pdf.js shows each glyph as its code (`P` or `X` for a sum,
+ * control characters for big parentheses). Read the codes, but only for a font on the page that shows it holds
+ * codes: in one with a Unicode map `(` is a parenthesis, not code 0x28.
+ */
+function mapMathExtension(items: PdfTextItem[]): PdfTextItem[] {
+  const ext = items.filter((it) => it.mathExtension);
+  if (ext.length === 0) return items;
+  const mapped = new Set(ext.filter((it) => CMEX_MAPPED.test(it.str)).map((it) => it.fontName));
+  const coded = new Set(
+    ext.filter((it) => CMEX_CODE.test(it.str) && !mapped.has(it.fontName)).map((it) => it.fontName),
   );
+  return items.map((it) => {
+    if (!it.mathExtension || !coded.has(it.fontName)) return it;
+    const str = Array.from(it.str, decodeCmex).join('');
+    return str === it.str ? it : { ...it, str, decoded: true };
+  });
 }
 
 // ---- v2: 8-bit Hebrew fonts shown as Latin-1 ----------------------------------------------------------------
@@ -1127,46 +1252,226 @@ function joinMathItalicRuns(items: PdfTextItem[]): PdfTextItem[] {
 const LATIN1_HEBREW = /[\u00E0-\u00FA]/gu;
 const LATIN1_HEBREW_MIN_CHARS = 4;
 const LATIN1_HEBREW_MIN_DISTINCT = 3;
+/**
+ * Most ASCII letters per such letter in an 8-bit Hebrew font. Such a font may set a Latin word (`\text{halts}`
+ * in math); a Latin font with accents (French) has far more ASCII letters than accented ones.
+ */
+const LATIN1_HEBREW_MAX_ASCII = 0.25;
+const ASCII_LETTER = /[A-Za-z]/;
+/** HE8/NHE8 codes 192-216 as pdf.js shows them: points, maqaf, ligatures, geresh and gershayim. */
+const LATIN1_MARKS = /[\u00C0-\u00D8]/gu;
+/** Maqaf, paseq, sof pasuq, geresh and gershayim; every other code in `LATIN1_MARKS` but a ligature is a point. */
+const HEBREW_PUNCTUATION: Record<string, string> = {
+  '\u00CE': '\u05BE',
+  '\u00D0': '\u05C0',
+  '\u00D3': '\u05C3',
+  '\u00D7': '\u05F3',
+  '\u00D8': '\u05F4',
+};
+/** Two letters each, so they are spelled out only after the run is in logical order. */
+const HEBREW_LIGATURES: Record<string, string> = {
+  '\u00D4': '\u05D5\u05D5',
+  '\u00D5': '\u05D5\u05D9',
+  '\u00D6': '\u05D9\u05D9',
+};
+const LIGATURE = /[\u00D4-\u00D6]/gu;
+/** NHE8 code 165 is the sheqel sign, shown as `¥`; HE8 has no glyph there. */
+const LATIN1_SHEQEL = /\u00A5/gu;
+/** Any glyph of an 8-bit Hebrew font that reads as something else than itself. */
+const HEBREW_FONT_GLYPH = /[\u00A5\u00C0-\u00D8\u00E0-\u00FA]/u;
 
-/** Visual order (as painted, left to right) → logical order: digit groups keep their order. Local on purpose. */
-function visualToLogicalText(visual: string): string {
-  const parts = visual.match(/\p{Nd}+(?:[.:/]\p{Nd}+)*|[^\p{Nd}]+/gu) ?? [];
+/**
+ * Visual order (as painted, left to right) → logical order: digit groups (with `.,:/-` between digits, as in
+ * `1,2` or `1998-2001`) keep their order. With `mirror` (a font that stores bracket shapes) reversing the run
+ * also mirrors its brackets. Local on purpose.
+ */
+function visualToLogicalText(visual: string, mirror: boolean): string {
+  const parts = visual.match(/\p{Nd}+(?:[.,:/-]\p{Nd}+)*|[^\p{Nd}]+/gu) ?? [];
   return parts
     .reverse()
-    .map((p) => (/^\p{Nd}/u.test(p) ? p : Array.from(p).reverse().join('')))
+    .map((p) =>
+      /^\p{Nd}/u.test(p)
+        ? p
+        : Array.from(p)
+            .reverse()
+            .map((c) => (mirror ? (MIRROR[c] ?? c) : c))
+            .join(''),
+    )
     .join('');
 }
 
+/** The brackets of `s` pair up when read as they are or, with `mirror`, each one flipped. */
+function bracketsPair(s: string, mirror: boolean): boolean {
+  const stack: string[] = [];
+  for (const raw of s) {
+    if (!BRACKET.test(raw)) continue;
+    const c = mirror ? (MIRROR[raw] as string) : raw;
+    if (c === '(' || c === '[' || c === '{') stack.push(c);
+    else if (stack.pop() !== MIRROR[c]) return false;
+  }
+  return stack.length === 0;
+}
+
+/** A letter or digit: the text a bracket encloses. `÷` is qof (byte 0xF7) as Latin-1 reads it. */
+const CONTENT = /[\p{L}\p{Nd}\u00F7]/u;
+
+/** The last (`after` false) or first character of the item on `it`'s line that touches it on that side. */
+function touching(it: PdfTextItem, all: PdfTextItem[], after: boolean): string {
+  const near = it.fontSize * 0.1;
+  for (const other of all) {
+    if (other === it || other.str === '' || Math.abs(other.y - it.y) > it.fontSize * 0.3) continue;
+    const gap = after ? other.x - (it.x + it.width) : it.x - (other.x + other.width);
+    if (Math.abs(gap) <= near)
+      return after ? (Array.from(other.str)[0] ?? '') : (Array.from(other.str).pop() ?? '');
+  }
+  return '';
+}
+
 /**
- * A font whose letters are all in U+00E0-U+00FA (at least 4 of them, 3 distinct, no other letter) is an 8-bit
- * Hebrew font with no ToUnicode map: pdf.js shows its glyph codes as Latin-1, in the visual order they were
- * painted. Map them to Hebrew, put them in logical order and mark the items right-to-left. A font with any other
- * letter (`café`, `été`) is Latin and untouched.
+ * The reading the text beside the brackets of `kind` on one line points to, as a count (shapes > 0, codes < 0):
+ * a bracket with a letter or digit on one side only (the other a space, a mark or nothing touching it, in its own
+ * item or the one it touches) has the text it encloses on that side. In logical order an opening bracket comes
+ * before its text and a closing one after it; painted right to left that text is to the left of a stored `)`
+ * shape (classic HE8) and of a `(` code (NHE8).
+ */
+function textSide(row: PdfTextItem[], all: PdfTextItem[], kind: RegExp): number {
+  const bracket = new RegExp(kind.source, 'u');
+  let side = 0;
+  for (const it of row) {
+    const chars = Array.from(it.str);
+    chars.forEach((c, k) => {
+      if (!bracket.test(c)) return;
+      const left = k > 0 ? (chars[k - 1] as string) : touching(it, all, false);
+      const right = k < chars.length - 1 ? (chars[k + 1] as string) : touching(it, all, true);
+      // The side without text must be blank (a space, or nothing touching): a mark or a bracket there (`כל(!)`, `f()`)
+      // means the word outside is not what the bracket encloses.
+      const blank = (ch: string): boolean => ch === '' || /^\s$/u.test(ch);
+      const onLeft = CONTENT.test(left) && blank(right);
+      const onRight = CONTENT.test(right) && blank(left);
+      if (!onLeft && !onRight) return;
+      const opening = c === '(' || c === '[' || c === '{';
+      side += opening === onRight ? 1 : -1;
+    });
+  }
+  return side;
+}
+
+/**
+ * How an 8-bit Hebrew font stores its brackets, from the lines it paints. Classic HE8 fonts store the shapes
+ * (a painted `(…)` pairs up as it is: reversing must mirror them); NHE8 fonts swap the glyphs and pdf.js reads the
+ * codes (a painted `)…(`: reversing alone gives the logical text). Each kind of bracket on a line counts for the
+ * reading under which it pairs up and the other does not; a font with no such count, or a tie, has no evidence.
+ * A line that closes one parenthetical and opens the next (`…) … (…`, or a label and an opening, `א) … (…`)
+ * pairs up under the wrong reading, so when the text beside its brackets points the other way, it counts for
+ * the reading it points to. The result is the lead (shapes lines minus codes lines; 0 is no evidence) and whether
+ * the text beside the brackets backs a line on the leading side.
+ */
+function bracketEvidence(items: PdfTextItem[], all: PdfTextItem[]): { lead: number; backed: boolean } {
+  const sorted = items.filter((it) => BRACKET.test(it.str)).sort((a, b) => b.y - a.y || a.x - b.x);
+  let shapes = 0;
+  let codes = 0;
+  let shapesBacked = false;
+  let codesBacked = false;
+  for (let i = 0; i < sorted.length; ) {
+    const first = sorted[i] as PdfTextItem;
+    let j = i + 1;
+    while (j < sorted.length && first.y - (sorted[j] as PdfTextItem).y <= first.fontSize * 0.3) j++;
+    const line = sorted
+      .slice(i, j)
+      .sort((a, b) => a.x - b.x)
+      .map((it) => it.str)
+      .join('');
+    // Each kind on its own, so one glyph read as something else (dvips shows a `]` as `℄`) spoils only its kind.
+    for (const kind of [/[()]/gu, /[[\]]/gu, /[{}]/gu]) {
+      const marks = (line.match(kind) ?? []).join('');
+      if (marks === '') continue;
+      const asIs = bracketsPair(marks, false);
+      const mirrored = bracketsPair(marks, true);
+      if (asIs === mirrored) continue;
+      const side = textSide(sorted.slice(i, j), all, kind);
+      if (asIs ? side >= 0 : side > 0) {
+        shapes++;
+        shapesBacked ||= side > 0;
+      } else {
+        codes++;
+        codesBacked ||= side < 0;
+      }
+    }
+    i = j;
+  }
+  return { lead: shapes - codes, backed: shapes > codes ? shapesBacked : codesBacked };
+}
+
+/** Glyph codes of an 8-bit Hebrew font as Hebrew text, still in painted order; points are dropped. */
+function hebrewOfLatin1(s: string): string {
+  return s
+    .replace(LATIN1_HEBREW, (c) => String.fromCharCode(0x05d0 + c.charCodeAt(0) - 0xe0))
+    .replace(LATIN1_SHEQEL, '\u20AA')
+    .replace(LATIN1_MARKS, (c) => HEBREW_PUNCTUATION[c] ?? (c in HEBREW_LIGATURES ? c : ''));
+}
+
+/**
+ * A font whose letters are in U+00E0-U+00FA (at least 4 of them, 3 distinct) is an 8-bit Hebrew font with no
+ * ToUnicode map: pdf.js shows its glyph codes as Latin-1, in the visual order they were painted. Map them to
+ * Hebrew, put them in logical order and mark the items right-to-left. The font's points and punctuation
+ * (U+00C0-U+00D8) don't count, and a few ASCII letters (at most one to four) don't disqualify it; an item with
+ * one is left as it is. A font with any other letter, or more ASCII, is Latin (`café`, `été`) and untouched.
  */
 function readLatin1Hebrew(items: PdfTextItem[]): PdfTextItem[] {
   if (!items.some((it) => /[\u00E0-\u00FA]/u.test(it.str))) return items;
-  const stats = new Map<string, { count: number; seen: Set<string>; other: boolean }>();
+  const stats = new Map<string, { count: number; seen: Set<string>; other: boolean; ascii: number }>();
   for (const it of items) {
-    const st = stats.get(it.fontName) ?? { count: 0, seen: new Set<string>(), other: false };
+    const st = stats.get(it.fontName) ?? { count: 0, seen: new Set<string>(), other: false, ascii: 0 };
     for (const c of it.str) {
       if (c >= '\u00E0' && c <= '\u00FA') {
         st.count++;
         st.seen.add(c);
-      } else if (LETTER.test(c)) st.other = true;
+      } else if (ASCII_LETTER.test(c)) st.ascii++;
+      else if (LETTER.test(c) && !(c >= '\u00C0' && c <= '\u00D8')) st.other = true;
     }
     stats.set(it.fontName, st);
   }
   const hebrew = new Set<string>();
   for (const [font, st] of stats) {
-    if (!st.other && st.count >= LATIN1_HEBREW_MIN_CHARS && st.seen.size >= LATIN1_HEBREW_MIN_DISTINCT) {
-      hebrew.add(font);
-    }
+    const enough = st.count >= LATIN1_HEBREW_MIN_CHARS && st.seen.size >= LATIN1_HEBREW_MIN_DISTINCT;
+    if (enough && !st.other && st.ascii <= st.count * LATIN1_HEBREW_MAX_ASCII) hebrew.add(font);
   }
   if (hebrew.size === 0) return items;
+  const evidence = new Map<string, { lead: number; backed: boolean }>();
+  for (const font of hebrew) {
+    // An item with a Latin word is not Hebrew text: it casts no vote.
+    const own = items.filter((it) => it.fontName === font && !ASCII_LETTER.test(it.str));
+    evidence.set(font, bracketEvidence(own, items));
+  }
+  const total = [...evidence.values()].reduce((sum, e) => sum + e.lead, 0);
+  const conventions = new Map<string, Convention | undefined>();
+  for (const [font, { lead, backed }] of evidence) {
+    // A lead of one line with no text beside its brackets (spaced out, or beside marks only) is more likely a
+    // close-then-open line read the wrong way round than a font that stores its brackets differently when the
+    // page's other 8-bit Hebrew fonts show the other way by a backed line or by two or more: it is no evidence.
+    const against = [...evidence.entries()].some(([f, e]) => f !== font && e.backed && e.lead * lead < 0);
+    const doubtful = Math.abs(lead) === 1 && !backed && ((total - lead) * lead <= -2 || against);
+    conventions.set(font, lead === 0 || doubtful ? undefined : lead > 0 ? 'shapes' : 'codes');
+  }
+  // A font with no evidence of its own (a footnote or heading size is a font of its own, often with only a lone
+  // bracket) takes the convention of the page's other 8-bit Hebrew fonts when all those with evidence agree.
+  const shown = new Set([...conventions.values()].filter((c) => c !== undefined));
+  const page = shown.size === 1 ? [...shown][0] : undefined;
   return items.map((it) => {
-    if (!hebrew.has(it.fontName) || !/[\u00E0-\u00FA]/u.test(it.str)) return it;
-    const mapped = it.str.replace(LATIN1_HEBREW, (c) => String.fromCharCode(0x05d0 + c.charCodeAt(0) - 0xe0));
-    return { ...it, str: visualToLogicalText(mapped), rtl: true };
+    if (!hebrew.has(it.fontName) || ASCII_LETTER.test(it.str)) return it;
+    const convention = conventions.get(it.fontName) ?? page;
+    // With no evidence of how the font stores brackets, its runs are only reversed: the page's mirror vote
+    // decides their brackets. With evidence, a converted run is final (`logical`), and an item with no Hebrew
+    // letter converts too when it is brackets and punctuation (a split-bracket line); with a digit in it, it is
+    // a number like `[3, 5]`, left as it is.
+    const glyphs = HEBREW_FONT_GLYPH.test(it.str);
+    if (!glyphs && (convention === undefined || !BRACKET.test(it.str) || DIGIT.test(it.str))) return it;
+    const str = visualToLogicalText(hebrewOfLatin1(it.str), convention === 'shapes').replace(
+      LIGATURE,
+      (c) => HEBREW_LIGATURES[c] as string,
+    );
+    if (convention === undefined) return { ...it, str, rtl: true };
+    return { ...it, str, rtl: true, logical: convention };
   });
 }
 

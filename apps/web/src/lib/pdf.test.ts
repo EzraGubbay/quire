@@ -329,6 +329,26 @@ describe('openPdfV2Reader', () => {
       await reader.close();
     }
   });
+
+  it('hands the page rules to layout v2: a bar over S is an overline in v2 and not in the baseline', async () => {
+    const bytes = tinyPdf([
+      {
+        runs: [
+          { font: 'a', size: 10, x: 72, y: 700, glyphs: 'S\u2264' },
+          { font: 'b', size: 10, x: 90, y: 700, glyphs: 'S' },
+        ],
+        rules: [{ x: 90, y: 708, width: 5, height: 0.5 }],
+      },
+    ]);
+    const reader = await openPdfV2Reader(bytes);
+    try {
+      const { baseline, page } = await reader.page(1);
+      expect(page.text).toContain('\\overline{S}');
+      expect(baseline.text).not.toContain('overline');
+    } finally {
+      await reader.close();
+    }
+  });
 });
 
 describe('layoutItems', () => {
@@ -471,5 +491,18 @@ describe('hasPaintOps', () => {
 
   it('is true for an image', () => {
     expect(paints([[OPS2.paintImageXObject]])).toBe(true);
+  });
+});
+
+describe('layout v2: the math-extension flag comes from the BaseFont name (#233)', () => {
+  const items = [
+    { str: 'P', dir: 'ltr', transform: [10, 0, 0, 10, 72, 700], width: 10, fontName: 'f1', hasEOL: true },
+  ];
+  const read = (name: string) => layoutItems(items, { version: 2, fontNames: { f1: name } }).text;
+
+  it('flags the TeX extension fonts and no other', () => {
+    expect(read('ABCDEF+CMEX10')).toBe('\u2211');
+    expect(read('LMMathExtension10-Regular')).toBe('\u2211');
+    expect(read('CMR10')).toBe('P');
   });
 });

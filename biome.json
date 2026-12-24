@@ -13,7 +13,8 @@
       "!**/node_modules",
       "!**/drizzle/meta",
       "!docs/api/fixtures",
-      "!apps/web/src/lib/mcp/__golden__"
+      "!apps/web/src/lib/mcp/__golden__",
+      "!apps/web/src/core/extraction/__fixtures__"
     ]
   },
   "formatter": {

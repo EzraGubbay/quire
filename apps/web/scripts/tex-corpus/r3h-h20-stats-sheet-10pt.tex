@@ -1,0 +1,18 @@
+\documentclass[10pt]{article}
+\usepackage{amsmath}
+\usepackage[margin=2cm]{geometry}
+\begin{document}
+\section*{Formula sheet}
+\begin{tabular}{ll}
+Sample mean & $\overline{x} = \frac{1}{n}\sum x_i$ \\
+Sample variance & $s^2 = \frac{1}{n-1}\sum (x_i - \overline{x})^2$ \\
+Standard error & $\frac{s}{\sqrt{n}}$ \\
+$z$ statistic & $z = \frac{\overline{x} - \mu_0}{\sigma/\sqrt{n}}$ \\
+Pooled variance & $s_p^2 = \frac{(n_1-1)s_1^2 + (n_2-1)s_2^2}{n_1+n_2-2}$ \\
+Correlation & $r = \frac{\sum (x_i - \overline{x})(y_i - \overline{y})}{\sqrt{\sum (x_i-\overline{x})^2 \sum (y_i - \overline{y})^2}}$
+\end{tabular}
+
+\medskip
+The slope of the least-squares line is $b_1 = r\frac{s_y}{s_x}$ and the intercept is $b_0 = \overline{y} - b_1\overline{x}$.
+A $95\%$ confidence interval for $\mu$ is $\overline{x} \pm 1.96\frac{\sigma}{\sqrt{n}}$.
+\end{document}

@@ -1,0 +1,32 @@
+\documentclass[11pt]{beamer}
+\usepackage{amsmath,amssymb}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{frametitle}{\vspace{4pt}\insertframetitle\par\vspace{-4pt}\rule{\textwidth}{0.6pt}}
+\begin{document}
+\begin{frame}{Bayes' theorem}
+\[ P(A \mid B) = \frac{P(B \mid A) P(A)}{P(B)} \]
+\begin{itemize}
+\item Prior $P(A)$, likelihood $P(B \mid A)$
+\item Complement: $P(\overline{A}) = 1 - P(A)$
+\item Total probability: $P(B) = P(B \mid A) P(A) + P(B \mid \overline{A}) P(\overline{A})$
+\end{itemize}
+\hrulefill
+
+\textbf{Example.} A test has sensitivity $\frac{99}{100}$ and the prevalence is $\frac{1}{1000}$.
+\end{frame}
+\begin{frame}{Expectation}
+\begin{tabular}{c|ccc}
+$x$ & 0 & 1 & 2 \\ \hline
+$P(X = x)$ & $\frac14$ & $\frac12$ & $\frac14$
+\end{tabular}
+
+\medskip
+$E[X] = \sum_x x P(X = x) = 0 \cdot \frac14 + 1 \cdot \frac12 + 2 \cdot \frac14 = 1$
+
+\medskip
+\underline{Variance}: $\operatorname{Var}(X) = E[X^2] - (E[X])^2 = \frac32 - 1 = \frac12$
+
+\medskip
+\fbox{$\sigma = \frac{1}{\sqrt{2}}$}
+\end{frame}
+\end{document}

@@ -1,0 +1,15 @@
+\documentclass[11pt]{article}
+\usepackage{amsmath,amssymb,amsthm}
+\newtheorem{theorem}{Theorem}
+\begin{document}
+\section{Complex numbers}
+Write $z = a + bi$; then $\overline{z} = a - bi$, $|z|^2 = z\overline{z}$ and
+\[ \frac{z}{w} = \frac{z \overline{w}}{|w|^2}, \qquad \operatorname{Re} z = \frac{z + \overline{z}}{2}, \qquad \operatorname{Im} z = \frac{z - \overline{z}}{2i} . \]
+In particular $\overline{\overline{z}} = z$ and $\overline{z^n} = \overline{z}^n$. For $w = \frac{1+i}{1-i}$ we get $\overline{w} = \frac{1-i}{1+i}$.
+\begin{theorem}
+If $p$ has real coefficients and $p(z) = 0$, then $p(\overline{z}) = 0$.
+\end{theorem}
+\begin{proof}
+$p(\overline{z}) = \sum a_k \overline{z}^k = \overline{\sum a_k z^k} = \overline{p(z)} = 0$.
+\end{proof}
+\end{document}

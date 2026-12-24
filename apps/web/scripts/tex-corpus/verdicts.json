@@ -1,0 +1,419 @@
+{
+  "h8-he8-brackets p1": {
+    "57f812377f9c": [
+      "BETTER",
+      "classic HE8: f (x) in order and (1,2) keeps its digit order; main read x) f) and (2,1)"
+    ]
+  },
+  "h8-he8-numbers-11pt p1": {
+    "93aaf59fdb0d": [
+      "BETTER",
+      "classic HE8: 1,250 and (1,2) keep their digit order; main read 250,1 and (2,1)"
+    ]
+  },
+  "h8-he8-prose-11pt p1": {
+    "79442d7f8fd5": ["BETTER", "classic HE8: f (x) in order with its brackets; main read x) f)"]
+  },
+  "h8-nhe8-brackets p1": {
+    "57f812377f9c": ["BETTER", "NHE8 bitmap: f (x) in order with its brackets; main read x( f)"]
+  },
+  "h8-nhe8-prose-11pt p1": {
+    "79442d7f8fd5": ["BETTER", "NHE8 bitmap: f (x) in order with its brackets; main read x( f)"]
+  },
+  "h9-he8-maqaf-11pt p1": {
+    "12f271410a14": [
+      "BETTER",
+      "classic HE8 with a maqaf, points, ligatures and a Latin word: every line reads as Hebrew; the base showed Latin-1"
+    ]
+  },
+  "h9-nhe8-maqaf-11pt p1": {
+    "10825ad044ba": [
+      "BETTER",
+      "NHE8 with a maqaf, points, ligatures, a sheqel and a Latin word: every line reads as Hebrew; the base showed Latin-1"
+    ]
+  },
+  "c1-display-then-inline-11pt p1": {
+    "8bae83a0156c": ["BETTER", "TeX extension glyphs read by their code: big parentheses"]
+  },
+  "c4-overlined-ratios-11pt p1": {
+    "689419b46cae": ["BETTER", "TeX extension glyphs read by their code: big parentheses"]
+  },
+  "c6-conjugates-11pt p1": {
+    "13c30648c5d5": ["BETTER", "TeX extension glyphs read by their code: sums"]
+  },
+  "c6-overlines-and-boxes-12pt p1": {
+    "8f6d1daccddb": ["BETTER", "TeX extension glyphs read by their code: sums, radicals, big parentheses"]
+  },
+  "c6-table-header-12pt p1": {
+    "2fc098c03e6b": ["BETTER", "TeX extension glyphs read by their code: sums, big parentheses"]
+  },
+  "m5-cmex-math-11pt p1": {
+    "0010cc57dc0f": [
+      "BETTER",
+      "sums, products, integrals, unions, radicals, big parentheses, a wide tilde and a calligraphic pair read right"
+    ]
+  },
+  "notes-algo-10pt p1": {
+    "160cf5a90277": ["BETTER", "TeX extension glyphs read by their code: sums, big parentheses"]
+  },
+  "notes-calc p1": {
+    "456c0265916d": ["BETTER", "TeX extension glyphs read by their code: integrals, big parentheses"]
+  },
+  "notes-code-notes-11pt p1": {
+    "1f3644b2e600": ["BETTER", "TeX extension glyphs read by their code: sums"]
+  },
+  "notes-exam-10pt p1": {
+    "38c7db95c473": ["BETTER", "TeX extension glyphs read by their code: sums, big parentheses"]
+  },
+  "notes-exam-12pt p1": {
+    "919665996661": ["BETTER", "TeX extension glyphs read by their code: sums, big parentheses"]
+  },
+  "notes-linalg-10pt p1": {
+    "74ab69145911": ["BETTER", "TeX extension glyphs read by their code: big parentheses"]
+  },
+  "notes-linalg-11pt p1": {
+    "513df7984973": ["BETTER", "TeX extension glyphs read by their code: big parentheses"]
+  },
+  "notes-linalg-12pt p1": {
+    "7f18641abc9b": ["BETTER", "the big parentheses read around the fraction, which stays z/w"]
+  },
+  "notes-matrices p1": {
+    "ec3e761997a6": ["BETTER", "TeX extension glyphs read by their code: big parentheses, big braces"]
+  },
+  "notes-ml-notes-11pt p1": {
+    "38bf905b1d7c": ["BETTER", "TeX extension glyphs read by their code: sums"]
+  },
+  "notes-numth p1": {
+    "f28de4729664": ["BETTER", "TeX extension glyphs read by their code: big parentheses"]
+  },
+  "notes-overline-scripts p1": {
+    "8d1e65505b5b": ["BETTER", "TeX extension glyphs read by their code: sums"]
+  },
+  "notes-prob-notes-10pt p1": {
+    "3076b314fc39": ["BETTER", "TeX extension glyphs read by their code: sums, big square brackets"]
+  },
+  "notes-prob-notes-11pt p1": {
+    "d8ce6f01fbc1": ["BETTER", "TeX extension glyphs read by their code: sums, big square brackets"]
+  },
+  "notes-prob-notes-12pt p1": {
+    "b3baf7fbff9d": ["BETTER", "TeX extension glyphs read by their code: sums, big square brackets"]
+  },
+  "notes-stats-12pt p1": {
+    "16c0f77518b4": ["BETTER", "TeX extension glyphs read by their code: sums"]
+  },
+  "notes-theorem p1": {
+    "b823cfc12d1d": [
+      "NEUTRAL",
+      "sums read ∑ instead of X and P; a display sum and its summand now come out on two lines, in the same order"
+    ]
+  },
+  "r3a-a03-matrices-frac-11pt p1": {
+    "d437af0bacde": ["BETTER", "TeX extension glyphs read by their code: big parentheses"]
+  },
+  "r3a-a04-matrices-frac-10pt p1": {
+    "362fd1eb6963": ["BETTER", "TeX extension glyphs read by their code: big parentheses"]
+  },
+  "r3a-a05-align-fracs-10pt p1": {
+    "749a0b3dbf6a": ["BETTER", "TeX extension glyphs read by their code: sums"]
+  },
+  "r3a-a06-align-fracs-12pt p1": {
+    "b7d12ca377ae": ["BETTER", "TeX extension glyphs read by their code: sums"]
+  },
+  "r3a-a07-cfrac p1": {
+    "186348cf6671": ["BETTER", "TeX extension glyphs read by their code: sums, big parentheses"]
+  },
+  "r3a-a08-sqrt-frac p1": {
+    "c85eb7f5baa5": [
+      "BETTER",
+      "radicals read √ instead of q and p, and a radical built of pieces is one √ instead of v u u t"
+    ]
+  },
+  "r3a-a09-braces p1": {
+    "5cf6c81e7e5c": [
+      "BETTER",
+      "brace tips no longer read as letters, the two fractions over an underbrace read a/b + c/d, and the wide tilde stays"
+    ]
+  },
+  "r3a-a10-chem p1": {
+    "8f2d97203d49": ["BETTER", "TeX extension glyphs read by their code: big parentheses"]
+  },
+  "r3a-a11-exam-blanks p1": {
+    "7936b7bceb88": ["BETTER", "TeX extension glyphs read by their code: integrals"]
+  },
+  "r3a-a12-exam-blanks-12pt p1": {
+    "7936b7bceb88": ["BETTER", "TeX extension glyphs read by their code: integrals"]
+  },
+  "r3a-a13-twocol p1": {
+    "3c960225ce53": ["BETTER", "TeX extension glyphs read by their code: sums, big parentheses"]
+  },
+  "r3a-a14-beamer-default p2": {
+    "d77e04df08fc": ["BETTER", "TeX extension glyphs read by their code: big parentheses"]
+  },
+  "r3a-a14-beamer-default p3": {
+    "c57e2d28e647": ["BETTER", "TeX extension glyphs read by their code: big parentheses"]
+  },
+  "r3a-a15-beamer-madrid p2": {
+    "da3c4a47273b": ["BETTER", "TeX extension glyphs read by their code: big parentheses"]
+  },
+  "r3a-a15-beamer-madrid p3": {
+    "68c3983a1cad": ["BETTER", "TeX extension glyphs read by their code: big parentheses"]
+  },
+  "r3a-a16-beamer-berlin p2": {
+    "5161cbf9620a": ["BETTER", "TeX extension glyphs read by their code: big parentheses"]
+  },
+  "r3a-a16-beamer-berlin p3": {
+    "51434164c547": ["BETTER", "TeX extension glyphs read by their code: big parentheses"]
+  },
+  "r3a-a17-beamer-rules p2": {
+    "07e7f98abba6": ["BETTER", "TeX extension glyphs read by their code: sums"]
+  },
+  "r3a-a18-table-fracs p1": {
+    "0a43590e401e": ["BETTER", "TeX extension glyphs read by their code: integrals"]
+  },
+  "r3a-a19-table-fracs-10pt p1": {
+    "0296cb5f29ed": ["BETTER", "TeX extension glyphs read by their code: integrals"]
+  },
+  "r3a-a20-table-fracs-12pt p1": {
+    "131d64be6a45": ["BETTER", "TeX extension glyphs read by their code: integrals"]
+  },
+  "r3a-a21-array-display p1": {
+    "a95f9f6a6c10": ["BETTER", "TeX extension glyphs read by their code: big braces"]
+  },
+  "r3a-a23-algorithmic p1": {
+    "c8200cc5cfa2": ["BETTER", "TeX extension glyphs read by their code: big parentheses"]
+  },
+  "r3a-a24-titlepage p1": {
+    "c9288cd4d850": ["BETTER", "TeX extension glyphs read by their code: sums"]
+  },
+  "r3a-a25-fancyhdr p1": {
+    "97088b769775": ["BETTER", "TeX extension glyphs read by their code: big parentheses"]
+  },
+  "r3a-b29-topology p1": {
+    "12e97344770b": ["BETTER", "TeX extension glyphs read by their code: integrals"]
+  },
+  "r3a-b30-footnotes p1": {
+    "efe7bb62c0f9": ["BETTER", "TeX extension glyphs read by their code: sums"]
+  },
+  "r3a-b31-heb8-notes p1": {
+    "71da357b9225": [
+      "BETTER",
+      "TeX extension glyphs read by their code: integrals, big parentheses, big braces"
+    ]
+  },
+  "r3a-b33-physics p1": {
+    "5eb455102694": [
+      "BETTER",
+      "TeX extension glyphs read by their code: integrals, radicals, big parentheses"
+    ]
+  },
+  "r3a-b34-stats p1": {
+    "578c474e6b1c": ["BETTER", "TeX extension glyphs read by their code: sums, radicals, big parentheses"]
+  },
+  "r3a-b36-numtheory p1": {
+    "e79ec654c310": [
+      "NEUTRAL",
+      "big parentheses, products and sums read right; the sum in the inversion formula now comes out on its own line before its summand"
+    ]
+  },
+  "r3a-b39-stacks p1": {
+    "a49f2f98d7b6": [
+      "BETTER",
+      "TeX extension glyphs read by their code: sums, products, integrals, big parentheses, big square brackets"
+    ]
+  },
+  "r3a-b40-boxed p1": {
+    "700d6ec94416": ["BETTER", "TeX extension glyphs read by their code: integrals"]
+  },
+  "r3a-b41-display-then-short p1": {
+    "73ba424f6e54": ["BETTER", "TeX extension glyphs read by their code: integrals"]
+  },
+  "r3a-b42-display-then-short-10pt p1": {
+    "fcf4775012e1": ["BETTER", "TeX extension glyphs read by their code: integrals"]
+  },
+  "r3a-b43-display-then-short-12pt p1": {
+    "73ba424f6e54": ["BETTER", "TeX extension glyphs read by their code: integrals"]
+  },
+  "r3a-b44-ulem p1": {
+    "f07d0117d242": ["BETTER", "TeX extension glyphs read by their code: sums"]
+  },
+  "r3a-b45-optim p1": {
+    "9c802f61a47b": ["BETTER", "TeX extension glyphs read by their code: sums"]
+  },
+  "r3a-b48-geometry p1": {
+    "46a3e54f860c": ["BETTER", "TeX extension glyphs read by their code: radicals"]
+  },
+  "r3a-b49-geometry-12pt p1": {
+    "c3212e69e3f2": ["BETTER", "TeX extension glyphs read by their code: radicals"]
+  },
+  "r3a-b51-dense-inline-10pt p1": {
+    "f765bdc560e2": ["BETTER", "TeX extension glyphs read by their code: sums, radicals, big parentheses"]
+  },
+  "r3a-b52-dense-inline-12pt p1": {
+    "72c518285cf8": ["BETTER", "TeX extension glyphs read by their code: sums, radicals, big parentheses"]
+  },
+  "r3a-b53-heb8-exam p1": {
+    "453e8eb35232": ["BETTER", "TeX extension glyphs read by their code: big parentheses"]
+  },
+  "r3a-b54-economics p1": {
+    "3b4ff192928c": ["BETTER", "TeX extension glyphs read by their code: sums, big parentheses"]
+  },
+  "r3a-c01-pde-11pt p1": {
+    "ce762df8aa35": ["BETTER", "TeX extension glyphs read by their code: big parentheses"]
+  },
+  "r3a-c02-pde-10pt p1": {
+    "fa66b308b15e": ["BETTER", "TeX extension glyphs read by their code: big parentheses"]
+  },
+  "r3a-c03-pde-12pt p1": {
+    "e3c9896df5f6": ["BETTER", "TeX extension glyphs read by their code: big parentheses"]
+  },
+  "r3a-c07-inline-ratios-12pt p1": {
+    "1b5906465058": ["BETTER", "the big parentheses read around the fraction, which stays z/w"]
+  },
+  "r3a-c08-inline-ratios-11pt p1": {
+    "c5d6c5231e90": ["BETTER", "TeX extension glyphs read by their code: big parentheses"]
+  },
+  "r3a-c09-inline-ratios-10pt p1": {
+    "c5d6c5231e90": ["BETTER", "TeX extension glyphs read by their code: big parentheses"]
+  },
+  "r3a-c10-deriv-table p1": {
+    "3166c4f8535b": ["BETTER", "TeX extension glyphs read by their code: sums"]
+  },
+  "r3a-c11-deriv-table-10pt p1": {
+    "bf61a3c0a746": ["BETTER", "TeX extension glyphs read by their code: sums"]
+  },
+  "r3a-c12-deriv-table-12pt p1": {
+    "2f93286dfb44": ["BETTER", "TeX extension glyphs read by their code: sums"]
+  },
+  "r3a-c13-footnote-fracs p1": {
+    "1a6cdd3eb6cd": ["BETTER", "TeX extension glyphs read by their code: sums"]
+  },
+  "r3a-d02-lecture-multipage p1": {
+    "03b5382e4d76": [
+      "BETTER",
+      "TeX extension glyphs read by their code: sums, integrals, big parentheses, big braces"
+    ]
+  },
+  "r3a-d02-lecture-multipage p2": {
+    "106ce5a2d3fb": ["BETTER", "TeX extension glyphs read by their code: sums, integrals"]
+  },
+  "r3a-d03-lecture-twocol p1": {
+    "4abdc99f3e55": [
+      "BETTER",
+      "TeX extension glyphs read by their code: sums, integrals, big parentheses, big braces"
+    ]
+  },
+  "r3a-d03-lecture-twocol p2": {
+    "aa962224327a": ["BETTER", "TeX extension glyphs read by their code: sums, integrals"]
+  },
+  "r3a-d04-beamer-table p1": {
+    "42ac98028c3d": ["BETTER", "TeX extension glyphs read by their code: sums"]
+  },
+  "r3a-d04-beamer-table p2": {
+    "e461cb134bc3": ["BETTER", "TeX extension glyphs read by their code: integrals, big parentheses"]
+  },
+  "r3b-matrix-10 p1": {
+    "8390f283ced2": ["BETTER", "TeX extension glyphs read by their code: big parentheses"]
+  },
+  "r3b-matrix-11 p1": {
+    "8390f283ced2": ["BETTER", "TeX extension glyphs read by their code: big parentheses"]
+  },
+  "r3b-matrix-12 p1": {
+    "8390f283ced2": ["BETTER", "TeX extension glyphs read by their code: big parentheses"]
+  },
+  "r3b-underbrace-10 p1": {
+    "7aa8024ad299": [
+      "BETTER",
+      "TeX extension glyphs read by their code: sums; brace tips no longer read as letters"
+    ]
+  },
+  "r3b-underbrace-11 p1": {
+    "7aa8024ad299": [
+      "BETTER",
+      "TeX extension glyphs read by their code: sums; brace tips no longer read as letters"
+    ]
+  },
+  "r3b-underbrace-12 p1": {
+    "7aa8024ad299": ["BETTER", "brace tips no longer read as letters, inside a denominator too; sums read ∑"]
+  },
+  "r3h-h01-circuits-11pt p1": {
+    "bd5653f5fb39": ["BETTER", "TeX extension glyphs read by their code: radicals, big parentheses"]
+  },
+  "r3h-h02-kinematics-10pt p1": {
+    "d1fc90fb2fd4": ["BETTER", "TeX extension glyphs read by their code: radicals"]
+  },
+  "r3h-h03-thermo-12pt p1": {
+    "846b8d76fd07": ["BETTER", "TeX extension glyphs read by their code: radicals"]
+  },
+  "r3h-h06-exam-blanks-11pt p1": {
+    "1a6403d7eb43": ["BETTER", "TeX extension glyphs read by their code: integrals, big parentheses"]
+  },
+  "r3h-h08-align-derivation-10pt p1": {
+    "948e3d2a07d2": ["BETTER", "TeX extension glyphs read by their code: sums, integrals, big parentheses"]
+  },
+  "r3h-h09-gather-limits-12pt p1": {
+    "402ba1e45acf": ["BETTER", "TeX extension glyphs read by their code: big parentheses"]
+  },
+  "r3h-h10-beamer-physics p1": {
+    "418f1bfd1841": ["BETTER", "TeX extension glyphs read by their code: radicals"]
+  },
+  "r3h-h10-beamer-physics p2": {
+    "85c538f7e9fa": ["BETTER", "TeX extension glyphs read by their code: radicals"]
+  },
+  "r3h-h12-twocol-notes-10pt p1": {
+    "5a4834d53738": ["BETTER", "TeX extension glyphs read by their code: sums, integrals, radicals"]
+  },
+  "r3h-h13-twocol-geometry-11pt p1": {
+    "4e4d0833edde": ["BETTER", "TeX extension glyphs read by their code: radicals"]
+  },
+  "r3h-h20-stats-sheet-10pt p1": {
+    "03d4e325425c": ["BETTER", "TeX extension glyphs read by their code: sums"]
+  },
+  "r3h-h21-mechanics-products-11pt p1": {
+    "31ac4328a78b": ["BETTER", "TeX extension glyphs read by their code: radicals"]
+  },
+  "r3h-h22-formula-sheet-11pt p1": {
+    "b18ecca72642": ["BETTER", "TeX extension glyphs read by their code: big parentheses"]
+  },
+  "r3h-h23-econ-12pt p1": {
+    "09e4282b52c2": ["BETTER", "TeX extension glyphs read by their code: big parentheses"]
+  },
+  "r3h-h25-quantum-10pt p1": {
+    "75e6b8b076ba": ["BETTER", "TeX extension glyphs read by their code: radicals, big parentheses"]
+  },
+  "r3h-h27-beamer-derivation p1": {
+    "653668173e35": ["BETTER", "TeX extension glyphs read by their code: sums, big parentheses"]
+  },
+  "r3h-h28-twocol-chem-10pt p1": {
+    "4f9770e70d7a": ["BETTER", "TeX extension glyphs read by their code: big parentheses"]
+  },
+  "ra-beamerish p1": {
+    "473407421666": ["BETTER", "TeX extension glyphs read by their code: sums, integrals"]
+  },
+  "ra-code p1": {
+    "872298d54de2": ["BETTER", "TeX extension glyphs read by their code: sums, big parentheses"]
+  },
+  "ra-frac-display-10pt p1": {
+    "ebc3d17aab49": ["BETTER", "TeX extension glyphs read by their code: sums"]
+  },
+  "ra-frac-display-11pt p1": {
+    "1bd5dcb013f8": [
+      "NEUTRAL",
+      "sums read ∑ instead of X; the summand moves to its own line, now with its exponent (x^n)"
+    ]
+  },
+  "ra-frac-display-12pt p1": {
+    "c17bdc0e48fe": [
+      "NEUTRAL",
+      "sums read ∑ instead of X; the summand moves to its own line, now with its exponent (x^n)"
+    ]
+  },
+  "ra-over-10pt p1": {
+    "f5e109a5b15f": ["BETTER", "TeX extension glyphs read by their code: sums, radicals, big parentheses"]
+  },
+  "rb-disp-10pt p1": {
+    "b95452d390fe": ["BETTER", "TeX extension glyphs read by their code: big parentheses"]
+  },
+  "rb-disp-12pt p1": {
+    "6c551888ef33": ["BETTER", "TeX extension glyphs read by their code: big parentheses"]
+  }
+}

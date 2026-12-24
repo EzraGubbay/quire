@@ -1,0 +1,13 @@
+\documentclass[12pt]{article}
+\usepackage{amsmath,amssymb,amsthm}
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}[theorem]{Lemma}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\begin{document}
+\noindent Rules with wide gaps:
+\[ \frac{P \quad P \to Q}{Q} \]
+\[ \frac{A \qquad B \qquad C}{A \land B \land C} \]
+\[ \frac{\Gamma \vdash e : \tau \quad \tau \le \sigma}{\Gamma \vdash e : \sigma} \]
+A rule set inline: $\frac{A \quad B}{C}$, and a fraction with spaced terms $\frac{a \quad b}{c \quad d}$.
+\end{document}

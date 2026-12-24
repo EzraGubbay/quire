@@ -1,0 +1,20 @@
+% !TEX program = xelatex
+\documentclass[11pt]{article}
+\usepackage{amsmath,amssymb}
+\usepackage{fontspec}
+\begin{document}
+\section{Complex numbers}
+For $z = a + bi$ the conjugate is $\overline{z} = a - bi$ and $\frac{1}{z} = \frac{\overline{z}}{|z|^2}$. We have
+$\overline{z + w} = \overline{z} + \overline{w}$ and $\overline{zw} = \overline{z}\,\overline{w}$, so
+\[ \frac{z}{w} = \frac{z \overline{w}}{|w|^2}, \qquad \left| \frac{z}{w} \right| = \frac{|z|}{|w|}. \]
+A \underline{root of unity} is a solution of $z^n = 1$; the primitive ones are $e^{\frac{2\pi i k}{n}}$ with $\gcd(k, n) = 1$.
+\begin{center}
+\begin{tabular}{c|c|c}
+$z$ & $\overline{z}$ & $|z|$ \\ \hline
+$1 + i$ & $1 - i$ & $\sqrt{2}$ \\
+$3 - 4i$ & $3 + 4i$ & $5$ \\
+$\frac{1}{2} + \frac{\sqrt{3}}{2} i$ & $\frac{1}{2} - \frac{\sqrt{3}}{2} i$ & $1$
+\end{tabular}
+\end{center}
+The M\"obius map $f(z) = \frac{az + b}{cz + d}$ with $ad - bc \ne 0$ sends circles to circles, and $f(\overline{z}) = \overline{f(z)}$ when the coefficients are real.
+\end{document}

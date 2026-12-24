@@ -1,0 +1,39 @@
+\documentclass[10pt]{beamer}
+\usetheme{Boadilla}
+\usepackage{amsmath,amssymb,booktabs}
+\begin{document}
+\begin{frame}{Estimators}
+\begin{tabular}{lcc}
+\toprule
+Estimator & Mean & Variance \\ \midrule
+$\overline{X}$ & $\mu$ & $\frac{\sigma^2}{n}$ \\
+$\hat{p}$ & $p$ & $\frac{p(1-p)}{n}$ \\
+$S^2$ & $\sigma^2$ & $\frac{2\sigma^4}{n-1}$ \\ \bottomrule
+\end{tabular}
+
+\bigskip
+\begin{block}{Central limit theorem}
+\[ \frac{\overline{X}_n - \mu}{\sigma / \sqrt{n}} \xrightarrow{d} N(0, 1) \]
+\end{block}
+\begin{itemize}
+\item $\overline{X}_n = \frac{1}{n} \sum_{i=1}^n X_i$
+\item \underline{Bias}: $E[\hat\theta] - \theta$; \underline{MSE}: $\operatorname{Var} + \operatorname{Bias}^2$
+\item Active-low reset $\overline{\mathrm{RST}}$ and $\overline{A \cdot B} = \overline{A} + \overline{B}$
+\end{itemize}
+\end{frame}
+\begin{frame}{Wave equation}
+\[ \frac{1}{c^2} \frac{\partial^2 u}{\partial t^2} = \frac{\partial^2 u}{\partial x^2} \]
+\begin{columns}
+\begin{column}{0.48\textwidth}
+\textbf{Energy}
+\[ E = \frac{1}{2} \int \left( u_t^2 + c^2 u_x^2 \right) dx \]
+\end{column}
+\begin{column}{0.48\textwidth}
+\textbf{d'Alembert}
+\[ u = \frac{f(x - ct) + f(x + ct)}{2} \]
+\end{column}
+\end{columns}
+\rule{\textwidth}{0.4pt}
+{\footnotesize Source: lecture notes, chapter $\frac{7}{2}$.}
+\end{frame}
+\end{document}

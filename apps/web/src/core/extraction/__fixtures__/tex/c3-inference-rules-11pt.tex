@@ -1,0 +1,13 @@
+\documentclass[11pt]{article}
+\usepackage{amsmath,amssymb}
+\pagestyle{empty}
+\begin{document}
+\noindent Modus ponens and conjunction introduction:
+\[ \frac{P \quad P \to Q}{Q} \qquad \frac{A \quad B}{A \land B} \qquad \frac{\Gamma \vdash e_1 : \tau_1 \quad \Gamma \vdash e_2 : \tau_2}{\Gamma \vdash (e_1, e_2) : \tau_1 \times \tau_2} \]
+Typing of application:
+\[ \frac{\Gamma \vdash f : A \to B \qquad \Gamma \vdash x : A}{\Gamma \vdash f\,x : B} \]
+Small-step rule:
+\[ \frac{e_1 \to e_1'}{e_1 + e_2 \to e_1' + e_2} \qquad \frac{n = n_1 + n_2}{n_1 + n_2 \to n} \]
+Probability with a wide numerator:
+\[ \frac{\text{number of favourable outcomes}}{\text{number of all outcomes}} \qquad \frac{a \text{ and } b}{c} \qquad \frac{x \;\; y}{z} \qquad \frac{dx \, dy}{dt} \]
+\end{document}

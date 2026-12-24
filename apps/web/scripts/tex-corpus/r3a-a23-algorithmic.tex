@@ -1,0 +1,29 @@
+\documentclass[10pt]{article}
+\usepackage{amsmath,amssymb,algorithm,algpseudocode}
+\begin{document}
+\section{Merge sort}
+\begin{algorithm}
+\caption{\textsc{MergeSort}$(A, p, r)$}
+\begin{algorithmic}[1]
+\If{$p < r$}
+  \State $q \gets \lfloor \frac{p + r}{2} \rfloor$
+  \State \Call{MergeSort}{$A, p, q$}
+  \State \Call{MergeSort}{$A, q+1, r$}
+  \State \Call{Merge}{$A, p, q, r$}
+\EndIf
+\end{algorithmic}
+\end{algorithm}
+The recurrence is $T(n) = 2T\left(\frac{n}{2}\right) + \Theta(n)$. By the master theorem with $a = 2$, $b = 2$,
+\[ T(n) = \Theta(n \log n), \qquad \frac{\log a}{\log b} = 1. \]
+\begin{algorithm}
+\caption{Euclid}
+\begin{algorithmic}
+\Function{gcd}{$a, b$}
+\While{$b \ne 0$}
+\State $(a, b) \gets (b, a \bmod b)$
+\EndWhile
+\State \Return $a$
+\EndFunction
+\end{algorithmic}
+\end{algorithm}
+\end{document}
