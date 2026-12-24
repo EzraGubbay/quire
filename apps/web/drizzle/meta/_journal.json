@@ -169,6 +169,13 @@
       "when": 1798070392761,
       "tag": "0023_change_log",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1798073472624,
+      "tag": "0024_first_marvel_zombies",
+      "breakpoints": true
     }
   ]
 }

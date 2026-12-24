@@ -130,7 +130,7 @@ export const sessions = pgTable(
     date: date('date', { mode: 'string' }),
     ...timestamps,
   },
-  (t) => [index('sessions_project_idx').on(t.projectId, t.kind, t.number)],
+  (t) => [uniqueIndex('sessions_project_kind_number_uq').on(t.projectId, t.kind, t.number)],
 );
 
 /**
