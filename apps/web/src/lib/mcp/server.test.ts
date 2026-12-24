@@ -241,6 +241,11 @@ describe('get_file text is re-extracted from the PDF', () => {
     await expect(getText({ pages: '9' })).rejects.toThrow(/4 page/);
   });
 
+  it('says so when the page range runs past the end of the file', async () => {
+    expect(await getText({ pages: '3-6' })).toContain('showing pages 3-4 · the file ends at page 4');
+    expect(await getText({ pages: '3-' })).not.toContain('the file ends');
+  });
+
   it('counts the pages itself when neither the row nor the stored text knows', async () => {
     getDocument.mockResolvedValue(sampleDoc({ pageCount: null }));
     getDocumentPages.mockResolvedValue([]);

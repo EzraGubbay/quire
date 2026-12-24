@@ -13,6 +13,7 @@ import {
   loadPageImages,
   MAX_IMAGES_PER_CALL,
   parsePageSpec,
+  pastEnd,
   UNKNOWN_PAGE_CAP,
 } from './content';
 import { type FileFormat, type ResolvedFile, readFileBytes, resolveFile } from './courses';
@@ -114,6 +115,7 @@ export async function textToolResult(
     figurePages: (n) => content.figures.has(n),
     mathPages: (n) => content.math.has(n),
     pageHeading: (n) => content.headings.get(n),
+    pastEnd: pastEnd(pages, content.pageCount),
   });
   return { content: [{ type: 'text', text: result.text }] };
 }
