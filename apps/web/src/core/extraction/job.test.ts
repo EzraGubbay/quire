@@ -146,12 +146,12 @@ describe('extract job handler', () => {
     expect(r.writes[1]?.sourceHash).toBe(sha(PDF));
   });
 
-  it('skips on a slide/page count mismatch without writing or opening the PDF', async () => {
+  it('skips on a slide/page count mismatch without writing any PPTX text', async () => {
     const r = rig({ doc: baseDoc({ pageCount: 3 }) });
     const err = await run(r).catch((e) => e);
     expect(err).toBeInstanceOf(ExtractionSkipped);
     expect(err.message).toBe('slide_count_mismatch: visible 2, PDF pages 3');
-    expect(r.writes).toEqual([]);
+    expect(r.writes.map((w) => w.extractor)).not.toContain('pptx-v1');
     expect(r.openPdf).not.toHaveBeenCalled();
   });
 
@@ -171,7 +171,7 @@ describe('extract job handler', () => {
       },
     });
     await expect(run(big)).rejects.toMatchObject({ reason: 'pptx_unreadable', detail: 'zip_limits' });
-    expect(big.writes).toEqual([]);
+    expect(big.writes.map((w) => w.extractor)).not.toContain('pptx-v1');
   });
 
   it('skips when the original is missing, and retries (plain error) on other read failures', async () => {
@@ -361,6 +361,81 @@ describe('extract job handler', () => {
     await expect(run(gone)).resolves.toBeUndefined();
     expect(gone.writes.map((w) => w.extractor)).toEqual(['pptx-v1']);
     expect(gone.log).toHaveBeenCalledWith('[extract] pdf-v1 baseline failed (Error)');
+  });
+
+  describe('pdf-v2 fallback (a deck pptx-v1 cannot read)', () => {
+    const enoent = () => Object.assign(new Error('gone'), { code: 'ENOENT' });
+    const oneSlide = () => tinyPptx([slide('only')]);
+    const fallbackSets = [`pdf-v2@${PDF_V2_VERSION}`, `pdf-v1@${PDF_V1_VERSION}`];
+
+    it.each([
+      ['slide_count_mismatch', 'visible 1, PDF pages 2', oneSlide],
+      ['pptx_unreadable', 'not_zip', () => new Uint8Array([9, 9, 9, 9])],
+      ['original_missing', '', enoent],
+    ])('writes pdf-v2 and pdf-v1 from the PDF and still ends with %s', async (reason, detail, original) => {
+      const r = rig({ original: original() });
+      await expect(run(r)).rejects.toMatchObject({ name: 'ExtractionSkipped', reason, detail });
+      expect(r.writes.map((w) => `${w.extractor}@${w.version}`)).toEqual(fallbackSets);
+      expect(r.writes.map((w) => w.sourceHash)).toEqual([sha(PDF), sha(PDF)]);
+      expect(r.writes[0]?.pages.map((p) => p.text)).toEqual(['v2 1', 'v2 2']);
+    });
+
+    it('writes nothing when both sets are already current for this PDF', async () => {
+      const page = (n: number): ExtractedPage => ({
+        pageNo: n,
+        text: '',
+        flags: { math: false, picture: false, chart: false, smartArt: false, table: false },
+      });
+      const ext = (extractor: 'pdf-v2' | 'pdf-v1', version: number): Extraction => ({
+        documentId: ID,
+        extractor,
+        version,
+        sourceHash: sha(PDF),
+        createdAt: new Date(),
+        pages: [page(1), page(2)],
+      });
+      const r = rig({
+        original: oneSlide(),
+        existing: {
+          [`pdf-v2@${PDF_V2_VERSION}`]: ext('pdf-v2', PDF_V2_VERSION),
+          [`pdf-v1@${PDF_V1_VERSION}`]: ext('pdf-v1', PDF_V1_VERSION),
+        },
+      });
+      await expect(run(r)).rejects.toMatchObject({ reason: 'slide_count_mismatch' });
+      expect(r.writes).toEqual([]);
+      expect(r.openPdfV2).not.toHaveBeenCalled();
+    });
+
+    it('ends with the original skip when the fallback fails, logging only why', async () => {
+      const big = rig({ original: oneSlide(), doc: baseDoc({ fileSize: 5000 }) });
+      await expect(run(big)).rejects.toMatchObject({ reason: 'slide_count_mismatch' });
+      expect(big.writes).toEqual([]);
+      expect(big.log).toHaveBeenCalledWith('[extract] pdf-v2 fallback failed (pdf_too_large)');
+
+      const broken = rig({ original: oneSlide(), source: new TypeError('secret detail') });
+      await expect(run(broken)).rejects.toMatchObject({ reason: 'slide_count_mismatch' });
+      expect(broken.writes).toEqual([]);
+      expect(broken.log).toHaveBeenCalledWith('[extract] pdf-v2 fallback failed (TypeError)');
+    });
+
+    it('stops with the abort, not the skip, when aborted during the fallback', async () => {
+      const ac = new AbortController();
+      const r = rig({ original: oneSlide(), deps: { yieldNow: async () => ac.abort() } });
+      const err = await run(r, { documentId: ID }, ac.signal).catch((e) => e);
+      expect(err).toBe(ac.signal.reason);
+      expect(r.writes).toEqual([]);
+    });
+
+    it('does not fall back when pptx-v1 runs out of time, or reads the deck', async () => {
+      let t = 0;
+      const slow = rig({ deps: { now: () => (t += 400_000), maxRunMs: 600_000 } });
+      await expect(run(slow)).rejects.toMatchObject({ reason: 'time_budget' });
+      expect(slow.openPdfV2).not.toHaveBeenCalled();
+
+      const fine = rig({});
+      await run(fine);
+      expect(fine.openPdfV2).not.toHaveBeenCalled();
+    });
   });
 
   describe('pdf-v2 (a deck without a PPTX original)', () => {
