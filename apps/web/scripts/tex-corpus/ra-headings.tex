@@ -1,0 +1,45 @@
+\documentclass[11pt]{article}
+\usepackage{amsmath,amssymb,fancyhdr,titlesec}
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{Linear Algebra 1}
+\rhead{Lecture 7}
+\cfoot{\thepage}
+\renewcommand{\footrulewidth}{0.4pt}
+\titleformat{\section}{\Large\bfseries}{\thesection}{1em}{}[\titlerule]
+\titleformat{\subsection}{\large\bfseries}{\thesubsection}{1em}{}
+\begin{document}
+\section{Eigenvalues and eigenvectors}
+Let $A$ be a matrix\footnote{Over a field $F$, say $\mathbb{R}$ or $\mathbb{C}$.}. A scalar $\lambda$ is an eigenvalue if $Av = \lambda v$ for
+some $v \neq 0$\footnote{The vector $v$ is then an eigenvector, and $\frac{1}{\lambda}$ is an eigenvalue of $A^{-1}$.}.
+\subsection{The characteristic polynomial}
+\hrule
+\medskip
+We define $p_A(t) = \det(tI - A)$.
+\section{Diagonalisation}
+$P$ invertible with $P^{-1}AP = D$.
+
+\noindent\rule{\textwidth}{1pt}
+\begin{center}\Large\textbf{Homework 3}\end{center}
+\noindent\rule{\textwidth}{0.4pt}
+
+\noindent\textbf{Theorem 1.} If $A = \overline{A}^T$ then the eigenvalues are real.
+
+\noindent\hrulefill
+
+\noindent\textbf{Exercise.} Show that $\frac{a}{b} = \frac{c}{d}$ iff $ad = bc$.
+
+\noindent Part A \hrulefill\ 10 points
+
+\noindent x \hrulefill
+
+\noindent \hrulefill\ y
+
+\section*{Summary}
+\hrule
+\smallskip
+$x$ is as above.\footnote{$\overline{z}$ is the conjugate and $\frac{p}{q}$ a fraction, see \texttt{notes.pdf}.}
+\vfill
+\noindent\rule{3cm}{0.4pt}\\
+{\footnotesize Signature}
+\end{document}

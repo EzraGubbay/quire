@@ -1,0 +1,21 @@
+\documentclass[10pt]{article}
+\usepackage{amsmath}
+\begin{document}
+\section{Projectile motion}
+The range of a projectile launched at speed $v_0$ and angle $\theta$ is $R = \frac{v_0^2 \sin 2\theta}{g}$, and its
+maximum height is $H = \frac{v_0^2 \sin^2\theta}{2g}$. The time of flight is $T = \frac{2 v_0 \sin\theta}{g}$.
+\subsection{Circular motion}
+The centripetal acceleration is $a_c = \frac{v^2}{r} = \omega^2 r$, and the period is $T = \frac{2\pi r}{v}$.
+Newton's law of gravitation gives $F = G\frac{m_1 m_2}{r^2}$, so the orbital speed is $v = \sqrt{\frac{GM}{r}}$ and
+Kepler's third law reads
+\begin{equation}
+\frac{T^2}{a^3} = \frac{4\pi^2}{G M}.
+\end{equation}
+The kinetic energy is $K = \frac{1}{2} m v^2$ and the momentum $p = mv$, so $K = \frac{p^2}{2m}$. In an elastic
+collision of masses $m_1$ and $m_2$,
+\begin{align}
+v_1' &= \frac{m_1 - m_2}{m_1 + m_2} v_1 + \frac{2 m_2}{m_1 + m_2} v_2, \\
+v_2' &= \frac{2 m_1}{m_1 + m_2} v_1 + \frac{m_2 - m_1}{m_1 + m_2} v_2.
+\end{align}
+The reduced mass is $\mu = \frac{m_1 m_2}{m_1 + m_2}$.
+\end{document}

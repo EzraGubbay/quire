@@ -1,0 +1,20 @@
+\documentclass[12pt]{article}
+\usepackage{booktabs}
+\begin{document}
+\section*{Connector J3}
+\begin{tabular}{rll}
+\toprule
+Pin & Signal & Notes \\
+\midrule
+1 & $\overline{\mathrm{RST}}$ & Pull-up 10 k \\
+2 & $\overline{\mathrm{IRQ}}$ & Open drain \\
+3 & SDA & I2C data \\
+4 & SCL & I2C clock \\
+5 & $\overline{\mathrm{EN}}$ & Tie low to enable \\
+\bottomrule
+\end{tabular}
+
+\bigskip
+Hold $\overline{\mathrm{RST}}$ low for 1 ms after power-up. The host must Clear $\overline{\mathrm{IRQ}}$ by reading the
+Status register. If $\overline{\mathrm{EN}}$ floats, the regulator stays Off.
+\end{document}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { horizontalRules } from './pdf-rules';
+import { horizontalRules, RULE_MAX_COUNT, RULE_MAX_HEIGHT } from './pdf-rules';
 
 // Fake operator numbers: the walker only compares them, so any distinct values work.
 const OPS = {
@@ -50,6 +50,27 @@ describe('horizontalRules', () => {
         [OPS.restore, null],
       ]),
     ).toEqual([]);
+  });
+
+  it('skips a slightly skewed transform on either axis', () => {
+    for (const m of [
+      [1, 0.01, 0, 1, 0, 0],
+      [1, 0, 0.01, 1, 0, 0],
+    ]) {
+      expect(run([[OPS.transform, m], path(OPS.fill, [10, 100, 30, 100.5])])).toEqual([]);
+    }
+  });
+
+  it('keeps a rule exactly at the height limit and skips one just over it, however wide', () => {
+    expect(run([path(OPS.fill, [10, 100, 40, 100 + RULE_MAX_HEIGHT])])).toHaveLength(1);
+    expect(run([path(OPS.fill, [10, 100, 40, 100 + RULE_MAX_HEIGHT + 0.5])])).toEqual([]);
+  });
+
+  it(`stops collecting at ${RULE_MAX_COUNT} rules`, () => {
+    const list = Array.from({ length: RULE_MAX_COUNT + 5 }, (_, i) => path(OPS.fill, [10, i, 30, i + 0.5]));
+    const rules = run(list);
+    expect(rules).toHaveLength(RULE_MAX_COUNT);
+    expect(rules[RULE_MAX_COUNT - 1]?.y0).toBe(RULE_MAX_COUNT - 1);
   });
 
   it('skips tall boxes, short ones and ones that are not wide enough for their height', () => {

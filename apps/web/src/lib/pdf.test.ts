@@ -329,6 +329,26 @@ describe('openPdfV2Reader', () => {
       await reader.close();
     }
   });
+
+  it('hands the page rules to layout v2: a bar over S is an overline in v2 and not in the baseline', async () => {
+    const bytes = tinyPdf([
+      {
+        runs: [
+          { font: 'a', size: 10, x: 72, y: 700, glyphs: 'S\u2264' },
+          { font: 'b', size: 10, x: 90, y: 700, glyphs: 'S' },
+        ],
+        rules: [{ x: 90, y: 708, width: 5, height: 0.5 }],
+      },
+    ]);
+    const reader = await openPdfV2Reader(bytes);
+    try {
+      const { baseline, page } = await reader.page(1);
+      expect(page.text).toContain('\\overline{S}');
+      expect(baseline.text).not.toContain('overline');
+    } finally {
+      await reader.close();
+    }
+  });
 });
 
 describe('layoutItems', () => {

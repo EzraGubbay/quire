@@ -1,0 +1,34 @@
+\documentclass[11pt]{article}
+\usepackage{amsmath,amssymb}
+\begin{document}
+\section{Pin description}
+\begin{center}
+\begin{tabular}{|c|l|l|}
+\hline
+Pin & Signal & Function \\ \hline
+1 & $\overline{\mathrm{RESET}}$ & Clears the counter \\ \hline
+2 & $\overline{\mathrm{WRITE}}$ & Write strobe \\ \hline
+3 & $\overline{\mathrm{ENABLE}}$ & Output enable \\ \hline
+4 & $\mathrm{CLK}$ & Clock input \\ \hline
+5 & $\overline{\text{READY}}$ & Device ready \\ \hline
+\end{tabular}
+\end{center}
+\begin{center}
+\begin{tabular}{lll}
+Name & Active & Notes \\ \hline
+$\overline{\mathrm{RESET}}$ & low & asynchronous \\
+$\overline{\mathrm{CLEAR}}$ & low & synchronous \\
+$\overline{\mathrm{PRESET}}$ & low & sets $Q$ \\
+$\overline{\texttt{HALT}}$ & low & stops the clock \\
+$\overline{\texttt{BUSREQ}}$ & low & bus request
+\end{tabular}
+\end{center}
+The signals are:
+\begin{itemize}
+\item $\overline{\mathrm{RESET}}$: clears all registers.
+\item $\overline{\mathrm{WRITE}}$: latches the data bus.
+\item $\overline{\mathrm{ENABLE}}$: drives the outputs.
+\end{itemize}
+In a set-theoretic setting, $\overline{\text{Even}} = \text{Odd}$ and
+\[ \overline{\mathrm{RESET}} = \overline{\mathrm{POWER}} + \overline{\mathrm{WATCHDOG}}. \]
+\end{document}

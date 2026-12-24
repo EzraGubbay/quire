@@ -1,0 +1,65 @@
+\documentclass[10pt]{article}
+\usepackage{amsmath,amssymb,booktabs}
+\pagestyle{empty}
+\begin{document}
+\begin{table}[h]
+\centering
+\caption{Results by method}
+\begin{tabular}{lrr}
+\toprule
+Method & Acc & F1 \\
+\midrule
+Ours & 0.91 & 0.88 \\
+Base & 0.85 & 0.80 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\noindent Truth table and a small grade table:
+
+\begin{center}
+\begin{tabular}{|c|}
+\hline
+Grade \\
+\hline
+A \\
+B \\
+C \\
+\hline
+\end{tabular}
+\qquad
+\begin{tabular}{ll}
+\hline
+Key & Val \\
+\hline
+k & v \\
+\hline
+\end{tabular}
+\qquad
+\begin{tabular}{l}
+\hline
+Total \\
+42 \\
+\hline
+\end{tabular}
+\qquad
+\begin{tabular}{c}
+$a$ \\
+\hline
+$b$ \\
+\end{tabular}
+\qquad
+\begin{tabular}{c}
+ab \\
+\hline
+cd \\
+\hline
+ef \\
+\end{tabular}
+\end{center}
+
+\noindent A long division layout and stacked sums:
+\[ \begin{array}{r} 12 \\ +\,34 \\ \hline 46 \end{array} \qquad \begin{array}{c} x + y \\ \hline 2 \end{array} \qquad \begin{array}{c|c} a & b \\ \hline c & d \end{array} \qquad \frac{x+y}{2} \]
+Inference rules:
+\[ \frac{P \qquad P \to Q}{Q} \qquad \frac{\Gamma \vdash A \quad \Gamma \vdash B}{\Gamma \vdash A \land B} \qquad \frac{A \to B, \; A}{B} \]
+\end{document}

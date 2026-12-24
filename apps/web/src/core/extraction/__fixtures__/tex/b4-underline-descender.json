@@ -1,0 +1,28 @@
+{
+"source": "b4-underline-descender.tex",
+"pages": [
+  {
+    "styles": {"g_d0_f1":{"fontFamily":"sans-serif"},"g_d0_f2":{"fontFamily":"monospace"}},
+    "fontNames": {"g_d0_f1":"TTLAEB+CMR10","g_d0_f2":"MHOLNP+CMMI10"},
+    "rules": [
+      {"x0":154.247,"x1":187.788,"y0":703.594,"y1":703.992},
+      {"x0":133.768,"x1":160.335,"y0":655.774,"y1":656.172},
+      {"x0":133.768,"x1":160.335,"y0":607.953,"y1":608.351}
+    ],
+    "items": [
+      {"str":"The gypsum layer is under the line, and the text goes on","dir":"ltr","transform":[9.963,0,0,9.963,133.768,707.125],"width":248.181,"fontName":"g_d0_f1","hasEOL":true},
+      {"str":"abcdefghijklmnopqrstuvwxyz is the next line, set right under the underlined","dir":"ltr","transform":[9.963,0,0,9.963,133.768,695.17],"width":343.709,"fontName":"g_d0_f1","hasEOL":true},
+      {"str":"word.","dir":"ltr","transform":[9.963,0,0,9.963,133.768,683.215],"width":24.103,"fontName":"g_d0_f1","hasEOL":true},
+      {"str":"happy starts this line, and the text goes on to the end","dir":"ltr","transform":[9.963,0,0,9.963,133.768,659.304],"width":236.585,"fontName":"g_d0_f1","hasEOL":true},
+      {"str":"abcdefghijklmnopqrstuvwxyz is the next line, set right under the underlined","dir":"ltr","transform":[9.963,0,0,9.963,133.768,647.349],"width":343.709,"fontName":"g_d0_f1","hasEOL":true},
+      {"str":"word.","dir":"ltr","transform":[9.963,0,0,9.963,133.768,635.394],"width":24.103,"fontName":"g_d0_f1","hasEOL":true},
+      {"str":"happy starts this line, and the text goes on to the end","dir":"ltr","transform":[9.963,0,0,9.963,133.768,611.484],"width":236.585,"fontName":"g_d0_f1","hasEOL":true},
+      {"str":"if","dir":"ltr","transform":[9.963,0,0,9.963,133.768,599.529],"width":5.812,"fontName":"g_d0_f1","hasEOL":false},
+      {"str":" ","dir":"ltr","transform":[9.963,0,0,9.963,139.58,599.529],"width":3.321,"fontName":"g_d0_f1","hasEOL":false},
+      {"str":"x","dir":"ltr","transform":[9.963,0,0,9.963,142.901,599.529],"width":5.694,"fontName":"g_d0_f2","hasEOL":false},
+      {"str":" ","dir":"ltr","transform":[9.963,0,0,9.963,148.595,599.529],"width":3.321,"fontName":"g_d0_f2","hasEOL":false},
+      {"str":"is the next line, a plain word and a math letter set under the underline.","dir":"ltr","transform":[9.963,0,0,9.963,151.916,599.529],"width":313.487,"fontName":"g_d0_f1","hasEOL":false}
+    ]
+  }
+]
+}

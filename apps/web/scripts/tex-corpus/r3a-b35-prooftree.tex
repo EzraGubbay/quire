@@ -1,0 +1,17 @@
+\documentclass[11pt]{article}
+\usepackage{amsmath,amssymb}
+\begin{document}
+\section{Natural deduction}
+The introduction and elimination rules for conjunction and implication:
+\[ \frac{A \qquad B}{A \wedge B}\ (\wedge I) \qquad \frac{A \wedge B}{A}\ (\wedge E_1) \qquad \frac{A \to B \qquad A}{B}\ (\to E) \]
+A derivation is a tree of rules:
+\[ \dfrac{\dfrac{A \wedge B}{B} \qquad \dfrac{A \wedge B}{A}}{B \wedge A} \]
+Typing rules for the lambda calculus:
+\[ \frac{x : \tau \in \Gamma}{\Gamma \vdash x : \tau} \qquad
+\frac{\Gamma, x : \sigma \vdash e : \tau}{\Gamma \vdash \lambda x.\, e : \sigma \to \tau} \qquad
+\frac{\Gamma \vdash e_1 : \sigma \to \tau \quad \Gamma \vdash e_2 : \sigma}{\Gamma \vdash e_1\, e_2 : \tau} \]
+Operational semantics:
+\[ \frac{e_1 \Downarrow n_1 \quad e_2 \Downarrow n_2}{e_1 + e_2 \Downarrow n_1 + n_2} \qquad
+\frac{\langle b, s \rangle \Downarrow \mathit{true} \quad \langle c_1, s \rangle \Downarrow s'}{\langle \mathtt{if}\ b\ \mathtt{then}\ c_1\ \mathtt{else}\ c_2, s \rangle \Downarrow s'} \]
+Hoare logic: $\dfrac{\{P\}\, c_1\, \{Q\} \quad \{Q\}\, c_2\, \{R\}}{\{P\}\, c_1; c_2\, \{R\}}$ and the axiom $\dfrac{}{\{Q[e/x]\}\, x := e\, \{Q\}}$.
+\end{document}

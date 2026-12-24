@@ -1,0 +1,12 @@
+\documentclass[11pt]{article}
+\usepackage{amsmath}
+\begin{document}
+\section*{Bus arbitration}
+A master requests the bus by asserting $\overline{\mathrm{BR}}$ and waits for the arbiter to assert
+$\overline{\mathrm{BG}}$. It then drives $\overline{\mathrm{BGACK}}$ low for the whole transfer. During a read the
+master drives $\overline{\mathrm{AS}}$ and $\mathrm{R}/\overline{\mathrm{W}}$ high, and the slave answers with
+$\overline{\mathrm{DTACK}}$. If no slave answers, a watchdog asserts $\overline{\mathrm{BERR}}$ and the cycle
+ends. A pending Interrupt is signalled on $\overline{\mathrm{IPL0}}$ to $\overline{\mathrm{IPL2}}$ and is
+Acknowledged in a special cycle. Resetting the system drives $\overline{\mathrm{RESET}}$ and $\overline{\mathrm{HALT}}$
+together for at least 100 ms.
+\end{document}

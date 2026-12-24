@@ -1,0 +1,35 @@
+\documentclass[10pt]{article}
+\usepackage{amsmath,amssymb,booktabs}
+\pagestyle{empty}
+\begin{document}
+\noindent Results of the three methods are compared below.
+\begin{center}
+\begin{tabular}{@{}lrr@{}}
+\toprule
+Method & Accuracy & Time \\
+\midrule
+Baseline & 81.2 & 12 \\
+Ours & 91.0 & 15 \\
+\bottomrule
+\end{tabular}
+\qquad
+\begin{tabular}{@{}cc@{}}
+\toprule
+$n$ & $\frac{1}{n}$ \\
+\midrule
+1 & $1$ \\
+2 & $\frac{1}{2}$ \\
+4 & $\frac{1}{4}$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+A table with a single header rule and fractions in its cells:
+\begin{center}
+\begin{tabular}{ll}
+Ratio & Value \\
+\hline
+$\frac{a}{b}$ & $\frac{1}{2}$ \\
+$\frac{c}{d}$ & $\frac{3}{4}$ \\
+\end{tabular}
+\end{center}
+\end{document}

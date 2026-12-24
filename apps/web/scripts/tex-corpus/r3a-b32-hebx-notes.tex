@@ -1,0 +1,32 @@
+% !TEX program = xelatex
+\documentclass[11pt]{article}
+\usepackage{amsmath,amssymb}
+\usepackage{polyglossia}
+\setmainlanguage{hebrew}
+\setotherlanguage{english}
+\newfontfamily\hebrewfont[Script=Hebrew]{Arial Hebrew}
+\pagestyle{empty}
+\begin{document}
+\section*{דוגמה}
+\underline{הגדרה}: נאמר ש-$f$ גזירה בנקודה $a$ אם קיים הגבול
+\[ f'(a) = \lim_{h \to 0} \frac{f(a+h) - f(a)}{h} \]
+\underline{דוגמה 1}: עבור $f(x) = \frac{1}{x}$ מתקיים $f'(x) = -\frac{1}{x^2}$ (לכל $x \neq 0$).
+
+\underline{משפט 2} (כלל המנה): אם $f, g$ גזירות ו-$g(a) \neq 0$ אז
+\[ \left( \frac{f}{g} \right)' = \frac{f'g - fg'}{g^2} \]
+הפונקציה מוגדרת לפי מקרים:
+\[ f(x) = \begin{cases} \frac{\sin x}{x} & x \neq 0 \\ 1 & x = 0 \end{cases} \]
+\begin{tabular}{|c|c|c|}
+\hline
+פונקציה & נגזרת & תחום \\
+\hline
+$\ln x$ & $\frac{1}{x}$ & $(0,\infty)$ \\
+\hline
+$\sqrt{x}$ & $\frac{1}{2\sqrt{x}}$ & $[0,\infty)$ \\
+\hline
+\end{tabular}
+
+הערה: הקטע $[a,b]$ סגור, הקטע $(a,b)$ פתוח, והסגור של $A$ מסומן $\overline{A}$ (ראו עמ' 12-15).
+
+שאלה 3 (20 נקודות): חשבו את $\int_0^1 \frac{x}{x^2+1}\,dx$. תשובה: \underline{\hspace{3cm}}
+\end{document}
