@@ -35,6 +35,12 @@ const estimate = (mode: 'legacy' | 'v2') => ({
 const button = (name: string | RegExp) => screen.getByRole('button', { name }) as HTMLButtonElement;
 const current = () => screen.getByTestId('extraction-pages-current').textContent;
 const counts = { queued: 3, alreadyQueued: 0, upToDate: 9 };
+/** The table can render a tick before the action's transition ends, and the buttons stay disabled until it does. */
+async function findEstimate(): Promise<HTMLElement> {
+  const table = await screen.findByTestId('extraction-pages-estimate');
+  await waitFor(() => expect(screen.queryByText('Working…')).toBeNull());
+  return table;
+}
 
 beforeEach(() => vi.clearAllMocks());
 
@@ -50,7 +56,7 @@ describe('ExtractionPagesPanel', () => {
 
     fireEvent.click(button('Estimate switching to v2'));
     expect(h.estimate).toHaveBeenCalledWith('v2');
-    const table = await screen.findByTestId('extraction-pages-estimate');
+    const table = await findEstimate();
     expect(table.textContent).toContain('3 of 12');
     expect(table.textContent).toContain('90 of 400');
     expect(table.textContent).toContain('25,000 (at most 67,500)');
@@ -65,7 +71,7 @@ describe('ExtractionPagesPanel', () => {
     h.set.mockResolvedValue({ mode: 'v2', counts });
     render(<ExtractionPagesPanel state={{ mode: 'legacy' }} />);
     fireEvent.click(button('Estimate switching to v2'));
-    await screen.findByTestId('extraction-pages-estimate');
+    await findEstimate();
     fireEvent.click(button('Switch to v2'));
     expect(h.set).toHaveBeenCalledWith('v2');
     await waitFor(() => expect(current()).toMatch(/New extraction \(v2\) · changed by you at/));
@@ -80,7 +86,7 @@ describe('ExtractionPagesPanel', () => {
     render(<ExtractionPagesPanel state={{ mode: 'v2' }} />);
     fireEvent.click(button('Estimate going back'));
     expect(h.estimate).toHaveBeenCalledWith('legacy');
-    await screen.findByTestId('extraction-pages-estimate');
+    await findEstimate();
     // A restore estimate does not unlock the switch to v2.
     expect(button('Switch to v2').disabled).toBe(true);
     fireEvent.click(button('Back to legacy'));
@@ -95,6 +101,7 @@ describe('ExtractionPagesPanel', () => {
     fireEvent.click(button('Back to legacy'));
     expect((await screen.findByRole('alert')).textContent).toBe('Could not save the setting.');
     expect(current()).toBe('Search and AI chat read: New extraction (v2)');
+    await waitFor(() => expect(screen.queryByText('Working…')).toBeNull());
     h.estimate.mockRejectedValue(new Error('boom'));
     fireEvent.click(button('Estimate switching to v2'));
     await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('Could not estimate the cost.'));
