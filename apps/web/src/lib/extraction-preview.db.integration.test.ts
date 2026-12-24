@@ -228,6 +228,22 @@ describe.runIf(run)('extraction preview loaders (db)', () => {
     expect(base?.pages.map((p) => p.differs)).toEqual([true, false]);
   });
 
+  it('compares against the kept upload text, not the flipped rows', async () => {
+    const projectId = await newProject();
+    const doc = await newDoc(projectId);
+    await db.insert(documentPages).values([
+      { documentId: doc.id, pageNo: 1, text: 'new one' },
+      { documentId: doc.id, pageNo: 2, text: 'new two' },
+    ]);
+    const set = (a: string, b: string) => [a, b].map((text, i) => ({ pageNo: i + 1, text, flags }));
+    await writeExtraction(db, doc.id, UPLOAD_EXTRACTOR, UPLOAD_VERSION, set('old one', 'new two'));
+    await writeExtraction(db, doc.id, 'pptx-v1', PPTX_READER_VERSION, set('new one', 'new two'));
+    const diff = await loadExtractionDiff(projectId, doc.id);
+    expect(diff?.v1Source).toBe('stored');
+    expect(diff?.pages.map((p) => p.v1?.text)).toEqual(['old one', 'new two']);
+    expect(diff?.pages.map((p) => p.differs)).toEqual([true, false]);
+  });
+
   it('does not show a document of another course', async () => {
     const doc = await newDoc(await newProject());
     expect(await loadExtractionDiff(await newProject(), doc.id)).toBeUndefined();

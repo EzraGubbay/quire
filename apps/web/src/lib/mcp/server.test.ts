@@ -14,6 +14,8 @@ process.env.FILES_DIR = tmp;
 const getDocument = vi.fn();
 const getDocumentPages = vi.fn();
 vi.mock('@/lib/documents', () => ({ getDocument, getDocumentPages }));
+// No document here is flipped to the v2 text, so there is no kept upload text.
+vi.mock('@/core/extraction/pages-store', () => ({ readUploadPages: async () => undefined }));
 vi.mock('@/core/extraction/settings', async (orig) => ({
   ...(await orig<typeof import('@/core/extraction/settings')>()),
   getExtractionMcpMode: async () => 'legacy',

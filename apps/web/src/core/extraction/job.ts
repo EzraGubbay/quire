@@ -69,6 +69,11 @@ export interface ExtractDeps {
   openPdfV2(bytes: Uint8Array): Promise<PdfV2Source>;
   readExtraction(documentId: string, extractor: Extractor, version: number): Promise<Extraction | undefined>;
   writeExtraction: WriteExtraction;
+  /**
+   * Called once an extraction has been written, and for a deck over `maxPdfBytes` whose rows were already current.
+   * It must not be needed for the job to count as done.
+   */
+  onExtracted?(documentId: string, requestedBy: string): Promise<void>;
   /** The baseline is skipped for a PDF over this many bytes (the content loader does not analyse it either). */
   maxPdfBytes: number;
   log(message: string): void;
@@ -108,7 +113,14 @@ export function createExtractHandler(deps: ExtractDeps): JobHandler<unknown> {
   return async (job, ctx) => {
     const parsed = extractPayload.safeParse(job.payload);
     if (!parsed.success) throw new PermanentJobError('invalid extract payload');
-    const { documentId, force }: ExtractPayload = parsed.data;
+    const { documentId, force, requestedBy }: ExtractPayload = parsed.data;
+    const announce = async () => {
+      try {
+        await deps.onExtracted?.(documentId, requestedBy);
+      } catch (err) {
+        deps.log(`[extract] after-write hook failed (${(err as Error)?.name ?? 'Error'})`);
+      }
+    };
     const started = now();
     const overBudget = () => now() - started > maxRunMs;
     const checkpoint = async () => {
@@ -171,6 +183,7 @@ export function createExtractHandler(deps: ExtractDeps): JobHandler<unknown> {
       await deps.writeExtraction(documentId, PDF_V2_EXTRACTOR, version, v2, { sourceHash });
       ctx.signal.throwIfAborted();
       await deps.writeExtraction(documentId, 'pdf-v1', PDF_V1_VERSION, baseline, { sourceHash });
+      await announce();
       // The work is saved: a stop during the cooldown completes the job instead of releasing it to be redone.
       await cooldown(deps.cooldownMs ?? DEFAULT_COOLDOWN_MS, ctx.signal);
     };
@@ -219,7 +232,11 @@ export function createExtractHandler(deps: ExtractDeps): JobHandler<unknown> {
         pdfTooBig ? undefined : deps.readExtraction(documentId, 'pdf-v1', PDF_V1_VERSION),
       ]);
       const haveOk = have?.sourceHash === sourceHash && have.pages.length === pageCount;
-      if (haveOk && pdfTooBig) return;
+      if (haveOk && pdfTooBig) {
+        // Nothing to write, but a new rendering may have put the upload text back in the page rows.
+        await announce();
+        return;
+      }
       if (haveOk && baseline?.pages.length === pageCount && baseline.sourceHash !== null) {
         // The baseline is current only while it was read from the PDF the document holds now. The bytes live in this
         // block only, so they are not held through the PPTX parse; an unreadable PDF falls through and phase 2
@@ -295,6 +312,7 @@ export function createExtractHandler(deps: ExtractDeps): JobHandler<unknown> {
       ctx.signal.throwIfAborted();
       await deps.writeExtraction(documentId, 'pdf-v1', PDF_V1_VERSION, baseline, { sourceHash: pdfHash });
     }
+    await announce();
     // The work is saved: a stop during the cooldown completes the job instead of releasing it to be redone.
     await cooldown(deps.cooldownMs ?? DEFAULT_COOLDOWN_MS, ctx.signal);
   };

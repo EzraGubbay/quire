@@ -627,6 +627,83 @@ describe('extract job handler', () => {
   });
 });
 
+describe('extract job after-write hook', () => {
+  it('is called once, after the rows are written, with who asked for the extraction', async () => {
+    for (const doc of [baseDoc(), baseDoc({ originalPath: null })]) {
+      const calls: unknown[][] = [];
+      let written = 0;
+      const r = rig({ doc });
+      r.deps.onExtracted = async (documentId, requestedBy) => {
+        written = r.writes.length;
+        calls.push([documentId, requestedBy]);
+      };
+      await run(r, { documentId: ID, requestedBy: 'user-a' });
+      expect(calls).toEqual([[ID, 'user-a']]);
+      expect(written).toBe(2);
+    }
+  });
+
+  it('is not called when nothing was written', async () => {
+    const onExtracted = vi.fn();
+    const have = (extractor: string) =>
+      ({ extractor, sourceHash: sha(PDF), pages: [{}, {}] }) as unknown as Extraction;
+    const current = rig({
+      doc: baseDoc({ originalPath: null }),
+      existing: {
+        [`pdf-v2@${PDF_V2_VERSION}`]: have('pdf-v2'),
+        [`pdf-v1@${PDF_V1_VERSION}`]: have('pdf-v1'),
+      },
+      deps: { onExtracted },
+    });
+    await run(current);
+    await expect(run(rig({ doc: undefined, deps: { onExtracted } }))).rejects.toThrow(ExtractionSkipped);
+    expect(onExtracted).not.toHaveBeenCalled();
+  });
+
+  it('is called for a deck over the PDF limit whose rows are current: its page rows may be newer', async () => {
+    // A new rendering of the deck puts the upload text back in document_pages while the pptx-v1 rows stay current.
+    const onExtracted = vi.fn();
+    const original = tinyPptx([slide('one'), slide('two')]);
+    const r = rig({
+      doc: baseDoc({ fileSize: 2000 }),
+      original,
+      existing: {
+        [`pptx-v1@${PPTX_READER_VERSION}`]: {
+          extractor: 'pptx-v1',
+          sourceHash: sha(original),
+          pages: [{}, {}],
+        } as unknown as Extraction,
+      },
+      deps: { onExtracted },
+    });
+    await run(r, { documentId: ID, requestedBy: 'user-a' });
+    expect(r.writes).toEqual([]);
+    expect(onExtracted.mock.calls).toEqual([[ID, 'user-a']]);
+  });
+
+  it('is called for the rows the pdf-v2 fallback writes, before the job ends with the skip', async () => {
+    const onExtracted = vi.fn();
+    const r = rig({ original: new Uint8Array([9, 9, 9, 9]), deps: { onExtracted } });
+    await expect(run(r)).rejects.toMatchObject({ reason: 'pptx_unreadable' });
+    expect(r.writes.map((w) => w.extractor)).toEqual(['pdf-v2', 'pdf-v1']);
+    expect(onExtracted.mock.calls).toEqual([[ID, 'system']]);
+  });
+
+  it('never fails the job when it fails, and logs only the error name', async () => {
+    const r = rig({
+      deps: {
+        onExtracted: async () => {
+          throw new TypeError('secret detail');
+        },
+      },
+    });
+    await run(r);
+    expect(r.writes).toHaveLength(2);
+    expect(r.log.mock.calls.join(' ')).toContain('TypeError');
+    expect(r.log.mock.calls.join(' ')).not.toContain('secret detail');
+  });
+});
+
 function pageInput(pageNo: number) {
   return {
     pageNo,
