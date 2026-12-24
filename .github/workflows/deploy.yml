@@ -98,10 +98,12 @@ jobs:
         # to fail `docker compose pull` outright (no recreate, no rollback). Reclaim stale images and build cache
         # FIRST so the pull always has room. The currently running image is in use, so prune never removes it and
         # the rollback target stays intact.
+        env:
+          TAG: ${{ needs.image.outputs.tag }}
         run: |
           set -uo pipefail
           echo "Disk before prune:"; df -h / | tail -1
-          docker image prune -af --filter "until=168h" || true
+          bash "$GITHUB_WORKSPACE/infra/pi/prune-images.sh" "${TAG%:*}" || true
           docker builder prune -af || true
           avail=$(df -Pk / | awk 'NR==2 {print $4}')
           echo "Available after stale prune: ${avail:-unknown} KiB"
@@ -314,5 +316,7 @@ jobs:
           if [[ -n "$prev" ]]; then sed -i "s#^QUIRE_IMAGE=.*#QUIRE_IMAGE=${prev}#" .env; docker compose up -d app; fi
           docker compose logs --tail 100 app
           exit 1
-      - name: Prune old images
-        run: docker image prune -af --filter "until=168h" >/dev/null || true
+      - name: Prune old images (keep the newest five versions)
+        env:
+          TAG: ${{ needs.image.outputs.tag }}
+        run: bash infra/pi/prune-images.sh "${TAG%:*}" || true
