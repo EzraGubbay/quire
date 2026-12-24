@@ -139,9 +139,19 @@ export function createExtractHandler(deps: ExtractDeps): JobHandler<unknown> {
       if (overBudget()) throw new ExtractionSkipped('time_budget', `over ${Math.round(maxRunMs / 1000)} s`);
       await yieldNow();
     };
+    let wrote: { doc: ExtractDoc; expected: { pdfHash?: string } } | undefined;
     const commit = async (doc: ExtractDoc, sets: ExtractionSet[], expected: { pdfHash?: string }) => {
       ctx.signal.throwIfAborted();
       if (!(await deps.writeIfCurrent(doc, sets, expected))) throw new SourceChanged();
+      wrote = { doc, expected };
+    };
+    // The work is saved: a stop during the cooldown completes the job instead of releasing it to be redone.
+    // A PDF replaced after the write and before the job ends drops the rows, and its enqueue dedupes onto this
+    // still-running job: failing here leaves the job live, so it runs again.
+    const cooldownAndRecheck = async () => {
+      await cooldown(deps.cooldownMs ?? DEFAULT_COOLDOWN_MS, ctx.signal);
+      if (!wrote || ctx.signal.aborted) return;
+      if (!(await deps.writeIfCurrent(wrote.doc, [], wrote.expected))) throw new SourceChanged();
     };
 
     const runPdfV2 = async (doc: ExtractDoc, version: number): Promise<void> => {
@@ -203,8 +213,7 @@ export function createExtractHandler(deps: ExtractDeps): JobHandler<unknown> {
         { pdfHash: sourceHash },
       );
       await announce();
-      // The work is saved: a stop during the cooldown completes the job instead of releasing it to be redone.
-      await cooldown(deps.cooldownMs ?? DEFAULT_COOLDOWN_MS, ctx.signal);
+      await cooldownAndRecheck();
     };
 
     /**
@@ -334,7 +343,6 @@ export function createExtractHandler(deps: ExtractDeps): JobHandler<unknown> {
     }
     await commit(doc, sets, baseline ? { pdfHash } : {});
     await announce();
-    // The work is saved: a stop during the cooldown completes the job instead of releasing it to be redone.
-    await cooldown(deps.cooldownMs ?? DEFAULT_COOLDOWN_MS, ctx.signal);
+    await cooldownAndRecheck();
   };
 }

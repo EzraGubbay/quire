@@ -704,6 +704,68 @@ describe('extract job: a PDF replaced while it runs', () => {
   });
 });
 
+describe('extract job: the check after the cooldown', () => {
+  const docs = [
+    ['pdf-v2', baseDoc({ originalPath: null })],
+    ['pptx-v1', baseDoc()],
+  ] as const;
+
+  it.each(docs)('asks again after the cooldown, writing nothing more (%s)', async (_name, doc) => {
+    let commitsAtCooldown = -1;
+    const r = rig({
+      doc,
+      deps: {
+        cooldown: async () => {
+          commitsAtCooldown = r.commits.length;
+        },
+      },
+    });
+    await run(r);
+    expect(commitsAtCooldown).toBe(1);
+    expect(r.commits).toHaveLength(2);
+    expect(r.commits[1]).toEqual({ sets: [], expected: r.commits[0]?.expected });
+  });
+
+  it.each(docs)('asks to be retried when the PDF was replaced after the write (%s)', async (_name, doc) => {
+    const onExtracted = vi.fn();
+    const r = rig({ doc, stale: () => r.commits.length > 1, deps: { onExtracted } });
+    await expect(run(r)).rejects.toThrow(SourceChanged);
+    expect(r.writes).toHaveLength(2);
+    expect(onExtracted).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the retry over the skip when the replacement follows the fallback write', async () => {
+    const r = rig({ original: tinyPptx([slide('only')]), stale: () => r.commits.length > 1 });
+    await expect(run(r)).rejects.toThrow(SourceChanged);
+    expect(r.writes).toHaveLength(2);
+    expect(r.log).not.toHaveBeenCalledWith(expect.stringContaining('pdf-v2 fallback failed'));
+  });
+
+  it.each(docs)('completes without asking when stopped during the cooldown (%s)', async (_name, doc) => {
+    const ac = new AbortController();
+    const r = rig({
+      doc,
+      stale: () => r.commits.length > 1,
+      deps: { cooldown: async () => ac.abort() },
+    });
+    await expect(run(r, { documentId: ID }, ac.signal)).resolves.toBeUndefined();
+    expect(r.commits).toHaveLength(1);
+  });
+
+  it('does not ask when the rows were already current and nothing was written', async () => {
+    const have = { sourceHash: sha(PDF), pages: [{}, {}] } as unknown as Extraction;
+    const r = rig({
+      doc: baseDoc({ originalPath: null }),
+      existing: {
+        [`pdf-v2@${PDF_V2_VERSION}`]: have,
+        [`pdf-v1@${PDF_V1_VERSION}`]: have,
+      },
+    });
+    await run(r);
+    expect(r.commits).toEqual([]);
+  });
+});
+
 describe('extract job after-write hook', () => {
   it('is called once, after the rows are written, with who asked for the extraction', async () => {
     for (const doc of [baseDoc(), baseDoc({ originalPath: null })]) {

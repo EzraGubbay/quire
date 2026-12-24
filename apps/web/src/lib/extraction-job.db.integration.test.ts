@@ -518,4 +518,24 @@ describe.skipIf(!run)('extract job (integration)', () => {
         ['pptx-v1', sha(pptx), ['a', 'b']],
       ]);
     }));
+
+  it('a PDF replaced after the run wrote its rows is noticed after the cooldown, and extracted again', () =>
+    inTx(async () => {
+      const { attachPdf } = await import('./documents');
+      const { projectId, docId } = await deck(new Uint8Array([1, 2, 3]), 'key');
+      await attachPdf(projectId, docId, pdfTagged(2, 'old'));
+      const next = pdfTagged(2, 'new');
+      let written: unknown[] = [];
+      const cooldown = async () => {
+        written = await rowsOf(docId);
+        await replace(projectId, docId, next);
+      };
+
+      expect(await tickOnce(docId, { cooldownMs: 1, cooldown })).toBe('ran');
+      expect(written).toHaveLength(4);
+      await expectRetrying(docId);
+
+      expect((await retry(docId))?.status).toBe('done');
+      expect(await setsOf(docId)).toEqual(fromPdf(next, 'new', 2));
+    }));
 });
