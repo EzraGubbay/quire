@@ -68,54 +68,118 @@ async function textsFor(projectId: string, kind: EntityKind, id: string): Promis
   return null;
 }
 
-/** Re-embeds one entity. Cheap to call after every save; skips silently when AI is not configured. */
+/** Inputs per embeddings request (the API takes at most 2,048). */
+export const EMBED_BATCH = 256;
+/**
+ * Characters per embeddings request. The API takes at most 300k tokens per request and dense text (Hebrew,
+ * maths) runs near 0.675 tokens per character, so this stays under it.
+ */
+export const EMBED_BATCH_CHARS = 400_000;
+
+/** Splits inputs into requests of at most `EMBED_BATCH` items and `EMBED_BATCH_CHARS` characters, in order. */
+export function embedBatches(texts: string[]): string[][] {
+  const out: string[][] = [];
+  let cur: string[] = [];
+  let chars = 0;
+  for (const t of texts) {
+    if (cur.length && (cur.length >= EMBED_BATCH || chars + t.length > EMBED_BATCH_CHARS)) {
+      out.push(cur);
+      cur = [];
+      chars = 0;
+    }
+    cur.push(t);
+    chars += t.length;
+  }
+  if (cur.length) out.push(cur);
+  return out;
+}
+
+/** The chunks `indexOwner` would embed for an entity now; empty when it is gone or holds no text. */
+export async function ownerChunks(
+  projectId: string,
+  kind: EntityKind,
+  id: string,
+): Promise<OwnerText['chunks']> {
+  return (await textsFor(projectId, kind, id))?.chunks ?? [];
+}
+
+/** Whether the stored chunks are exactly `chunks`, in order, all embedded with `model`. */
+export async function embeddingsCurrent(
+  projectId: string,
+  kind: EntityKind,
+  id: string,
+  chunks: OwnerText['chunks'],
+  model: string,
+): Promise<boolean> {
+  const rows = await db
+    .select({ text: embeddings.text, model: embeddings.model })
+    .from(embeddings)
+    .where(
+      and(eq(embeddings.projectId, projectId), eq(embeddings.ownerKind, kind), eq(embeddings.ownerId, id)),
+    )
+    .orderBy(embeddings.chunkNo);
+  return (
+    rows.length === chunks.length && rows.every((r, i) => r.model === model && r.text === chunks[i]?.text)
+  );
+}
+
+/**
+ * Re-embeds one entity. Cheap to call after every save; skips silently when AI is not configured. The old chunks
+ * are replaced in one transaction, and only once every new vector has arrived, so a failed request keeps them.
+ */
 export async function indexOwner(projectId: string, kind: EntityKind, id: string): Promise<void> {
   if (!aiConfigured()) return;
   const s = await getAiSettings();
   const owner = await textsFor(projectId, kind, id);
-  await db
-    .delete(embeddings)
-    .where(
-      and(eq(embeddings.projectId, projectId), eq(embeddings.ownerKind, kind), eq(embeddings.ownerId, id)),
-    );
-  if (!owner || owner.chunks.length === 0) return;
-  const texts = owner.chunks.map((c) => c.text.slice(0, 8000));
-  const est = texts.reduce((n, t) => n + estimateTokens(t), 0);
-  let vectors: number[][] = [];
-  try {
-    const res = await embed(texts, { model: s.models.embeddings, settings: s });
-    vectors = res.vectors;
-    await recordUsage({
-      projectId,
-      task: 'embed',
-      model: s.models.embeddings,
-      usage: res.usage,
-      settings: s,
-    });
-  } catch (err) {
-    await recordUsage({
-      projectId,
-      task: 'embed',
-      model: s.models.embeddings,
-      usage: { input: est, cached: 0, output: 0 },
-      ok: false,
-      error: (err as Error).message,
-      settings: s,
-    });
-    throw err;
+  const chunks = owner?.chunks ?? [];
+  const vectors: number[][] = [];
+  for (const batch of embedBatches(chunks.map((c) => c.text.slice(0, 8000)))) {
+    try {
+      const res = await embed(batch, { model: s.models.embeddings, settings: s });
+      vectors.push(...res.vectors);
+      await recordUsage({
+        projectId,
+        task: 'embed',
+        model: s.models.embeddings,
+        usage: res.usage,
+        settings: s,
+      });
+    } catch (err) {
+      await recordUsage({
+        projectId,
+        task: 'embed',
+        model: s.models.embeddings,
+        usage: { input: batch.reduce((n, t) => n + estimateTokens(t), 0), cached: 0, output: 0 },
+        ok: false,
+        error: (err as Error).message,
+        settings: s,
+      });
+      throw err;
+    }
   }
-  await db.insert(embeddings).values(
-    owner.chunks.map((c, i) => ({
-      projectId,
-      ownerKind: kind,
-      ownerId: id,
-      chunkNo: i,
-      pageNo: c.pageNo ?? null,
-      text: c.text,
-      embedding: vectors[i] ?? [],
-      model: s.models.embeddings,
-    })),
+  const mine = and(
+    eq(embeddings.projectId, projectId),
+    eq(embeddings.ownerKind, kind),
+    eq(embeddings.ownerId, id),
   );
+  await db.transaction(async (tx) => {
+    // Two writers of one entity take turns, so neither leaves a second copy of the chunks behind.
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`embeddings:${kind}:${id}`}, 0))`);
+    await tx.delete(embeddings).where(mine);
+    for (let i = 0; i < chunks.length; i += EMBED_BATCH)
+      await tx.insert(embeddings).values(
+        chunks.slice(i, i + EMBED_BATCH).map((c, j) => ({
+          projectId,
+          ownerKind: kind,
+          ownerId: id,
+          chunkNo: i + j,
+          pageNo: c.pageNo ?? null,
+          text: c.text,
+          embedding: vectors[i + j] ?? [],
+          model: s.models.embeddings,
+        })),
+      );
+  });
 }
 
 export async function removeOwner(projectId: string, kind: EntityKind, id: string): Promise<void> {
