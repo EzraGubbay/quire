@@ -4,7 +4,8 @@
  * One transaction per call, under a per-project advisory lock, so repairs and undos of one course never
  * interleave. Every operation is a compare-and-set on the value the plan was built from, scoped to the
  * project: if any row no longer matches, nothing is written and the whole transaction rolls back
- * (the history row included).
+ * (the history row included). Where session numbers are unique in the database, an operation that would take a
+ * number in use is one of those conflicts, so undoing the repair of a duplicate is refused.
  *
  * Takes the database handle as an argument and imports nothing from Next, so it stays in core.
  */
@@ -12,6 +13,7 @@ import { sql } from 'drizzle-orm';
 import type { Db } from '@/db/client';
 import { sessionRepairs } from '@/db/schema';
 import { NEW_SESSION, type RepairChoice, type RepairOp, repairOpSchema, type SessionPtr } from './repair-ops';
+import { isSessionNumberConflict } from './unique';
 
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 export type RepairDb = Db | Tx;
@@ -96,6 +98,13 @@ async function exec(tx: Tx, ctx: Ctx, op: RepairOp, index: number): Promise<Repa
   const miss = (message: string): never => {
     throw new RepairConflictError('conflict', message, index);
   };
+  /** For a write that sets a session number: a clash with another session is a conflict, anything else is not. */
+  const missIfTaken =
+    (message: string) =>
+    (err: unknown): never => {
+      if (isSessionNumberConflict(err)) return miss(message);
+      throw err;
+    };
   switch (op.op) {
     case 'moveDoc': {
       const rows = await tx.execute(sql`
@@ -130,14 +139,18 @@ async function exec(tx: Tx, ctx: Ctx, op: RepairOp, index: number): Promise<Repa
       return { ...op, from: op.to, to: op.from };
     }
     case 'createSession': {
-      const rows = await tx.execute<{ id: string }>(sql`
+      const exists = `${op.session.label} already exists now.`;
+      // The catch covers a session created between the NOT EXISTS check and the insert.
+      const rows = await tx
+        .execute<{ id: string }>(sql`
         INSERT INTO sessions (project_id, kind, number, title, date, created_at, updated_at)
         SELECT ${p}::uuid, ${op.session.kind}::session_kind, ${op.number}, ${op.title}, NULL, ${stamp(ctx)}, ${stamp(ctx)}
         WHERE NOT EXISTS (
           SELECT 1 FROM sessions WHERE project_id = ${p}::uuid AND kind = ${op.session.kind}::session_kind AND number = ${op.number})
-        RETURNING id`);
+        RETURNING id`)
+        .catch(missIfTaken(exists));
       const id = rows[0]?.id;
-      if (!id) return miss(`${op.session.label} already exists now.`);
+      if (!id) return miss(exists);
       return {
         op: 'deleteSession',
         session: { ...op.session, id },
@@ -151,13 +164,15 @@ async function exec(tx: Tx, ctx: Ctx, op: RepairOp, index: number): Promise<Repa
         : sql` AND NOT EXISTS (SELECT 1 FROM sessions s2 WHERE s2.project_id = ${p}::uuid
                  AND s2.kind = ${op.session.kind}::session_kind AND s2.number = ${op.to} AND s2.id <> ${op.session.id}::uuid)`;
       const before = await priorUpdatedAt(tx, p, op.session.id);
-      const rows = await tx.execute(sql`
+      const refused = `${op.session.label} changed after the repair, or number ${op.to} is taken.`;
+      const rows = await tx
+        .execute(sql`
         UPDATE sessions SET number = ${op.to}, updated_at = ${op.restoreUpdatedAt ? sql`${op.restoreUpdatedAt}::timestamptz` : stamp(ctx)}
         WHERE id = ${op.session.id}::uuid AND project_id = ${p}::uuid
           AND kind = ${op.session.kind}::session_kind AND number = ${op.from}${noDup}${untouched(ctx)}
-        RETURNING id`);
-      if (rows.length === 0)
-        miss(`${op.session.label} changed after the repair, or number ${op.to} is taken.`);
+        RETURNING id`)
+        .catch(missIfTaken(refused));
+      if (rows.length === 0) miss(refused);
       return { ...op, from: op.to, to: op.from, restore: true, restoreUpdatedAt: before };
     }
     case 'retitleSession': {
@@ -215,6 +230,8 @@ async function exec(tx: Tx, ctx: Ctx, op: RepairOp, index: number): Promise<Repa
       } catch (err) {
         if (isPkViolation(err))
           return miss(`Cannot restore ${label}: a session with that id already exists.`);
+        if (isSessionNumberConflict(err))
+          return miss(`Cannot restore ${label}: another ${label} exists now.`);
         return miss(`Cannot restore ${label}: database error ${pgCode(err) ?? 'unknown'}.`);
       }
       return {

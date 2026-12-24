@@ -12,6 +12,8 @@ import {
   attachWarning,
   createSession,
   deleteSession,
+  SESSION_LABEL,
+  SessionNumberTakenError,
   sessionFromFileName,
   sessionTitle,
 } from '@/lib/sessions';
@@ -71,8 +73,13 @@ export async function POST(req: Request, ctx: { params: Promise<{ slug: string }
     if (result.section !== 'documents') throw new Error('unexpected ingest result');
     doc = result.document;
   } catch (err) {
-    // A failed deck must not leave an empty session behind.
+    // A failed deck must not leave an empty session behind. `session` is still null when createSession itself threw,
+    // so the session that already holds a taken number is never deleted.
     if (session) await deleteSession(project.id, session.id).catch(() => {});
+    if (err instanceof SessionNumberTakenError) {
+      const taken = `${SESSION_LABEL[err.kind].one} ${err.number}`;
+      return json({ error: `${name}: ${err.message} Drop the file on ${taken} to add it there.` }, 422);
+    }
     return json({ error: deckErrorText(err, name) }, 422);
   } finally {
     await discardSpool(spool);

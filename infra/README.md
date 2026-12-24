@@ -43,3 +43,17 @@ dump's rows; the leftover objects are what break the next boot. Use a fresh rest
 5. Fix forward on main with a **new** migration file before the next deploy; never edit the migration that already ran.
 
 Writes made after the dump are lost. The files volume is not touched. Avoid 03:15 UTC (the nightly backup).
+
+## Change feed kill switch
+
+Migration `0023_change_log` adds commit-time triggers on `projects`, `sessions`, `documents` and `notes` that record
+changes for the mobile change feed (`GET /api/mobile/v1/changes`). Rolling back the image does not remove them. If the
+feed misbehaves in production:
+
+1. Stop capturing: in `docker compose exec db psql -U <user> -d <db>`, run
+   `ALTER TABLE <t> DISABLE TRIGGER change_log_<t>;` for each of `projects`, `sessions`, `documents` and `notes`.
+   Writes then stop serializing on the feed's advisory lock.
+2. To turn it back on, run `ALTER TABLE <t> ENABLE TRIGGER change_log_<t>;` for the same four tables, then
+   `TRUNCATE change_log;` (without `RESTART IDENTITY`). Changes made while the triggers were off were never recorded;
+   emptying the table makes every client's cursor either ahead of the head or below the oldest row, so each client
+   gets `reset` and does a full refresh instead of silently missing that gap.
