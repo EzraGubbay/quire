@@ -362,7 +362,8 @@ export function createExtractHandler(deps: ExtractDeps): JobHandler<unknown> {
     if (baseline) {
       sets.push({ extractor: 'pdf-v1', version: PDF_V1_VERSION, pages: baseline, sourceHash: pdfHash });
     }
-    await commit(doc, sets, baseline ? phase2 : {});
+    // Checked against the PDF whenever it was read, even when analysing it failed.
+    await commit(doc, sets, phase2);
     await announce();
     await cooldownAndRecheck();
   };

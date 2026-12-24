@@ -663,7 +663,7 @@ describe('extract job: a PDF replaced while it runs', () => {
     expect(onExtracted).not.toHaveBeenCalled();
   });
 
-  it('hands pptx-v1 and its baseline over in one write, expecting a PDF only when the baseline read one', async () => {
+  it('hands pptx-v1 and its baseline over in one write, expecting the PDF whenever it was read', async () => {
     const both = rig({ original: deck() });
     await run(both);
     expect(written(both)).toEqual([
@@ -676,7 +676,21 @@ describe('extract job: a PDF replaced while it runs', () => {
 
     const broken = rig({ original: deck(), analyzer: new TypeError('pdf.js') });
     await run(broken);
-    expect(written(broken)).toEqual([{ sets: ['pptx-v1'], expected: {} }]);
+    expect(written(broken)).toEqual([
+      { sets: ['pptx-v1'], expected: { pdfHash: sha(PDF), pdfSize: PDF.byteLength } },
+    ]);
+
+    const unreadable = rig({
+      original: deck(),
+      deps: {
+        readFile: async (rel) => {
+          if (rel.includes('original')) return deck();
+          throw Object.assign(new Error('denied'), { code: 'EACCES' });
+        },
+      },
+    });
+    await run(unreadable);
+    expect(written(unreadable)).toEqual([{ sets: ['pptx-v1'], expected: {} }]);
   });
 
   it('writes nothing and asks to be retried when the pptx-v1 sets are out of date', async () => {
