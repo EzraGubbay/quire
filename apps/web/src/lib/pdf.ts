@@ -4,6 +4,7 @@ import { horizontalRules, type PdfRule } from '@/core/extraction/pdf-rules';
 import type { FigurePlacement } from '@/core/extraction/pdf-v2';
 import { openPdf } from '@/core/pdf/open';
 import {
+  isMathExtensionFont,
   isMathItalicFont,
   isSymbolFont,
   type LayoutLine,
@@ -115,6 +116,9 @@ export function layoutItems(
             mono: opts.styles?.[it.fontName ?? '']?.fontFamily === 'monospace',
             ...(isSymbolFont(opts.fontNames?.[it.fontName ?? ''] ?? '') ? { symbol: true } : {}),
             ...(isMathItalicFont(opts.fontNames?.[it.fontName ?? ''] ?? '') ? { mathItalic: true } : {}),
+            ...(isMathExtensionFont(opts.fontNames?.[it.fontName ?? ''] ?? '')
+              ? { mathExtension: true }
+              : {}),
           }
         : {}),
     });

@@ -493,3 +493,16 @@ describe('hasPaintOps', () => {
     expect(paints([[OPS2.paintImageXObject]])).toBe(true);
   });
 });
+
+describe('layout v2: the math-extension flag comes from the BaseFont name (#233)', () => {
+  const items = [
+    { str: 'P', dir: 'ltr', transform: [10, 0, 0, 10, 72, 700], width: 10, fontName: 'f1', hasEOL: true },
+  ];
+  const read = (name: string) => layoutItems(items, { version: 2, fontNames: { f1: name } }).text;
+
+  it('flags the TeX extension fonts and no other', () => {
+    expect(read('ABCDEF+CMEX10')).toBe('\u2211');
+    expect(read('LMMathExtension10-Regular')).toBe('\u2211');
+    expect(read('CMR10')).toBe('P');
+  });
+});
