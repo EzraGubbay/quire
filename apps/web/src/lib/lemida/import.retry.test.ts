@@ -64,7 +64,8 @@ vi.mock('@/lib/homework', () => ({
   nextAssignmentNumber: vi.fn(async () => 1),
   updateAssignment: vi.fn(),
 }));
-vi.mock('@/lib/sessions', () => ({
+vi.mock('@/lib/sessions', async (orig) => ({
+  ...(await orig<typeof import('@/lib/sessions')>()),
   attachDocumentToSession: vi.fn(),
   createSession: vi.fn(),
   listSessions: vi.fn(),
@@ -80,6 +81,7 @@ import { lemidaFiles, type Project } from '@/db/schema';
 import { createDeckDocument, deleteDocument } from '@/lib/documents';
 import { updateAssignment } from '@/lib/homework';
 import { notifyFilesAdded } from '@/lib/mobile/push/triggers';
+import { createSession, listSessions, SessionNumberTakenError } from '@/lib/sessions';
 import { classifyLemidaFile } from './classify';
 import { importLemidaFile } from './import';
 
@@ -196,6 +198,23 @@ describe('importLemidaFile retry', () => {
     expect(r).toMatchObject({ duplicate: true, status: 'duplicate' });
     expect(deleteDocument).not.toHaveBeenCalled();
     expect(h.state.releases).toHaveLength(0);
+  });
+
+  it('attaches to the session another import created between the lookup and the insert', async () => {
+    vi.mocked(classifyLemidaFile).mockReturnValue({
+      kind: 'lecture',
+      number: 2,
+      title: 'Notes',
+      confidence: 1,
+      rule: 'r',
+    } as never);
+    vi.mocked(listSessions)
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ id: 's-2', number: 2 }] as never);
+    vi.mocked(createSession).mockRejectedValueOnce(new SessionNumberTakenError('lecture', 2));
+    const r = await run();
+    expect(r).toMatchObject({ status: 'imported', error: null, placement: { sessionId: 's-2' } });
+    expect(createDeckDocument).toHaveBeenCalledWith('p-1', expect.objectContaining({ sessionId: 's-2' }));
   });
 
   describe('twin path (#66)', () => {

@@ -15,7 +15,12 @@ import { sha256 } from '@/lib/files';
 import { createAssignment, nextAssignmentNumber, updateAssignment } from '@/lib/homework';
 import { intakeDeps } from '@/lib/intake';
 import { notifyFilesAdded } from '@/lib/mobile/push/triggers';
-import { attachDocumentToSession, createSession, listSessions } from '@/lib/sessions';
+import {
+  attachDocumentToSession,
+  createSession,
+  listSessions,
+  SessionNumberTakenError,
+} from '@/lib/sessions';
 import { classifyLemidaFile, cleanTitle, homeworkNumber, parseDueDate } from './classify';
 import { markSynced } from './courses';
 
@@ -60,7 +65,15 @@ async function findOrCreateSession(
   const all = await listSessions(projectId, kind);
   const match = all.find((s) => s.number === number);
   if (match) return match;
-  return createSession(projectId, { kind, number, title: title ?? '' });
+  try {
+    return await createSession(projectId, { kind, number, title: title ?? '' });
+  } catch (err) {
+    if (!(err instanceof SessionNumberTakenError)) throw err;
+    // Another import created it between the lookup and the insert.
+    const theirs = (await listSessions(projectId, kind)).find((s) => s.number === number);
+    if (!theirs) throw err;
+    return theirs;
+  }
 }
 
 async function findOrCreateAssignment(projectId: string, number: number, title: string) {

@@ -21,6 +21,7 @@ import {
   deleteSession,
   getSession,
   SESSION_LABEL,
+  SessionNumberTakenError,
   sessionFromFileName,
   sessionTitle,
   updateSession,
@@ -74,12 +75,18 @@ export async function createSessionAction(_prev: ActionState, formData: FormData
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? 'Invalid input' };
   const project = await projectOr404(parsed.data.slug);
   if (project.kind !== 'course') return { error: 'Sessions belong to courses.' };
-  const s = await createSession(project.id, {
-    kind: parsed.data.kind,
-    number: parsed.data.number,
-    title: parsed.data.title,
-    date: parsed.data.date || todayIso(),
-  });
+  let s: Session;
+  try {
+    s = await createSession(project.id, {
+      kind: parsed.data.kind,
+      number: parsed.data.number,
+      title: parsed.data.title,
+      date: parsed.data.date || todayIso(),
+    });
+  } catch (err) {
+    if (err instanceof SessionNumberTakenError) return { error: err.message };
+    throw err;
+  }
   const tab = parsed.data.kind === 'lecture' ? 'lectures' : 'recitations';
   revalidatePath(`${projectBase(project)}/${tab}`);
   redirect(`${projectBase(project)}/${tab}/${s.id}`);
@@ -117,12 +124,19 @@ export async function dropSessionFilesAction(_prev: ActionState, formData: FormD
     let attached: Pick<Session, 'kind' | 'number'> | null | undefined = existing;
     if (!target) {
       const parsed = sessionFromFileName(file.name);
-      const s = await createSession(project.id, {
-        kind: kind.data,
-        number: parsed.number,
-        title: parsed.title,
-        date: todayIso(),
-      });
+      let s: Session;
+      try {
+        s = await createSession(project.id, {
+          kind: kind.data,
+          number: parsed.number,
+          title: parsed.title,
+          date: todayIso(),
+        });
+      } catch (err) {
+        if (!(err instanceof SessionNumberTakenError)) throw err;
+        const taken = `${SESSION_LABEL[err.kind].one} ${err.number}`;
+        return { error: `${file.name}: ${err.message} Drop the file on ${taken} to add it there.`, created };
+      }
       target = s.id;
       attached = s;
       title = sessionTitle(s);
@@ -177,7 +191,12 @@ export async function updateSessionAction(
   const project = await projectOr404(slug);
   const s = await getSession(project.id, id);
   if (!s) return { error: 'Not found' };
-  await updateSession(project.id, id, parsed.data);
+  try {
+    await updateSession(project.id, id, parsed.data);
+  } catch (err) {
+    if (err instanceof SessionNumberTakenError) return { error: err.message };
+    throw err;
+  }
   const tab = s.kind === 'lecture' ? 'lectures' : 'recitations';
   revalidatePath(`${projectBase(project)}/${tab}`);
   revalidatePath(`${projectBase(project)}/${tab}/${id}`);
