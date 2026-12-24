@@ -11,6 +11,16 @@ import { type TexPage, texPages } from './tex-pages.mts';
 const dir = fileURLToPath(new URL('../src/core/extraction/__fixtures__/tex/', import.meta.url));
 const only = process.argv.slice(2);
 
+/** Combining marks and math letters are written as JSON `\u` escapes, so none sits unseen in a committed fixture. */
+const UNSEEN = /[\u0300-\u036F\u20D0-\u20FF\u{1D400}-\u{1D7FF}]/gu;
+const escapeUnseen = (json: string): string =>
+  json.replace(UNSEEN, (c) =>
+    c
+      .split('')
+      .map((unit) => `\\u${unit.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0')}`)
+      .join(''),
+  );
+
 /** One rule or text item per line, so a regenerated fixture diffs line by line. */
 function serialise(source: string, pages: TexPage[]): string {
   const rows = (list: unknown[]) => `[\n${list.map((x) => `      ${JSON.stringify(x)}`).join(',\n')}\n    ]`;
@@ -19,7 +29,7 @@ function serialise(source: string, pages: TexPage[]): string {
       `  {\n    "styles": ${JSON.stringify(p.styles)},\n    "fontNames": ${JSON.stringify(p.fontNames)},\n` +
       `    "rules": ${rows(p.rules)},\n    "items": ${rows(p.items)}\n  }`,
   );
-  return `{\n"source": ${JSON.stringify(source)},\n"pages": [\n${body.join(',\n')}\n]\n}\n`;
+  return escapeUnseen(`{\n"source": ${JSON.stringify(source)},\n"pages": [\n${body.join(',\n')}\n]\n}\n`);
 }
 
 for (const file of readdirSync(dir)

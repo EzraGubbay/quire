@@ -276,3 +276,20 @@ describe('layout v2 on real TeX: an 8-bit Hebrew footnote whose only pair is a m
     expect(lines('h8-nhe8-footnote-wraps')).toEqual(expected);
   });
 });
+
+describe('layout v2 on real TeX: 8-bit Hebrew fonts that hold a maqaf, points or a Latin word (#233)', () => {
+  it('reads an NHE8 page whose body font has a maqaf and a Latin word', () => {
+    expect(lines('h9-nhe8-maqaf-11pt')).toEqual([
+      'פרק שני סיכום הקורס',
+      'סיבוכיות',
+      'דוגמאות:',
+      '1. המחלקה P מוכלת ב־NP.',
+      '2. המחלקה L מוכלת ב־P.',
+      '3. השפה {\u27E8M\u27E9 : M halts} אינה כריעה.',
+      'הגדרות:',
+      '1. שפה כריעה (ראו סעיף ב־3).',
+      '2. המחיר הוא 5 \u20AA בלבד.',
+      '3. ראשי תיבות צה״ל, סעיף א׳, וו וי יי וגם שלום.',
+    ]);
+  });
+});

@@ -312,3 +312,66 @@ describe('layout v2: 8-bit Hebrew brackets on pages with several fonts (ground t
     ]);
   });
 });
+
+describe('layout v2: an 8-bit Hebrew font with a maqaf or a Latin item (#233)', () => {
+  /** A Hebrew line as an 8-bit font paints it: in visual order, shown as Latin-1 (the maqaf is code 206). */
+  const visual = (logical: string): string =>
+    latin1(Array.from(logical).reverse().join('')).replaceAll('\u05BE', '\u00CE');
+  const item = (str: string, x: number, y: number, fontName = 'h8') => ({
+    str,
+    x,
+    y,
+    fontName,
+    fontSize: 10,
+    width: str.length * 5,
+    rtl: false,
+    eol: true,
+  });
+  const text = (items: PdfTextItem[]): string[] => layoutPage(items, { version: 2 }).text.split('\n');
+
+  it('reads the body font of a page that has one maqaf', () => {
+    const got = text([item(visual('שלום עולם'), 200, 720), item(visual('כתב\u05BEיד'), 200, 700)]);
+    expect(got).toEqual(['שלום עולם', 'כתב\u05BEיד']);
+  });
+
+  it('reads the Hebrew of a font that also sets one Latin word, and leaves that word as it is', () => {
+    const got = text([
+      item(visual('שלום עולם רב וטוב לכולם'), 200, 720),
+      item('halts', 150, 700),
+      item(visual('השפה'), 200, 700),
+    ]);
+    expect(got).toEqual(['שלום עולם רב וטוב לכולם', 'השפה halts']);
+  });
+
+  it('drops points, keeps geresh and gershayim, and spells the ligatures in logical order', () => {
+    // Codes 192-216 and 165 as pdf.js shows them, painted left to right: the logical line is reversed.
+    const got = text([
+      item(visual('שלום עולם'), 200, 720),
+      // Points (qamats 200, shin dot 209), gershayim 216, geresh 215.
+      item('\u00ED\u00E5\u00EC\u00C8\u00D1\u00F9', 200, 700),
+      item('\u00EC\u00D8\u00E4\u00F6 \u00D7\u00E0', 200, 680),
+      // Ligatures 212-214 (two vavs, vav-yod, two yods).
+      item('\u00D6 \u00D5 \u00D4', 200, 660),
+      item('\u00A5 5', 200, 640),
+    ]);
+    expect(got).toEqual(['שלום עולם', 'שלום', 'א׳ צה״ל', 'וו וי יי', '5 \u20AA']);
+  });
+
+  it('maps a maqaf painted as an item of its own', () => {
+    const got = text([item(visual('שלום עולם'), 200, 720), item('\u00CE', 200, 700)]);
+    expect(got).toEqual(['שלום עולם', '\u05BE']);
+  });
+
+  it('keeps a Latin font with many accents and more ASCII letters Latin', () => {
+    const french =
+      '\u00C9l\u00E8ve \u00E0 c\u00F4t\u00E9, d\u00E9j\u00E0 \u00E9t\u00E9 tr\u00E8s t\u00F4t apr\u00E8s la f\u00EAte';
+    expect(text([item(french, 100, 700)])).toEqual([french]);
+  });
+
+  it('takes one ASCII letter per four Hebrew-range letters at most', () => {
+    const four = '\u00E4\u00EC\u00E0\u00F9';
+    // Two ASCII letters to four: Latin. One to four: Hebrew, and the ASCII item is left as it is.
+    expect(text([item(four, 200, 720), item('ab', 200, 700)])).toEqual([four, 'ab']);
+    expect(text([item(four, 200, 720), item('a', 200, 700)])).toEqual(['שאלה', 'a']);
+  });
+});

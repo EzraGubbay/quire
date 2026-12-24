@@ -183,7 +183,7 @@
       {"str":"(","dir":"ltr","transform":[10.909,0,0,10.909,433.374,432.919],"width":4.243,"fontName":"g_d0_f1","hasEOL":false},
       {"str":"x","dir":"ltr","transform":[10.909,0,0,10.909,437.617,432.919],"width":6.235,"fontName":"g_d0_f2","hasEOL":false},
       {"str":")","dir":"ltr","transform":[10.909,0,0,10.909,443.852,432.919],"width":4.243,"fontName":"g_d0_f1","hasEOL":false},
-      {"str":"̸","dir":"ltr","transform":[10.909,0,0,10.909,453.197,432.919],"width":0,"fontName":"g_d0_f4","hasEOL":false},
+      {"str":"\u0338","dir":"ltr","transform":[10.909,0,0,10.909,453.197,432.919],"width":0,"fontName":"g_d0_f4","hasEOL":false},
       {"str":" ","dir":"ltr","transform":[10.909,0,0,10.909,448.095,432.919],"width":5.102,"fontName":"g_d0_f4","hasEOL":false},
       {"str":"= 0 is","dir":"ltr","transform":[10.909,0,0,10.909,453.197,432.919],"width":31.255,"fontName":"g_d0_f1","hasEOL":true},
       {"str":"needed here.","dir":"ltr","transform":[10.909,0,0,10.909,125.798,419.37],"width":59.421,"fontName":"g_d0_f1","hasEOL":true},
