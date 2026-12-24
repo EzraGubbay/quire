@@ -1155,6 +1155,33 @@ function joinMathItalicRuns(items: PdfTextItem[]): PdfTextItem[] {
 const LATIN1_HEBREW = /[\u00E0-\u00FA]/gu;
 const LATIN1_HEBREW_MIN_CHARS = 4;
 const LATIN1_HEBREW_MIN_DISTINCT = 3;
+/**
+ * Most ASCII letters per such letter in an 8-bit Hebrew font. Such a font may set a Latin word (`\text{halts}`
+ * in math); a Latin font with accents (French) has far more ASCII letters than accented ones.
+ */
+const LATIN1_HEBREW_MAX_ASCII = 0.25;
+const ASCII_LETTER = /[A-Za-z]/;
+/** HE8/NHE8 codes 192-216 as pdf.js shows them: points, maqaf, ligatures, geresh and gershayim. */
+const LATIN1_MARKS = /[\u00C0-\u00D8]/gu;
+/** Maqaf, paseq, sof pasuq, geresh and gershayim; every other code in `LATIN1_MARKS` but a ligature is a point. */
+const HEBREW_PUNCTUATION: Record<string, string> = {
+  '\u00CE': '\u05BE',
+  '\u00D0': '\u05C0',
+  '\u00D3': '\u05C3',
+  '\u00D7': '\u05F3',
+  '\u00D8': '\u05F4',
+};
+/** Two letters each, so they are spelled out only after the run is in logical order. */
+const HEBREW_LIGATURES: Record<string, string> = {
+  '\u00D4': '\u05D5\u05D5',
+  '\u00D5': '\u05D5\u05D9',
+  '\u00D6': '\u05D9\u05D9',
+};
+const LIGATURE = /[\u00D4-\u00D6]/gu;
+/** NHE8 code 165 is the sheqel sign, shown as `¥`; HE8 has no glyph there. */
+const LATIN1_SHEQEL = /\u00A5/gu;
+/** Any glyph of an 8-bit Hebrew font that reads as something else than itself. */
+const HEBREW_FONT_GLYPH = /[\u00A5\u00C0-\u00D8\u00E0-\u00FA]/u;
 
 /**
  * Visual order (as painted, left to right) → logical order: digit groups (with `.,:/-` between digits, as in
@@ -1278,35 +1305,45 @@ function bracketEvidence(items: PdfTextItem[], all: PdfTextItem[]): { lead: numb
   return { lead: shapes - codes, backed: shapes > codes ? shapesBacked : codesBacked };
 }
 
+/** Glyph codes of an 8-bit Hebrew font as Hebrew text, still in painted order; points are dropped. */
+function hebrewOfLatin1(s: string): string {
+  return s
+    .replace(LATIN1_HEBREW, (c) => String.fromCharCode(0x05d0 + c.charCodeAt(0) - 0xe0))
+    .replace(LATIN1_SHEQEL, '\u20AA')
+    .replace(LATIN1_MARKS, (c) => HEBREW_PUNCTUATION[c] ?? (c in HEBREW_LIGATURES ? c : ''));
+}
+
 /**
- * A font whose letters are all in U+00E0-U+00FA (at least 4 of them, 3 distinct, no other letter) is an 8-bit
- * Hebrew font with no ToUnicode map: pdf.js shows its glyph codes as Latin-1, in the visual order they were
- * painted. Map them to Hebrew, put them in logical order and mark the items right-to-left. A font with any other
- * letter (`café`, `été`) is Latin and untouched.
+ * A font whose letters are in U+00E0-U+00FA (at least 4 of them, 3 distinct) is an 8-bit Hebrew font with no
+ * ToUnicode map: pdf.js shows its glyph codes as Latin-1, in the visual order they were painted. Map them to
+ * Hebrew, put them in logical order and mark the items right-to-left. The font's points and punctuation
+ * (U+00C0-U+00D8) don't count, and a few ASCII letters (at most one to four) don't disqualify it; an item with
+ * one is left as it is. A font with any other letter, or more ASCII, is Latin (`café`, `été`) and untouched.
  */
 function readLatin1Hebrew(items: PdfTextItem[]): PdfTextItem[] {
   if (!items.some((it) => /[\u00E0-\u00FA]/u.test(it.str))) return items;
-  const stats = new Map<string, { count: number; seen: Set<string>; other: boolean }>();
+  const stats = new Map<string, { count: number; seen: Set<string>; other: boolean; ascii: number }>();
   for (const it of items) {
-    const st = stats.get(it.fontName) ?? { count: 0, seen: new Set<string>(), other: false };
+    const st = stats.get(it.fontName) ?? { count: 0, seen: new Set<string>(), other: false, ascii: 0 };
     for (const c of it.str) {
       if (c >= '\u00E0' && c <= '\u00FA') {
         st.count++;
         st.seen.add(c);
-      } else if (LETTER.test(c)) st.other = true;
+      } else if (ASCII_LETTER.test(c)) st.ascii++;
+      else if (LETTER.test(c) && !(c >= '\u00C0' && c <= '\u00D8')) st.other = true;
     }
     stats.set(it.fontName, st);
   }
   const hebrew = new Set<string>();
   for (const [font, st] of stats) {
-    if (!st.other && st.count >= LATIN1_HEBREW_MIN_CHARS && st.seen.size >= LATIN1_HEBREW_MIN_DISTINCT) {
-      hebrew.add(font);
-    }
+    const enough = st.count >= LATIN1_HEBREW_MIN_CHARS && st.seen.size >= LATIN1_HEBREW_MIN_DISTINCT;
+    if (enough && !st.other && st.ascii <= st.count * LATIN1_HEBREW_MAX_ASCII) hebrew.add(font);
   }
   if (hebrew.size === 0) return items;
   const evidence = new Map<string, { lead: number; backed: boolean }>();
   for (const font of hebrew) {
-    const own = items.filter((it) => it.fontName === font);
+    // An item with a Latin word is not Hebrew text: it casts no vote.
+    const own = items.filter((it) => it.fontName === font && !ASCII_LETTER.test(it.str));
     evidence.set(font, bracketEvidence(own, items));
   }
   const total = [...evidence.values()].reduce((sum, e) => sum + e.lead, 0);
@@ -1324,22 +1361,20 @@ function readLatin1Hebrew(items: PdfTextItem[]): PdfTextItem[] {
   const shown = new Set([...conventions.values()].filter((c) => c !== undefined));
   const page = shown.size === 1 ? [...shown][0] : undefined;
   return items.map((it) => {
-    if (!hebrew.has(it.fontName)) return it;
+    if (!hebrew.has(it.fontName) || ASCII_LETTER.test(it.str)) return it;
     const convention = conventions.get(it.fontName) ?? page;
     // With no evidence of how the font stores brackets, its runs are only reversed: the page's mirror vote
     // decides their brackets. With evidence, a converted run is final (`logical`), and an item with no Hebrew
     // letter converts too when it is brackets and punctuation (a split-bracket line); with a digit in it, it is
     // a number like `[3, 5]`, left as it is.
-    const letters = /[\u00E0-\u00FA]/u.test(it.str);
-    if (!letters && (convention === undefined || !BRACKET.test(it.str) || DIGIT.test(it.str))) return it;
-    const mapped = it.str.replace(LATIN1_HEBREW, (c) => String.fromCharCode(0x05d0 + c.charCodeAt(0) - 0xe0));
-    if (convention === undefined) return { ...it, str: visualToLogicalText(mapped, false), rtl: true };
-    return {
-      ...it,
-      str: visualToLogicalText(mapped, convention === 'shapes'),
-      rtl: true,
-      logical: convention,
-    };
+    const glyphs = HEBREW_FONT_GLYPH.test(it.str);
+    if (!glyphs && (convention === undefined || !BRACKET.test(it.str) || DIGIT.test(it.str))) return it;
+    const str = visualToLogicalText(hebrewOfLatin1(it.str), convention === 'shapes').replace(
+      LIGATURE,
+      (c) => HEBREW_LIGATURES[c] as string,
+    );
+    if (convention === undefined) return { ...it, str, rtl: true };
+    return { ...it, str, rtl: true, logical: convention };
   });
 }
 
