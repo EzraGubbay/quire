@@ -1,6 +1,13 @@
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import type { SlideFlags } from './pptx';
-import { EXTRACTORS, type ExtractedPage, isExtractor, type PageFlags, toRows } from './store';
+import {
+  EXTRACTORS,
+  type ExtractedPage,
+  isExtractor,
+  type PageFlags,
+  toRows,
+  UPLOAD_EXTRACTOR,
+} from './store';
 
 const flags = (o: Partial<PageFlags> = {}): PageFlags => ({
   math: false,
@@ -75,7 +82,8 @@ describe('toRows', () => {
 
 describe('extractors', () => {
   it('lists the known extractors', () => {
-    expect(EXTRACTORS).toEqual(['pdf-v1', 'pdf-v2', 'pptx-v1']);
+    expect(EXTRACTORS).toEqual(['pdf-v1', 'pdf-v2', 'pptx-v1', 'upload']);
+    expect(isExtractor(UPLOAD_EXTRACTOR)).toBe(true);
     expect(isExtractor('pptx-v1')).toBe(true);
     expect(isExtractor('nope')).toBe(false);
     expect(isExtractor(undefined)).toBe(false);

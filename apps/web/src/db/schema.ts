@@ -222,8 +222,12 @@ export const documentPages = pgTable(
   (t) => [uniqueIndex('document_pages_pk').on(t.documentId, t.pageNo)],
 );
 
-/** Extractors that write `page_extractions` (TS union, no pgEnum: adding one is not a contract migration). */
-export type PageExtractor = 'pdf-v1' | 'pdf-v2' | 'pptx-v1';
+/**
+ * Extractors that write `page_extractions` (TS union, no pgEnum: adding one is not a contract migration).
+ * `upload` is not an extractor: it is the copy of `document_pages` as written at upload, kept while those rows
+ * hold the v2 text, and never served as an extraction.
+ */
+export type PageExtractor = 'pdf-v1' | 'pdf-v2' | 'pptx-v1' | 'upload';
 /** `page_extractions.flags`: what the page holds beyond its text, plus the slide title when the extractor knows it. */
 export interface PageExtractionFlags {
   math: boolean;

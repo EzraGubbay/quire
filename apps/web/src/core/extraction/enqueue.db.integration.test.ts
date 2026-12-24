@@ -19,7 +19,7 @@ import {
 import { PDF_V2_VERSION } from './pdf-v2';
 import { EXTRACT_JOB, extractDedupeKey } from './plan';
 import { PPTX_READER_VERSION } from './pptx';
-import { writeExtraction } from './store';
+import { UPLOAD_EXTRACTOR, UPLOAD_VERSION, writeExtraction } from './store';
 
 const run = process.env.QUIRE_DB_TESTS === '1' && !!process.env.DATABASE_URL;
 const RUN = randomUUID().slice(0, 8);
@@ -255,6 +255,15 @@ describe.runIf(run)('extract job enqueue (db)', () => {
         expect(await queuedFor(tx, docId)).toEqual([]);
       }));
   });
+
+  it('does not count an upload set as an extraction', () =>
+    inRolledBackTx(async (tx) => {
+      const pid = await newProject(tx);
+      const doc = await newDoc(tx, pid, { originalPath: null });
+      await writeExtraction(tx, doc.id, UPLOAD_EXTRACTOR, UPLOAD_VERSION, pages(2));
+      const counts = await enqueueProjectExtractions(tx, [pid], { maxPdfBytes: MAX_PDF });
+      expect(counts).toEqual({ queued: 1, alreadyQueued: 0, upToDate: 0, ineligible: 0 });
+    }));
 
   it('counts an oversize pdf-v2 PDF as ineligible and queues nothing, even when forced', () =>
     inRolledBackTx(async (tx) => {
