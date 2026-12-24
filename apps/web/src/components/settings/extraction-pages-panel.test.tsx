@@ -95,6 +95,24 @@ describe('ExtractionPagesPanel', () => {
     expect(button('Back to legacy').disabled).toBe(true);
   });
 
+  it('on legacy, retries a restore only when its estimate still finds documents to restore', async () => {
+    h.estimate.mockResolvedValueOnce({ ...estimate('legacy'), changedDocs: 0, changedPages: 0 });
+    render(<ExtractionPagesPanel state={{ mode: 'legacy' }} />);
+    fireEvent.click(button('Estimate going back'));
+    expect(h.estimate).toHaveBeenCalledWith('legacy');
+    await findEstimate();
+    expect(button('Back to legacy').disabled).toBe(true);
+
+    h.estimate.mockResolvedValueOnce(estimate('legacy'));
+    h.set.mockResolvedValue({ mode: 'legacy', counts });
+    fireEvent.click(button('Estimate going back'));
+    await findEstimate();
+    expect(button('Back to legacy').disabled).toBe(false);
+    expect(button('Switch to v2').disabled).toBe(true);
+    fireEvent.click(button('Back to legacy'));
+    expect(h.set).toHaveBeenCalledWith('legacy');
+  });
+
   it('keeps the mode and shows the error when the action fails or throws', async () => {
     h.set.mockResolvedValueOnce({ error: 'Could not save the setting.' });
     render(<ExtractionPagesPanel state={{ mode: 'v2' }} />);

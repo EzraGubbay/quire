@@ -42,6 +42,8 @@ function EstimateTable({ e }: { e: PagesSwitchEstimate }) {
 /**
  * Global Settings: which extraction text search, AI chat and note synthesis read. SYSTEM-WIDE, not per-user.
  * The switch to v2 costs money (it embeds again), so it opens only after its estimate; going back needs none.
+ * Already on legacy, going back re-queues a restore only when its estimate still finds documents to restore
+ * (restore jobs that died, for example on the AI budget), so a retry never needs a paid trip through v2.
  */
 export function ExtractionPagesPanel({ state }: { state: ExtractionPagesState }) {
   const [mode, setMode] = useState(state.mode);
@@ -106,11 +108,9 @@ export function ExtractionPagesPanel({ state }: { state: ExtractionPagesState })
         <Button variant="secondary" size="sm" disabled={pending} onClick={() => quote('v2')}>
           Estimate switching to v2
         </Button>
-        {mode === 'v2' && (
-          <Button variant="ghost" size="sm" disabled={pending} onClick={() => quote('legacy')}>
-            Estimate going back
-          </Button>
-        )}
+        <Button variant="ghost" size="sm" disabled={pending} onClick={() => quote('legacy')}>
+          Estimate going back
+        </Button>
         <Button
           variant="secondary"
           size="sm"
@@ -122,7 +122,9 @@ export function ExtractionPagesPanel({ state }: { state: ExtractionPagesState })
         <Button
           variant="ghost"
           size="sm"
-          disabled={pending || mode === 'legacy'}
+          disabled={
+            pending || (mode === 'legacy' && !(estimate?.mode === 'legacy' && estimate.changedDocs > 0))
+          }
           onClick={() => choose('legacy')}
         >
           Back to legacy
