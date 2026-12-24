@@ -183,6 +183,79 @@ describe.runIf(run)('extract job enqueue (db)', () => {
       expect(await jobFor(tx, pdfOnly.id)).toBeDefined();
     }));
 
+  describe('a PPTX deck read by the pdf-v2 fallback', () => {
+    /** A deck whose newest job is the dead pptx-v1 one, with pdf-v2 rows at `v2` and the pdf-v1 baseline. */
+    async function fallbackDeck(
+      tx: Db,
+      o: { reader?: number; v2?: number; fileSize?: number } = {},
+    ): Promise<{ pid: string; docId: string }> {
+      const pid = await newProject(tx);
+      const doc = await newDoc(tx, pid, { fileSize: o.fileSize ?? 100, contentHash: 'hash-of-the-original' });
+      const first = await enqueueExtraction(tx, doc);
+      await tx
+        .update(jobs)
+        .set({
+          status: 'dead',
+          dedupeKey: extractDedupeKey(doc.id, 'pptx-v1', o.reader ?? PPTX_READER_VERSION),
+          lastError: 'ExtractionSkipped: slide_count_mismatch: visible 3, PDF pages 2',
+        })
+        .where(eq(jobs.id, first.queued ? first.jobId : ''));
+      await writeExtraction(tx, doc.id, 'pdf-v2', o.v2 ?? PDF_V2_VERSION, pages(2), {
+        sourceHash: 'hash-of-the-pdf',
+      });
+      await writeExtraction(tx, doc.id, 'pdf-v1', 1, pages(2), { sourceHash: 'hash-of-the-pdf' });
+      return { pid, docId: doc.id };
+    }
+    const queuedFor = async (tx: Db, docId: string) =>
+      (
+        await tx
+          .select()
+          .from(jobs)
+          .where(sql`${jobs.status} = 'queued' and ${jobs.payload}->>'documentId' = ${docId}`)
+          .orderBy(jobs.id)
+      ).map((j) => j.dedupeKey);
+    const counted = (over: object) => ({
+      queued: 0,
+      alreadyQueued: 0,
+      upToDate: 0,
+      ineligible: 0,
+      ...over,
+    });
+
+    it('is up to date, unless forced', () =>
+      inRolledBackTx(async (tx) => {
+        const { pid, docId } = await fallbackDeck(tx);
+        expect(await enqueueProjectExtractions(tx, [pid], { maxPdfBytes: MAX_PDF })).toEqual(
+          counted({ upToDate: 1 }),
+        );
+        expect(await queuedFor(tx, docId)).toEqual([]);
+        expect(await enqueueProjectExtractions(tx, [pid], { maxPdfBytes: MAX_PDF, force: true })).toEqual(
+          counted({ queued: 1 }),
+        );
+        expect(await queuedFor(tx, docId)).toEqual([extractDedupeKey(docId, 'pptx-v1', PPTX_READER_VERSION)]);
+      }));
+
+    it('is tried with pptx-v1 again after a reader version bump, and re-read after a pdf-v2 one', () =>
+      inRolledBackTx(async (tx) => {
+        for (const old of [{ reader: PPTX_READER_VERSION - 1 }, { v2: PDF_V2_VERSION - 1 }]) {
+          const { pid, docId } = await fallbackDeck(tx, old);
+          expect(await enqueueProjectExtractions(tx, [pid], { maxPdfBytes: MAX_PDF })).toEqual(
+            counted({ queued: 1 }),
+          );
+          expect(await queuedFor(tx, docId)).toHaveLength(1);
+        }
+      }));
+
+    it('is ineligible when its PDF is over the pdf-v2 limit', () =>
+      inRolledBackTx(async (tx) => {
+        const { pid, docId } = await fallbackDeck(tx, { fileSize: MAX_PDF + 1 });
+        expect(await enqueueProjectExtractions(tx, [pid], { maxPdfBytes: MAX_PDF })).toEqual(
+          counted({ ineligible: 1 }),
+        );
+        expect(await queuedFor(tx, docId)).toEqual([]);
+      }));
+  });
+
   it('counts an oversize pdf-v2 PDF as ineligible and queues nothing, even when forced', () =>
     inRolledBackTx(async (tx) => {
       const pid = await newProject(tx);
