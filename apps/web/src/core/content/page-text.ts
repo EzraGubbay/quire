@@ -45,6 +45,14 @@ export function parsePageSpec(spec: string | undefined, pageCount: number): numb
   return [...out].sort((x, y) => x - y);
 }
 
+/**
+ * Whether a selection that parsePageSpec accepted names a page after the last one ("1-6" on 5 pages). Those
+ * pages are clamped away, so the result has to say so.
+ */
+export function pastEnd(spec: string | undefined, pageCount: number): boolean {
+  return (spec?.match(/\d+/g) ?? []).some((n) => Number(n) > pageCount);
+}
+
 /** [1,2,3,7,9,10] → "1-3,7,9-10" (round-trips through parsePageSpec). */
 export function formatRanges(pages: number[]): string {
   const parts: string[] = [];

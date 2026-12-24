@@ -15,6 +15,7 @@ import {
   type PageHeading,
   type PageTextDeps,
   parsePageSpec,
+  pastEnd,
   SPARSE_CHARS,
 } from '@/core/content/page-text';
 import { type ExtractionMcpMode, getExtractionMcpMode } from '@/core/extraction/settings';
@@ -49,7 +50,7 @@ export const UNKNOWN_PAGE_CAP = 2000;
 
 export type { PageContent };
 // Moved to core/content/page-text.ts, re-exported so existing importers keep working.
-export { formatRanges, MAX_ON_THE_FLY_BYTES, parsePageSpec, SPARSE_CHARS };
+export { formatRanges, MAX_ON_THE_FLY_BYTES, parsePageSpec, pastEnd, SPARSE_CHARS };
 
 export interface TextResult {
   text: string;
@@ -104,6 +105,8 @@ export function buildTextResult(input: {
   mathPages?: (pageNo: number) => boolean;
   /** Title and figure marker for a page served from the new extraction; undefined keeps the plain header. */
   pageHeading?: (pageNo: number) => PageHeading | undefined;
+  /** The page selection named pages after the last one. */
+  pastEnd?: boolean;
 }): TextResult {
   const budget = input.budget ?? TEXT_BUDGET;
   const shown: number[] = [];
@@ -139,11 +142,12 @@ export function buildTextResult(input: {
       ? ` · NOT shown (text budget): page${remaining.length === 1 ? '' : 's'} ${formatRanges(remaining)}; call get_file again with pages="${formatRanges(remaining)}"`
       : '';
   const cutNote = cutPage === undefined ? '' : ` · page ${cutPage} cut at ${budget} characters`;
+  const endNote = input.pastEnd ? ` · the file ends at page ${input.pageCount}` : '';
   const lines = [
     `# ${input.title}`,
     `Course: ${input.courseName} · ${input.pageCount} page${input.pageCount === 1 ? '' : 's'} · showing ${
       shown.length === 0 ? 'no pages' : `page${shown.length === 1 ? '' : 's'} ${formatRanges(shown)}`
-    }${leftOut}${cutNote}`,
+    }${leftOut}${cutNote}${endNote}`,
     '',
     ...sections,
   ];
