@@ -8,7 +8,12 @@ import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { db, getSql } from '@/db/client';
 import { settings } from '@/db/schema';
-import { getExtractionMcpMode, setExtractionMcpMode } from '../extraction/settings';
+import {
+  getExtractionMcpMode,
+  getExtractionPagesState,
+  setExtractionMcpMode,
+  setExtractionPagesMode,
+} from '../extraction/settings';
 import { mergeSettingsKey, setSettingsKey } from './store';
 
 const run = process.env.QUIRE_DB_TESTS === '1' && !!process.env.DATABASE_URL;
@@ -49,6 +54,29 @@ describe.skipIf(!run)('committed settings writes (serial)', () => {
         await db.execute(sql`update settings set data = data - 'extraction' where id = 1`);
       else await setSettingsKey(db, 'extraction', prior);
       await db.execute(sql`update settings set data = data - ${probe}::text where id = 1`);
+      if (!before) await db.delete(settings).where(eq(settings.id, 1));
+    }
+  });
+
+  it('the pages switch is recorded next to the MCP switch without replacing it', async () => {
+    const prior = (before?.data as Data | undefined)?.extraction;
+    try {
+      await setExtractionMcpMode(db, 'v2', { by: 'user-a' });
+      await setExtractionPagesMode(db, 'v2', { by: 'user-b', at: new Date('2026-12-01T10:00:00Z') });
+      expect(await getExtractionMcpMode(db)).toBe('v2');
+      expect(await getExtractionPagesState(db)).toEqual({
+        mode: 'v2',
+        changedBy: 'user-b',
+        changedAt: '2026-12-01T10:00:00.000Z',
+      });
+      await setExtractionPagesMode(db, 'legacy', { by: 'user-b' });
+      expect((await getExtractionPagesState(db)).mode).toBe('legacy');
+      await expect(setExtractionPagesMode(db, 'x' as never, { by: 'user-b' })).rejects.toThrow(RangeError);
+      await expect(setExtractionPagesMode(db, 'v2', { by: '' })).rejects.toThrow(RangeError);
+    } finally {
+      if (prior === undefined)
+        await db.execute(sql`update settings set data = data - 'extraction' where id = 1`);
+      else await setSettingsKey(db, 'extraction', prior);
       if (!before) await db.delete(settings).where(eq(settings.id, 1));
     }
   });
