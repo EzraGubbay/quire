@@ -124,6 +124,19 @@ describe('POST /api/projects/:slug/sessions/from-deck', () => {
     expect(await incoming()).toEqual([]);
   });
 
+  it('422 says where to drop the file when the number is taken, and deletes no session', async () => {
+    const { SessionNumberTakenError } = await import('@/lib/sessions');
+    h.createSession.mockRejectedValue(new SessionNumberTakenError('lecture', 7));
+    const res = await post('Lecture 7.pdf');
+    expect(res.status).toBe(422);
+    expect(await res.json()).toEqual({
+      error: 'Lecture 7.pdf: Lecture 7 already exists. Drop the file on Lecture 7 to add it there.',
+    });
+    expect(h.createDeckDocument).not.toHaveBeenCalled();
+    expect(h.deleteSession).not.toHaveBeenCalled();
+    expect(await incoming()).toEqual([]);
+  });
+
   it('422 keeps a PdfReadError as read-error text and does not log it', async () => {
     h.createDeckDocument.mockRejectedValue(new PdfReadError('Invalid PDF structure.'));
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
