@@ -746,6 +746,9 @@ describe('layout v2: TeX math-extension glyphs', () => {
     expect(v2([ext('(', 72), ext('\u2211', 90), ext(')', 108)]).text).toBe('( \u2211 )');
     expect(read('()')).toBe('()');
     expect(read('[]{}/|')).toBe('[]{}/|');
+    // A mapped font reads `\Big\backslash` as U+005C, which is the code of a big union.
+    expect(read('(\\)')).toBe('(\\)');
+    expect(read('[\\]')).toBe('[\\]');
   });
 
   it('decides each font on the page by itself', () => {

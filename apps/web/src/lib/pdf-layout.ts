@@ -1207,7 +1207,7 @@ export const isMathExtensionFont = (name: string): boolean =>
  * A character only a glyph code gives. A font with its own Unicode map (XeTeX, Latin Modern) reads its
  * delimiters as the ASCII ones and leaves a few unmapped pieces as `w`, `x`, `y`, `~` or U+007F.
  */
-const CMEX_CODE = /[^\s()[\]{}/|wxy~\u007F\u0100-\uFFFF]/u;
+const CMEX_CODE = /[^\s()[\]{}/\\|wxy~\u007F\u0100-\uFFFF]/u;
 /** A character beyond Latin-1, other than the delimiter pieces pdf.js names itself: the font is Unicode mapped. */
 const CMEX_MAPPED = /[\u0100-\uF8E4\uF8FF-\uFFFF]/u;
 
