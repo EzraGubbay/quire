@@ -11,7 +11,7 @@ import { loadRepairState } from '@/lib/session-repair';
 import { updateSession } from '@/lib/sessions';
 import { planRepair } from './repair';
 import { applyRepair, RepairConflictError, undoRepair } from './repair-apply';
-import type { RepairChoice, RepairOp } from './repair-ops';
+import { type RepairChoice, type RepairOp, repairOpSchema } from './repair-ops';
 
 const run = process.env.QUIRE_DB_TESTS === '1' && !!process.env.DATABASE_URL;
 const RUN = randomUUID().slice(0, 8);
@@ -332,5 +332,82 @@ describe.skipIf(!run)('review fixes (integration)', () => {
         AND s.id = ${(ops.find((o) => o.op === 'createSession') as Extract<RepairOp, { op: 'createSession' }>).session.id}::uuid`);
     expect(row).toEqual({ ok: true, same: true });
     expect(stray.id).toBeTruthy();
+  });
+});
+
+// A duplicate repaired before session numbers were unique keeps its history row. Undoing it would recreate the
+// duplicate, which the database now refuses. The row is written directly, since no plan can start from a
+// duplicate any more. Each case then frees the number and undoes again, so only the clash can have refused it.
+describe.skipIf(!run)('undoing a repair after numbers became unique (integration)', () => {
+  const AT = new Date(Date.UTC(2026, 1, 1));
+  const history1 = async (projectId: string, inverse: unknown[]) => {
+    const [row] = await db
+      .insert(sessionRepairs)
+      .values({
+        projectId,
+        anomalyId: 'duplicate_number:lecture:1',
+        choice: { kind: 'renumber' },
+        ops: [],
+        inverse: repairOpSchema.array().parse(inverse),
+        appliedAt: AT,
+      })
+      .returning();
+    if (!row) throw new Error('no repair');
+    return row.id;
+  };
+
+  it('refuses to undo a renumber onto the number another session holds', async () => {
+    const p = await newCourse('late-renum');
+    const a = await newSession(p.id, 'lecture', 1, 'A');
+    const b = await newSession(p.id, 'lecture', 5, 'B');
+    // The undo only touches a session that nobody edited since the repair was applied.
+    await db.update(sessions).set({ updatedAt: AT }).where(eq(sessions.id, b.id));
+    const repairId = await history1(p.id, [
+      {
+        op: 'renumberSession',
+        session: { id: b.id, kind: 'lecture', label: 'Lecture 5' },
+        from: 5,
+        to: 1,
+        restore: true,
+      },
+    ]);
+    const before = await rowsOf(p.id);
+    const err = await conflict(undoRepair(db, p.id, repairId));
+    expect(err.message).toContain('number 1 is taken');
+    expect(await rowsOf(p.id)).toEqual(before);
+    expect((await history(p.id))[0]?.undoneAt).toBeNull();
+
+    await db.update(sessions).set({ number: 9 }).where(eq(sessions.id, a.id));
+    await undoRepair(db, p.id, repairId);
+    expect((await rowsOf(p.id)).sessions.find((x) => x.id === b.id)?.number).toBe(1);
+  });
+
+  it('refuses to undo a merge whose number is in use again', async () => {
+    const p = await newCourse('late-merge');
+    const a = await newSession(p.id, 'lecture', 1, 'A');
+    const goneId = randomUUID();
+    const repairId = await history1(p.id, [
+      {
+        op: 'restoreSession',
+        snapshot: {
+          id: goneId,
+          kind: 'lecture',
+          number: 1,
+          title: 'B',
+          date: null,
+          createdAt: AT.toISOString(),
+          updatedAt: AT.toISOString(),
+        },
+      },
+    ]);
+    const before = await rowsOf(p.id);
+    const err = await conflict(undoRepair(db, p.id, repairId));
+    expect(err.message).toBe('Cannot restore Lecture 1: another Lecture 1 exists now.');
+    expect(await rowsOf(p.id)).toEqual(before);
+    expect((await history(p.id))[0]?.undoneAt).toBeNull();
+
+    await db.update(sessions).set({ number: 9 }).where(eq(sessions.id, a.id));
+    await undoRepair(db, p.id, repairId);
+    expect((await rowsOf(p.id)).sessions.map((x) => x.id).sort()).toEqual([a.id, goneId].sort());
   });
 });
