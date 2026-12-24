@@ -59,6 +59,7 @@ and is the minimum supported version. Record that release here, in the same pull
 | `ChatMessage.role` | `user`, `assistant` | |
 | `UploadJob.status` | `queued`, `processing`, `done`, `failed` | |
 | `UploadJob.kind` | `document`, `note` | |
+| `Change.op` | `upsert`, `delete` | |
 | `PushCategory` | `files`, `deadlines`, `notes` | |
 | `platform` | `android` | Push registration request and response |
 | `TestPushResult.outcome` | `sent`, `unregistered`, `retryable`, `failed` | |
@@ -71,7 +72,7 @@ rule simple. The additive alternative to a new `uploads kind` value is the optio
 which the server picks the kind from the body type.
 
 Open string sets, for which clients must tolerate unknown values: the stream `error.kind` (today `budget`,
-`quota`, `rate_limit`, `auth`, `other`), `Citation.kind`, `SemesterKey.term`, `NoteLink.kind` and the push `type`. `budget` is the system-wide
+`quota`, `rate_limit`, `auth`, `other`), `Citation.kind`, `SemesterKey.term`, `NoteLink.kind`, `Change.entity` (today `course`, `session`, `file`, `note`) and the push `type`. `budget` is the system-wide
 monthly AI budget, shared by all users; `quota` and `auth` describe the server's AI provider account. A future
 per-user budget would be a new `kind` value, never a new error code.
 

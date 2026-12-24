@@ -1,0 +1,23 @@
+{
+  "changes": [
+    {
+      "entity": "file",
+      "id": "6f1c2a52-8b0e-4c6a-9d63-2a3a7c1d9e10",
+      "op": "upsert",
+      "courseId": "3b2a1c0d-9e8f-4a7b-8c6d-5e4f3a2b1c0d",
+      "courseSlug": "signals-and-systems",
+      "changedAt": "2026-11-03T10:00:00Z"
+    },
+    {
+      "entity": "note",
+      "id": "8e7d6c5b-4a39-4281-b0a9-8f7e6d5c4b3a",
+      "op": "delete",
+      "courseId": "3b2a1c0d-9e8f-4a7b-8c6d-5e4f3a2b1c0d",
+      "courseSlug": "signals-and-systems",
+      "changedAt": "2026-11-03T10:02:00Z"
+    }
+  ],
+  "next": "16384.42",
+  "reset": false,
+  "hasMore": false
+}
