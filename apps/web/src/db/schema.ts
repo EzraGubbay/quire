@@ -35,6 +35,7 @@ import {
 import { relations, sql } from 'drizzle-orm';
 import {
   type AnyPgColumn,
+  bigint,
   boolean,
   check,
   customType,
@@ -1168,3 +1169,26 @@ export const sessionRepairs = pgTable(
   (t) => [index('session_repairs_project_idx').on(t.projectId, t.appliedAt)],
 );
 export type SessionRepair = typeof sessionRepairs.$inferSelect;
+
+/**
+ * Course-scope change feed (S8.3). Rows are written by Postgres triggers (`change_log_capture`), so every
+ * writer is caught, including legacy paths. The triggers are deferred constraint triggers: they run at commit
+ * and take an advisory lock right before the INSERT, so ids become visible in commit order and a reader
+ * holding `id > since` never skips a row. `project_id` has no FK on purpose: a deleted course keeps its
+ * `delete` row. `course_slug` is stored at write time for the same reason. Rows are hints (clients refetch
+ * the named resource) and duplicates are allowed. Pruned daily after 30 days. Research projects never appear.
+ */
+export const changeLog = pgTable(
+  'change_log',
+  {
+    id: bigint('id', { mode: 'number' }).primaryKey().generatedAlwaysAsIdentity(),
+    projectId: uuid('project_id').notNull(),
+    courseSlug: text('course_slug').notNull(),
+    entity: text('entity').notNull(),
+    entityId: uuid('entity_id').notNull(),
+    op: text('op').$type<'upsert' | 'delete'>().notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('change_log_created_idx').on(t.createdAt)],
+);
+export type ChangeLogRow = typeof changeLog.$inferSelect;
