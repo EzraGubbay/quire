@@ -45,7 +45,8 @@ describe('ExtractionPagesPanel', () => {
     expect(screen.getByText(/System-wide/)).toBeTruthy();
     expect(current()).toBe('Search and AI chat read: Legacy');
     expect(button('Switch to v2').disabled).toBe(true);
-    expect(button('Back to legacy').disabled).toBe(false);
+    // Already there: nothing to go back to.
+    expect(button('Back to legacy').disabled).toBe(true);
 
     fireEvent.click(button('Estimate switching to v2'));
     expect(h.estimate).toHaveBeenCalledWith('v2');
@@ -85,6 +86,7 @@ describe('ExtractionPagesPanel', () => {
     fireEvent.click(button('Back to legacy'));
     expect(h.set).toHaveBeenCalledWith('legacy');
     await waitFor(() => expect(current()).toContain('Search and AI chat read: Legacy'));
+    expect(button('Back to legacy').disabled).toBe(true);
   });
 
   it('keeps the mode and shows the error when the action fails or throws', async () => {

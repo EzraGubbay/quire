@@ -21,6 +21,7 @@ test('the system-wide pages switch shows its estimate before it opens, names who
       await expect(panel).toHaveAttribute('data-mode', 'legacy');
     }
     await expect(toV2).toBeDisabled();
+    await expect(back).toBeDisabled();
 
     await panel.getByRole('button', { name: 'Estimate switching to v2' }).click();
     const estimate = page.getByTestId('extraction-pages-estimate');
@@ -43,6 +44,7 @@ test('the system-wide pages switch shows its estimate before it opens, names who
 
     await back.click();
     await expect(panel).toHaveAttribute('data-mode', 'legacy');
+    await expect(back).toBeDisabled();
     await page.reload();
     await hydrated(page);
     await expect(current).toContainText('Search and AI chat read: Legacy');

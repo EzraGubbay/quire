@@ -41,7 +41,7 @@ function EstimateTable({ e }: { e: PagesSwitchEstimate }) {
 
 /**
  * Global Settings: which extraction text search, AI chat and note synthesis read. SYSTEM-WIDE, not per-user.
- * The switch to v2 costs money (it embeds again), so it opens only after its estimate; going back is always open.
+ * The switch to v2 costs money (it embeds again), so it opens only after its estimate; going back needs none.
  */
 export function ExtractionPagesPanel({ state }: { state: ExtractionPagesState }) {
   const [mode, setMode] = useState(state.mode);
@@ -119,7 +119,12 @@ export function ExtractionPagesPanel({ state }: { state: ExtractionPagesState })
         >
           Switch to v2
         </Button>
-        <Button variant="ghost" size="sm" disabled={pending} onClick={() => choose('legacy')}>
+        <Button
+          variant="ghost"
+          size="sm"
+          disabled={pending || mode === 'legacy'}
+          onClick={() => choose('legacy')}
+        >
           Back to legacy
         </Button>
       </div>
