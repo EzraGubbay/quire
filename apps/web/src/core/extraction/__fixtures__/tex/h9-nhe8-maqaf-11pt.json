@@ -1,0 +1,55 @@
+{
+"source": "h9-nhe8-maqaf-11pt.tex",
+"pages": [
+  {
+    "styles": {"g_d0_f1":{"fontFamily":"sans-serif"},"g_d0_f2":{"fontFamily":"sans-serif"},"g_d0_f3":{"fontFamily":"sans-serif"},"g_d0_f4":{"fontFamily":"sans-serif"},"g_d0_f5":{"fontFamily":"monospace"}},
+    "fontNames": {"g_d0_f1":"Type3","g_d0_f2":"Type3","g_d0_f3":"YUTOPD+CMMI10","g_d0_f4":"BERZPE+CMSY10","g_d0_f5":"ZFUGAR+CMR10"},
+    "rules": [
+      {"x0":125.798,"x1":484.453,"y0":734.622,"y1":735.02}
+    ],
+    "items": [
+      {"str":"éðù ÷øô","dir":"ltr","transform":[10.909,0,0,10.909,449.992,739.085],"width":34.461,"fontName":"g_d0_f1","hasEOL":false},
+      {"str":"ñøå÷ä íåëéñ","dir":"ltr","transform":[10.909,0,0,10.909,125.798,739.085],"width":56.138,"fontName":"g_d0_f1","hasEOL":false},
+      {"str":"","dir":"ltr","transform":[14.346,0,0,14.346,437.369,699.155],"width":0,"fontName":"g_d0_f2","hasEOL":true},
+      {"str":"úåéëåáéñ","dir":"ltr","transform":[14.346,0,0,14.346,437.369,699.155],"width":47.081,"fontName":"g_d0_f2","hasEOL":false},
+      {"str":"","dir":"ltr","transform":[10.909,0,0,10.909,446.555,675.569],"width":0,"fontName":"g_d0_f1","hasEOL":true},
+      {"str":":úåàîâåã","dir":"ltr","transform":[10.909,0,0,10.909,446.555,675.569],"width":37.898,"fontName":"g_d0_f1","hasEOL":true},
+      {"str":".","dir":"ltr","transform":[10.909,0,0,10.909,343.395,653.054],"width":2.509,"fontName":"g_d0_f1","hasEOL":false},
+      {"str":"N P","dir":"ltr","transform":[10.909,0,0,10.909,345.905,653.054],"width":16.958,"fontName":"g_d0_f3","hasEOL":false},
+      {"str":" ","dir":"ltr","transform":[10.909,0,0,10.909,362.863,653.054],"width":1.515,"fontName":"g_d0_f3","hasEOL":false},
+      {"str":"Îá úìëåî","dir":"ltr","transform":[10.909,0,0,10.909,364.378,653.054],"width":40.439,"fontName":"g_d0_f1","hasEOL":false},
+      {"str":" ","dir":"ltr","transform":[10.909,0,0,10.909,404.817,653.054],"width":3.819,"fontName":"g_d0_f1","hasEOL":false},
+      {"str":"P","dir":"ltr","transform":[10.909,0,0,10.909,408.636,653.054],"width":7.004,"fontName":"g_d0_f3","hasEOL":false},
+      {"str":" ","dir":"ltr","transform":[10.909,0,0,10.909,415.64,653.054],"width":5.333,"fontName":"g_d0_f3","hasEOL":false},
+      {"str":"ä÷ìçîä .1","dir":"ltr","transform":[10.909,0,0,10.909,420.973,653.054],"width":48.578,"fontName":"g_d0_f1","hasEOL":true},
+      {"str":".","dir":"ltr","transform":[10.909,0,0,10.909,354.445,630.538],"width":2.509,"fontName":"g_d0_f1","hasEOL":false},
+      {"str":"P","dir":"ltr","transform":[10.909,0,0,10.909,356.954,630.538],"width":7.004,"fontName":"g_d0_f3","hasEOL":false},
+      {"str":" ","dir":"ltr","transform":[10.909,0,0,10.909,363.958,630.538],"width":1.515,"fontName":"g_d0_f3","hasEOL":false},
+      {"str":"Îá úìëåî","dir":"ltr","transform":[10.909,0,0,10.909,365.473,630.538],"width":40.439,"fontName":"g_d0_f1","hasEOL":false},
+      {"str":" ","dir":"ltr","transform":[10.909,0,0,10.909,405.912,630.538],"width":3.819,"fontName":"g_d0_f1","hasEOL":false},
+      {"str":"L","dir":"ltr","transform":[10.909,0,0,10.909,409.731,630.538],"width":7.425,"fontName":"g_d0_f3","hasEOL":false},
+      {"str":" ","dir":"ltr","transform":[10.909,0,0,10.909,417.156,630.538],"width":3.817,"fontName":"g_d0_f3","hasEOL":false},
+      {"str":"ä÷ìçîä .2","dir":"ltr","transform":[10.909,0,0,10.909,420.973,630.538],"width":48.643,"fontName":"g_d0_f1","hasEOL":true},
+      {"str":".äòéøë äðéà","dir":"ltr","transform":[10.909,0,0,10.909,299.289,608.023],"width":51.087,"fontName":"g_d0_f1","hasEOL":false},
+      {"str":" ","dir":"ltr","transform":[10.909,0,0,10.909,350.376,608.023],"width":3.818,"fontName":"g_d0_f1","hasEOL":false},
+      {"str":"{⟨","dir":"ltr","transform":[10.909,0,0,10.909,354.194,608.023],"width":9.697,"fontName":"g_d0_f4","hasEOL":false},
+      {"str":"M","dir":"ltr","transform":[10.909,0,0,10.909,363.891,608.023],"width":10.583,"fontName":"g_d0_f3","hasEOL":false},
+      {"str":" ","dir":"ltr","transform":[10.909,0,0,10.909,374.474,608.023],"width":1.19,"fontName":"g_d0_f3","hasEOL":false},
+      {"str":"⟩","dir":"ltr","transform":[10.909,0,0,10.909,375.664,608.023],"width":4.243,"fontName":"g_d0_f4","hasEOL":false},
+      {"str":" ","dir":"ltr","transform":[10.909,0,0,10.909,379.907,608.023],"width":3.029,"fontName":"g_d0_f4","hasEOL":false},
+      {"str":":","dir":"ltr","transform":[10.909,0,0,10.909,382.936,608.023],"width":3.031,"fontName":"g_d0_f5","hasEOL":false},
+      {"str":" ","dir":"ltr","transform":[10.909,0,0,10.909,385.967,608.023],"width":3.03,"fontName":"g_d0_f5","hasEOL":false},
+      {"str":"M","dir":"ltr","transform":[10.909,0,0,10.909,388.997,608.023],"width":10.583,"fontName":"g_d0_f3","hasEOL":false},
+      {"str":" ","dir":"ltr","transform":[10.909,0,0,10.909,399.58,608.023],"width":5.008,"fontName":"g_d0_f3","hasEOL":false},
+      {"str":"halts","dir":"ltr","transform":[10.909,0,0,10.909,404.588,608.023],"width":18.959,"fontName":"g_d0_f1","hasEOL":false},
+      {"str":"}","dir":"ltr","transform":[10.909,0,0,10.909,423.548,608.023],"width":5.455,"fontName":"g_d0_f4","hasEOL":false},
+      {"str":" ","dir":"ltr","transform":[10.909,0,0,10.909,429.003,608.023],"width":3.818,"fontName":"g_d0_f4","hasEOL":false},
+      {"str":"äôùä .3","dir":"ltr","transform":[10.909,0,0,10.909,432.821,608.023],"width":37.013,"fontName":"g_d0_f1","hasEOL":true},
+      {"str":":úåøãâä","dir":"ltr","transform":[10.909,0,0,10.909,451.53,585.507],"width":32.924,"fontName":"g_d0_f1","hasEOL":true},
+      {"str":".)3Îá óéòñ åàø( äòéøë äôù .1","dir":"ltr","transform":[10.909,0,0,10.909,339.264,562.992],"width":130.286,"fontName":"g_d0_f1","hasEOL":true},
+      {"str":".ãáìá ¥ 5 àåä øéçîä .2","dir":"ltr","transform":[10.909,0,0,10.909,360.777,540.476],"width":108.837,"fontName":"g_d0_f1","hasEOL":true},
+      {"str":".íÉåìÈÑù íâå Ö Õ Ô ,×à óéòñ ,ìØäö úåáéú éùàø .3","dir":"ltr","transform":[10.909,0,0,10.909,267.363,517.96],"width":202.471,"fontName":"g_d0_f1","hasEOL":false}
+    ]
+  }
+]
+}

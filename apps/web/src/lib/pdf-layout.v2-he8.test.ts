@@ -312,3 +312,42 @@ describe('layout v2: 8-bit Hebrew brackets on pages with several fonts (ground t
     ]);
   });
 });
+
+describe('layout v2: an 8-bit Hebrew font with a maqaf or a Latin item (#233)', () => {
+  /** A Hebrew line as an 8-bit font paints it: in visual order, shown as Latin-1 (the maqaf is code 206). */
+  const visual = (logical: string): string =>
+    latin1(Array.from(logical).reverse().join('')).replaceAll('\u05BE', '\u00CE');
+  const item = (str: string, x: number, y: number, fontName = 'h8') => ({
+    str,
+    x,
+    y,
+    fontName,
+    fontSize: 10,
+    width: str.length * 5,
+    rtl: false,
+    eol: true,
+  });
+  const text = (items: PdfTextItem[]): string[] => layoutPage(items, { version: 2 }).text.split('\n');
+
+  it('reads the body font of a page that has one maqaf', () => {
+    const got = text([
+      item(visual('\u05E9\u05DC\u05D5\u05DD \u05E2\u05D5\u05DC\u05DD'), 200, 720),
+      item(visual('\u05DB\u05EA\u05D1\u05BE\u05D9\u05D3'), 200, 700),
+    ]);
+    // main's (wrong) reading; see #233
+    expect(got).toEqual([
+      visual('\u05E9\u05DC\u05D5\u05DD \u05E2\u05D5\u05DC\u05DD'),
+      visual('\u05DB\u05EA\u05D1\u05BE\u05D9\u05D3'),
+    ]);
+  });
+
+  it('reads the Hebrew of a font that also sets one Latin word', () => {
+    const items = [
+      item(visual('\u05E9\u05DC\u05D5\u05DD \u05E2\u05D5\u05DC\u05DD \u05E8\u05D1'), 200, 720),
+      item('halts', 150, 700),
+      item(visual('\u05D4\u05E9\u05E4\u05D4'), 200, 700),
+    ];
+    // main's (wrong) reading; see #233
+    expect(text(items).join(' ')).not.toContain('\u05D4\u05E9\u05E4\u05D4');
+  });
+});
