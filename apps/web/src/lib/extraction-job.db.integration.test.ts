@@ -13,6 +13,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import type { ExtractDeps } from '@/core/extraction/job';
 import { db, getSql } from '@/db/client';
 import { documentPages, documents, jobs, pageExtractions, projects } from '@/db/schema';
 import { tinyPdf } from '@/lib/testing/tiny-pdf';
@@ -105,7 +106,7 @@ describe.skipIf(!run)('extract job (integration)', () => {
     return { projectId: p.id, docId: d.id };
   }
 
-  async function tickOnce(docId: string) {
+  async function tickOnce(docId: string, over: Partial<ExtractDeps> = {}) {
     const testType = `extract-it-${RUN}`;
     await db
       .update(jobs)
@@ -120,7 +121,7 @@ describe.skipIf(!run)('extract job (integration)', () => {
     const worker = createJobWorker({
       queue: jobQueue(db),
       paused: async () => false,
-      handlers: new Map([[testType, createExtractHandler({ ...extractDeps(), cooldownMs: 0 })]]),
+      handlers: new Map([[testType, createExtractHandler({ ...extractDeps(), cooldownMs: 0, ...over })]]),
     });
     return worker.tick();
   }
@@ -393,5 +394,148 @@ describe.skipIf(!run)('extract job (integration)', () => {
       if (!d) throw new Error('no doc');
       await attachPdf(p.id, d.id, pdfOf(1));
       expect(await jobFor(d.id)).toBeUndefined();
+    }));
+
+  const pdfTagged = (n: number, tag: string) =>
+    tinyPdf(
+      Array.from({ length: n }, (_, i) => ({
+        runs: [{ font: 'F1' as const, size: 12, x: 72, y: 700, glyphs: `${tag} page ${i + 1}` }],
+      })),
+    );
+  /**
+   * `attachPdf` while the job runs. `tickOnce` retyped the running job, so the replacement's enqueue creates a second
+   * job; in production it dedupes onto the running one, which the delete reproduces.
+   */
+  async function replace(projectId: string, docId: string, pdf: Uint8Array): Promise<void> {
+    const { attachPdf } = await import('./documents');
+    await attachPdf(projectId, docId, pdf);
+    await db.delete(jobs).where(sql`${jobs.type} = 'extract' and ${jobs.payload}->>'documentId' = ${docId}`);
+  }
+  /** A `readFile` that replaces the PDF right after the run has first read it. */
+  async function replaceOnRead(
+    projectId: string,
+    docId: string,
+    pdf: Uint8Array,
+  ): Promise<Pick<ExtractDeps, 'readFile'>> {
+    const { extractDeps } = await import('./extraction-job');
+    const { readFile } = extractDeps();
+    let replaced = false;
+    return {
+      readFile: async (rel) => {
+        const bytes = await readFile(rel);
+        if (!replaced && rel.endsWith('.pdf')) {
+          replaced = true;
+          await replace(projectId, docId, pdf);
+        }
+        return bytes;
+      },
+    };
+  }
+  /** Bring the failed job's backoff to an end (`now()` is the start of the test's transaction) and run it. */
+  async function retry(docId: string) {
+    await db.update(jobs).set({ runAfter: sql`now()` }).where(sql`${jobs.payload}->>'documentId' = ${docId}`);
+    expect(await tickOnce(docId)).toBe('ran');
+    return jobFor(docId);
+  }
+  const expectRetrying = async (docId: string) => {
+    const job = await jobFor(docId);
+    expect([job?.status, job?.lastError]).toEqual(['failed', expect.stringMatching(/^SourceChanged: /)]);
+    expect(await rowsOf(docId)).toEqual([]);
+  };
+  /** One line per set: the extractor, the hash it was read from and its page texts. */
+  const setsOf = async (docId: string) => {
+    const rows = await db
+      .select()
+      .from(pageExtractions)
+      .where(eq(pageExtractions.documentId, docId))
+      .orderBy(pageExtractions.extractor, pageExtractions.pageNo);
+    return [...new Set(rows.map((r) => r.extractor))].map((extractor) => {
+      const set = rows.filter((r) => r.extractor === extractor);
+      return [extractor, set[0]?.sourceHash, set.map((r) => r.text)];
+    });
+  };
+  const texts = (tag: string, n: number) => Array.from({ length: n }, (_, i) => `${tag} page ${i + 1}`);
+  const fromPdf = (pdf: Uint8Array, tag: string, n: number) =>
+    ['pdf-v1', 'pdf-v2'].map((extractor) => [extractor, sha(pdf), texts(tag, n)]);
+
+  it('a PDF replaced while the pdf-v2 fallback reads it: nothing is written, and the retry reads the new one', () =>
+    inTx(async () => {
+      const { attachPdf } = await import('./documents');
+      const { setExtractionPagesMode } = await import('@/core/extraction/settings');
+      await setExtractionPagesMode(db, 'v2', { by: 'user-a' });
+      const { projectId, docId } = await deck(tinyPptx([slide('a'), slide('b')]));
+      await attachPdf(projectId, docId, pdfTagged(3, 'old'));
+      const pagesSyncs = async () =>
+        (
+          await db
+            .select()
+            .from(jobs)
+            .where(sql`${jobs.type} = 'pages-sync' and ${jobs.payload}->>'documentId' = ${docId}`)
+        ).length;
+      const next = pdfTagged(3, 'new');
+
+      expect(await tickOnce(docId, await replaceOnRead(projectId, docId, next))).toBe('ran');
+      await expectRetrying(docId);
+      expect(await pagesSyncs()).toBe(0);
+
+      const job = await retry(docId);
+      expect([job?.status, job?.lastError]).toEqual([
+        'dead',
+        'ExtractionSkipped: slide_count_mismatch: visible 2, PDF pages 3',
+      ]);
+      expect(await setsOf(docId)).toEqual(fromPdf(next, 'new', 3));
+      expect(await pagesSyncs()).toBe(1);
+    }));
+
+  it('a PDF-only deck replaced while it is read is extracted again from the new PDF', () =>
+    inTx(async () => {
+      const { attachPdf } = await import('./documents');
+      const { projectId, docId } = await deck(new Uint8Array([1, 2, 3]), 'key');
+      await attachPdf(projectId, docId, pdfTagged(2, 'old'));
+      const next = pdfTagged(2, 'new');
+
+      expect(await tickOnce(docId, await replaceOnRead(projectId, docId, next))).toBe('ran');
+      await expectRetrying(docId);
+
+      expect((await retry(docId))?.status).toBe('done');
+      expect(await setsOf(docId)).toEqual(fromPdf(next, 'new', 2));
+    }));
+
+  it('a PPTX deck replaced during the baseline writes neither set, then both', () =>
+    inTx(async () => {
+      const { attachPdf } = await import('./documents');
+      const pptx = tinyPptx([slide('a'), slide('b')]);
+      const { projectId, docId } = await deck(pptx);
+      await attachPdf(projectId, docId, pdfTagged(2, 'old'));
+      const next = pdfTagged(2, 'new');
+
+      expect(await tickOnce(docId, await replaceOnRead(projectId, docId, next))).toBe('ran');
+      await expectRetrying(docId);
+
+      expect((await retry(docId))?.status).toBe('done');
+      expect(await setsOf(docId)).toEqual([
+        ['pdf-v1', sha(next), texts('new', 2)],
+        ['pptx-v1', sha(pptx), ['a', 'b']],
+      ]);
+    }));
+
+  it('a PDF replaced after the run wrote its rows is noticed after the cooldown, and extracted again', () =>
+    inTx(async () => {
+      const { attachPdf } = await import('./documents');
+      const { projectId, docId } = await deck(new Uint8Array([1, 2, 3]), 'key');
+      await attachPdf(projectId, docId, pdfTagged(2, 'old'));
+      const next = pdfTagged(2, 'new');
+      let written: unknown[] = [];
+      const cooldown = async () => {
+        written = await rowsOf(docId);
+        await replace(projectId, docId, next);
+      };
+
+      expect(await tickOnce(docId, { cooldownMs: 1, cooldown })).toBe('ran');
+      expect(written).toHaveLength(4);
+      await expectRetrying(docId);
+
+      expect((await retry(docId))?.status).toBe('done');
+      expect(await setsOf(docId)).toEqual(fromPdf(next, 'new', 2));
     }));
 });
