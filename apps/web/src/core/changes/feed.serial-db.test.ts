@@ -1,7 +1,8 @@
 // @vitest-environment node
 // readChanges against a real, migrated Postgres. Opt-in:
-//   QUIRE_DB_TESTS=1 DATABASE_URL=postgres://… pnpm --filter web exec vitest run src/core/changes
-// The table is shared: every assertion filters by this run's own project ids, and rows are removed afterwards.
+//   QUIRE_DB_TESTS=1 DATABASE_URL=postgres://… pnpm --filter web exec vitest run serial-db --no-file-parallelism
+// Serial: the feed reads the whole change_log, so writers in parallel files would change page contents and counts.
+// The projects created here are removed afterwards (their change_log rows stay until the prune).
 import { randomUUID } from 'node:crypto';
 import { inArray, sql } from 'drizzle-orm';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -91,20 +92,14 @@ describe.skipIf(!run)('readChanges (integration)', () => {
     const c = await newCourse();
     await addDoc(c.id);
     await addDoc(c.id);
-    // Other test files write to the shared table, so retry until three reads agree on the row count.
-    for (let attempt = 0; attempt < 20; attempt++) {
-      const total = (await readChanges(db, { since, limit: 1000 })).changes.length;
-      expect(total).toBeGreaterThanOrEqual(3);
-      const exact = await readChanges(db, { since, limit: total });
-      const short = await readChanges(db, { since, limit: total - 1 });
-      const again = (await readChanges(db, { since, limit: 1000 })).changes.length;
-      if (again !== total || exact.changes.length !== total) continue;
-      expect(exact.hasMore).toBe(false);
-      expect(short.hasMore).toBe(true);
-      expect(short.changes).toHaveLength(total - 1);
-      return;
-    }
-    throw new Error('change_log never settled');
+    const total = (await readChanges(db, { since, limit: 1000 })).changes.length;
+    expect(total).toBe(3);
+    const exact = await readChanges(db, { since, limit: total });
+    expect(exact.changes).toHaveLength(total);
+    expect(exact.hasMore).toBe(false);
+    const short = await readChanges(db, { since, limit: total - 1 });
+    expect(short.changes).toHaveLength(total - 1);
+    expect(short.hasMore).toBe(true);
   });
 
   it('resets on a foreign epoch and on a cursor ahead of the head', async () => {
