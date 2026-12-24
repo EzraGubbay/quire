@@ -3,7 +3,7 @@ import type { EntityKind } from '@quire/shared';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { db } from '@/db/client';
 import { annotations, documentPages, documents, embeddings, notes, sources } from '@/db/schema';
-import { chunkText, documentChunks } from './chunk';
+import { chunkText, documentChunks, EMBED_INPUT_CHARS } from './chunk';
 import { estimateTokens, recordUsage } from './ledger';
 import { aiConfigured, embed } from './provider';
 import { getAiSettings } from './settings';
@@ -133,7 +133,7 @@ export async function indexOwner(projectId: string, kind: EntityKind, id: string
   const owner = await textsFor(projectId, kind, id);
   const chunks = owner?.chunks ?? [];
   const vectors: number[][] = [];
-  for (const batch of embedBatches(chunks.map((c) => c.text.slice(0, 8000)))) {
+  for (const batch of embedBatches(chunks.map((c) => c.text.slice(0, EMBED_INPUT_CHARS)))) {
     try {
       const res = await embed(batch, { model: s.models.embeddings, settings: s });
       vectors.push(...res.vectors);

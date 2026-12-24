@@ -26,6 +26,9 @@ export function chunkText(text: string, size = 700, overlap = 80): string[] {
   return out;
 }
 
+/** A chunk is cut to this many characters before it is sent to be embedded. */
+export const EMBED_INPUT_CHARS = 8000;
+
 /** The chunks a paged document is embedded as: a head chunk (title, authors, abstract), then each page's. */
 export function documentChunks(
   doc: { title: string; authors: string[]; abstract: string },
