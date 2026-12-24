@@ -17,6 +17,7 @@ export type ContractRule =
   | 'add-not-null-column-without-default'
   | 'add-column-with-unique'
   | 'truncate'
+  | 'trigger-on-existing-table'
   | 'data-rewrite'
   | 'procedural-block';
 
@@ -36,6 +37,7 @@ const RULE_ORDER: ContractRule[] = [
   'add-not-null-column-without-default',
   'add-column-with-unique',
   'truncate',
+  'trigger-on-existing-table',
   'data-rewrite',
   'procedural-block',
 ];
@@ -132,6 +134,10 @@ const CREATE_UNIQUE_INDEX = new RegExp(
   `^CREATE\\s+UNIQUE\\s+INDEX\\s+(?:CONCURRENTLY\\s+)?(?:IF\\s+NOT\\s+EXISTS\\s+)?(?:\\S+\\s+)?ON\\s+(?:ONLY\\s+)?${TABLE}`,
   'i',
 );
+const CREATE_TRIGGER = new RegExp(
+  `^CREATE\\s+(?:OR\\s+REPLACE\\s+)?(?:CONSTRAINT\\s+)?TRIGGER\\s+${IDENT}\\s+.*?\\bON\\s+${TABLE}`,
+  'i',
+);
 
 /**
  * Find contract operations in one migration file. A "new table" is a table created by CREATE TABLE in the
@@ -187,6 +193,13 @@ export function findContractOperations(sql: string): ContractOperation[] {
       masked.includes('$$')
     ) {
       hit.add('procedural-block');
+    }
+
+    // A trigger on a table this file did not create changes what every existing write path does (a commit-time
+    // constraint trigger even adds work and locks at commit). Fail closed when the table cannot be captured.
+    if (/^CREATE\s+(?:OR\s+REPLACE\s+)?(?:CONSTRAINT\s+)?TRIGGER\b/i.test(stmt)) {
+      const tr = CREATE_TRIGGER.exec(stmt);
+      if (!tr || !newTables.has(normIdent(tr[1] ?? ''))) hit.add('trigger-on-existing-table');
     }
 
     const ui = CREATE_UNIQUE_INDEX.exec(stmt);
