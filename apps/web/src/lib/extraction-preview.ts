@@ -10,6 +10,7 @@ import {
   extractionStatus,
 } from '@/core/extraction/compare';
 import { latestExtractJobs } from '@/core/extraction/enqueue';
+import { readUploadPages } from '@/core/extraction/pages-store';
 import { PDF_V2_EXTRACTOR, PDF_V2_VERSION } from '@/core/extraction/pdf-v2';
 import {
   comparableContentHash,
@@ -194,10 +195,13 @@ export async function loadExtractionDiff(
     v1Source = 'baseline';
     for (const p of baseline.pages) v1.set(p.pageNo, { text: p.text, flags: p.flags });
   } else {
-    const stored = await db
-      .select({ pageNo: documentPages.pageNo, text: documentPages.text })
-      .from(documentPages)
-      .where(eq(documentPages.documentId, docId));
+    // The kept upload text first: flipped rows hold the v2 text, which is the other side of the comparison.
+    const stored =
+      (await readUploadPages(db, docId)) ??
+      (await db
+        .select({ pageNo: documentPages.pageNo, text: documentPages.text })
+        .from(documentPages)
+        .where(eq(documentPages.documentId, docId)));
     if (stored.length > 0) v1Source = 'stored';
     for (const p of stored) v1.set(p.pageNo, { text: p.text });
   }

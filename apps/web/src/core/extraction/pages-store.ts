@@ -28,6 +28,12 @@ export async function dropUploadPages(db: ExtractionDb, documentId: string): Pro
     .where(and(eq(pageExtractions.documentId, documentId), eq(pageExtractions.extractor, UPLOAD_EXTRACTOR)));
 }
 
+/** The kept upload text of a document, when its rows have been flipped. */
+export async function readUploadPages(db: ExtractionDb, documentId: string): Promise<PageRow[] | undefined> {
+  const kept = await readExtraction(db, documentId, UPLOAD_EXTRACTOR, UPLOAD_VERSION);
+  return kept?.pages.map(({ pageNo, text }) => ({ pageNo, text }));
+}
+
 export interface PagesPlan {
   documentId: string;
   projectId: string;
@@ -66,8 +72,7 @@ export async function planPages(
     .from(documentPages)
     .where(eq(documentPages.documentId, documentId))
     .orderBy(asc(documentPages.pageNo));
-  const kept = await readExtraction(db, documentId, UPLOAD_EXTRACTOR, UPLOAD_VERSION);
-  const upload = kept?.pages.map(({ pageNo, text }) => ({ pageNo, text }));
+  const upload = await readUploadPages(db, documentId);
   const ex =
     mode === 'v2'
       ? await pickV2Source(doc, {

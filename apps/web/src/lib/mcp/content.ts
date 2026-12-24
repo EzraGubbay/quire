@@ -18,6 +18,7 @@ import {
   pastEnd,
   SPARSE_CHARS,
 } from '@/core/content/page-text';
+import { readUploadPages } from '@/core/extraction/pages-store';
 import { type ExtractionMcpMode, getExtractionMcpMode } from '@/core/extraction/settings';
 import { readExtraction } from '@/core/extraction/store';
 import { db } from '@/db/client';
@@ -195,7 +196,8 @@ export async function loadDoc(course: string, fileId: string, scope: McpScope): 
 /** The disk side of the page-text cache, and the real PDF and database access, bound for the core loader. */
 function pageTextDeps(): PageTextDeps {
   return {
-    storedPages: (id) => getDocumentPages(id),
+    // While document_pages holds the v2 text, the legacy path keeps serving the text written at upload.
+    storedPages: async (id) => (await readUploadPages(db, id)) ?? getDocumentPages(id),
     readExtraction: (id, extractor, version) => readExtraction(db, id, extractor, version),
     log: (message) => console.warn(message),
     readFile: (rel) => readStoredFile(rel),
