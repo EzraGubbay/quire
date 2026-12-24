@@ -187,7 +187,7 @@ describe('layout v2 on real TeX: pages a change once read worse than main (#282)
     const text = lines('r3a-b30-footnotes');
     // main's (wrong) reading; see #288
     expect(text).toContain(
-      '[3] Some authors write \\overline{x}_n or ˆμ; the variance estimator is s^2 = 1/(n−1) P(x_i − \\overline{x})^2.',
+      '[3] Some authors write \\overline{x}_n or ˆμ; the variance estimator is s^2 = 1/(n−1) ∑(x_i − \\overline{x})^2.',
     );
     // main's (wrong) reading; see #288
     expect(text).toContain('[5] For example 1/7 = 0.\\overline{142857} and 1/3 = 0.3.');
@@ -290,6 +290,33 @@ describe('layout v2 on real TeX: 8-bit Hebrew fonts that hold a maqaf, points or
       '1. שפה כריעה (ראו סעיף ב־3).',
       '2. המחיר הוא 5 \u20AA בלבד.',
       '3. ראשי תיבות צה״ל, סעיף א׳, וו וי יי וגם שלום.',
+    ]);
+  });
+});
+
+describe('layout v2 on real TeX: big operators, delimiters, radicals and calligraphic letters (#233)', () => {
+  it('reads the math-extension glyphs of a pdflatex page', () => {
+    // The fraction inside the big parentheses and the integral limits are still read line by line.
+    expect(lines('m5-cmex-math-11pt')).toEqual([
+      'The sum \u2211^n_{i=1} i^2 and the product \u220F^m_{k=1} p_k grow quickly.',
+      '^n\u2211',
+      'i=1',
+      'i = (n(n + 1))/2',
+      '\u222B_1',
+      '0',
+      'f(x) dx + \u22C3_j A_j',
+      'Big delimiters stand around a fraction in the recurrence below:',
+      'T(n) = 2T',
+      '(n',
+      '\\overline{2}',
+      ')',
+      '+ O(n)',
+      'A radical over a plain sum, and another over a fraction:',
+      'd = \u221A\\overline{x^2 + y^{2}}, r =',
+      '\u221Aa',
+      '\\overline{b}',
+      'A wide tilde \u02DCX stays on its letter, and (x) keeps its brackets.',
+      'Calligraphic classes NP and Poly are written in the symbol font.',
     ]);
   });
 });

@@ -30,6 +30,12 @@ export interface PdfTextItem {
   symbol?: boolean;
   /** The font is a TeX math-italic face, which never writes a real word space (v2 only). */
   mathItalic?: boolean;
+  /** Layout v2: the item's font is a TeX math symbol font, which holds the calligraphic capitals. */
+  mathSymbol?: boolean;
+  /** Layout v2: the item's font is TeX's math extension font, whose glyphs may read as their codes. */
+  mathExtension?: boolean;
+  /** Set by layout v2 on such an item when its glyph codes were decoded: a sized TeX delimiter or operator. */
+  decoded?: boolean;
   /**
    * Already in logical order, brackets included (a converted 8-bit Hebrew run): never mirrored again. The value
    * is how its font stores brackets, so the run can still cast the page mirror vote it cast before conversion.
@@ -342,6 +348,10 @@ function gapIsSpace(a: Item, b: Item): boolean {
   return !CLOSING.test(r.str.trimStart()) && !OPENING.test(l.str.trimEnd());
 }
 
+/** `b` stands a word gap after `a`, a glyph decoded from the math extension font. */
+const offDelimiter = (a: Item | undefined, b: Item): boolean =>
+  a?.decoded === true && b.x - a.right >= SPACE_GAP * Math.max(a.fontSize, b.fontSize);
+
 /**
  * Drop the second piece of a stacked delimiter (TeX builds a tall `|` from two glyphs at the same x) and put
  * an overlaid combining mark (TeX's `\not` is a zero-width U+0338 *before* the `=`) after the character it
@@ -496,8 +506,10 @@ function tokenize(ordered: Item[], line: Line, stats: Stats, rules: Rules = V1_R
       continue;
     }
     const next = groups[i + 1];
-    // A stacked pair standing on its own (not hugging a base like x_i^2) is an inline fraction.
-    if (next?.role && next.role !== g.role && (i === 0 || g.space) && stacked(g, next)) {
+    // A stacked pair standing on its own (not hugging a base like x_i^2) is an inline fraction. A sized TeX
+    // delimiter is no base: the gap inside it sets the pair apart though a text bracket's would not.
+    const apart = i === 0 || g.space || offDelimiter(groups[i - 1]?.items.at(-1), g.items[0] as Item);
+    if (next?.role && next.role !== g.role && apart && stacked(g, next)) {
       const [num, den] = g.role === 'sup' ? [g, next] : [next, g];
       push(`${fractionPart(groupText(num))}/${fractionPart(groupText(den))}`, g.space, [g, next]);
       stats.stacked++;
@@ -916,7 +928,8 @@ function lineGeometry(line: Line, text: string, ctx: PageContext): LayoutLine {
 
 /** Layout v2: the v1 pipeline plus the repairs below (each one is opt-in through `version: 2`). */
 function layoutPageV2(items: PdfTextItem[], withLines = false, rules: PdfRule[] = []): PageLayout {
-  const repaired = repairGlyphs(mapSymbolPua(readLatin1Hebrew(joinMathItalicRuns(items))));
+  const decoded = readLatin1Hebrew(mapMathExtension(joinMathItalicRuns(items)));
+  const repaired = repairGlyphs(mapSymbolPua(decoded));
   const barred = applyRules(repaired.items, rules);
   const fractions = stackFractions(barred.items);
   return {
@@ -1142,11 +1155,95 @@ export const isMathItalicFont = (name: string): boolean =>
 /** One space between two non-space characters, not after a punctuation mark that takes a space (`x, y`). */
 const FAKE_MATH_SPACE = /(?<=[^\s,;:.]) (?=\S)/g;
 
+/**
+ * TeX math symbols (Computer Modern / Latin Modern) by its BaseFont name. Its calligraphic capitals carry the same
+ * italic-correction kerns (`N P`), but it also paints symbols with real gaps between them.
+ */
+export const isMathSymbolFont = (name: string): boolean =>
+  /^(?:CMB?SY\d+|LMMathSymbols\d+-(?:Regular|Bold))$/i.test(name.replace(/^[A-Z]{6}\+/, ''));
+
+/** A space between two capitals in a math symbol font. */
+const FAKE_CALLIGRAPHIC_SPACE = /(?<=[A-Z]) (?=[A-Z])/g;
+
 function joinMathItalicRuns(items: PdfTextItem[]): PdfTextItem[] {
-  if (!items.some((it) => it.mathItalic && it.str.includes(' '))) return items;
-  return items.map((it) =>
-    it.mathItalic && it.str.includes(' ') ? { ...it, str: it.str.replace(FAKE_MATH_SPACE, '') } : it,
+  const fake = (it: PdfTextItem): RegExp | undefined => {
+    if (!it.str.includes(' ')) return undefined;
+    if (it.mathItalic) return FAKE_MATH_SPACE;
+    return it.mathSymbol ? FAKE_CALLIGRAPHIC_SPACE : undefined;
+  };
+  if (!items.some(fake)) return items;
+  return items.map((it) => {
+    const space = fake(it);
+    return space ? { ...it, str: it.str.replace(space, '') } : it;
+  });
+}
+
+// ---- v2: TeX math-extension glyphs read by their code -------------------------------------------------------
+
+/**
+ * TeX's math extension font (big operators, sized delimiters, radicals, wide accents) by glyph code, 16 per row
+ * from 0x00, from the font metrics `cmex10.afm`. 0000 is a piece of a taller glyph and is dropped: the bottom
+ * piece of a delimiter or radical stands for it.
+ */
+const CMEX_ROWS = [
+  '0028 0029 005B 005D 230A 230B 2308 2309 007B 007D 27E8 27E9 007C 2016 002F 005C',
+  '0028 0029 0028 0029 005B 005D 230A 230B 2308 2309 007B 007D 27E8 27E9 002F 005C',
+  '0028 0029 005B 005D 230A 230B 2308 2309 007B 007D 27E8 27E9 002F 005C 002F 005C',
+  '0000 0000 0000 0000 005B 005D 0000 0000 0000 0000 007B 007D 0000 0000 0000 0000',
+  '0028 0029 0000 0000 27E8 27E9 2294 2294 222E 222E 2299 2299 2295 2295 2297 2297',
+  '2211 220F 222B 22C3 22C2 228E 22C0 22C1 2211 220F 222B 22C3 22C2 228E 22C0 22C1',
+  '2210 2210 02C6 02C6 02C6 02DC 02DC 02DC 005B 005D 230A 230B 2308 2309 007B 007D',
+  '221A 221A 221A 221A 221A 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000',
+];
+const CMEX_UNICODE: number[] = CMEX_ROWS.join(' ')
+  .split(' ')
+  .map((h) => Number.parseInt(h, 16));
+
+/** TeX math extension (Computer Modern / Latin Modern) by its BaseFont name, an optional subset prefix ignored. */
+export const isMathExtensionFont = (name: string): boolean =>
+  /^(?:CMEX\d+|LMMathExtension\d+-Regular)$/i.test(name.replace(/^[A-Z]{6}\+/, ''));
+
+/**
+ * A character only a glyph code gives. A font with its own Unicode map (XeTeX, Latin Modern) reads its
+ * delimiters as the ASCII ones and leaves a few unmapped pieces as `w`, `x`, `y`, `~` or U+007F.
+ */
+const CMEX_CODE = /[^\s()[\]{}/\\|wxy~\u007F\u0100-\uFFFF]/u;
+/** A character beyond Latin-1, other than the delimiter pieces pdf.js names itself: the font is Unicode mapped. */
+const CMEX_MAPPED = /[\u0100-\uF8E4\uF8FF-\uFFFF]/u;
+
+/** The Type1 font repeats codes 0x00-0x20 higher up, so that none need be a control character. */
+function cmexCode(c: number): number {
+  if (c === 0x80) return 0x20;
+  if (c >= 0xa1 && c <= 0xaa) return c - 0xa1;
+  if (c >= 0xad && c <= 0xc3) return c - 0xa3;
+  return c === 0xc4 ? 0x7f : c;
+}
+
+function decodeCmex(c: string): string {
+  // A space is pdf.js's own, not code 0x20.
+  if (/\s/u.test(c)) return c;
+  const code = CMEX_UNICODE[cmexCode(c.codePointAt(0) as number)];
+  if (code === undefined) return c;
+  return code === 0 ? '' : String.fromCharCode(code);
+}
+
+/**
+ * pdflatex embeds CMEX with no ToUnicode map, so pdf.js shows each glyph as its code (`P` or `X` for a sum,
+ * control characters for big parentheses). Read the codes, but only for a font on the page that shows it holds
+ * codes: in one with a Unicode map `(` is a parenthesis, not code 0x28.
+ */
+function mapMathExtension(items: PdfTextItem[]): PdfTextItem[] {
+  const ext = items.filter((it) => it.mathExtension);
+  if (ext.length === 0) return items;
+  const mapped = new Set(ext.filter((it) => CMEX_MAPPED.test(it.str)).map((it) => it.fontName));
+  const coded = new Set(
+    ext.filter((it) => CMEX_CODE.test(it.str) && !mapped.has(it.fontName)).map((it) => it.fontName),
   );
+  return items.map((it) => {
+    if (!it.mathExtension || !coded.has(it.fontName)) return it;
+    const str = Array.from(it.str, decodeCmex).join('');
+    return str === it.str ? it : { ...it, str, decoded: true };
+  });
 }
 
 // ---- v2: 8-bit Hebrew fonts shown as Latin-1 ----------------------------------------------------------------
