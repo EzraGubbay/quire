@@ -15,17 +15,9 @@ import type { Project } from '@/db/schema';
 import { fmtDue } from '@/lib/homework';
 import type { CourseOverviewData } from '@/lib/overview';
 import { projectMeta } from '@/lib/projects';
+import { ago, fmt } from './dates';
 import s from './overview.module.css';
 
-const fmt = (d: Date) => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
-const ago = (d: Date) => {
-  const m = Math.round((Date.now() - d.getTime()) / 60000);
-  if (m < 2) return 'just now';
-  if (m < 60) return `${m} min ago`;
-  const h = Math.round(m / 60);
-  if (h < 36) return `${h} h ago`;
-  return fmt(d);
-};
 const TYPE_LABEL = { practical: 'Practical', theoretical: 'Theoretical', mixed: 'Mixed' } as const;
 
 export function CourseOverview({

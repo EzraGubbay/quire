@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation';
-import { getProjectBySlug, requireKind } from '@/lib/projects';
+import { requireProject } from '@/lib/require-project';
 import { getTest } from '@/lib/tests';
 import { testHtml } from '@/lib/tests-pdf';
 
@@ -15,9 +15,7 @@ export default async function TestPrintPage({
   params: Promise<{ slug: string; testId: string }>;
 }) {
   const { slug, testId } = await params;
-  const project = await getProjectBySlug(slug);
-  if (!project) notFound();
-  requireKind(project, 'course');
+  const project = await requireProject(slug, 'course');
   const test = await getTest(project.id, testId);
   if (!test || test.status === 'generating' || test.status === 'failed') notFound();
   const html = await testHtml(
