@@ -6,6 +6,7 @@ import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import { ingest } from '@/core/intake/ingest';
 import type { Document } from '@/db/schema';
+import { projectOr404 } from '@/lib/action-helpers';
 import { createFolder, listFolders } from '@/lib/documents';
 import { removeStoredFile } from '@/lib/files';
 import {
@@ -21,7 +22,7 @@ import {
 } from '@/lib/homework';
 import { intakeDeps } from '@/lib/intake';
 import { ingestErrorText, requestEffects } from '@/lib/intake-effects';
-import { getProjectBySlug, projectBase } from '@/lib/projects';
+import { projectBase } from '@/lib/projects';
 import { requireSession } from '@/lib/require-session';
 
 export interface ActionState {
@@ -30,12 +31,6 @@ export interface ActionState {
 }
 
 const MAX_FILE = 100 * 1024 * 1024;
-
-async function projectOr404(slug: string) {
-  const project = await getProjectBySlug(slug);
-  if (!project) throw new Error('project not found');
-  return project;
-}
 
 const createSchema = z.object({
   slug: z.string().min(1),
