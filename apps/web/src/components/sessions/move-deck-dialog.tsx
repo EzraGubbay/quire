@@ -31,14 +31,12 @@ export function MoveDeckDialog({
   sessions,
   currentSessionId,
   onClose,
-  onMoved,
 }: {
   slug: string;
   doc: { id: string; title: string };
   sessions: Session[];
   currentSessionId: string | null;
   onClose: () => void;
-  onMoved?: () => void;
 }) {
   const router = useRouter();
   const [choice, setChoice] = useState<string>(currentSessionId ?? UNASSIGN);
@@ -51,7 +49,6 @@ export function MoveDeckDialog({
 
   const finish = () => {
     router.refresh();
-    onMoved?.();
     onClose();
   };
 

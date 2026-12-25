@@ -3,7 +3,7 @@
 import { gateIndex, shownThrough } from '@quire/shared';
 import { Eye, EyeOff, Pencil } from 'lucide-react';
 import NextLink from 'next/link';
-import { type ComponentType, type ReactNode, useId, useMemo, useState } from 'react';
+import { type ComponentType, useId, useMemo, useState } from 'react';
 import { EmptyState } from '@/components/ui/empty-state';
 import { type IndexViewModel, indexUnits, walkEntries } from '@/lib/index-entries';
 import { CardsView } from './cards-view';
@@ -161,15 +161,12 @@ export function IndexesView({
   base,
   picker,
   view,
-  actions,
   slug,
   canEdit,
 }: {
   base: string;
   picker: IndexPickerItem[];
   view: IndexViewModel | null;
-  /** Extra controls in the header, beside the edit controls. */
-  actions?: ReactNode;
   /** The course slug and whether in-place editing is on. */
   slug?: string;
   canEdit?: boolean;
@@ -190,7 +187,6 @@ export function IndexesView({
     <div className={s.wrap}>
       <div className={s.head}>
         <h1 className={s.title}>Indexes</h1>
-        {actions}
         {editable && <IndexEditBar view={view} slug={slug} />}
       </div>
       <nav aria-label="Indexes" className={s.picker}>

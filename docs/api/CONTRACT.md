@@ -1,7 +1,7 @@
 # Mobile API v1: change policy
 
-This is the rulebook for changing the mobile API under `/api/mobile/v1`. The native Android client decodes
-these responses strictly, so a careless change breaks released apps. Read this before editing the contract.
+This is the rulebook for changing the mobile API under `/api/mobile/v1`. The native Android and iOS clients
+decode these responses strictly, so a careless change breaks released apps. Read this before editing the contract.
 
 ## 1. Sources of truth
 
@@ -21,7 +21,7 @@ the spec).
   already shipped.
 - Example values in the spec and the fixtures, including `apiVersion` in `getMe.200.json`, are illustrative. The
   live `GET /me` reports `API_VERSION`.
-- Breaking changes go to `/api/mobile/v2`, served side by side. v1 keeps running until no supported Android
+- Breaking changes go to `/api/mobile/v2`, served side by side. v1 keeps running until no supported Android or iOS
   release calls it.
 
 ## 3. Allowed in v1
@@ -32,9 +32,9 @@ the spec).
 - New response headers.
 - New named examples.
 - New push `type` values: clients drop an unknown `v` or `type`.
-- New error codes: Android maps an unknown code to `Unknown`. A new code needs an entry in `ERROR_CODES`,
+- New error codes: Android maps an unknown code to `Unknown`, and the iOS app must do the same. A new code needs an entry in `ERROR_CODES`,
   `ERROR_STATUS` and `ERROR_RETRYABLE`, a `components.responses` entry with an example (which produces `error.<code>.json`), a row in
-  the error table of `docs/mobile-api.md`, and a follow-up Android issue.
+  the error table of `docs/mobile-api.md`, and a follow-up issue in each app repository.
 
 ## 4. Not allowed in v1
 
@@ -42,11 +42,11 @@ the spec).
 - Making a response field optional or nullable when it was always present, or making a request field stricter.
 - Changing the status or the code of an existing condition.
 - Changing a parameter default.
-- Any change to the values of an existing enum (the closed enums below; `schema.test.ts` freezes them). Android
-  has no unknown-value fallback for these, so a new value breaks decoding.
+- Any change to the values of an existing enum (the closed enums below; `schema.test.ts` freezes them). Neither
+  app has an unknown-value fallback for these, so a new value breaks decoding.
 
-Exception: a value may be added after an Android release that tolerates unknown values for that enum has shipped
-and is the minimum supported version. Record that release here, in the same pull request.
+Exception: a value may be added only after an Android release and an iOS release that tolerate unknown values for
+that enum have shipped and are the minimum supported versions. Record both releases here, in the same pull request.
 
 ## 5. Closed enums
 
@@ -111,7 +111,9 @@ per-user budget would be a new `kind` value, never a new error code.
 - Regenerate with `pnpm --filter web mobile:fixtures`. `fixtures.test.ts` fails when anything is stale.
 - `.gitattributes` keeps `docs/api/` on LF, so the hashes are the same on every checkout.
 
-## 9. How Android consumes it
+## 9. How the apps consume it
+
+### Android
 
 Planned (Android drift-check story); none of the following is live yet:
 
@@ -120,7 +122,21 @@ Planned (Android drift-check story); none of the following is live yet:
 - Android CI downloads the public `INDEX.json` from this repository's `main` branch and compares.
 - A strict decode test runs over every vendored fixture.
 - The release gate requires no drift.
-- A server pull request that changes fixtures is labelled `contract` and opens a re-vendor follow-up for Android.
+
+### iOS
+
+Planned for the native iOS app ([`EzraGubbay/quire-ios`](https://github.com/EzraGubbay/quire-ios)); none of the
+following is live yet:
+
+- A byte-identical vendored copy of the contract under `Packages/QuireKit/Sources/QuireAPI/Contract/`.
+- A `CONTRACT_SHA` file holding the sha256 of the vendored `INDEX.json`.
+- `scripts/sync-contract.sh` refreshes the vendored copy.
+- A `contract-drift` workflow compares it with this repository's `main` branch.
+
+### Follow-ups
+
+Planned, like the above: a server pull request that changes fixtures is labelled `contract` and opens a re-vendor
+follow-up in both app repositories.
 
 ## 10. Checklist for a contract pull request
 
@@ -130,6 +146,7 @@ Planned (Android drift-check story); none of the following is live yet:
 4. Update `docs/mobile-api.md`.
 5. List every fixture diff in the pull request description.
 6. Keep only one contract pull request open at a time.
+7. If fixtures changed, open a re-vendor follow-up in both app repositories (section 9).
 
 ## 11. Accounts
 

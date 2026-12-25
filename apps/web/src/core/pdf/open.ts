@@ -66,5 +66,3 @@ export async function openPdf(data: Uint8Array, opts: { canvasFactory?: unknown;
     pdfjsOptions(data, assetsFor(opts.cwd), opts.canvasFactory) as Parameters<typeof pdfjs.getDocument>[0],
   ).promise;
 }
-
-export type PdfDocument = Awaited<ReturnType<typeof openPdf>>;

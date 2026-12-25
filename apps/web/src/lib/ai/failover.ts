@@ -28,11 +28,6 @@ export function effectiveProvider(s: AiSettings, now = Date.now()): AiSettings['
   return s.provider;
 }
 
-/** When a window is open, the time it lifts (for the settings banner); null otherwise. */
-export function failoverUntil(s: AiSettings, now = Date.now()): string | null {
-  return failoverActive(s, now) ? s.claudeFailover.until : null;
-}
-
 /**
  * The state after one more Claude failure. A Claude route is only tried when no window is open, so on entry any
  * stored `until` is already spent and is cleared; reaching the strike limit opens a fresh cooldown window and

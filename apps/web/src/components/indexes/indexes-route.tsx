@@ -4,7 +4,8 @@ import { listCourseIndexes } from '@/core/indexes/store';
 import { db } from '@/db/client';
 import { loadIndexView } from '@/lib/index-view';
 import { currentFeature } from '@/lib/platform-server';
-import { getProjectBySlug, projectBase, requireKind } from '@/lib/projects';
+import { projectBase } from '@/lib/projects';
+import { requireProject } from '@/lib/require-project';
 import { Unavailable } from '../ui/unavailable';
 import { IndexesView } from './indexes-view';
 
@@ -14,9 +15,7 @@ import { IndexesView } from './indexes-view';
  */
 export async function IndexesRoute({ slug, indexKey }: { slug: string; indexKey?: string }) {
   if (indexKey !== undefined && !INDEX_KEY_RE.test(indexKey)) notFound();
-  const project = await getProjectBySlug(slug);
-  if (!project) notFound();
-  requireKind(project, 'course');
+  const project = await requireProject(slug, 'course');
   const base = projectBase(project);
   const { platform, level } = await currentFeature('indexes');
   if (level === 'off')

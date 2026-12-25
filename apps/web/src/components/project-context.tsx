@@ -25,8 +25,3 @@ export function useProject(): ProjectInfo {
   if (!ctx) throw new Error('useProject outside a project layout');
   return ctx;
 }
-
-/** Like useProject but null on the home and settings pages. */
-export function useProjectMaybe(): ProjectInfo | null {
-  return useContext(ProjectContext);
-}

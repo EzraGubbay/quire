@@ -1,8 +1,7 @@
-import { notFound } from 'next/navigation';
 import { DiscoverView } from '@/components/discover/discover-view';
 import { spendSummary } from '@/lib/ai/ledger';
 import { aiConfigured } from '@/lib/ai/provider';
-import { getProjectBySlug, requireKind } from '@/lib/projects';
+import { requireProject } from '@/lib/require-project';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,9 +14,7 @@ export default async function DiscoverPage({
 }) {
   const { slug } = await params;
   const { q } = await searchParams;
-  const project = await getProjectBySlug(slug);
-  if (!project) notFound();
-  requireKind(project, 'research');
+  await requireProject(slug, 'research');
   return (
     <DiscoverView
       slug={slug}

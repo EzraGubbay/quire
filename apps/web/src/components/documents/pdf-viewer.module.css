@@ -55,23 +55,6 @@
   opacity: 0.9;
   outline: 1.5px solid var(--hl-text, var(--eg-accent));
 }
-.toolbar {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font: 500 12px / 1 var(--eg-font-mono);
-  color: var(--eg-text-2);
-}
-.toolbar input {
-  width: 48px;
-  text-align: center;
-  font: inherit;
-  border: 1px solid var(--eg-rule);
-  border-radius: var(--eg-radius-control);
-  padding: 4px;
-  background: var(--eg-bg);
-  color: var(--eg-text);
-}
 .loading {
   padding: 40px;
   text-align: center;
