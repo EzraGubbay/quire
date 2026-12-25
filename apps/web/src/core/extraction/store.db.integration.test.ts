@@ -11,7 +11,6 @@ import {
   deleteExtractions,
   type ExtractedPage,
   type Extractor,
-  latestExtraction,
   type PageFlags,
   readExtraction,
   UPLOAD_EXTRACTOR,
@@ -109,17 +108,6 @@ describe.skipIf(!run)('page extraction store (integration)', () => {
     expect((await readExtraction(db, doc, 'pptx-v1'))?.version).toBe(2);
     expect((await readExtraction(db, doc, 'pptx-v1', 1))?.pages[0]?.text).toBe('one');
     expect(await readExtraction(db, doc, 'pptx-v1', 3)).toBeUndefined();
-  });
-
-  it('latestExtraction follows the preference order', async () => {
-    const doc = await newDoc();
-    const prefer = ['pptx-v1', 'pdf-v2'] as const;
-    expect(await latestExtraction(db, doc, prefer)).toBeUndefined();
-    await writeExtraction(db, doc, 'pdf-v2', 1, [pg(1, 'pdf')]);
-    expect((await latestExtraction(db, doc, prefer))?.extractor).toBe('pdf-v2');
-    await writeExtraction(db, doc, 'pptx-v1', 1, [pg(1, 'pptx')]);
-    expect((await latestExtraction(db, doc, prefer))?.extractor).toBe('pptx-v1');
-    expect((await latestExtraction(db, doc, 'pdf-v2'))?.extractor).toBe('pdf-v2');
   });
 
   it('an empty write clears the set', async () => {

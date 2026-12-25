@@ -244,7 +244,3 @@ export async function hasActiveCommand(): Promise<boolean> {
     .limit(1);
   return Boolean(running);
 }
-
-export async function recentCommands(limit = 10): Promise<LemidaCommand[]> {
-  return db.select().from(lemidaCommands).orderBy(desc(lemidaCommands.createdAt)).limit(limit);
-}

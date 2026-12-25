@@ -2,7 +2,7 @@ import { type EntityKind, slugify } from '@quire/shared';
 import { and, asc, desc, eq, ilike, inArray, ne, or, sql } from 'drizzle-orm';
 import { sessionNote } from '@/core/notes/context';
 import { db } from '@/db/client';
-import { annotations, documents, type Link, links, type Note, notes, sessions, sources } from '@/db/schema';
+import { annotations, documents, links, type Note, notes, sessions, sources } from '@/db/schema';
 import { extractWikiLinks } from './markdown';
 
 export async function listNotes(projectId: string): Promise<Note[]> {
@@ -345,5 +345,3 @@ export async function linkTargets(projectId: string): Promise<string[]> {
     a.localeCompare(b),
   );
 }
-
-export type { Link };

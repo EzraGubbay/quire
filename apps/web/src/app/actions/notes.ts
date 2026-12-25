@@ -19,7 +19,7 @@ import {
   startSynthesis,
   synthesizedFrom,
 } from '@/lib/ai/synthesis';
-import { createFolder, createMarkdownDocument, getDocument } from '@/lib/documents';
+import { createFolder, createMarkdownDocument } from '@/lib/documents';
 import { intakeDeps } from '@/lib/intake';
 import { requestEffects } from '@/lib/intake-effects';
 import { markdownFromFile } from '@/lib/mcp/upload';
@@ -309,13 +309,4 @@ export async function setSynthesizedFromAction(
   const project = await projectOr404(slug);
   await setSynthesizedFrom(project.id, noteId, rawNoteId);
   revalidatePath(`${projectBase(project)}/notes`, 'layout');
-}
-
-/** Open a document at a page (slide citations). */
-export async function openDocumentPageAction(slug: string, documentId: string, page: number): Promise<void> {
-  await requireSession();
-  const project = await projectOr404(slug);
-  const doc = await getDocument(project.id, documentId);
-  if (!doc) return;
-  redirect(`${projectBase(project)}/documents/${doc.id}?page=${page}`);
 }

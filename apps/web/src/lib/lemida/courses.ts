@@ -32,11 +32,6 @@ export async function enabledMappings(): Promise<MappingWithProject[]> {
   return (await listMappings()).filter((m) => m.enabled);
 }
 
-export async function getMapping(id: string): Promise<LemidaCourse | undefined> {
-  const [row] = await db.select().from(lemidaCourses).where(eq(lemidaCourses.id, id)).limit(1);
-  return row;
-}
-
 /** Create or update the mapping for a course (one Lemida URL per course). */
 export async function mapCourse(projectId: string, lemidaUrl: string, label = ''): Promise<LemidaCourse> {
   const lemidaCourseId = parseLemidaCourseId(lemidaUrl);

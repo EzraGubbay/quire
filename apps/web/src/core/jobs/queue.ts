@@ -13,7 +13,6 @@ export type JobsExecutor = Db | Tx;
 export const LEASE_MS = 5 * 60_000;
 export const BACKOFF_BASE_MS = 30_000;
 export const BACKOFF_MAX_MS = 60 * 60_000;
-export const LIVE_STATUSES = ['queued', 'running', 'failed'] as const;
 const MAX_ERROR_CHARS = 2_000;
 const MAX_EXHAUSTED_SKIPS = 10;
 
