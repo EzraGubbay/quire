@@ -1,5 +1,5 @@
 // Pure parsing of Moodle (Lemida) pages. No network, no browser — unit-testable against saved HTML.
-// Ported verbatim from tools/lemida-agent/src/moodle.js into TypeScript so it compiles to CommonJS and
+// Ported verbatim from the former lemida-agent's src/moodle.js into TypeScript so it compiles to CommonJS and
 // loads in the Electron main process via `require` (no ESM-in-CJS runtime hazard). Targets the Boost layout.
 import { type HTMLElement, parse } from 'node-html-parser';
 

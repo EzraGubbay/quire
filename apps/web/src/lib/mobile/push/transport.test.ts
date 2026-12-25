@@ -1,14 +1,13 @@
 // @vitest-environment node
 import { generateKeyPairSync, verify } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { buildServiceJwt, OAUTH_TOKEN_URL } from '@/lib/google-service-account';
 import type { FcmConfig } from './config';
 import {
-  buildJwt,
   classifyFcmError,
   FCM_SCOPE,
   fakeTransport,
   fcmTransport,
-  OAUTH_TOKEN_URL,
   type PushMessage,
   parseRetryAfter,
 } from './transport';
@@ -82,9 +81,9 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('buildJwt', () => {
+describe('buildServiceJwt', () => {
   it('is an RS256 JWT for the FCM scope, signed by the service-account key', () => {
-    const jwt = buildJwt(config, 1_800_000_000);
+    const jwt = buildServiceJwt(config, FCM_SCOPE, 1_800_000_000);
     const [h, c, s] = jwt.split('.') as [string, string, string];
     expect(JSON.parse(Buffer.from(h, 'base64url').toString())).toEqual({ alg: 'RS256', typ: 'JWT' });
     expect(JSON.parse(Buffer.from(c, 'base64url').toString())).toEqual({

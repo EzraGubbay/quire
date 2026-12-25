@@ -1,7 +1,5 @@
-import { expect, type Page, test } from '@playwright/test';
-
-/** React is live (clicks before hydration are dropped, noticeably on a dev server). */
-const hydrated = (page: Page) => page.locator('html[data-hydrated="true"]').waitFor({ state: 'attached' });
+import { expect, test } from '@playwright/test';
+import { hydrated } from './helpers';
 
 test('the system-wide Text for Claude switch flips to v2, names who changed it, and flips back', async ({
   page,

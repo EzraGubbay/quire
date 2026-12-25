@@ -8,6 +8,7 @@
 | `.env.example` | Variables the production stack needs; copy to `/srv/quire/.env` |
 | `pi/bootstrap.sh` | One-time OS setup on a fresh Raspberry Pi OS Lite (Docker, firewall, upgrades) |
 | `pi/install-runner.sh` | Registers the GitHub Actions self-hosted runner as a service |
+| `pi/updater/` | Fetches signed releases and installs them on the Pi, instead of the runner |
 | `cloudflared/README.md` | Tunnel setup and how to read its token from the CLI |
 | `backup/` | Nightly `pg_dump` + `rclone` sync of dumps and files to Backblaze B2, plus `restore.sh` |
 
@@ -24,7 +25,9 @@
 - Manual backup: `docker compose exec backup backup.sh`
 - Restore: `docker compose exec backup restore.sh`
 - Pre-deploy dumps: when a deploy changes `apps/web/drizzle/`, the deploy workflow first writes `/backups/predeploy/quire-predeploy-*.dump` (newest 5, local only). Restore one with `docker compose exec backup restore.sh /backups/predeploy/<file>`; this discards writes made after the dump. A plain `restore.sh` only replaces objects that are in the dump, so tables a bad migration created afterwards stay (it prints a warning naming them); for that case follow [Restore after a bad migration](#restore-after-a-bad-migration).
-- Roll back: set `QUIRE_IMAGE=ghcr.io/ezragubbay/quire:<previous sha>` in `.env` and `docker compose up -d app`. The Pi keeps the newest five versions (`infra/pi/prune-images.sh`), or only the running one when less than 3 GiB is free before a deploy; older ones are pulled from GHCR again.
+- Deploys: the Pi fetches signed releases itself; see [`pi/updater/README.md`](pi/updater/README.md).
+- Roll back: see "Day to day" in [`pi/updater/README.md`](pi/updater/README.md). `QUIRE_IMAGE` in `.env` counts only for
+  versions that the old runner job deployed; the updater writes the exact images into `compose.yml`. The Pi keeps the newest five versions (`infra/pi/prune-images.sh`), or only the running one when less than 3 GiB is free before a deploy; older ones are pulled from GHCR again.
 
 ## Backup retention
 
@@ -68,14 +71,23 @@ plain `restore.sh` (it only replaces what is in the dump), and the next boot of 
 re-running the migration with "already exists". The migration journal table is part of the dump, so it is reset to the
 dump's rows; the leftover objects are what break the next boot. Use a fresh restore instead:
 
-1. Find the dump: `docker compose exec backup ls -1t /backups/predeploy/`.
-2. Point `QUIRE_IMAGE` in `.env` at the previous image sha (as in "Roll back") and run `docker compose stop app`.
+1. Find the dump: `docker compose exec backup ls -1t /backups/predeploy/`. Of the files that end in
+   `-to-<first 12 characters of the bad version>.dump`, take the oldest: a later one can already contain the bad migration.
+2. Pause the updater:
+   `touch updater/PAUSED && flock -w 900 updater/lock true` (in `/srv/quire`). Run
+   `docker compose stop app`. Then make sure `compose.yml` names a version from before the bad migration:
+   - If `python3 updater/quire_update.py status` shows the bad version as installed, copy `updater/rollback-compose.yml`
+     over `compose.yml`. If the updater already went back by itself, leave `compose.yml` as it is.
+   - If there is no `rollback-compose.yml` yet, put the image named in `.previous_image` into the `image` line of `app`.
+     For any other version, take a tag from `docker image ls ghcr.io/ezragubbay/quire`.
+
    Do not start the new image: it re-runs the bad migration at boot.
 3. Restore into a fresh database: `docker compose exec backup restore.sh --fresh --confirm quire /backups/predeploy/<file>`.
    It refuses if `--confirm` differs from the database name, the dump is unreadable, or another session is still
    connected; it drops and recreates the database only after those checks pass.
-4. `docker compose up -d app`.
+4. `rm -f updater/pending.json && docker compose up -d app`. Otherwise the updater puts back the version it still remembers.
 5. Fix forward on main with a **new** migration file before the next deploy; never edit the migration that already ran.
+   Remove `/srv/quire/updater/PAUSED` once the fix is merged.
 
 Writes made after the dump are lost. The files volume is not touched. Avoid 03:15 UTC (the nightly backup).
 

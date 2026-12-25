@@ -1,23 +1,9 @@
 import { fileURLToPath } from 'node:url';
 import { expect, type Page, test } from '@playwright/test';
+import { createCourse, hydrated } from './helpers';
 
 const samplePdf = fileURLToPath(new URL('./fixtures/sample.pdf', import.meta.url));
 const tenPagesPdf = fileURLToPath(new URL('./fixtures/ten-pages.pdf', import.meta.url));
-
-/** React is live (clicks before hydration are dropped, noticeably on a dev server). */
-const hydrated = (page: Page) => page.locator('html[data-hydrated="true"]').waitFor({ state: 'attached' });
-
-async function createCourse(page: Page, name: string) {
-  await page.goto('/courses');
-  await hydrated(page);
-  await page.getByRole('button', { name: 'New course' }).click();
-  await page.getByLabel('Name').fill(name);
-  await page.getByRole('button', { name: 'Create course' }).click();
-  await expect(page).toHaveURL(/\/c\/[^/]+\/overview$/);
-  const slug = page.url().match(/\/c\/([^/]+)\//)?.[1];
-  if (!slug) throw new Error('no course slug');
-  return slug;
-}
 
 /** Submits the new-lecture dialog and returns it, without waiting for the outcome. */
 async function submitLecture(page: Page, slug: string, number: string) {
