@@ -294,7 +294,12 @@ export function registerGradeTestJob(): void {
 }
 
 /** Re-queues a failed submission (answers untouched). Throws SubmissionError when it is not 'failed'. */
-export async function retryGrading(projectId: string, testId: string, login: string): Promise<void> {
+export async function retryGrading(
+  projectId: string,
+  testId: string,
+  login: string,
+  userId?: string,
+): Promise<void> {
   await db.transaction(async (tx) => {
     const [sub] = await tx
       .select({ id: testSubmissions.id, status: testSubmissions.gradingStatus })
@@ -309,7 +314,7 @@ export async function retryGrading(projectId: string, testId: string, login: str
       .set({ gradingStatus: 'queued', error: null, updatedAt: new Date() })
       .where(eq(testSubmissions.id, sub.id));
     // The earlier job is dead, so its dedupe key is free and a new job is created.
-    await enqueueGrading(tx, sub.id, login);
+    await enqueueGrading(tx, sub.id, login, userId);
   });
 }
 
