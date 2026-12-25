@@ -85,18 +85,65 @@ const timestamps = {
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 };
 
+/** A Quire account. `session_version` is bumped to sign the user out everywhere. */
+export const users = pgTable(
+  'users',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    role: text('role').$type<'admin' | 'user'>().notNull().default('user'),
+    displayName: text('display_name'),
+    email: text('email'),
+    avatarUrl: text('avatar_url'),
+    sessionVersion: integer('session_version').notNull().default(0),
+    disabledAt: timestamp('disabled_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    lastSeenAt: timestamp('last_seen_at', { withTimezone: true }),
+  },
+  () => [check('users_role_ck', sql`"role" in ('admin', 'user')`)],
+);
+
+/**
+ * A sign-in identity, keyed by provider and the provider's stable account id; login and email are for display.
+ * The account id is null only on the bootstrap admin's row until the first sign-in binds it.
+ */
+export const userIdentities = pgTable(
+  'user_identities',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    provider: text('provider').notNull(),
+    providerAccountId: text('provider_account_id'),
+    login: text('login').notNull(),
+    email: text('email'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    lastLoginAt: timestamp('last_login_at', { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex('user_identities_provider_account_uq').on(t.provider, t.providerAccountId),
+    index('user_identities_user_idx').on(t.userId),
+  ],
+);
+
 /** A workspace: a research project (kind research) or a university course (kind course). */
-export const projects = pgTable('projects', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  slug: text('slug').notNull().unique(),
-  name: text('name').notNull(),
-  description: text('description').notNull().default(''),
-  status: projectStatus('status').notNull().default('active'),
-  kind: projectKind('kind').notNull().default('research'),
-  /** Course details (type, code, semester, links); {} for research projects. */
-  meta: jsonb('meta').$type<Partial<ProjectMeta>>().notNull().default({}),
-  ...timestamps,
-});
+export const projects = pgTable(
+  'projects',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    slug: text('slug').notNull().unique(),
+    name: text('name').notNull(),
+    description: text('description').notNull().default(''),
+    status: projectStatus('status').notNull().default('active'),
+    kind: projectKind('kind').notNull().default('research'),
+    /** Course details (type, code, semester, links); {} for research projects. */
+    meta: jsonb('meta').$type<Partial<ProjectMeta>>().notNull().default({}),
+    /** Null until the owner backfill has run. */
+    ownerUserId: uuid('owner_user_id').references(() => users.id, { onDelete: 'restrict' }),
+    ...timestamps,
+  },
+  (t) => [index('projects_owner_idx').on(t.ownerUserId)],
+);
 
 /** Folders for documents or notes (scope). Builtin rows (raw, synthesized, practice_exams) cannot be deleted. */
 export const folders = pgTable(
@@ -538,6 +585,11 @@ export const aiUsage = pgTable(
   {
     id: uuid('id').primaryKey().defaultRandom(),
     projectId: uuid('project_id').references(() => projects.id, { onDelete: 'set null' }),
+    /** Whose spend this is. Null for rows written before accounts existed, and after account deletion. */
+    userId: uuid('user_id').references(() => users.id, { onDelete: 'set null' }),
+    provider: text('provider'),
+    /** No FK: the ledger outlives the credential. */
+    credentialId: uuid('credential_id'),
     task: text('task').notNull(),
     model: text('model').notNull(),
     inputTokens: integer('input_tokens').notNull().default(0),
@@ -556,6 +608,7 @@ export const clientLogs = pgTable(
   'client_logs',
   {
     id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id').references(() => users.id, { onDelete: 'cascade' }),
     /** One id per page load, so a crash can be traced to its last entries. */
     session: text('session').notNull(),
     level: text('level').notNull().default('info'),
@@ -581,6 +634,8 @@ export const macros = pgTable(
   {
     id: uuid('id').primaryKey().defaultRandom(),
     projectId: uuid('project_id').references(() => projects.id, { onDelete: 'cascade' }),
+    /** Whose macro this is; matters for global rows, which have no project. */
+    userId: uuid('user_id').references(() => users.id, { onDelete: 'cascade' }),
     name: text('name').notNull(),
     /** Definition body as in \newcommand{\name}[n]{definition}. */
     definition: text('definition').notNull(),
@@ -857,6 +912,7 @@ export const lemidaCommands = pgTable(
   'lemida_commands',
   {
     id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id').references(() => users.id, { onDelete: 'cascade' }),
     kind: lemidaCommandKind('kind').notNull(),
     status: lemidaCommandStatus('status').notNull().default('pending'),
     payload: jsonb('payload').$type<Record<string, unknown>>().notNull().default({}),
@@ -1000,6 +1056,7 @@ export type NewLemidaCommand = typeof lemidaCommands.$inferInsert;
 export const mobileTokens = pgTable('mobile_tokens', {
   id: uuid('id').primaryKey().defaultRandom(),
   ownerLogin: text('owner_login').notNull(),
+  userId: uuid('user_id').references(() => users.id, { onDelete: 'cascade' }),
   deviceName: text('device_name').notNull(),
   tokenHash: text('token_hash').notNull().unique(),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
@@ -1011,6 +1068,7 @@ export const mobileTokens = pgTable('mobile_tokens', {
 export const mobilePairingCodes = pgTable('mobile_pairing_codes', {
   codeHash: text('code_hash').primaryKey(),
   ownerLogin: text('owner_login').notNull(),
+  userId: uuid('user_id').references(() => users.id, { onDelete: 'cascade' }),
   expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
   usedAt: timestamp('used_at', { withTimezone: true }),
 });
@@ -1025,6 +1083,7 @@ export const mobileUploadJobs = pgTable(
   {
     id: uuid('id').primaryKey().defaultRandom(),
     ownerLogin: text('owner_login').notNull(),
+    userId: uuid('user_id').references(() => users.id, { onDelete: 'cascade' }),
     courseId: uuid('course_id')
       .notNull()
       .references(() => projects.id, { onDelete: 'cascade' }),
@@ -1130,6 +1189,8 @@ export const jobs = pgTable(
     type: text('type').notNull(),
     dedupeKey: text('dedupe_key'),
     payload: jsonb('payload').$type<unknown>().notNull().default({}),
+    /** Who the job runs for; null for system jobs. Set null on user deletion, so a running job survives it. */
+    userId: uuid('user_id').references(() => users.id, { onDelete: 'set null' }),
     status: text('status').$type<JobStatus>().notNull().default('queued'),
     attempts: integer('attempts').notNull().default(0),
     maxAttempts: integer('max_attempts').notNull().default(5),
@@ -1145,6 +1206,7 @@ export const jobs = pgTable(
       .on(t.type, t.dedupeKey)
       .where(sql`${t.status} in ('queued', 'running', 'failed')`),
     index('jobs_claim_idx').on(t.status, t.runAfter),
+    index('jobs_user_idx').on(t.userId),
   ],
 );
 export type Job = typeof jobs.$inferSelect;
@@ -1168,6 +1230,8 @@ export const sessionRepairs = pgTable(
     actorLogin: text('actor_login'),
     appliedAt: timestamp('applied_at', { withTimezone: true }).notNull().defaultNow(),
     undoneAt: timestamp('undone_at', { withTimezone: true }),
+    /** Who undid it (null while applied, and for the system). */
+    undoneBy: text('undone_by'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index('session_repairs_project_idx').on(t.projectId, t.appliedAt)],
@@ -1196,3 +1260,150 @@ export const changeLog = pgTable(
   (t) => [index('change_log_created_idx').on(t.createdAt)],
 );
 export type ChangeLogRow = typeof changeLog.$inferSelect;
+
+/** Per-user settings, one JSON document per user. System-wide settings stay in `settings`. */
+export const userSettings = pgTable('user_settings', {
+  userId: uuid('user_id')
+    .primaryKey()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  data: jsonb('data').$type<Record<string, unknown>>().notNull().default({}),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Dynamically registered OAuth clients (MCP connectors). System-wide: `created_by_user_id` is for audit only. */
+export const oauthClients = pgTable('oauth_clients', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  name: text('name').notNull(),
+  redirectUris: text('redirect_uris').array().notNull(),
+  createdByUserId: uuid('created_by_user_id').references(() => users.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Single-use OAuth authorization codes (PKCE), stored hashed. */
+export const oauthCodes = pgTable('oauth_codes', {
+  codeHash: text('code_hash').primaryKey(),
+  clientId: uuid('client_id')
+    .notNull()
+    .references(() => oauthClients.id, { onDelete: 'cascade' }),
+  userId: uuid('user_id')
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  resource: text('resource').notNull(),
+  scope: text('scope').notNull(),
+  codeChallenge: text('code_challenge').notNull(),
+  redirectUri: text('redirect_uri').notNull(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  usedAt: timestamp('used_at', { withTimezone: true }),
+});
+
+/**
+ * Per-user API keys and OAuth tokens. Only the SHA-256 of the token is stored. A key has one scope;
+ * `project_ids` null means all of the user's projects.
+ */
+export const apiKeys = pgTable(
+  'api_keys',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    kind: text('kind').$type<'key' | 'oauth'>().notNull().default('key'),
+    /** The first characters of the token, for display. */
+    prefix: text('prefix').notNull(),
+    tokenHash: text('token_hash').notNull().unique(),
+    scope: text('scope').$type<'course-mcp' | 'research-mcp' | 'api' | 'lemida'>().notNull(),
+    projectIds: uuid('project_ids').array(),
+    oauthClientId: uuid('oauth_client_id').references(() => oauthClients.id, { onDelete: 'cascade' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    lastUsedAt: timestamp('last_used_at', { withTimezone: true }),
+    expiresAt: timestamp('expires_at', { withTimezone: true }),
+    revokedAt: timestamp('revoked_at', { withTimezone: true }),
+  },
+  (t) => [
+    index('api_keys_user_idx').on(t.userId),
+    check('api_keys_kind_ck', sql`"kind" in ('key', 'oauth')`),
+    check('api_keys_scope_ck', sql`"scope" in ('course-mcp', 'research-mcp', 'api', 'lemida')`),
+  ],
+);
+
+/**
+ * A user's AI provider credential, envelope-encrypted: `ciphertext` under a per-row data key, itself wrapped
+ * by the key-encryption key `kek_id`. An `env` credential stores only the variable name. The secret is never
+ * returned to a client; `last4` is for display.
+ */
+export const aiCredentials = pgTable(
+  'ai_credentials',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    provider: text('provider').notNull(),
+    label: text('label').notNull(),
+    authKind: text('auth_kind').$type<'api_key' | 'oauth' | 'subscription_token' | 'env'>().notNull(),
+    baseUrl: text('base_url'),
+    ciphertext: bytea('ciphertext'),
+    nonce: bytea('nonce'),
+    wrappedDek: bytea('wrapped_dek'),
+    dekNonce: bytea('dek_nonce'),
+    kekId: text('kek_id'),
+    envVar: text('env_var'),
+    last4: text('last4'),
+    fingerprint: text('fingerprint'),
+    status: text('status').notNull().default('unverified'),
+    lastVerifiedAt: timestamp('last_verified_at', { withTimezone: true }),
+    lastError: text('last_error'),
+    ...timestamps,
+  },
+  (t) => [
+    uniqueIndex('ai_credentials_user_provider_label_uq').on(t.userId, t.provider, t.label),
+    check(
+      'ai_credentials_auth_kind_ck',
+      sql`"auth_kind" in ('api_key', 'oauth', 'subscription_token', 'env')`,
+    ),
+  ],
+);
+
+/** A user's Drive inbox folder. `verified_at` is set once the user has proved the folder is theirs. */
+export const driveInboxes = pgTable('drive_inboxes', {
+  userId: uuid('user_id')
+    .primaryKey()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  folderId: text('folder_id').notNull().unique(),
+  verifiedAt: timestamp('verified_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Account export jobs and their one-time download links (token stored hashed). */
+export const accountExports = pgTable(
+  'account_exports',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    status: text('status').notNull().default('queued'),
+    /** Relative to FILES_DIR; set when the zip is built. */
+    path: text('path'),
+    tokenHash: text('token_hash').unique(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('account_exports_user_idx').on(t.userId)],
+);
+
+/** Security-relevant actions. `actor_user_id` is null for the system and after account deletion. */
+export const auditLog = pgTable(
+  'audit_log',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    actorUserId: uuid('actor_user_id').references(() => users.id, { onDelete: 'set null' }),
+    action: text('action').notNull(),
+    targetType: text('target_type'),
+    targetId: text('target_id'),
+    meta: jsonb('meta').$type<Record<string, unknown>>().notNull().default({}),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('audit_log_created_idx').on(t.createdAt)],
+);

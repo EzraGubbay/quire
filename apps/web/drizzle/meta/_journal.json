@@ -176,6 +176,13 @@
       "when": 1798073472624,
       "tag": "0024_first_marvel_zombies",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1798185787860,
+      "tag": "0025_parallel_alex_power",
+      "breakpoints": true
     }
   ]
 }

@@ -40,6 +40,7 @@ describe.skipIf(!run)('session_repairs table (integration)', () => {
         'ops',
         'project_id',
         'undone_at',
+        'undone_by',
       ].sort(),
     );
     const idx = await db.execute<{ indexname: string }>(

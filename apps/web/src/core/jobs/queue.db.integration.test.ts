@@ -36,7 +36,7 @@ afterAll(async () => {
 });
 
 describe.skipIf(!run)('jobs queue (real Postgres)', () => {
-  it('migration shape: 14 columns, partial unique dedupe index, claim index', async () => {
+  it('migration shape: 15 columns, partial unique dedupe index, claim index', async () => {
     const s = getSql();
     const idx = await s<{ indexname: string; indexdef: string }[]>`
       select indexname, indexdef from pg_indexes where tablename = 'jobs'`;
@@ -62,6 +62,7 @@ describe.skipIf(!run)('jobs queue (real Postgres)', () => {
         'created_at',
         'updated_at',
         'finished_at',
+        'user_id',
       ].sort(),
     );
   });
