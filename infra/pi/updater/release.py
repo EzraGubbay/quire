@@ -3,7 +3,7 @@ import json
 import re
 from dataclasses import dataclass
 
-OWNER = "EzraGubbay"  # the Pi trusts and downloads only what this owner's repository made; see README.md to change it
+OWNER = "EzraGubbayInc"  # the Pi trusts and downloads only what this owner's repository made; see README.md to change it
 REPOSITORIES = {
     "app": f"ghcr.io/{OWNER.lower()}/quire",
     "backup": f"ghcr.io/{OWNER.lower()}/quire-backup",

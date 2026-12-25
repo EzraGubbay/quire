@@ -4,7 +4,7 @@ Every merge to `main` reaches the Pi by itself. GitHub builds and signs a releas
 access to the Pi, and the Pi installs nothing that GitHub's `deploy.yml` on `main` did not sign.
 
 1. `deploy.yml` builds the three images, writes `release.json` (image digests, Compose file, version), signs it with
-   [cosign](https://docs.sigstore.dev/) and publishes both files as the tiny image `ghcr.io/ezragubbay/quire:release`.
+   [cosign](https://docs.sigstore.dev/) and publishes both files as the tiny image `ghcr.io/ezragubbayinc/quire:release`.
    There is no signing key to keep: the certificate names the workflow file, the branch and the repository.
 2. Cron on the Pi runs `quire_update.py run` every two minutes. For a new release it checks the signature, that the
    release is newer than everything before it, and that the Compose file stays within `baseline.json`.

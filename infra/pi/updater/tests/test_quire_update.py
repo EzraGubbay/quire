@@ -16,11 +16,11 @@ import quire_update
 from fake_registry import Registry
 
 HERE = Path(__file__).resolve().parent
-IDENTITY = "https://github.com/EzraGubbay/quire/.github/workflows/deploy.yml@refs/heads/main"
+IDENTITY = "https://github.com/EzraGubbayInc/quire/.github/workflows/deploy.yml@refs/heads/main"
 OLD_COMPOSE = {
-    "app": "ghcr.io/ezragubbay/quire:latest",
-    "backup": "ghcr.io/ezragubbay/quire-backup:latest",
-    "gotenberg": "ghcr.io/ezragubbay/quire-gotenberg:latest",
+    "app": "ghcr.io/ezragubbayinc/quire:latest",
+    "backup": "ghcr.io/ezragubbayinc/quire-backup:latest",
+    "gotenberg": "ghcr.io/ezragubbayinc/quire-gotenberg:latest",
 }
 SECRET = "hunter2-do-not-print"
 
@@ -111,7 +111,7 @@ class Pi:
     @staticmethod
     def image(value, name="app"):
         repository = {"app": "quire", "backup": "quire-backup", "gotenberg": "quire-gotenberg"}[name]
-        return f"ghcr.io/ezragubbay/{repository}@{value['images'][name]}"
+        return f"ghcr.io/ezragubbayinc/{repository}@{value['images'][name]}"
 
     def publish(self, value, identity=IDENTITY, signed=None, note=""):
         data = json.dumps(value).encode()
@@ -206,7 +206,7 @@ def test_keeps_a_local_tag_so_the_previous_images_survive_pruning(pi):
     release = pi.release(100)
     pi.publish(release)
     pi.run()
-    assert ["tag", pi.image(release), f"ghcr.io/ezragubbay/quire:{release['version']}"] in pi.calls("tag")
+    assert ["tag", pi.image(release), f"ghcr.io/ezragubbayinc/quire:{release['version']}"] in pi.calls("tag")
     assert len(pi.calls("tag")) == 3
 
 
@@ -327,7 +327,7 @@ def test_asks_cosign_for_exactly_our_workflow_on_main(pi):
     assert flags == {
         "--certificate-identity": IDENTITY,
         "--certificate-oidc-issuer": "https://token.actions.githubusercontent.com",
-        "--certificate-github-workflow-repository": "EzraGubbay/quire",
+        "--certificate-github-workflow-repository": "EzraGubbayInc/quire",
         "--certificate-github-workflow-ref": "refs/heads/main",
     }
     assert set(call["env"]) <= {"PATH", "HOME", "TUF_ROOT", "LC_CTYPE", "__CF_USER_TEXT_ENCODING"}
@@ -811,8 +811,8 @@ def test_prunes_each_repository_before_and_after(pi):
     pi.publish(pi.release(100))
     pi.run()
     lines = (pi.dir / "pruned").read_text().splitlines()
-    assert lines == ["ghcr.io/ezragubbay/quire 5", "ghcr.io/ezragubbay/quire-backup 2",
-                     "ghcr.io/ezragubbay/quire-gotenberg 2"] * 2
+    assert lines == ["ghcr.io/ezragubbayinc/quire 5", "ghcr.io/ezragubbayinc/quire-backup 2",
+                     "ghcr.io/ezragubbayinc/quire-gotenberg 2"] * 2
 
 
 def test_makes_room_when_the_disk_is_nearly_full(pi):

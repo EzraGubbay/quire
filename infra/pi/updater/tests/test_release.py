@@ -32,9 +32,9 @@ def test_reads_a_release():
     assert release.force_dump is False
     assert release.compose == {"name": "quire"}
     assert release.images == {
-        "app": "ghcr.io/ezragubbay/quire@sha256:" + "a" * 64,
-        "backup": "ghcr.io/ezragubbay/quire-backup@sha256:" + "b" * 64,
-        "gotenberg": "ghcr.io/ezragubbay/quire-gotenberg@sha256:" + "c" * 64,
+        "app": "ghcr.io/ezragubbayinc/quire@sha256:" + "a" * 64,
+        "backup": "ghcr.io/ezragubbayinc/quire-backup@sha256:" + "b" * 64,
+        "gotenberg": "ghcr.io/ezragubbayinc/quire-gotenberg@sha256:" + "c" * 64,
     }
 
 
