@@ -42,3 +42,25 @@ export function Dialog({ open, title, onClose, children }: DialogProps) {
 export function DialogActions({ children }: { children: ReactNode }) {
   return <div className={s.dialogActions}>{children}</div>;
 }
+
+/** A form dialog's Cancel button and its submit button, whose label is the children. */
+export function FormActions({
+  onCancel,
+  disabled,
+  children,
+}: {
+  onCancel: () => void;
+  disabled: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <DialogActions>
+      <Button type="button" variant="secondary" onClick={onCancel}>
+        Cancel
+      </Button>
+      <Button type="submit" variant="primary" disabled={disabled}>
+        {children}
+      </Button>
+    </DialogActions>
+  );
+}

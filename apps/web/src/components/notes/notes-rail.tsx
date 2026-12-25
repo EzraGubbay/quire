@@ -9,7 +9,7 @@ import { deleteFolderAction } from '@/app/actions/documents';
 import { type ActionState, createNoteAction, moveNoteAction, uploadNoteAction } from '@/app/actions/notes';
 import { buildTree, type FolderSelection, FolderTree } from '@/components/documents/folder-tree';
 import { useProject } from '@/components/project-context';
-import { Dialog, DialogActions } from '@/components/ui/dialog';
+import { Dialog, FormActions } from '@/components/ui/dialog';
 import { Field, Input } from '@/components/ui/field';
 import { NewFolderDialog } from '@/components/ui/new-folder-dialog';
 import { useToast } from '@/components/ui/toast';
@@ -331,14 +331,9 @@ export function NotesRail({
               </select>
             </Field>
           )}
-          <DialogActions>
-            <Button type="button" variant="secondary" onClick={() => setOpen(false)}>
-              Cancel
-            </Button>
-            <Button type="submit" variant="primary" disabled={pending}>
-              Create note
-            </Button>
-          </DialogActions>
+          <FormActions onCancel={() => setOpen(false)} disabled={pending}>
+            Create note
+          </FormActions>
         </form>
       </Dialog>
       <NewFolderDialog
