@@ -6,13 +6,12 @@ import { randomUUID } from 'node:crypto';
 import { eq, sql } from 'drizzle-orm';
 import { afterAll, describe, expect, it } from 'vitest';
 import { db, getSql } from '@/db/client';
-import { documents, notes, projects, sessionCompanions, sessionRepairs, sessions, tests } from '@/db/schema';
-import { loadSessionIntegrity } from '@/lib/session-integrity';
+import { documents, notes, projects, sessionCompanions, sessionRepairs, sessions } from '@/db/schema';
 import { loadRepairState } from '@/lib/session-repair';
 import { updateSession } from '@/lib/sessions';
 import { planRepair } from './repair';
 import { applyRepair, RepairConflictError, undoRepair } from './repair-apply';
-import type { RepairChoice, RepairOp } from './repair-ops';
+import { type RepairChoice, type RepairOp, repairOpSchema } from './repair-ops';
 
 const run = process.env.QUIRE_DB_TESTS === '1' && !!process.env.DATABASE_URL;
 const RUN = randomUUID().slice(0, 8);
@@ -139,51 +138,6 @@ async function moveWithCreateScenario(label: string) {
 }
 
 describe.skipIf(!run)('applyRepair and undoRepair (integration)', () => {
-  it('merges duplicate sessions and undoes it exactly', async () => {
-    const p = await newCourse('merge');
-    const a = await newSession(p.id, 'lecture', 1, 'Threads');
-    const b = await newSession(p.id, 'lecture', 1, 'Locks');
-    await newDoc(p.id, 'Lecture 1 — Threads', { originalName: 'Lecture 1 - Threads.pptx', sessionId: a.id });
-    await newDoc(p.id, 'Lecture 1 — Locks', { originalName: 'Lecture 1 - Locks.pptx', sessionId: b.id });
-    const emptyA = await newNote(p.id, 'a-empty', '', a.id);
-    const textB = await newNote(p.id, 'b-text', 'real notes', b.id);
-    const [t] = await db
-      .insert(tests)
-      .values({ projectId: p.id, kind: 'weekly', title: 'T', sessionIds: [b.id] })
-      .returning();
-    const before = await rowsOf(p.id);
-    const reportBefore = await loadSessionIntegrity(p.id);
-
-    const plan = await makePlan(p.id, 'duplicate_number:lecture:1');
-    expect(plan.choice).toMatchObject({ kind: 'merge', keepId: a.id });
-    const { repairId } = await applyRepair(db, p.id, plan);
-
-    const after = await rowsOf(p.id);
-    expect(after.sessions.map((x) => x.id)).toEqual([a.id]);
-    expect(after.docs.every((d) => d.s === a.id)).toBe(true);
-    expect(after.notes.find((n) => n.id === textB.id)?.s).toBe(a.id);
-    expect(after.notes.find((n) => n.id === emptyA.id)?.s).toBeNull();
-    const [tAfter] = await db
-      .select()
-      .from(tests)
-      .where(eq(tests.id, t?.id ?? ''));
-    expect(tAfter?.sessionIds).toEqual([b.id]);
-    const rows = await history(p.id);
-    expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ id: repairId, actorLogin: 'tester', undoneAt: null });
-    expect((await loadSessionIntegrity(p.id)).counts.duplicate_number).toBe(0);
-
-    await undoRepair(db, p.id, repairId);
-    const restored = await rowsOf(p.id);
-    const strip = (r: typeof before) => ({
-      ...r,
-      sessions: r.sessions.map(({ updatedAt: _u, ...rest }) => rest),
-    });
-    expect(strip(restored)).toEqual(strip(before));
-    expect(await loadSessionIntegrity(p.id)).toEqual(reportBefore);
-    expect((await history(p.id))[0]?.undoneAt).not.toBeNull();
-  });
-
   it('moves a deck into a created session and undoes it', async () => {
     const { p, l2, stray, anomalyId } = await moveWithCreateScenario('move');
     const before = await rowsOf(p.id);
@@ -198,19 +152,6 @@ describe.skipIf(!run)('applyRepair and undoRepair (integration)', () => {
     await undoRepair(db, p.id, repairId);
     expect(await rowsOf(p.id)).toMatchObject({ docs: before.docs, notes: before.notes });
     expect((await rowsOf(p.id)).sessions.map((x) => x.id)).toEqual([l2.id]);
-  });
-
-  it('renumbers a duplicate and undo brings the duplicate back', async () => {
-    const p = await newCourse('renum');
-    const a = await newSession(p.id, 'lecture', 1, 'A');
-    const b = await newSession(p.id, 'lecture', 1, 'B');
-    await newDoc(p.id, 'a', { sessionId: a.id });
-    await newDoc(p.id, 'b', { sessionId: b.id });
-    const plan = await makePlan(p.id, 'duplicate_number:lecture:1', { kind: 'renumber' });
-    const { repairId } = await applyRepair(db, p.id, plan);
-    expect((await rowsOf(p.id)).sessions.map((x) => x.number).sort()).toEqual([1, 2]);
-    await undoRepair(db, p.id, repairId);
-    expect((await rowsOf(p.id)).sessions.map((x) => x.number)).toEqual([1, 1]);
   });
 
   it('renumbers a lone mismatched session and undoes it', async () => {
@@ -235,22 +176,6 @@ describe.skipIf(!run)('applyRepair and undoRepair (integration)', () => {
     await undoRepair(db, p.id, repairId);
     expect((await rowsOf(p.id)).sessions.map((x) => x.id)).toEqual([s.id]);
     expect((await rowsOf(p.id)).notes.find((x) => x.id === n.id)?.s).toBe(s.id);
-  });
-
-  it('rolls everything back when an operation conflicts mid-plan', async () => {
-    const p = await newCourse('mid');
-    const a = await newSession(p.id, 'lecture', 1, 'T');
-    const b = await newSession(p.id, 'lecture', 1, 'U');
-    await newDoc(p.id, 'a1', { sessionId: a.id });
-    const b1 = await newDoc(p.id, 'b1', { sessionId: b.id });
-    const b2 = await newDoc(p.id, 'b2', { sessionId: b.id });
-    const plan = await makePlan(p.id, 'duplicate_number:lecture:1');
-    await db.update(documents).set({ sessionId: null }).where(eq(documents.id, b2.id));
-    const err = await conflict(applyRepair(db, p.id, plan));
-    expect(err.opIndex).toBe(1);
-    const [d1] = await db.select().from(documents).where(eq(documents.id, b1.id));
-    expect(d1?.sessionId).toBe(b.id);
-    expect(await history(p.id)).toEqual([]);
   });
 
   it('refuses to create a session that appeared after the plan', async () => {
@@ -343,22 +268,6 @@ describe.skipIf(!run)('applyRepair and undoRepair (integration)', () => {
 });
 
 describe.skipIf(!run)('review fixes (integration)', () => {
-  it('merges sessions with a 1500-character title and undoes it', async () => {
-    const p = await newCourse('longtitle');
-    const a = await newSession(p.id, 'lecture', 1, '');
-    const long = 'x'.repeat(1500);
-    const b = await newSession(p.id, 'lecture', 1, long);
-    await newDoc(p.id, 'da', { sessionId: a.id });
-    await newDoc(p.id, 'db', { sessionId: b.id });
-    const { repairId } = await applyRepair(db, p.id, await makePlan(p.id, 'duplicate_number:lecture:1'));
-    expect((await rowsOf(p.id)).sessions.map((x) => [x.id, x.title])).toEqual([[a.id, long]]);
-    await undoRepair(db, p.id, repairId);
-    const back = (await rowsOf(p.id)).sessions;
-    expect(back.map((x) => x.id).sort()).toEqual([a.id, b.id].sort());
-    expect(back.find((x) => x.id === b.id)?.title).toBe(long);
-    expect(back.find((x) => x.id === a.id)?.title).toBe('');
-  });
-
   it('deletes an empty session numbered 1000 and undoes it', async () => {
     const p = await newCourse('n1000');
     const s = await newSession(p.id, 'lecture', 1000, '');
@@ -376,32 +285,6 @@ describe.skipIf(!run)('review fixes (integration)', () => {
     await conflict(applyRepair(db, p.id, { ...plan, ops: bad as RepairOp[] }));
     expect((await rowsOf(p.id)).sessions).toHaveLength(1);
     expect(await history(p.id)).toEqual([]);
-  });
-
-  it('chained repairs undo in order: the inverse restores updated_at', async () => {
-    const p = await newCourse('chain');
-    const a = await newSession(p.id, 'lecture', 1, 'A');
-    const b = await newSession(p.id, 'lecture', 1, '');
-    const c = await newSession(p.id, 'lecture', 2, 'Cc');
-    await newDoc(p.id, 'da', { sessionId: a.id });
-    await newDoc(p.id, 'db', { sessionId: b.id });
-    await newDoc(p.id, 'dc', { sessionId: c.id });
-    const one = await applyRepair(
-      db,
-      p.id,
-      await makePlan(p.id, 'duplicate_number:lecture:1', { kind: 'renumber' }),
-    );
-    expect((await rowsOf(p.id)).sessions.find((x) => x.id === b.id)?.number).toBe(3);
-    await db.update(sessions).set({ number: 3 }).where(eq(sessions.id, c.id));
-    const two = await applyRepair(
-      db,
-      p.id,
-      await makePlan(p.id, 'duplicate_number:lecture:3', { kind: 'merge', keepId: b.id }),
-    );
-    expect((await rowsOf(p.id)).sessions.find((x) => x.id === b.id)?.title).toBe('Cc');
-    await undoRepair(db, p.id, two.repairId);
-    await undoRepair(db, p.id, one.repairId);
-    expect((await rowsOf(p.id)).sessions.find((x) => x.id === b.id)?.number).toBe(1);
   });
 
   it('refuses when a note gains text between the plan and the apply', async () => {
@@ -449,5 +332,82 @@ describe.skipIf(!run)('review fixes (integration)', () => {
         AND s.id = ${(ops.find((o) => o.op === 'createSession') as Extract<RepairOp, { op: 'createSession' }>).session.id}::uuid`);
     expect(row).toEqual({ ok: true, same: true });
     expect(stray.id).toBeTruthy();
+  });
+});
+
+// A duplicate repaired before session numbers were unique keeps its history row. Undoing it would recreate the
+// duplicate, which the database now refuses. The row is written directly, since no plan can start from a
+// duplicate any more. Each case then frees the number and undoes again, so only the clash can have refused it.
+describe.skipIf(!run)('undoing a repair after numbers became unique (integration)', () => {
+  const AT = new Date(Date.UTC(2026, 1, 1));
+  const history1 = async (projectId: string, inverse: unknown[]) => {
+    const [row] = await db
+      .insert(sessionRepairs)
+      .values({
+        projectId,
+        anomalyId: 'duplicate_number:lecture:1',
+        choice: { kind: 'renumber' },
+        ops: [],
+        inverse: repairOpSchema.array().parse(inverse),
+        appliedAt: AT,
+      })
+      .returning();
+    if (!row) throw new Error('no repair');
+    return row.id;
+  };
+
+  it('refuses to undo a renumber onto the number another session holds', async () => {
+    const p = await newCourse('late-renum');
+    const a = await newSession(p.id, 'lecture', 1, 'A');
+    const b = await newSession(p.id, 'lecture', 5, 'B');
+    // The undo only touches a session that nobody edited since the repair was applied.
+    await db.update(sessions).set({ updatedAt: AT }).where(eq(sessions.id, b.id));
+    const repairId = await history1(p.id, [
+      {
+        op: 'renumberSession',
+        session: { id: b.id, kind: 'lecture', label: 'Lecture 5' },
+        from: 5,
+        to: 1,
+        restore: true,
+      },
+    ]);
+    const before = await rowsOf(p.id);
+    const err = await conflict(undoRepair(db, p.id, repairId));
+    expect(err.message).toContain('number 1 is taken');
+    expect(await rowsOf(p.id)).toEqual(before);
+    expect((await history(p.id))[0]?.undoneAt).toBeNull();
+
+    await db.update(sessions).set({ number: 9 }).where(eq(sessions.id, a.id));
+    await undoRepair(db, p.id, repairId);
+    expect((await rowsOf(p.id)).sessions.find((x) => x.id === b.id)?.number).toBe(1);
+  });
+
+  it('refuses to undo a merge whose number is in use again', async () => {
+    const p = await newCourse('late-merge');
+    const a = await newSession(p.id, 'lecture', 1, 'A');
+    const goneId = randomUUID();
+    const repairId = await history1(p.id, [
+      {
+        op: 'restoreSession',
+        snapshot: {
+          id: goneId,
+          kind: 'lecture',
+          number: 1,
+          title: 'B',
+          date: null,
+          createdAt: AT.toISOString(),
+          updatedAt: AT.toISOString(),
+        },
+      },
+    ]);
+    const before = await rowsOf(p.id);
+    const err = await conflict(undoRepair(db, p.id, repairId));
+    expect(err.message).toBe('Cannot restore Lecture 1: another Lecture 1 exists now.');
+    expect(await rowsOf(p.id)).toEqual(before);
+    expect((await history(p.id))[0]?.undoneAt).toBeNull();
+
+    await db.update(sessions).set({ number: 9 }).where(eq(sessions.id, a.id));
+    await undoRepair(db, p.id, repairId);
+    expect((await rowsOf(p.id)).sessions.map((x) => x.id).sort()).toEqual([a.id, goneId].sort());
   });
 });

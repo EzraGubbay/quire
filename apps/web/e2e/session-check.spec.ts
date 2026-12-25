@@ -19,17 +19,23 @@ async function createCourse(page: Page, name: string) {
   return slug;
 }
 
-async function addLecture(page: Page, slug: string, number: string) {
+/** Submits the new-lecture dialog and returns it, without waiting for the outcome. */
+async function submitLecture(page: Page, slug: string, number: string) {
   await page.goto(`/c/${slug}/lectures`);
   await hydrated(page);
   await page.getByRole('button', { name: 'Lecture', exact: true }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Number').fill(number);
   await dialog.getByRole('button', { name: /Create lecture/ }).click();
+  return dialog;
+}
+
+async function addLecture(page: Page, slug: string, number: string) {
+  await submitLecture(page, slug, number);
   await page.waitForURL(new RegExp(`/c/${slug}/lectures/[^/]+$`), { timeout: 30_000 });
 }
 
-test('session check lists a duplicate number and a mismatched deck', async ({ page }) => {
+test('session check refuses a duplicate number and lists a mismatched deck', async ({ page }) => {
   const slug = await createCourse(page, `E2E session check ${Date.now()}`);
 
   // A new course has nothing to report.
@@ -47,8 +53,10 @@ test('session check lists a duplicate number and a mismatched deck', async ({ pa
   await chooser.setFiles(samplePdf);
   await page.waitForURL(new RegExp(`/c/${slug}/lectures/[^/]+$`), { timeout: 30_000 });
 
-  // A second Lecture 1 (the duplicate) and a Lecture 5.
-  await addLecture(page, slug, '1');
+  // A second Lecture 1 is refused and the dialog stays open; then add a Lecture 5.
+  const refused = await submitLecture(page, slug, '1');
+  await expect(refused).toContainText('Lecture 1 already exists.');
+  await expect(refused).toBeVisible();
   await addLecture(page, slug, '5');
 
   // Move the deck into Lecture 5; the dialog warns and still moves.
@@ -68,24 +76,22 @@ test('session check lists a duplicate number and a mismatched deck', async ({ pa
   await page.goto(`/c/${slug}/settings`);
   await hydrated(page);
   const panel = page.getByTestId('session-check');
-  await expect(page.getByTestId('session-check-counts')).toContainText('3 problems · 2 notices');
+  await expect(page.getByTestId('session-check-counts')).toContainText('2 problems · 1 notice');
   const group = (kind: string) => panel.locator(`[data-testid="session-check-group"][data-kind="${kind}"]`);
-  await expect(group('duplicate_number').getByTestId('session-anomaly')).toContainText(
-    'Lecture 1 appears 2 times.',
-  );
+  await expect(group('duplicate_number')).toHaveCount(0);
   const mismatch = group('file_number_mismatch').getByTestId('session-anomaly');
   await expect(mismatch).toContainText('Title "Lecture 1 — sample" names Lecture 1, but it is in');
   await expect(mismatch).toContainText('Lecture 5');
   await expect(group('title_from_other_file').getByTestId('session-anomaly')).toHaveCount(1);
-  await expect(group('empty_session').getByTestId('session-anomaly')).toHaveCount(2);
-  await expect(panel.getByTestId('repair-open')).toHaveCount(5);
+  await expect(group('empty_session').getByTestId('session-anomaly')).toHaveCount(1);
+  await expect(panel.getByTestId('repair-open')).toHaveCount(3);
 
   // The all-courses summary links here.
   await page.goto('/settings');
   await hydrated(page);
   const row = page.getByTestId('session-check-summary').locator(`[data-slug="${slug}"]`);
-  await expect(row.locator('td').nth(1)).toHaveText('3');
-  await expect(row.locator('td').nth(2)).toHaveText('1');
+  await expect(row.locator('td').nth(1)).toHaveText('2');
+  await expect(row.locator('td').nth(2)).toHaveText('0');
   await row.getByRole('link').click();
   await expect(page).toHaveURL(new RegExp(`/c/${slug}/settings#session-check$`));
   await expect(panel).toBeVisible();
@@ -108,6 +114,7 @@ async function editSession(
   slug: string,
   rowText: string,
   fields: { number?: string; title?: string },
+  refusal?: string,
 ) {
   await page.goto(`/c/${slug}/lectures`);
   await hydrated(page);
@@ -120,80 +127,94 @@ async function editSession(
   if (fields.number !== undefined) await dialog.getByLabel('Number').fill(fields.number);
   if (fields.title !== undefined) await dialog.getByLabel('Title').fill(fields.title);
   await dialog.getByRole('button', { name: 'Save' }).click();
-  await expect(dialog).toBeHidden();
+  if (refusal) await expect(dialog).toContainText(refusal);
+  else await expect(dialog).toBeHidden();
 }
 
 test('session repair: preview, apply, undo and a stale preview', async ({ page, context }) => {
   const slug = await createCourse(page, `E2E session repair ${Date.now()}`);
 
-  // Two lectures, one deck each, then the second renumbered to collide with the first.
+  // Two lectures, one deck each. Renumbering the second onto the first is refused.
   await dropDeck(page, slug, samplePdf);
   await dropDeck(page, slug, tenPagesPdf);
   await page.goto(`/c/${slug}/lectures`);
   await hydrated(page);
   const rows = page.getByTestId('session-row');
   await expect(rows).toHaveCount(2);
-  await editSession(page, slug, 'ten-pages', { number: '1' });
-  await page.goto(`/c/${slug}/lectures`);
-  await expect(rows.filter({ hasText: '1 file' })).toHaveCount(2);
+  await editSession(page, slug, 'ten-pages', { number: '1' }, 'Lecture 1 already exists.');
 
-  // The check lists the duplicate.
+  // Move the Lecture 2 deck into Lecture 1: now its title names a number it is not in.
+  await page.goto(`/c/${slug}/lectures`);
+  await hydrated(page);
+  await page
+    .getByTestId('lectures-list')
+    .getByRole('button', { name: /^Move .*ten-pages/ })
+    .click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('radio', { name: /Lecture 1\b/ }).check();
+  await dialog.getByTestId('move-deck-go').click();
+  await expect(dialog.getByTestId('move-deck-warning')).toBeVisible();
+  await dialog.getByTestId('move-deck-done').click();
+  await page.goto(`/c/${slug}/lectures`);
+  await expect(rows.filter({ hasText: '2 files' })).toHaveCount(1);
+
+  // The check lists the mismatch.
   await page.goto(`/c/${slug}/settings`);
   await hydrated(page);
   const panel = page.getByTestId('session-check');
-  const dup = panel.locator('[data-testid="session-anomaly"][data-kind="duplicate_number"]');
-  await expect(dup).toContainText('Lecture 1 appears 2 times.');
+  const mismatch = panel.locator('[data-testid="session-anomaly"][data-kind="file_number_mismatch"]');
+  await expect(mismatch).toContainText('names Lecture 2, but it is in');
 
   // Preview lists the steps and changes nothing.
-  await dup.getByTestId('repair-open').click();
-  const steps = dup.getByTestId('repair-steps');
-  await expect(steps).toContainText('Move');
-  await expect(steps).toContainText('Delete');
-  await expect(dup.getByTestId('repair-summary')).toContainText('move 1 file');
-  await expect(dup.getByTestId('repair-effect')).toContainText('This fixes the issue.');
+  await mismatch.getByTestId('repair-open').click();
+  await expect(mismatch.getByTestId('repair-steps')).toContainText('Move');
+  await expect(mismatch.getByTestId('repair-steps')).toContainText('to Lecture 2');
+  await expect(mismatch.getByTestId('repair-summary')).toContainText('move 1 file');
+  await expect(mismatch.getByTestId('repair-effect')).toContainText('This fixes the issue.');
   await expect(panel.getByTestId('session-repair')).toHaveCount(0);
 
-  // Apply needs a second click; then the duplicate is gone and one session holds both files.
-  await dup.getByTestId('repair-apply').click();
-  await dup.getByTestId('repair-confirm').click();
-  await expect(panel.locator('[data-kind="duplicate_number"]')).toHaveCount(0);
+  // Apply needs a second click; then the mismatch is gone and each session holds one file.
+  await mismatch.getByTestId('repair-apply').click();
+  await mismatch.getByTestId('repair-confirm').click();
+  await expect(panel.locator('[data-kind="file_number_mismatch"]')).toHaveCount(0);
   await expect(panel.getByTestId('session-repair')).toHaveCount(1);
   await page.goto(`/c/${slug}/lectures`);
-  await expect(page.getByTestId('session-row')).toHaveCount(1);
-  await expect(page.getByTestId('session-row')).toContainText('2 files');
+  await expect(rows).toHaveCount(2);
+  await expect(rows.filter({ hasText: '1 file' })).toHaveCount(2);
 
-  // The all-courses count follows.
+  // The all-courses summary follows: a course with nothing to report has no row.
   await page.goto('/settings');
   await hydrated(page);
-  const summaryRow = page.getByTestId('session-check-summary').locator(`[data-slug="${slug}"]`);
-  await expect(summaryRow.locator('td').nth(2)).toHaveText('0');
+  const summary = page.getByTestId('session-check-summary');
+  await expect(summary).toBeVisible();
+  await expect(summary.locator(`[data-slug="${slug}"]`)).toHaveCount(0);
 
-  // Undo brings the duplicate back with each file in its original session.
+  // Undo puts the deck back into Lecture 1.
   await page.goto(`/c/${slug}/settings`);
   await hydrated(page);
   await expect(panel.getByTestId('repair-undo')).toBeEnabled();
   await panel.getByTestId('repair-undo').click();
-  await expect(panel.locator('[data-testid="session-anomaly"][data-kind="duplicate_number"]')).toHaveCount(1);
+  await expect(mismatch).toHaveCount(1);
   await expect(panel.getByTestId('session-repair')).toHaveAttribute('data-undone', 'true');
   await page.goto(`/c/${slug}/lectures`);
-  await expect(page.getByTestId('session-row')).toHaveCount(2);
-  await expect(page.getByTestId('session-row').filter({ hasText: '1 file' })).toHaveCount(2);
+  await expect(rows.filter({ hasText: '2 files' })).toHaveCount(1);
+  await expect(rows.filter({ hasText: 'no files' })).toHaveCount(1);
 
   // A stale preview: edit a session after the preview, then apply.
   await page.goto(`/c/${slug}/settings`);
   await hydrated(page);
-  await dup.getByTestId('repair-open').click();
-  await dup.getByTestId('repair-apply').click();
-  await expect(dup.getByTestId('repair-confirm')).toBeVisible();
+  await mismatch.getByTestId('repair-open').click();
+  await mismatch.getByTestId('repair-apply').click();
+  await expect(mismatch.getByTestId('repair-confirm')).toBeVisible();
   const other = await context.newPage();
-  await editSession(other, slug, 'ten-pages', { title: 'renamed meanwhile' });
+  await editSession(other, slug, 'sample', { title: 'renamed meanwhile' });
   await other.close();
-  await dup.getByTestId('repair-confirm').click();
-  await expect(dup.getByTestId('repair-error')).toContainText('data changed since the preview');
-  await expect(dup.getByTestId('repair-repreview')).toBeVisible();
-  // Nothing was applied: still two sessions.
+  await mismatch.getByTestId('repair-confirm').click();
+  await expect(mismatch.getByTestId('repair-error')).toContainText('data changed since the preview');
+  await expect(mismatch.getByTestId('repair-repreview')).toBeVisible();
+  // Nothing was applied: Lecture 1 still holds both files.
   await page.goto(`/c/${slug}/lectures`);
-  await expect(page.getByTestId('session-row')).toHaveCount(2);
+  await expect(rows.filter({ hasText: '2 files' })).toHaveCount(1);
 });
 
 test('session repair: attach an unnumbered deck through the picker, then undo', async ({ page }) => {

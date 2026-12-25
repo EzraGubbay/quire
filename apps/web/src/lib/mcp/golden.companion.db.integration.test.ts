@@ -66,12 +66,6 @@ describe.skipIf(!run)('MCP golden transcripts, session companion tools (integrat
     slugs[research.slug] = 'research';
     ids.lecture1 = (await createSession(course.id, { kind: 'lecture', number: 1, title: 'Recursion' })).id;
     ids.lecture2 = (await createSession(course.id, { kind: 'lecture', number: 2, title: 'Sorting' })).id;
-    ids.recitation1a = (
-      await createSession(course.id, { kind: 'recitation', number: 1, title: 'Warm-up' })
-    ).id;
-    ids.recitation1b = (
-      await createSession(course.id, { kind: 'recitation', number: 1, title: 'Warm-up copy' })
-    ).id;
     ids.summary = (await createMarkdownDocument(course.id, 'Summary', '# Summary\n\nSynthetic.\n', null)).id;
     courseSlug = course.slug;
     researchSlug = research.slug;
@@ -173,11 +167,6 @@ describe.skipIf(!run)('MCP golden transcripts, session companion tools (integrat
       'put_session_companion.missing-session',
       { session: { kind: 'lecture', number: 9 } },
       /No lecture 9/,
-    );
-    await bad(
-      'put_session_companion.duplicate-session',
-      { session: { kind: 'recitation', number: 1 }, recordingUrl: null },
-      /has 2 recitations numbered 1/,
     );
     await bad('put_session_companion.research-slug', { course: researchSlug }, /No course found for/);
     await bad('put_session_companion.no-fields', {}, /Nothing to change/);
