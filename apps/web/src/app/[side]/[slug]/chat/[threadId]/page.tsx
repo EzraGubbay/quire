@@ -8,7 +8,8 @@ import { aiConfigured } from '@/lib/ai/provider';
 import { getThread, listMessages, listThreads } from '@/lib/chat';
 import { getDocument, listDocuments } from '@/lib/documents';
 import { currentFeature } from '@/lib/platform-server';
-import { getProjectBySlug, projectBase } from '@/lib/projects';
+import { projectBase } from '@/lib/projects';
+import { requireProject } from '@/lib/require-project';
 import { ThreadBar } from './thread-bar';
 
 export const dynamic = 'force-dynamic';
@@ -19,8 +20,7 @@ export default async function ThreadPage({
   params: Promise<{ slug: string; threadId: string }>;
 }) {
   const { slug, threadId } = await params;
-  const project = await getProjectBySlug(slug);
-  if (!project) notFound();
+  const project = await requireProject(slug);
   const base = projectBase(project);
   const thread = await getThread(project.id, threadId);
   if (!thread) notFound();
