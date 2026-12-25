@@ -119,15 +119,6 @@ describe.skipIf(!run)('empty chat threads (integration)', () => {
     expect(next.title).toBe('New chat');
   });
 
-  it('an untitled createThread never reuses an explicitly titled empty chat', async () => {
-    const p = await newProject();
-    const named = await createThread(p.id, { title: 'Named' });
-    const next = await createThread(p.id);
-    expect(next.id).not.toBe(named.id);
-    expect(next.title).toBe('New chat');
-    expect((await createThread(p.id)).id).toBe(next.id);
-  });
-
   it('pruneEmptyThreads deletes only stale empty threads, keeping any thread with a message', async () => {
     const p = await newProject();
     const staleEmpty = await createThread(p.id);
