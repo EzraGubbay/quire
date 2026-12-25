@@ -47,6 +47,9 @@ RUN mkdir -p node_modules/@napi-rs && tar xf /tmp/canvas.tar -C node_modules && 
   && ln -s "../$(cat /tmp/canvas.link)" node_modules/@napi-rs/canvas && rm /tmp/canvas.link \
   && test -f node_modules/@napi-rs/canvas/package.json \
   && chown -R quire:quire node_modules/@napi-rs node_modules/.pnpm
+# Last, because it changes with every build. /api/health reports it, so a deploy can tell which version answers.
+ARG QUIRE_VERSION=dev
+ENV QUIRE_VERSION=$QUIRE_VERSION
 USER quire
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s CMD curl -fsS http://localhost:3000/api/health || exit 1
