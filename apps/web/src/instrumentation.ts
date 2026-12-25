@@ -53,6 +53,12 @@ export async function register() {
     console.warn('[gc] render cache job failed to register', (err as Error)?.name ?? 'Error');
   }
   try {
+    const { registerOwnerBackfillJob } = await import('./lib/owner-backfill-job');
+    await registerOwnerBackfillJob();
+  } catch (err) {
+    console.warn('[owner] backfill failed', (err as Error)?.name ?? 'Error');
+  }
+  try {
     const { registerCredentialsRewrapJob } = await import('./lib/credentials-rewrap-job');
     registerCredentialsRewrapJob();
   } catch (err) {

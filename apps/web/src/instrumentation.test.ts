@@ -12,6 +12,8 @@ vi.mock('./lib/ai/tests', () => ({ failStaleTests: async () => 0 }));
 const registerGradeTestJob = vi.fn();
 const failStaleGrading = vi.fn(async () => 0);
 vi.mock('./lib/ai/grading', () => ({ registerGradeTestJob, failStaleGrading }));
+const registerOwnerBackfillJob = vi.fn(async () => {});
+vi.mock('./lib/owner-backfill-job', () => ({ registerOwnerBackfillJob }));
 const registerHashBackfillJob = vi.fn();
 vi.mock('./lib/hash-backfill-job', () => ({ registerHashBackfillJob }));
 const registerPruneEmptyThreadsJob = vi.fn();
@@ -31,6 +33,7 @@ beforeEach(() => {
   startJobWorker.mockReset();
   startJobWorker.mockReturnValue(true);
   registerGradeTestJob.mockClear();
+  registerOwnerBackfillJob.mockClear();
   registerHashBackfillJob.mockReset();
   registerPruneEmptyThreadsJob.mockReset();
   registerPruneChangeLogJob.mockReset();
@@ -118,6 +121,17 @@ describe('register', () => {
     vi.stubEnv('SKIP_MIGRATIONS', '1');
     await register();
     expect(registerPruneChangeLogJob).toHaveBeenCalledOnce();
+  });
+
+  it('runs the owner backfill before the worker starts, and boots if it fails', async () => {
+    vi.stubEnv('SKIP_MIGRATIONS', '1');
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    registerOwnerBackfillJob.mockRejectedValueOnce(new Error('boom'));
+    await expect(register()).resolves.toBeUndefined();
+    expect(registerOwnerBackfillJob).toHaveBeenCalledOnce();
+    expect(registerOwnerBackfillJob.mock.invocationCallOrder[0]).toBeLessThan(
+      startJobWorker.mock.invocationCallOrder[0] as number,
+    );
   });
 
   it('registers the render cache GC job before the worker starts, and boots if it throws', async () => {
