@@ -1,7 +1,7 @@
-// Headless parity check for the vendored Moodle parser, run against the agent's saved fixture.
+// Headless parity check for the vendored Moodle parser, run against a saved course-page fixture.
 // It requires the COMPILED CommonJS output (dist/engine/moodle.js) — proving the TS→CJS port actually
 // loads via `require` at runtime (node-html-parser included), not merely that it typechecks — and
-// asserts the same expectations as the original tools/lemida-agent/test/moodle.test.js.
+// asserts the same expectations as the original lemida-agent unit test (the agent has since been removed).
 const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const path = require('node:path');
@@ -10,10 +10,7 @@ const { parseMoodleCourse, parsePluginfileLinks, filenameFrom, isAuthWall, decid
   path.join(__dirname, '..', 'dist', 'engine', 'moodle.js'),
 );
 
-const fixture = readFileSync(
-  path.join(__dirname, '..', '..', '..', 'tools', 'lemida-agent', 'fixtures', 'course.html'),
-  'utf8',
-);
+const fixture = readFileSync(path.join(__dirname, 'fixtures', 'course.html'), 'utf8');
 const base = 'https://lemida.biu.ac.il/course/view.php?id=9';
 
 // 1) every activity with its section + module type (mirrors the original unit test)
