@@ -4,11 +4,12 @@
 // Every case creates its own users, so rows may be committed (concurrency needs real transactions) without
 // touching anything another test file reads. Deleting the users removes their settings rows.
 import { randomUUID } from 'node:crypto';
-import { asc, inArray } from 'drizzle-orm';
+import { asc, eq, inArray } from 'drizzle-orm';
 import { afterAll, describe, expect, it } from 'vitest';
+import type { Viewer } from '@/core/identity/viewer';
 import { db, getSql } from '@/db/client';
 import { userSettings, users } from '@/db/schema';
-import { getUserSettings, mergeUserSettingsKey, setUserSettingsKey } from './user-store';
+import { getUserSettings, mergeUserSettingsKey, setUserLimits, setUserSettingsKey } from './user-store';
 
 const run = process.env.QUIRE_DB_TESTS === '1' && !!process.env.DATABASE_URL;
 
@@ -55,6 +56,32 @@ describe.skipIf(!run)('user settings store (integration)', () => {
       ai: { budget: { monthlyUsd: 5 } },
     });
     expect(await getUserSettings(b)).toEqual({ ...DEFAULTS, theme: 'light', ai: { providerBlocked: null } });
+
+    // More writes for A leave B's row byte-identical, timestamp included.
+    const raw = (id: string) => db.select().from(userSettings).where(eq(userSettings.userId, id));
+    const before = await raw(b);
+    await setUserSettingsKey(db, a, 'theme', 'system');
+    await mergeUserSettingsKey(db, a, 'ai', { providerBlocked: 'x' });
+    expect(await raw(b)).toEqual(before);
+  });
+
+  it('writes limits only through setUserLimits, and only for an admin', async () => {
+    const a = await newUser();
+    const asA: Viewer = { userId: a, role: 'user', via: 'session' };
+    const admin: Viewer = { userId: randomUUID(), role: 'admin', via: 'session' };
+    await expect(setUserSettingsKey(db, a, 'limits' as never, { storageBytes: 1 })).rejects.toThrow(
+      RangeError,
+    );
+    await expect(mergeUserSettingsKey(db, a, 'limits' as never, { storageBytes: 1 })).rejects.toThrow(
+      RangeError,
+    );
+    await expect(setUserLimits(db, asA, a, { storageBytes: 1 })).rejects.toThrow('only an admin');
+    expect(await rows([a])).toEqual([]);
+
+    await setUserSettingsKey(db, a, 'theme', 'dark');
+    await setUserLimits(db, admin, a, { storageBytes: 5, queuedJobs: 2 });
+    await setUserLimits(db, admin, a, { storageBytes: 7 });
+    expect(await getUserSettings(a)).toEqual({ ...DEFAULTS, theme: 'dark', limits: { storageBytes: 7 } });
   });
 
   it('set replaces only its key; merge keeps sibling sub-keys and replaces non-objects', async () => {
