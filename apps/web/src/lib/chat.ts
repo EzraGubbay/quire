@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, exists, gt, isNotNull, isNull, lt, not, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, exists, gt, isNotNull, lt, not, or, sql } from 'drizzle-orm';
 import { findEmptyThread, NEW_CHAT_TITLE } from '@/core/chat/document-thread';
 import { db } from '@/db/client';
 import { type ChatMessage, type ChatThread, chatMessages, chatThreads, projects } from '@/db/schema';

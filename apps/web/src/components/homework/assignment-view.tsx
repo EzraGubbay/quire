@@ -5,6 +5,7 @@ import type { QuestionStatus } from '@quire/shared';
 import { ArrowLeft, FileText, MessageSquare, Paperclip, Plus, Trash2, Upload, X } from 'lucide-react';
 import NextLink from 'next/link';
 import { useRouter } from 'next/navigation';
+import type { InputHTMLAttributes } from 'react';
 import { useActionState, useEffect, useRef, useState, useTransition } from 'react';
 import {
   type ActionState,
@@ -161,11 +162,13 @@ export function AssignmentView({ slug, assignment: a }: { slug: string; assignme
           ) : (
             <p className={s.muted}>No sheet attached.</p>
           )}
-          <AttachPdf
+          <UploadButton
             slug={slug}
             assignmentId={a.id}
             which="sheet"
             label={a.sheet ? 'Replace sheet (PDF)' : 'Attach sheet (PDF)'}
+            aria-label={a.sheet ? 'Replace sheet (PDF)' : 'Attach sheet (PDF)'}
+            {...PDF_INPUT}
           />
         </section>
 
@@ -251,7 +254,15 @@ export function AssignmentView({ slug, assignment: a }: { slug: string; assignme
               ))}
             </ul>
           )}
-          <UploadFiles slug={slug} assignmentId={a.id} />
+          <UploadButton
+            slug={slug}
+            assignmentId={a.id}
+            upload={uploadSubmissionAction}
+            name="files"
+            multiple
+            label="Add submitted files"
+            aria-label="Submission files"
+          />
         </section>
 
         <section className={s.card}>
@@ -291,11 +302,13 @@ export function AssignmentView({ slug, assignment: a }: { slug: string; assignme
               <span className={s.hint}>graded paper</span>
             </p>
           ) : null}
-          <AttachPdf
+          <UploadButton
             slug={slug}
             assignmentId={a.id}
             which="returned"
             label={a.returned ? 'Replace graded PDF' : 'Attach graded PDF'}
+            aria-label={a.returned ? 'Replace graded PDF' : 'Attach graded PDF'}
+            {...PDF_INPUT}
           />
         </section>
       </div>
@@ -375,20 +388,24 @@ function QuestionRow({
   );
 }
 
-function AttachPdf({
+/** A button that opens the file picker and submits as soon as something is chosen. */
+function UploadButton({
   slug,
   assignmentId,
+  upload,
   which,
   label,
+  ...input
 }: {
   slug: string;
   assignmentId: string;
-  which: 'sheet' | 'returned';
+  upload: typeof attachAssignmentPdfAction;
+  which?: 'sheet' | 'returned';
   label: string;
-}) {
+} & Pick<InputHTMLAttributes<HTMLInputElement>, 'name' | 'accept' | 'multiple' | 'aria-label'>) {
   const router = useRouter();
-  const [state, action, pending] = useActionState<ActionState, FormData>(attachAssignmentPdfAction, {});
-  const input = useRef<HTMLInputElement>(null);
+  const [state, action, pending] = useActionState<ActionState, FormData>(upload, {});
+  const ref = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (state.ok) router.refresh();
   }, [state.ok, router]);
@@ -396,15 +413,13 @@ function AttachPdf({
     <form action={action} className={s.attach}>
       <input type="hidden" name="slug" value={slug} />
       <input type="hidden" name="assignmentId" value={assignmentId} />
-      <input type="hidden" name="which" value={which} />
+      {which && <input type="hidden" name="which" value={which} />}
       <input
-        ref={input}
+        ref={ref}
         type="file"
-        name="file"
-        accept="application/pdf,.pdf"
         className={s.hiddenInput}
-        aria-label={label}
-        onChange={() => input.current?.form?.requestSubmit()}
+        onChange={() => ref.current?.form?.requestSubmit()}
+        {...input}
       />
       <Button
         type="button"
@@ -412,7 +427,7 @@ function AttachPdf({
         size="sm"
         icon={<Icon icon={Upload} />}
         disabled={pending}
-        onClick={() => input.current?.click()}
+        onClick={() => ref.current?.click()}
       >
         {pending ? 'Uploading…' : label}
       </Button>
@@ -421,37 +436,4 @@ function AttachPdf({
   );
 }
 
-function UploadFiles({ slug, assignmentId }: { slug: string; assignmentId: string }) {
-  const router = useRouter();
-  const [state, action, pending] = useActionState<ActionState, FormData>(uploadSubmissionAction, {});
-  const input = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    if (state.ok) router.refresh();
-  }, [state.ok, router]);
-  return (
-    <form action={action} className={s.attach}>
-      <input type="hidden" name="slug" value={slug} />
-      <input type="hidden" name="assignmentId" value={assignmentId} />
-      <input
-        ref={input}
-        type="file"
-        name="files"
-        multiple
-        className={s.hiddenInput}
-        aria-label="Submission files"
-        onChange={() => input.current?.form?.requestSubmit()}
-      />
-      <Button
-        type="button"
-        variant="secondary"
-        size="sm"
-        icon={<Icon icon={Upload} />}
-        disabled={pending}
-        onClick={() => input.current?.click()}
-      >
-        {pending ? 'Uploading…' : 'Add submitted files'}
-      </Button>
-      {state.error && <span className={s.error}>{state.error}</span>}
-    </form>
-  );
-}
+const PDF_INPUT = { upload: attachAssignmentPdfAction, name: 'file', accept: 'application/pdf,.pdf' };

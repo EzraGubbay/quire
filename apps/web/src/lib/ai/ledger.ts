@@ -120,6 +120,11 @@ export async function recordUsage(input: {
   return cost;
 }
 
+/** Ledger row for a call that failed. Best effort: it never hides the original error. */
+export async function recordFailure(f: { projectId: string; task: string; model: string; error: string }) {
+  await recordUsage({ ...f, usage: { input: 0, cached: 0, output: 0 }, ok: false }).catch(() => {});
+}
+
 /** Called when the provider answers 429 insufficient_quota (its own budget). */
 export async function markProviderBlocked(message: string): Promise<void> {
   await saveAiSettings({ providerBlocked: { at: new Date().toISOString(), message } });

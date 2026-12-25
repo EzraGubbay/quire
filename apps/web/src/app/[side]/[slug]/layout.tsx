@@ -4,7 +4,8 @@ import { AppShell } from '@/components/app-shell';
 import { ProjectProvider } from '@/components/project-context';
 import { MacroDefs } from '@/components/settings/macro-defs';
 import { mergedMacros, newcommandBlock } from '@/lib/macros';
-import { getProjectBySlug, projectBase, sideFor } from '@/lib/projects';
+import { projectBase, sideFor } from '@/lib/projects';
+import { requireProject } from '@/lib/require-project';
 
 export const dynamic = 'force-dynamic';
 
@@ -18,8 +19,7 @@ export default async function ProjectLayout({
 }) {
   const { side, slug } = await params;
   if (side !== 'p' && side !== 'c') notFound();
-  const project = await getProjectBySlug(slug);
-  if (!project) notFound();
+  const project = await requireProject(slug);
   if (side !== sideFor(project.kind)) redirect(`${projectBase(project)}/overview`);
   const block = newcommandBlock(await mergedMacros(project.id));
   const info = {

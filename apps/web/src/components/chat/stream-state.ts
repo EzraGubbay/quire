@@ -25,8 +25,3 @@ export function streamPhase(m: StreamStateInput): StreamPhase {
   if (m.pending) return m.content.trim() ? 'streaming' : 'thinking';
   return 'done';
 }
-
-/** Whether the indicator should animate: the answer is still on its way. */
-export function isWorking(phase: StreamPhase): boolean {
-  return phase === 'thinking' || phase === 'streaming';
-}

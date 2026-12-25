@@ -4,8 +4,9 @@ import { SOURCE_TYPES } from '@quire/shared';
 import { revalidatePath } from 'next/cache';
 import { after } from 'next/server';
 import { z } from 'zod';
+import { projectOr404 } from '@/lib/action-helpers';
 import { indexOwner, removeOwner } from '@/lib/ai/index';
-import { getProjectBySlug, projectBase } from '@/lib/projects';
+import { projectBase } from '@/lib/projects';
 import { requireSession } from '@/lib/require-session';
 import { createSource, deleteSource, snapshotUrl, updateSource } from '@/lib/sources';
 import { actionErrorText } from '@/lib/user-error';
@@ -13,12 +14,6 @@ import { actionErrorText } from '@/lib/user-error';
 export interface ActionState {
   error?: string;
   ok?: boolean;
-}
-
-async function projectOr404(slug: string) {
-  const project = await getProjectBySlug(slug);
-  if (!project) throw new Error('project not found');
-  return project;
 }
 
 const tags = (s: unknown) =>

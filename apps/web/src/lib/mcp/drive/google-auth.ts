@@ -1,10 +1,8 @@
-// Service-account JWT signing and token exchange for the Drive inbox. Mirrors lib/mobile/push/transport.ts
-// (node:crypto only, no googleapis dependency) with the scope as a parameter. Errors are fixed-text
+// Service-account token source for the Drive inbox. Errors are fixed-text
 // DriveErrors: nothing derived from the key, the assertion, the token or a response body is ever kept.
-import { sign } from 'node:crypto';
+import { buildServiceJwt, exchangeAssertion } from '@/lib/google-service-account';
 
 export const DRIVE_READONLY_SCOPE = 'https://www.googleapis.com/auth/drive.readonly';
-export const OAUTH_TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const TOKEN_SKEW_MS = 5 * 60_000;
 const REQUEST_TIMEOUT_MS = 10_000;
 
@@ -44,23 +42,6 @@ export class DriveError extends Error {
   }
 }
 
-const b64url = (s: string) => Buffer.from(s, 'utf8').toString('base64url');
-
-/** The self-signed RS256 assertion exchanged for an access token. */
-export function buildServiceJwt(
-  c: { clientEmail: string; privateKey: string },
-  scope: string,
-  nowSec: number,
-): string {
-  const header = b64url(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));
-  const claims = b64url(
-    JSON.stringify({ iss: c.clientEmail, scope, aud: OAUTH_TOKEN_URL, iat: nowSec, exp: nowSec + 3600 }),
-  );
-  const input = `${header}.${claims}`;
-  const sig = sign('RSA-SHA256', Buffer.from(input, 'utf8'), c.privateKey).toString('base64url');
-  return `${input}.${sig}`;
-}
-
 type Fetch = typeof globalThis.fetch;
 
 /** Network failures carry no detail worth keeping; the class is fixed, never the message. */
@@ -94,15 +75,7 @@ export function serviceTokenSource(
       }
       let res: Response;
       try {
-        res = await doFetch(OAUTH_TOKEN_URL, {
-          method: 'POST',
-          headers: { 'content-type': 'application/x-www-form-urlencoded' },
-          body: new URLSearchParams({
-            grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
-            assertion,
-          }).toString(),
-          signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-        });
+        res = await exchangeAssertion(doFetch, assertion, REQUEST_TIMEOUT_MS);
       } catch (e) {
         throw networkError(e);
       }

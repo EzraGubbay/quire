@@ -189,12 +189,7 @@ function appCompilerOptions(): ts.CompilerOptions {
 
 // Lib modules core still reaches that break the fence. Shrink only: remove an entry when its module moves into core
 // or core stops reaching it. A new violation in a listed file still fails.
-const TRANSITIVE_ALLOWLIST: Record<string, { violations: string[]; why: string }> = {
-  'lib/projects.ts': {
-    violations: ["imports 'next/navigation'", 'calls notFound()'],
-    why: 'core/catalog/course-files.ts -> lib/sessions.ts (sessionTitle). Goes when sessionTitle/SESSION_LABEL move into core/sessions.',
-  },
-};
+const TRANSITIVE_ALLOWLIST: Record<string, { violations: string[]; why: string }> = {};
 
 function walk(dir: string, out: string[] = []): string[] {
   for (const e of readdirSync(dir)) {
