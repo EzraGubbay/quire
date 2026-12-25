@@ -25,6 +25,7 @@ export function legacySession(login: string) {
 export const testUserStore = {
   loadUser: async (id: string) => TEST_ACCOUNTS.find((a) => a.id === id) ?? null,
   forget: () => {},
+  ensureLocalAdmin: async () => TEST_ACCOUNTS[0] as UserRow,
 };
 
 /** The '@/lib/users' module, with the shared store replaced by `testUserStore`. */

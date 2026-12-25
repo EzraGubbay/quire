@@ -11,6 +11,8 @@ export async function GET(req: Request) {
   const p = a.principal;
   return ok({
     login: p.login,
+    userId: p.userId,
+    displayName: p.displayName,
     apiVersion: API_VERSION,
     device: { id: p.tokenId, name: p.deviceName, createdAt: p.createdAt.toISOString() },
     limits: {
