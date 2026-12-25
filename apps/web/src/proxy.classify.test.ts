@@ -1,13 +1,14 @@
 // @vitest-environment node
 // Property test: the pure classifier, plus a model of the proxy's response semantics (classify + the
-// allowed-login session check), must reproduce every cell recorded by the S0.2 characterization matrix. The
+// claim-only session check), must reproduce every cell recorded by the S0.2 characterization matrix. The
 // recorded tables are read from that file's source so the outputs are never duplicated here. Does not import
 // ./proxy or @/auth.
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { type CallerEnv, capabilities, classify, RESEARCH_MCP_PATH } from '@/core/identity/caller';
-import { allowedSessionLogin } from '@/core/identity/login';
+import { sessionClaims } from '@/core/identity/login';
+import { accountSession, legacySession, OTHER_ID, OWNER_ID } from '@/lib/testing/accounts';
 
 const MASTER = 'qk_test_master';
 const RESEARCH = 'qk_r_test_research';
@@ -47,8 +48,9 @@ const CREDS: Cred[] = [
   { id: 'none', session: null },
   { id: 'master', authorization: `Bearer ${MASTER}`, session: null },
   { id: 'research', authorization: `Bearer ${RESEARCH}`, session: null },
-  { id: 'jwt-ok', session: sess(ALLOWED) },
-  { id: 'jwt-other', session: sess(OTHER) },
+  { id: 'jwt-ok', session: accountSession(OWNER_ID, ALLOWED) },
+  { id: 'jwt-other', session: accountSession(OTHER_ID, OTHER) },
+  { id: 'jwt-legacy', session: legacySession(ALLOWED) },
   { id: 'device', authorization: `Bearer ${DEVICE}`, session: null },
   { id: 'master+na', authorization: `Bearer ${MASTER}`, session: null, nextAction: true },
   { id: 'research+na', authorization: `Bearer ${RESEARCH}`, session: null, nextAction: true },
@@ -61,7 +63,6 @@ type Edge = {
   path: string;
   headers?: Record<string, string>;
   session?: unknown;
-  allowedLogin?: string;
   env?: Partial<CallerEnv>;
 };
 const EDGES: Edge[] = [
@@ -121,7 +122,7 @@ const EDGES: Edge[] = [
     method: 'POST',
     path: '/api/projects/x/runs',
     headers: bearer(RESEARCH),
-    session: sess(ALLOWED),
+    session: accountSession(OWNER_ID, ALLOWED),
   },
   {
     label: 'POST /research/mcp research key, QUIRE_RESEARCH_API_KEY unset',
@@ -130,20 +131,36 @@ const EDGES: Edge[] = [
     headers: bearer(RESEARCH),
     env: { researchKey: undefined },
   },
-  { label: "GET / jwt login 'OWNER' (allowed 'Owner')", method: 'GET', path: '/', session: sess('OWNER') },
+  {
+    label: "GET / login-only session 'OWNER' (before accounts)",
+    method: 'GET',
+    path: '/',
+    session: sess('OWNER'),
+  },
   {
     label: 'GET / jwt-ok, ALLOWED_GITHUB_LOGIN unset',
     method: 'GET',
     path: '/',
-    session: sess(ALLOWED),
-    allowedLogin: '',
+    session: accountSession(OWNER_ID, ALLOWED),
+  },
+  {
+    label: 'GET / session uid not a uuid',
+    method: 'GET',
+    path: '/',
+    session: { user: { uid: 'u1', sv: 0, login: ALLOWED } },
+  },
+  {
+    label: 'GET / session uid in upper case',
+    method: 'GET',
+    path: '/',
+    session: accountSession(OWNER_ID.toUpperCase(), ALLOWED),
   },
   {
     label: 'POST /api/mobile/pairing-codes master + jwt-other',
     method: 'POST',
     path: '/api/mobile/pairing-codes',
     headers: bearer(MASTER),
-    session: sess(OTHER),
+    session: legacySession(OTHER),
   },
 ];
 
@@ -162,16 +179,11 @@ function recorded(name: string): string[][] {
 }
 
 /** The proxy's response semantics as a pure function of the classified kind. */
-function predicted(
-  kind: Parameters<typeof capabilities>[0],
-  session: unknown,
-  allowedLogin: string,
-  pathname: string,
-): string {
+function predicted(kind: Parameters<typeof capabilities>[0], session: unknown, pathname: string): string {
   const cap = capabilities(kind).proxy;
   if (cap === 'pass') return 'pass';
   if (cap === 'unavailable') return '503';
-  if (allowedSessionLogin(session, allowedLogin) !== null) return 'pass';
+  if (sessionClaims(session) !== null) return 'pass';
   const apiLike =
     pathname.startsWith('/api/') ||
     pathname === '/mcp' ||
@@ -208,7 +220,7 @@ describe('classify() reproduces the recorded S0.2 matrix', () => {
           ...(cred.nextAction ? NA : {}),
         });
         const { kind } = classify({ method: row.method, pathname: row.path, headers }, { ...BASE, ...env });
-        const got = predicted(kind, cred.session, ALLOWED, row.path);
+        const got = predicted(kind, cred.session, row.path);
         const want = rec[i + 1]?.[j + 1];
         cells++;
         if (got !== want) mismatches.push(`${row.label} x ${cred.id}: got ${got}, recorded ${want}`);
@@ -227,7 +239,7 @@ describe('classify() reproduces the recorded S0.2 matrix', () => {
         { method: e.method, pathname: e.path, headers: new Headers(e.headers ?? {}) },
         { ...BASE, ...e.env },
       );
-      const got = predicted(kind, e.session ?? null, e.allowedLogin ?? ALLOWED, e.path);
+      const got = predicted(kind, e.session ?? null, e.path);
       const want = rec[i + 1]?.[1];
       if (got !== want) mismatches.push(`${e.label}: got ${got}, recorded ${want}`);
     });

@@ -23,6 +23,7 @@ vi.mock('@/auth', () => ({
       : Promise.resolve(h.session),
 }));
 
+import { accountSession, legacySession, OTHER_ID, OWNER_ID } from '@/lib/testing/accounts';
 import { proxy } from './proxy';
 
 const MASTER = 'qk_test_master';
@@ -35,6 +36,9 @@ const TOKEN42 = 'A'.repeat(42);
 const NA = { 'next-action': '0'.repeat(40) };
 
 const sess = (login?: string) => ({ user: { login }, expires: '2099-01-01T00:00:00.000Z' });
+// The proxy is claim-only: any session naming an account passes, whatever its login (the account itself is
+// checked by requireViewer, requireSession and assertRouteCaller). A login-only session predates accounts.
+const OWNER_SESSION = accountSession(OWNER_ID, ALLOWED);
 
 type Row = { label: string; method: string; path: string; headers?: Record<string, string> };
 const ROWS: Row[] = [
@@ -64,8 +68,9 @@ const CREDS: Cred[] = [
   { id: 'none', session: null },
   { id: 'master', authorization: `Bearer ${MASTER}`, session: null },
   { id: 'research', authorization: `Bearer ${RESEARCH}`, session: null },
-  { id: 'jwt-ok', session: sess(ALLOWED) },
-  { id: 'jwt-other', session: sess(OTHER) },
+  { id: 'jwt-ok', session: OWNER_SESSION },
+  { id: 'jwt-other', session: accountSession(OTHER_ID, OTHER) },
+  { id: 'jwt-legacy', session: legacySession(ALLOWED) },
   { id: 'device', authorization: `Bearer ${DEVICE}`, session: null },
   { id: 'master+na', authorization: `Bearer ${MASTER}`, session: null, nextAction: true },
   { id: 'research+na', authorization: `Bearer ${RESEARCH}`, session: null, nextAction: true },
@@ -125,72 +130,72 @@ async function expectMatrix(expectedSrc: string) {
 }
 
 const GITHUB = `
-row                            | none | master | research | jwt-ok | jwt-other | device | master+na | research+na
-GET /                          | 307  | pass   | 307      | pass   | 307       | 307    | pass      | 307
-POST / [next-action]           | 307  | pass   | 307      | pass   | 307       | 307    | pass      | 307
-POST /api/projects/x/runs      | 401  | pass   | 401      | pass   | 401       | 401    | pass      | 401
-GET /api/lemida/commands       | 401  | pass   | 401      | pass   | 401       | 401    | pass      | 401
-GET /api/mobile/v1/me          | pass | pass   | pass     | pass   | pass      | pass   | pass      | 401
-POST /api/mobile/v1/auth/pair  | pass | pass   | pass     | pass   | pass      | pass   | pass      | 401
-POST /api/mobile/pairing-codes | 401  | pass   | 401      | pass   | 401       | 401    | pass      | 401
-POST /mcp                      | 401  | pass   | 401      | pass   | 401       | 401    | pass      | 401
-POST /research/mcp             | 401  | pass   | pass     | pass   | 401       | 401    | pass      | 401
-PUT /research/mcp              | 401  | pass   | 401      | pass   | 401       | 401    | pass      | 401
-HEAD /research/mcp             | 401  | pass   | 401      | pass   | 401       | 401    | pass      | 401
-POST /research/mcp/x           | 307  | pass   | 307      | pass   | 307       | 307    | pass      | 307
-POST /research/mcpx            | 307  | pass   | 307      | pass   | 307       | 307    | pass      | 307
-PUT /api/upload-links/<43>     | pass | pass   | pass     | pass   | pass      | pass   | pass      | 401
-GET /api/upload-links/<43>     | 401  | pass   | 401      | pass   | 401       | 401    | pass      | 401
-PUT /api/upload-links/<42>     | 401  | pass   | 401      | pass   | 401       | 401    | pass      | 401
-GET /api/health                | pass | pass   | pass     | pass   | pass      | pass   | pass      | 401
-GET /icons/icon-192.png        | pass | pass   | pass     | pass   | pass      | pass   | pass      | 307
-POST /icons/x/documents/y      | 307  | pass   | 307      | pass   | 307       | 307    | pass      | 307
+row                            | none | master | research | jwt-ok | jwt-other | jwt-legacy | device | master+na | research+na
+GET /                          | 307  | pass   | 307      | pass   | pass      | 307        | 307    | pass      | 307
+POST / [next-action]           | 307  | pass   | 307      | pass   | pass      | 307        | 307    | pass      | 307
+POST /api/projects/x/runs      | 401  | pass   | 401      | pass   | pass      | 401        | 401    | pass      | 401
+GET /api/lemida/commands       | 401  | pass   | 401      | pass   | pass      | 401        | 401    | pass      | 401
+GET /api/mobile/v1/me          | pass | pass   | pass     | pass   | pass      | pass       | pass   | pass      | 401
+POST /api/mobile/v1/auth/pair  | pass | pass   | pass     | pass   | pass      | pass       | pass   | pass      | 401
+POST /api/mobile/pairing-codes | 401  | pass   | 401      | pass   | pass      | 401        | 401    | pass      | 401
+POST /mcp                      | 401  | pass   | 401      | pass   | pass      | 401        | 401    | pass      | 401
+POST /research/mcp             | 401  | pass   | pass     | pass   | pass      | 401        | 401    | pass      | 401
+PUT /research/mcp              | 401  | pass   | 401      | pass   | pass      | 401        | 401    | pass      | 401
+HEAD /research/mcp             | 401  | pass   | 401      | pass   | pass      | 401        | 401    | pass      | 401
+POST /research/mcp/x           | 307  | pass   | 307      | pass   | pass      | 307        | 307    | pass      | 307
+POST /research/mcpx            | 307  | pass   | 307      | pass   | pass      | 307        | 307    | pass      | 307
+PUT /api/upload-links/<43>     | pass | pass   | pass     | pass   | pass      | pass       | pass   | pass      | 401
+GET /api/upload-links/<43>     | 401  | pass   | 401      | pass   | pass      | 401        | 401    | pass      | 401
+PUT /api/upload-links/<42>     | 401  | pass   | 401      | pass   | pass      | 401        | 401    | pass      | 401
+GET /api/health                | pass | pass   | pass     | pass   | pass      | pass       | pass   | pass      | 401
+GET /icons/icon-192.png        | pass | pass   | pass     | pass   | pass      | pass       | pass   | pass      | 307
+POST /icons/x/documents/y      | 307  | pass   | 307      | pass   | pass      | 307        | 307    | pass      | 307
 `;
 
 const GITHUB_UNCONFIGURED = `
-row                            | none | master | research | jwt-ok | jwt-other | device | master+na | research+na
-GET /                          | 503  | pass   | 503      | 503    | 503       | 503    | pass      | 503
-POST / [next-action]           | 503  | pass   | 503      | 503    | 503       | 503    | pass      | 503
-POST /api/projects/x/runs      | 503  | pass   | 503      | 503    | 503       | 503    | pass      | 503
-GET /api/lemida/commands       | 503  | pass   | 503      | 503    | 503       | 503    | pass      | 503
-GET /api/mobile/v1/me          | pass | pass   | pass     | pass   | pass      | pass   | pass      | 503
-POST /api/mobile/v1/auth/pair  | pass | pass   | pass     | pass   | pass      | pass   | pass      | 503
-POST /api/mobile/pairing-codes | 503  | pass   | 503      | 503    | 503       | 503    | pass      | 503
-POST /mcp                      | 503  | pass   | 503      | 503    | 503       | 503    | pass      | 503
-POST /research/mcp             | 503  | pass   | pass     | 503    | 503       | 503    | pass      | 503
-PUT /research/mcp              | 503  | pass   | 503      | 503    | 503       | 503    | pass      | 503
-HEAD /research/mcp             | 503  | pass   | 503      | 503    | 503       | 503    | pass      | 503
-POST /research/mcp/x           | 503  | pass   | 503      | 503    | 503       | 503    | pass      | 503
-POST /research/mcpx            | 503  | pass   | 503      | 503    | 503       | 503    | pass      | 503
-PUT /api/upload-links/<43>     | pass | pass   | pass     | pass   | pass      | pass   | pass      | 503
-GET /api/upload-links/<43>     | 503  | pass   | 503      | 503    | 503       | 503    | pass      | 503
-PUT /api/upload-links/<42>     | 503  | pass   | 503      | 503    | 503       | 503    | pass      | 503
-GET /api/health                | pass | pass   | pass     | pass   | pass      | pass   | pass      | 503
-GET /icons/icon-192.png        | pass | pass   | pass     | pass   | pass      | pass   | pass      | 503
-POST /icons/x/documents/y      | 503  | pass   | 503      | 503    | 503       | 503    | pass      | 503
+row                            | none | master | research | jwt-ok | jwt-other | jwt-legacy | device | master+na | research+na
+GET /                          | 503  | pass   | 503      | 503    | 503       | 503        | 503    | pass      | 503
+POST / [next-action]           | 503  | pass   | 503      | 503    | 503       | 503        | 503    | pass      | 503
+POST /api/projects/x/runs      | 503  | pass   | 503      | 503    | 503       | 503        | 503    | pass      | 503
+GET /api/lemida/commands       | 503  | pass   | 503      | 503    | 503       | 503        | 503    | pass      | 503
+GET /api/mobile/v1/me          | pass | pass   | pass     | pass   | pass      | pass       | pass   | pass      | 503
+POST /api/mobile/v1/auth/pair  | pass | pass   | pass     | pass   | pass      | pass       | pass   | pass      | 503
+POST /api/mobile/pairing-codes | 503  | pass   | 503      | 503    | 503       | 503        | 503    | pass      | 503
+POST /mcp                      | 503  | pass   | 503      | 503    | 503       | 503        | 503    | pass      | 503
+POST /research/mcp             | 503  | pass   | pass     | 503    | 503       | 503        | 503    | pass      | 503
+PUT /research/mcp              | 503  | pass   | 503      | 503    | 503       | 503        | 503    | pass      | 503
+HEAD /research/mcp             | 503  | pass   | 503      | 503    | 503       | 503        | 503    | pass      | 503
+POST /research/mcp/x           | 503  | pass   | 503      | 503    | 503       | 503        | 503    | pass      | 503
+POST /research/mcpx            | 503  | pass   | 503      | 503    | 503       | 503        | 503    | pass      | 503
+PUT /api/upload-links/<43>     | pass | pass   | pass     | pass   | pass      | pass       | pass   | pass      | 503
+GET /api/upload-links/<43>     | 503  | pass   | 503      | 503    | 503       | 503        | 503    | pass      | 503
+PUT /api/upload-links/<42>     | 503  | pass   | 503      | 503    | 503       | 503        | 503    | pass      | 503
+GET /api/health                | pass | pass   | pass     | pass   | pass      | pass       | pass   | pass      | 503
+GET /icons/icon-192.png        | pass | pass   | pass     | pass   | pass      | pass       | pass   | pass      | 503
+POST /icons/x/documents/y      | 503  | pass   | 503      | 503    | 503       | 503        | 503    | pass      | 503
 `;
 
 const NONE = `
-row                            | none | master | research | jwt-ok | jwt-other | device | master+na | research+na
-GET /                          | pass | pass   | pass     | pass   | pass      | pass   | pass      | pass
-POST / [next-action]           | pass | pass   | pass     | pass   | pass      | pass   | pass      | pass
-POST /api/projects/x/runs      | pass | pass   | pass     | pass   | pass      | pass   | pass      | pass
-GET /api/lemida/commands       | pass | pass   | pass     | pass   | pass      | pass   | pass      | pass
-GET /api/mobile/v1/me          | pass | pass   | pass     | pass   | pass      | pass   | pass      | pass
-POST /api/mobile/v1/auth/pair  | pass | pass   | pass     | pass   | pass      | pass   | pass      | pass
-POST /api/mobile/pairing-codes | pass | pass   | pass     | pass   | pass      | pass   | pass      | pass
-POST /mcp                      | pass | pass   | pass     | pass   | pass      | pass   | pass      | pass
-POST /research/mcp             | pass | pass   | pass     | pass   | pass      | pass   | pass      | pass
-PUT /research/mcp              | pass | pass   | pass     | pass   | pass      | pass   | pass      | pass
-HEAD /research/mcp             | pass | pass   | pass     | pass   | pass      | pass   | pass      | pass
-POST /research/mcp/x           | pass | pass   | pass     | pass   | pass      | pass   | pass      | pass
-POST /research/mcpx            | pass | pass   | pass     | pass   | pass      | pass   | pass      | pass
-PUT /api/upload-links/<43>     | pass | pass   | pass     | pass   | pass      | pass   | pass      | pass
-GET /api/upload-links/<43>     | pass | pass   | pass     | pass   | pass      | pass   | pass      | pass
-PUT /api/upload-links/<42>     | pass | pass   | pass     | pass   | pass      | pass   | pass      | pass
-GET /api/health                | pass | pass   | pass     | pass   | pass      | pass   | pass      | pass
-GET /icons/icon-192.png        | pass | pass   | pass     | pass   | pass      | pass   | pass      | pass
-POST /icons/x/documents/y      | pass | pass   | pass     | pass   | pass      | pass   | pass      | pass
+row                            | none | master | research | jwt-ok | jwt-other | jwt-legacy | device | master+na | research+na
+GET /                          | pass | pass   | pass     | pass   | pass      | pass       | pass   | pass      | pass
+POST / [next-action]           | pass | pass   | pass     | pass   | pass      | pass       | pass   | pass      | pass
+POST /api/projects/x/runs      | pass | pass   | pass     | pass   | pass      | pass       | pass   | pass      | pass
+GET /api/lemida/commands       | pass | pass   | pass     | pass   | pass      | pass       | pass   | pass      | pass
+GET /api/mobile/v1/me          | pass | pass   | pass     | pass   | pass      | pass       | pass   | pass      | pass
+POST /api/mobile/v1/auth/pair  | pass | pass   | pass     | pass   | pass      | pass       | pass   | pass      | pass
+POST /api/mobile/pairing-codes | pass | pass   | pass     | pass   | pass      | pass       | pass   | pass      | pass
+POST /mcp                      | pass | pass   | pass     | pass   | pass      | pass       | pass   | pass      | pass
+POST /research/mcp             | pass | pass   | pass     | pass   | pass      | pass       | pass   | pass      | pass
+PUT /research/mcp              | pass | pass   | pass     | pass   | pass      | pass       | pass   | pass      | pass
+HEAD /research/mcp             | pass | pass   | pass     | pass   | pass      | pass       | pass   | pass      | pass
+POST /research/mcp/x           | pass | pass   | pass     | pass   | pass      | pass       | pass   | pass      | pass
+POST /research/mcpx            | pass | pass   | pass     | pass   | pass      | pass       | pass   | pass      | pass
+PUT /api/upload-links/<43>     | pass | pass   | pass     | pass   | pass      | pass       | pass   | pass      | pass
+GET /api/upload-links/<43>     | pass | pass   | pass     | pass   | pass      | pass       | pass   | pass      | pass
+PUT /api/upload-links/<42>     | pass | pass   | pass     | pass   | pass      | pass       | pass   | pass      | pass
+GET /api/health                | pass | pass   | pass     | pass   | pass      | pass       | pass   | pass      | pass
+GET /icons/icon-192.png        | pass | pass   | pass     | pass   | pass      | pass       | pass   | pass      | pass
+POST /icons/x/documents/y      | pass | pass   | pass     | pass   | pass      | pass       | pass   | pass      | pass
 `;
 
 beforeEach(() => {
@@ -240,12 +245,20 @@ describe('proxy decision matrix', () => {
     expect(t.slice(1).map((r) => r[idx])).not.toContain('pass');
   });
 
-  it('F1 fixed (issue #111): a session for a non-allowed login is treated exactly like no session', async () => {
+  it('a session from before accounts (login only, even the owner login) is treated exactly like no session', async () => {
     const t = await actualTable();
     const head = t[0] ?? [];
     const none = head.indexOf('none');
+    const legacy = head.indexOf('jwt-legacy');
+    expect(t.slice(1).map((r) => r[legacy])).toEqual(t.slice(1).map((r) => r[none]));
+  });
+
+  it('every account session passes the same, whatever its login', async () => {
+    const t = await actualTable();
+    const head = t[0] ?? [];
+    const ok = head.indexOf('jwt-ok');
     const other = head.indexOf('jwt-other');
-    expect(t.slice(1).map((r) => r[other])).toEqual(t.slice(1).map((r) => r[none]));
+    expect(t.slice(1).map((r) => r[other])).toEqual(t.slice(1).map((r) => r[ok]));
   });
 });
 
@@ -315,7 +328,7 @@ const EDGES: Edge[] = [
     method: 'POST',
     path: '/api/projects/x/runs',
     headers: bearer(RESEARCH),
-    session: sess(ALLOWED),
+    session: OWNER_SESSION,
   },
   {
     label: 'POST /research/mcp research key, QUIRE_RESEARCH_API_KEY unset',
@@ -325,7 +338,7 @@ const EDGES: Edge[] = [
     env: { QUIRE_RESEARCH_API_KEY: undefined },
   },
   {
-    label: "GET / jwt login 'OWNER' (allowed 'Owner')",
+    label: "GET / login-only session 'OWNER' (before accounts)",
     method: 'GET',
     path: '/',
     session: sess('OWNER'),
@@ -334,15 +347,27 @@ const EDGES: Edge[] = [
     label: 'GET / jwt-ok, ALLOWED_GITHUB_LOGIN unset',
     method: 'GET',
     path: '/',
-    session: sess(ALLOWED),
+    session: OWNER_SESSION,
     env: { ALLOWED_GITHUB_LOGIN: undefined },
+  },
+  {
+    label: 'GET / session uid not a uuid',
+    method: 'GET',
+    path: '/',
+    session: { user: { uid: 'u1', sv: 0, login: ALLOWED } },
+  },
+  {
+    label: 'GET / session uid in upper case',
+    method: 'GET',
+    path: '/',
+    session: accountSession(OWNER_ID.toUpperCase(), ALLOWED),
   },
   {
     label: 'POST /api/mobile/pairing-codes master + jwt-other',
     method: 'POST',
     path: '/api/mobile/pairing-codes',
     headers: bearer(MASTER),
-    session: sess(OTHER),
+    session: legacySession(OTHER),
   },
 ];
 
@@ -362,8 +387,10 @@ PUT /research/mcp research key                                | 401
 OPTIONS /research/mcp research key                            | 401
 POST /api/projects/x/runs research key + jwt-ok               | pass
 POST /research/mcp research key, QUIRE_RESEARCH_API_KEY unset | 401
-GET / jwt login 'OWNER' (allowed 'Owner')                     | pass
-GET / jwt-ok, ALLOWED_GITHUB_LOGIN unset                      | 307
+GET / login-only session 'OWNER' (before accounts)            | 307
+GET / jwt-ok, ALLOWED_GITHUB_LOGIN unset                      | pass
+GET / session uid not a uuid                                  | 307
+GET / session uid in upper case                               | pass
 POST /api/mobile/pairing-codes master + jwt-other             | pass
 `;
 

@@ -9,6 +9,9 @@ vi.mock('@/auth', () => ({
   },
 }));
 
+vi.mock('@/lib/users', async () => (await import('@/lib/testing/accounts')).usersModuleDouble);
+
+import { accountSession, DISABLED_ID, OTHER_ID, OWNER_ID } from '@/lib/testing/accounts';
 import { assertRouteCaller } from './assert-caller';
 
 const ENV = [
@@ -57,12 +60,20 @@ describe('assertRouteCaller', () => {
     expect(await call('/api/projects/x/runs', 'user', 'Bearer master')).toBeNull();
     expect(h.authCalls).toBe(0);
   });
-  it('allowed session passes', async () => {
-    h.session = { user: { login: 'Owner' } };
+  it('a live account session passes, whatever its login', async () => {
+    h.session = accountSession(OWNER_ID, 'Owner');
+    expect(await call('/api/lemida/state', 'user')).toBeNull();
+    h.session = accountSession(OTHER_ID, 'eve');
     expect(await call('/api/lemida/state', 'user')).toBeNull();
   });
-  it('another login gets a text/plain 401', async () => {
-    h.session = { user: { login: 'eve' } };
+  it('a disabled account or a revoked session gets 401', async () => {
+    h.session = accountSession(DISABLED_ID, 'gone');
+    expect((await call('/api/lemida/state', 'user'))?.status).toBe(401);
+    h.session = accountSession(OWNER_ID, 'Owner', { sv: 1 });
+    expect((await call('/api/lemida/state', 'user'))?.status).toBe(401);
+  });
+  it('a login-only session (before accounts) gets a text/plain 401', async () => {
+    h.session = { user: { login: 'owner' } };
     const res = await call('/api/lemida/state', 'user');
     expect(res?.status).toBe(401);
     expect(await res?.text()).toBe('Unauthorized');
@@ -76,14 +87,14 @@ describe('assertRouteCaller', () => {
   });
   it('unconfigured login gets 401', async () => {
     delete process.env.AUTH_GITHUB_ID;
-    h.session = { user: { login: 'owner' } };
+    h.session = accountSession(OWNER_ID, 'owner');
     expect((await call('/api/projects/x/runs', 'user'))?.status).toBe(401);
     expect(h.authCalls).toBe(0);
   });
   it('research-mcp: the research key passes, the master key and a session do not', async () => {
     expect(await call('/research/mcp', 'research-mcp', 'Bearer qk_r')).toBeNull();
     expect((await call('/research/mcp', 'research-mcp', 'Bearer master'))?.status).toBe(401);
-    h.session = { user: { login: 'owner' } };
+    h.session = accountSession(OWNER_ID, 'owner');
     expect((await call('/research/mcp', 'research-mcp'))?.status).toBe(401);
     expect(h.authCalls).toBe(0);
   });

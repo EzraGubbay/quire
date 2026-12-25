@@ -40,4 +40,6 @@ doubling anything. To re-import, delete the course on the Pi first.
 ## Notes
 
 - `AUTH_MODE=none` locally: anyone on your Wi-Fi who knows the address can open it. Keep it to trusted networks.
+  The image is a production build, which refuses to start with auth off unless `QUIRE_ALLOW_NO_AUTH=1` is set
+  (the compose file sets it). Never set that flag on a server others can reach.
 - The stack is separate from the dev one (`infra/compose.dev.yml`), which keeps its own database for `pnpm dev`.

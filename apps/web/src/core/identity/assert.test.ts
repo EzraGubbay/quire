@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { assertCaller, type RouteCap } from './assert';
 import type { CallerEnv } from './caller';
+import type { UserRow } from './users';
 
 const GITHUB: CallerEnv = {
   authMode: 'github',
@@ -31,7 +32,17 @@ type Row = {
   sessionCalls: number;
 };
 
-const allowed = { user: { login: 'Owner' } };
+const UID = '0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d';
+const DISABLED = 'b1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d';
+const ROWS: UserRow[] = [
+  { id: UID, role: 'user', sessionVersion: 0, disabledAt: null },
+  { id: DISABLED, role: 'user', sessionVersion: 0, disabledAt: new Date() },
+];
+const loadUser = async (id: string) => ROWS.find((r) => r.id === id) ?? null;
+const account = (over: Record<string, unknown> = {}) => ({
+  user: { uid: UID, sv: 0, login: 'Owner', ...over },
+});
+const allowed = account();
 const rows: Row[] = [
   { name: 'local', env: NONE, r: req(RUNS), cap: 'user', ok: true, via: 'local', sessionCalls: 0 },
   {
@@ -96,20 +107,38 @@ const rows: Row[] = [
     sessionCalls: 1,
   },
   {
-    name: 'allowed session, casing differs',
+    name: 'live account, any login',
     env: GITHUB,
     r: req(RUNS),
-    session: { user: { login: 'OWNER' } },
+    session: account({ login: 'eve' }),
     cap: 'user',
     ok: true,
     via: 'session',
     sessionCalls: 1,
   },
   {
-    name: 'other login',
+    name: 'login-only session (before accounts)',
     env: GITHUB,
     r: req(RUNS),
-    session: { user: { login: 'eve' } },
+    session: { user: { login: 'Owner' } },
+    cap: 'user',
+    ok: false,
+    sessionCalls: 1,
+  },
+  {
+    name: 'disabled account',
+    env: GITHUB,
+    r: req(RUNS),
+    session: account({ uid: DISABLED }),
+    cap: 'user',
+    ok: false,
+    sessionCalls: 1,
+  },
+  {
+    name: 'revoked session (bumped version)',
+    env: GITHUB,
+    r: req(RUNS),
+    session: account({ sv: -1 }),
     cap: 'user',
     ok: false,
     sessionCalls: 1,
@@ -167,28 +196,22 @@ const rows: Row[] = [
 describe('assertCaller', () => {
   it.each(rows)('$name', async (row) => {
     const session = vi.fn(async () => row.session ?? null);
-    const verdict = await assertCaller(row.r, row.cap, { env: row.env, allowedLogin: 'owner', session });
+    const verdict = await assertCaller(row.r, row.cap, { env: row.env, session, loadUser });
     expect(verdict.ok).toBe(row.ok);
     if (verdict.ok) expect(verdict.principal.via).toBe(row.via);
-    if (verdict.ok && row.via !== 'session') expect(verdict.principal.login).toBeNull();
+    if (verdict.ok && row.via !== 'session') {
+      expect(verdict.principal.login).toBeNull();
+      expect(verdict.principal.userId).toBeNull();
+    }
     expect(session).toHaveBeenCalledTimes(row.sessionCalls);
   });
 
-  it('returns the session login in the session casing', async () => {
+  it('returns the session login and the account id', async () => {
     const verdict = await assertCaller(req(RUNS), 'user', {
       env: GITHUB,
-      allowedLogin: 'owner',
       session: async () => allowed,
+      loadUser,
     });
-    expect(verdict).toEqual({ ok: true, principal: { via: 'session', login: 'Owner' } });
-  });
-
-  it('an empty allow-list allows nobody', async () => {
-    const verdict = await assertCaller(req(RUNS), 'user', {
-      env: GITHUB,
-      allowedLogin: '',
-      session: async () => allowed,
-    });
-    expect(verdict.ok).toBe(false);
+    expect(verdict).toEqual({ ok: true, principal: { via: 'session', login: 'Owner', userId: UID } });
   });
 });

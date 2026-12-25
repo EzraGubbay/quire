@@ -47,6 +47,8 @@ services:
       DATABASE_URL: postgres://quire:quire@db:5432/quire
       FILES_DIR: /data/files
       AUTH_MODE: none
+      # A production image refuses auth off unless told this stack is private (see infra/local/README.md).
+      QUIRE_ALLOW_NO_AUTH: '1'
       GOTENBERG_URL: http://gotenberg:3000
     env_file:
       - path: ${QUIRE_LOCAL_DIR:-${HOME}/Desktop/current-uni/quire-local}/local.env

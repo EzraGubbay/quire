@@ -1,5 +1,5 @@
 // Accounts and their sign-in identities: the database side of the sign-in rules in core/identity/users.ts.
-import { and, eq, isNotNull, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, isNotNull, isNull, sql } from 'drizzle-orm';
 import type { BootstrapState, SignInProfile, SignInProvider, UserRow } from '@/core/identity/users';
 import { type Db, db as defaultDb } from '@/db/client';
 import { userIdentities, users } from '@/db/schema';
@@ -103,6 +103,39 @@ export function userStore(db: Db = defaultDb, now: () => number = Date.now) {
       return bound.length > 0;
     },
 
+    /** The oldest admin (the one the master key and the owner backfill act for), or null when there is none. */
+    async oldestAdmin(): Promise<UserRow | null> {
+      const [admin] = await db
+        .select(userRow)
+        .from(users)
+        .where(eq(users.role, 'admin'))
+        .orderBy(asc(users.createdAt), asc(users.id))
+        .limit(1);
+      return admin ?? null;
+    },
+
+    /**
+     * The admin that requests act for when auth is off (never in production): the oldest admin, or a new one
+     * with no sign-in identity when there is none. Never a GitHub identity, which could later be bound by
+     * whoever signs in with a matching login.
+     */
+    async ensureLocalAdmin(): Promise<UserRow> {
+      return db.transaction(async (tx) => {
+        // The bootstrap lock, so this and ensureBootstrapAdmin never both create an admin.
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtext('quire.bootstrap-admin'))`);
+        const [admin] = await tx
+          .select(userRow)
+          .from(users)
+          .where(eq(users.role, 'admin'))
+          .orderBy(asc(users.createdAt), asc(users.id))
+          .limit(1);
+        if (admin) return admin;
+        const [created] = await tx.insert(users).values({ role: 'admin' }).returning(userRow);
+        if (!created) throw new Error('local admin insert returned no row');
+        return created;
+      });
+    },
+
     /** A new account with role 'user'. If the identity already exists, returns its account instead. */
     async createUser(profile: NewAccount): Promise<UserRow> {
       if (!profile.accountId) throw new Error('createUser: an account id is required');
@@ -162,3 +195,14 @@ export function userStore(db: Db = defaultDb, now: () => number = Date.now) {
 }
 
 export type UserStore = ReturnType<typeof userStore>;
+
+let shared: UserStore | undefined;
+
+/**
+ * The process's one store. Request code must use it: its row cache is what forget() clears, so a change this
+ * process makes (disable, sign out everywhere) applies at once instead of after the cache window.
+ */
+export function sharedUserStore(): UserStore {
+  shared ??= userStore();
+  return shared;
+}
