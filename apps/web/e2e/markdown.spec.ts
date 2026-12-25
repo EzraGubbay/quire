@@ -1,11 +1,17 @@
 import { expect, test } from '@playwright/test';
 
-test('write a Markdown document with math and a wiki link, then annotate it', async ({ page }) => {
+// One project for both documents: the second step adds its document beside the first.
+test('Markdown documents: write with math and a wiki link, annotate; TeX links filtered by MathJax', async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
   await page.setViewportSize({ width: 1400, height: 900 });
   await page.goto('/');
   await page.getByRole('button', { name: 'New project' }).click();
   await page.getByLabel('Name').fill(`Md ${Date.now()}`);
   await page.getByRole('button', { name: 'Create project' }).click();
+  await page.waitForURL(/\/overview$/);
+  const slug = page.url().match(/\/p\/([^/]+)\//)?.[1] as string;
   await page.getByRole('link', { name: 'Documents' }).click();
   await page.getByRole('button', { name: 'Add document' }).click();
   await page.getByRole('tab', { name: 'New Markdown' }).click();
@@ -56,15 +62,10 @@ test('write a Markdown document with math and a wiki link, then annotate it', as
   await page.getByLabel('Annotation text').press('Control+Enter');
   await expect(card).toContainText('Same condition as the lemma.');
   await expect(page.getByTestId('annotation-card')).toHaveCount(1);
-});
 
-test('TeX links are filtered by MathJax: javascript: is dropped, https: stays', async ({ page }) => {
-  await page.setViewportSize({ width: 1400, height: 900 });
-  await page.goto('/');
-  await page.getByRole('button', { name: 'New project' }).click();
-  await page.getByLabel('Name').fill(`Tex ${Date.now()}`);
-  await page.getByRole('button', { name: 'Create project' }).click();
-  await page.getByRole('link', { name: 'Documents' }).click();
+  // TeX links are filtered by MathJax: javascript: is dropped, https: stays.
+  await page.goto(`/p/${slug}/documents`);
+  await page.locator('html[data-hydrated="true"]').waitFor({ state: 'attached' });
   await page.getByRole('button', { name: 'Add document' }).click();
   await page.getByRole('tab', { name: 'New Markdown' }).click();
   await page.getByLabel('Title').fill('Tex links');
@@ -85,7 +86,9 @@ test('TeX links are filtered by MathJax: javascript: is dropped, https: stays', 
   await expect(view.locator('mjx-container').first()).toBeVisible();
   // Both formulas are typeset; only the https link survives.
   await expect(view.locator('mjx-container')).toHaveCount(2);
-  await expect(view.locator('a[href="https://example.com/ok"]')).toHaveCount(1);
+  // On a loaded runner the \href link can trail the typeset formulas past the default 5 s (CI: both containers present,
+  // no link). The page exposes no typeset-done signal to wait on, so this one assertion gets 15 s.
+  await expect(view.locator('a[href="https://example.com/ok"]')).toHaveCount(1, { timeout: 15_000 });
   const hrefs = await page
     .locator('[class*="markdown-view"] [href], [class*="markdown-view"] [*|href]')
     .evaluateAll((els) => els.flatMap((e) => Array.from(e.attributes).map((a) => a.value)));

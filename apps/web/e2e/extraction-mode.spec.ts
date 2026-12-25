@@ -52,19 +52,4 @@ test('the system-wide Text for Claude switch flips to v2, names who changed it, 
   }
 });
 
-test('the switch is there on a phone, so switching back works from any device', async ({
-  page,
-  context,
-  baseURL,
-}) => {
-  await context.addCookies([
-    { name: 'quire.platform', value: 'phone', url: baseURL ?? 'http://localhost:3000' },
-  ]);
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/settings');
-  await hydrated(page);
-  // Lite mode: the desktop-only panels are gone, the switch is not.
-  await expect(page.getByRole('heading', { name: 'Math macros' })).toHaveCount(0);
-  await expect(page.getByTestId('extraction-mode')).toBeVisible();
-  await expect(page.getByRole('radio', { name: /Legacy/ })).toBeVisible();
-});
+// The switch on a phone (lite mode) is covered by phone.spec.ts, in its settings visit.
