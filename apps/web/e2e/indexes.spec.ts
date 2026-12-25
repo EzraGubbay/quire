@@ -41,6 +41,39 @@ async function addLecture(page: Page, slug: string, title: string) {
   await page.waitForURL(new RegExp(`/c/${slug}/lectures/[^/]+$`), { timeout: 30_000 });
 }
 
+/**
+ * Courses shared by the tests below, built through the UI once per worker instead of once per test:
+ * - 'open': one lecture (Alpha) and no learned-through marker, so every index shows in full;
+ * - 'gated': lectures Alpha and Beta, learned through Beta (lecture 2), so unit-3 entries are hidden.
+ * No test changes a shared course's lectures or marker. Tests that only read put their index as a draft (a re-put of a
+ * draft just replaces it); tests that change their index use a key of their own. The module loads afresh in every
+ * worker, so a retry, or a worker restarted after a failure, builds new courses.
+ */
+const shared: Partial<Record<'open' | 'gated', string>> = {};
+async function sharedCourse(page: Page, which: 'open' | 'gated'): Promise<string> {
+  const known = shared[which];
+  if (known) return known;
+  const browser = page.context().browser();
+  if (!browser) throw new Error('no browser');
+  // A desktop context of its own: a phone test may be the first to ask, and lectures are added from the desktop page.
+  const context = await browser.newContext({
+    baseURL: test.info().project.use.baseURL ?? 'http://localhost:3000',
+  });
+  try {
+    const setup = await context.newPage();
+    const slug = await createCourse(setup, `E2E indexes ${which} ${Date.now()}`);
+    await addLecture(setup, slug, 'Alpha');
+    if (which === 'gated') {
+      await addLecture(setup, slug, 'Beta');
+      await markLearnedThrough(setup, slug, 'Beta');
+    }
+    shared[which] = slug;
+    return slug;
+  } finally {
+    await context.close();
+  }
+}
+
 test('indexes tab: empty state, MCP-seeded draft, and the learned-through gate keeps later entries off the page', async ({
   page,
 }) => {
@@ -107,9 +140,8 @@ test('indexes tab: empty state, MCP-seeded draft, and the learned-through gate k
 test('tree view: recall hides answers until opened, the preference persists, narrowing, and where-links', async ({
   page,
 }) => {
-  const slug = await createCourse(page, `E2E tree ${Date.now()}`);
+  const slug = await sharedCourse(page, 'open');
   await mcpCall(page.request, 'put_course_index', { course: slug, ...treeIndex });
-  await addLecture(page, slug, 'Alpha');
 
   await page.goto(`/c/${slug}/indexes/lecture-tree`);
   await hydrated(page);
@@ -167,11 +199,8 @@ async function markLearnedThrough(page: Page, slug: string, title: string) {
 test('relation map: gate keeps later nodes and relations off the page, keyboard opens details, recall hides why, zoom', async ({
   page,
 }) => {
-  const slug = await createCourse(page, `E2E relation map ${Date.now()}`);
+  const slug = await sharedCourse(page, 'gated');
   await mcpCall(page.request, 'put_course_index', { course: slug, ...relationsIndex });
-  await addLecture(page, slug, 'Alpha');
-  await addLecture(page, slug, 'Beta');
-  await markLearnedThrough(page, slug, 'Beta');
 
   await page.goto(`/c/${slug}/indexes/result-map`);
   await hydrated(page);
@@ -219,7 +248,7 @@ test('relation map: gate keeps later nodes and relations off the page, keyboard 
 });
 
 test('relation list: the type filter removes the proved line, badge and list item', async ({ page }) => {
-  const slug = await createCourse(page, `E2E relation filter ${Date.now()}`);
+  const slug = await sharedCourse(page, 'open');
   await mcpCall(page.request, 'put_course_index', { course: slug, ...relationsIndex });
 
   // No marker: both relation types are visible.
@@ -252,11 +281,8 @@ test('relation list: the type filter removes the proved line, badge and list ite
 test('graph map: gate keeps later nodes and edges off the page, nodes are server-positioned, keyboard selects, a chip reveals its label', async ({
   page,
 }) => {
-  const slug = await createCourse(page, `E2E graph map ${Date.now()}`);
+  const slug = await sharedCourse(page, 'gated');
   await mcpCall(page.request, 'put_course_index', { course: slug, ...graphIndex });
-  await addLecture(page, slug, 'Alpha');
-  await addLecture(page, slug, 'Beta');
-  await markLearnedThrough(page, slug, 'Beta');
 
   // Collect console output to check for hydration warnings.
   const logs: string[] = [];
@@ -324,11 +350,8 @@ test('graph map: gate keeps later nodes and edges off the page, nodes are server
 test('cards view: the gate keeps later cards off the page, the move is revealed on demand, cue-only hides titles', async ({
   page,
 }) => {
-  const slug = await createCourse(page, `E2E cards ${Date.now()}`);
+  const slug = await sharedCourse(page, 'gated');
   await mcpCall(page.request, 'put_course_index', { course: slug, ...cardsIndex });
-  await addLecture(page, slug, 'Alpha');
-  await addLecture(page, slug, 'Beta');
-  await markLearnedThrough(page, slug, 'Beta');
 
   await page.goto(`/c/${slug}/indexes/techniques`);
   await hydrated(page);
@@ -367,11 +390,8 @@ test('cards view: the gate keeps later cards off the page, the move is revealed 
 test('matrix view: the gate keeps later rows off the page, cells are revealed by keyboard, Show row reveals one row', async ({
   page,
 }) => {
-  const slug = await createCourse(page, `E2E matrix ${Date.now()}`);
+  const slug = await sharedCourse(page, 'gated');
   await mcpCall(page.request, 'put_course_index', { course: slug, ...matrixIndex });
-  await addLecture(page, slug, 'Alpha');
-  await addLecture(page, slug, 'Beta');
-  await markLearnedThrough(page, slug, 'Beta');
 
   await page.goto(`/c/${slug}/indexes/properties`);
   await hydrated(page);
@@ -419,8 +439,10 @@ test.describe('phone', () => {
     await context.addCookies([
       { name: 'quire.platform', value: 'phone', url: baseURL ?? 'http://localhost:3000' },
     ]);
-    const slug = await createCourse(page, `E2E phone tree ${Date.now()}`);
+    const slug = await sharedCourse(page, 'open');
     await mcpCall(page.request, 'put_course_index', { course: slug, ...treeIndex });
+    await page.goto(`/c/${slug}/overview`);
+    await hydrated(page);
     await page.getByTestId('tab-bar').getByRole('button', { name: 'More' }).click();
     await page.getByTestId('more-nav').getByRole('link', { name: 'Indexes' }).click();
     await expect(page).toHaveURL(new RegExp(`/c/${slug}/indexes$`));
@@ -441,7 +463,7 @@ test.describe('phone', () => {
     await context.addCookies([
       { name: 'quire.platform', value: 'phone', url: baseURL ?? 'http://localhost:3000' },
     ]);
-    const slug = await createCourse(page, `E2E phone map ${Date.now()}`);
+    const slug = await sharedCourse(page, 'open');
     await mcpCall(page.request, 'put_course_index', { course: slug, ...relationsIndex });
     await page.goto(`/c/${slug}/indexes/result-map`);
     await hydrated(page);
@@ -460,7 +482,7 @@ test.describe('phone', () => {
     await context.addCookies([
       { name: 'quire.platform', value: 'phone', url: baseURL ?? 'http://localhost:3000' },
     ]);
-    const slug = await createCourse(page, `E2E phone graph ${Date.now()}`);
+    const slug = await sharedCourse(page, 'open');
     await mcpCall(page.request, 'put_course_index', { course: slug, ...graphIndex });
     await page.goto(`/c/${slug}/indexes/reductions`);
     await hydrated(page);
@@ -479,7 +501,7 @@ test.describe('phone', () => {
     await context.addCookies([
       { name: 'quire.platform', value: 'phone', url: baseURL ?? 'http://localhost:3000' },
     ]);
-    const slug = await createCourse(page, `E2E phone cards ${Date.now()}`);
+    const slug = await sharedCourse(page, 'open');
     await mcpCall(page.request, 'put_course_index', { course: slug, ...cardsIndex });
     await page.goto(`/c/${slug}/indexes/techniques`);
     await hydrated(page);
@@ -506,6 +528,7 @@ test.describe('phone', () => {
     await context.addCookies([
       { name: 'quire.platform', value: 'phone', url: baseURL ?? 'http://localhost:3000' },
     ]);
+    // A course of its own: the page-overflow check below measures this index alone, not the shared course's chip row.
     const slug = await createCourse(page, `E2E phone matrix ${Date.now()}`);
     await mcpCall(page.request, 'put_course_index', { course: slug, ...matrixIndex });
     await page.goto(`/c/${slug}/indexes/properties`);
@@ -550,13 +573,12 @@ test('correct entries in place: accept a draft, edit a card, delete a card, and 
   page.on('console', (m) => {
     if (m.type() === 'error') consoleErrors.push(m.text());
   });
-  const slug = await createCourse(page, `E2E edit ${Date.now()}`);
-  await mcpCall(page.request, 'put_course_index', { course: slug, ...cardsIndex });
-  await addLecture(page, slug, 'Alpha');
-  await addLecture(page, slug, 'Beta');
-  await markLearnedThrough(page, slug, 'Beta');
+  const slug = await sharedCourse(page, 'gated');
+  // A key of its own on the shared course: this test changes the index (the cards view test reads 'techniques').
+  const edited = { ...cardsIndex, key: 'techniques-edit' };
+  await mcpCall(page.request, 'put_course_index', { course: slug, ...edited });
 
-  await page.goto(`/c/${slug}/indexes/techniques`);
+  await page.goto(`/c/${slug}/indexes/${edited.key}`);
   await hydrated(page);
   // Edit mode is off on every visit, and no edit button shows.
   const toggle = page.getByTestId('edit-toggle');
@@ -568,7 +590,7 @@ test('correct entries in place: accept a draft, edit a card, delete a card, and 
   await expect(page.getByTestId('edit-status')).toHaveText('Accepted.');
   await expect(page.getByTestId('draft-badge')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Accept draft' })).toHaveCount(0);
-  expect(await readIndex(page, slug, 'techniques')).toMatchObject({ draft: false, revision: 2 });
+  expect(await readIndex(page, slug, edited.key)).toMatchObject({ draft: false, revision: 2 });
 
   // Edit a card title.
   await toggle.click();
@@ -580,7 +602,7 @@ test('correct entries in place: accept a draft, edit a card, delete a card, and 
   await expect(dialog).toBeHidden();
   await expect(page.getByTestId('edit-status')).toHaveText('Saved.');
   await expect(page.getByRole('heading', { name: 'Alpha technique, corrected' })).toBeVisible();
-  const afterEdit = await readIndex(page, slug, 'techniques');
+  const afterEdit = await readIndex(page, slug, edited.key);
   expect(afterEdit.revision).toBe(3);
   expect(afterEdit.data.cards?.map((c) => c.title)).toEqual([
     'Alpha technique, corrected',
@@ -597,14 +619,14 @@ test('correct entries in place: accept a draft, edit a card, delete a card, and 
   await dialog.getByTestId('delete-confirm').getByRole('button', { name: 'Delete', exact: true }).click();
   await expect(dialog).toBeHidden();
   await expect(page.getByRole('heading', { name: 'Beta technique' })).toHaveCount(0);
-  const afterDelete = await readIndex(page, slug, 'techniques');
+  const afterDelete = await readIndex(page, slug, edited.key);
   expect(afterDelete.data.cards?.map((c) => c.title)).toEqual([
     'Alpha technique, corrected',
     HIDDEN_CARD_TITLE,
   ]);
 
   // The assistant may no longer replace the index blindly: the corrected text tells it to read first.
-  await expect(mcpCall(page.request, 'put_course_index', { course: slug, ...cardsIndex })).rejects.toThrow(
+  await expect(mcpCall(page.request, 'put_course_index', { course: slug, ...edited })).rejects.toThrow(
     /corrections/,
   );
 
@@ -615,9 +637,11 @@ test('correct entries in place: accept a draft, edit a card, delete a card, and 
 test('correct entries in place: a new draft arriving mid-edit shows the stale message, and Reload then Save succeeds', async ({
   page,
 }) => {
-  const slug = await createCourse(page, `E2E stale ${Date.now()}`);
-  await mcpCall(page.request, 'put_course_index', { course: slug, ...cardsIndex });
-  await page.goto(`/c/${slug}/indexes/techniques`);
+  const slug = await sharedCourse(page, 'open');
+  // A key of its own on the shared course: this test changes the index (the phone cards test reads 'techniques').
+  const key = 'techniques-stale';
+  await mcpCall(page.request, 'put_course_index', { course: slug, ...cardsIndex, key });
+  await page.goto(`/c/${slug}/indexes/${key}`);
   await hydrated(page);
   await page.getByTestId('edit-toggle').click();
   await page.getByRole('button', { name: 'Edit Alpha technique' }).click();
@@ -631,7 +655,7 @@ test('correct entries in place: a new draft arriving mid-edit shows the stale me
   };
   await mcpCall(page.request, 'put_course_index', {
     course: slug,
-    key: cardsIndex.key,
+    key,
     kind: cardsIndex.kind,
     title: cardsIndex.title,
     data: redraft,
@@ -644,7 +668,7 @@ test('correct entries in place: a new draft arriving mid-edit shows the stale me
   await dialog.getByRole('button', { name: 'Reload' }).click();
   await dialog.getByRole('button', { name: 'Save' }).click();
   await expect(dialog).toBeHidden();
-  const stored = await readIndex(page, slug, 'techniques');
+  const stored = await readIndex(page, slug, key);
   expect(stored.draft).toBe(false);
   expect(stored.data.cards?.map((c) => c.title)[0]).toBe('Alpha technique, mine');
   expect(stored.data.cards?.[1]?.body).toBe('beta-redrafted');
@@ -656,9 +680,11 @@ test.describe('phone editing', () => {
     await context.addCookies([
       { name: 'quire.platform', value: 'phone', url: baseURL ?? 'http://localhost:3000' },
     ]);
-    const slug = await createCourse(page, `E2E phone edit ${Date.now()}`);
-    await mcpCall(page.request, 'put_course_index', { course: slug, ...matrixIndex });
-    await page.goto(`/c/${slug}/indexes/properties`);
+    const slug = await sharedCourse(page, 'open');
+    // A key of its own on the shared course: this test changes the index (the phone matrix test reads 'properties').
+    const key = 'properties-edit';
+    await mcpCall(page.request, 'put_course_index', { course: slug, ...matrixIndex, key });
+    await page.goto(`/c/${slug}/indexes/${key}`);
     await hydrated(page);
     await page.getByTestId('edit-toggle').click();
     await page.getByRole('gridcell').first().click();
@@ -670,7 +696,7 @@ test.describe('phone editing', () => {
     await value.fill('alpha-time-corrected');
     await sheet.getByRole('button', { name: 'Save' }).click();
     await expect(page.getByTestId('edit-status')).toHaveText('Saved.');
-    const stored = await readIndex(page, slug, 'properties');
+    const stored = await readIndex(page, slug, key);
     expect(stored.data.cells?.[0]?.value).toBe('alpha-time-corrected');
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,

@@ -1,11 +1,11 @@
 import { fileURLToPath } from 'node:url';
-import { expect, test } from '@playwright/test';
+import { expect, type Locator, test } from '@playwright/test';
 
 const tenPages = fileURLToPath(new URL('./fixtures/ten-pages.pdf', import.meta.url));
 
 test.use({ viewport: { width: 428, height: 926 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3 });
 
-test('phone: flags, immersive reader (bar, zoom, sheets), folder sheet, theme setting', async ({
+test('phone: flags, immersive reader (bar, zoom, sheets), folder sheet, Text for Claude switch, theme setting', async ({
   page,
   context,
   baseURL,
@@ -127,8 +127,21 @@ test('phone: flags, immersive reader (bar, zoom, sheets), folder sheet, theme se
   await expect(sheet).toHaveAttribute('data-open', 'false');
   // Closing a sheet returns to the bar.
   await expect(chrome).toHaveAttribute('data-visible', 'true');
+  // The bar can hide again right after the check above (any viewer scroll once the 400 ms grace after a sheet closes is
+  // over hides it; CI logs show it sliding out as the click starts). Hidden, it sits off-screen with no pointer events,
+  // so a bare click on one of its buttons waits until the test times out ("element is outside of the viewport"). Bring
+  // the bar back with a tap, as a reader would, before using it. The loop ends at the first click that lands.
+  const clickOnBar = async (target: Locator) => {
+    await expect(async () => {
+      if ((await chrome.getAttribute('data-visible', { timeout: 2_000 })) === 'false') {
+        await viewer.tap({ position: { x: 200, y: 300 } });
+        await expect(chrome).toHaveAttribute('data-visible', 'true', { timeout: 2_000 });
+      }
+      await target.click({ timeout: 2_000 });
+    }).toPass({ timeout: 20_000 });
+  };
   // The More sheet holds status, Ask and Delete.
-  await page.getByRole('button', { name: 'More' }).click();
+  await clickOnBar(chrome.getByRole('button', { name: 'More' }));
   await expect(page.getByTestId('more-sheet')).toHaveAttribute('data-open', 'true');
   await page.getByRole('button', { name: 'done', exact: true }).click();
   await expect(page.getByRole('button', { name: 'done', exact: true })).toHaveAttribute(
@@ -138,7 +151,7 @@ test('phone: flags, immersive reader (bar, zoom, sheets), folder sheet, theme se
   await page.keyboard.press('Escape');
 
   // Documents tab: the folder rail becomes a bar that opens a folder sheet.
-  await page.getByRole('link', { name: 'Back to documents' }).click();
+  await clickOnBar(chrome.getByRole('link', { name: 'Back to documents' }));
   await page.waitForURL(/\/documents$/);
   await expect(page.getByRole('complementary', { name: 'Folders' })).toHaveCount(0);
   await page.getByTestId('folder-bar').click();
@@ -148,8 +161,15 @@ test('phone: flags, immersive reader (bar, zoom, sheets), folder sheet, theme se
   await expect(folderSheet).toHaveAttribute('data-open', 'false');
   await expect(page.getByTestId('folder-bar')).toContainText('Unfiled');
 
-  // Theme setting in Settings applies to the page.
+  // Settings on a phone (lite mode): the desktop-only panels are gone, the system-wide Text for Claude switch is not,
+  // so switching back works from any device.
   await page.goto('/settings');
+  await page.locator('html[data-hydrated="true"]').waitFor({ state: 'attached' });
+  await expect(page.getByRole('heading', { name: 'Math macros' })).toHaveCount(0);
+  await expect(page.getByTestId('extraction-mode')).toBeVisible();
+  await expect(page.getByRole('radio', { name: /Legacy/ })).toBeVisible();
+
+  // Theme setting in Settings applies to the page.
   await page.getByRole('radio', { name: 'Dark' }).check();
   await expect(page.locator('.folio')).toHaveAttribute('data-theme', 'dark');
   await page.getByRole('radio', { name: 'Light' }).check();

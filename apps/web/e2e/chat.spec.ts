@@ -1,9 +1,11 @@
 import { expect, test } from '@playwright/test';
 
 // Runs against the mock provider (AI_MOCK=1 on the server): deterministic answers and embeddings.
-test('chat: ask a question, get a cited answer from indexed notes; ask-about-document; spend recorded', async ({
+test('chat: an unsent New chat is not listed and is reused; ask a question, get a cited answer from indexed notes; ask-about-document; spend recorded', async ({
   page,
 }) => {
+  // Two journeys on one project (the empty-chat checks run first, on its Chat tab).
+  test.setTimeout(90_000);
   await page.setViewportSize({ width: 1400, height: 900 });
   await page.goto('/');
   await page.getByRole('button', { name: 'New project' }).click();
@@ -24,8 +26,34 @@ test('chat: ask a question, get a cited answer from indexed notes; ask-about-doc
   await page.getByRole('button', { name: 'Done' }).click();
   await page.waitForURL(/\/notes\/routing-posterior$/);
 
-  // Chat tab: new thread, ask, streamed answer with a citation chip.
+  // Chat tab: an unsent New chat is not listed and is reused.
   await page.getByRole('link', { name: 'Chat', exact: true }).click();
+  await expect(page.getByText('No chats yet.')).toBeVisible();
+
+  await page.getByRole('button', { name: 'New chat' }).click();
+  await page.waitForURL(/\/chat\/[0-9a-f-]{36}$/);
+  const url = page.url();
+  // The open chat shows in the rail even while it is empty.
+  await expect(page.locator('[class*="itemTitle"]')).toHaveCount(1);
+  await expect(page.locator('[class*="itemTitle"]').first()).toContainText('New chat');
+
+  // New chat again reuses the same empty thread.
+  const newChat = page.getByRole('button', { name: 'New chat' });
+  const action = page.waitForResponse(
+    async (r) => r.request().method() === 'POST' && (await r.request().headerValue('next-action')) !== null,
+  );
+  await newChat.click();
+  await action;
+  await expect(newChat).toBeEnabled();
+  expect(page.url()).toBe(url); // non-retrying: the redirect has already been applied
+
+  // Leaving without a message leaves nothing in the list.
+  await page.goto(url.replace(/\/chat\/[0-9a-f-]{36}$/, '/chat'));
+  await expect(page.getByText('No chats yet.')).toBeVisible();
+  await expect(page.getByText('Chats · 0')).toBeVisible();
+  await page.locator('html[data-hydrated="true"]').waitFor({ state: 'attached' });
+
+  // New thread, ask, streamed answer with a citation chip.
   await page.getByRole('button', { name: 'New chat' }).click();
   await page.waitForURL(/\/chat\/[0-9a-f-]{36}$/);
   await page.getByLabel('Question').fill('When does the routing posterior match attention?');
@@ -60,38 +88,4 @@ test('chat: ask a question, get a cited answer from indexed notes; ask-about-doc
   await page.goto('/settings');
   await expect(page.getByTestId('spend')).toContainText('answer');
   await expect(page.getByTestId('spend')).toContainText('embed');
-});
-
-test('chat: an unsent New chat is not listed and is reused', async ({ page }) => {
-  await page.setViewportSize({ width: 1400, height: 900 });
-  await page.goto('/');
-  await page.getByRole('button', { name: 'New project' }).click();
-  await page.getByLabel('Name').fill(`Empty chat ${Date.now()}`);
-  await page.getByRole('button', { name: 'Create project' }).click();
-  await page.waitForURL(/\/overview$/);
-
-  await page.getByRole('link', { name: 'Chat', exact: true }).click();
-  await expect(page.getByText('No chats yet.')).toBeVisible();
-
-  await page.getByRole('button', { name: 'New chat' }).click();
-  await page.waitForURL(/\/chat\/[0-9a-f-]{36}$/);
-  const url = page.url();
-  // The open chat shows in the rail even while it is empty.
-  await expect(page.locator('[class*="itemTitle"]')).toHaveCount(1);
-  await expect(page.locator('[class*="itemTitle"]').first()).toContainText('New chat');
-
-  // New chat again reuses the same empty thread.
-  const newChat = page.getByRole('button', { name: 'New chat' });
-  const action = page.waitForResponse(
-    async (r) => r.request().method() === 'POST' && (await r.request().headerValue('next-action')) !== null,
-  );
-  await newChat.click();
-  await action;
-  await expect(newChat).toBeEnabled();
-  expect(page.url()).toBe(url); // non-retrying: the redirect has already been applied
-
-  // Leaving without a message leaves nothing in the list.
-  await page.goto(url.replace(/\/chat\/[0-9a-f-]{36}$/, '/chat'));
-  await expect(page.getByText('No chats yet.')).toBeVisible();
-  await expect(page.getByText('Chats · 0')).toBeVisible();
 });
