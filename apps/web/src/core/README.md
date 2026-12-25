@@ -30,7 +30,7 @@ Allowed: `@/db/*`, Drizzle, `node:*`, `zod`, `@quire/shared`, Web-standard `Requ
 Framework effects come in as deps (`revalidate`, `defer`), following `RunDeps` and `runUploadJob(job, deps)` in `lib/mobile/uploads.ts`.
 
 - Core throws or returns domain errors. Each transport maps them to its own envelope: `notFound()` in pages, the mobile error JSON, the MCP tool error.
-- Core takes a project `kind` scope, never a caller identity.
+- Core takes a project `kind` scope and, where it resolves a project or touches user data, a `Viewer` (`identity/viewer.ts`). The transport authenticates and builds it; core never looks up who is calling. `SYSTEM` is for jobs and backfills, never for a transport.
 - Data is per user: every project has one owner, checked where the project is resolved (multi-user track).
 
 ## Strangler and shim rule
