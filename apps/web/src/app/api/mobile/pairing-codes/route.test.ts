@@ -10,11 +10,13 @@ vi.mock('@/auth', () => ({
   auth: async () => h.session,
 }));
 vi.mock('@/db/client', () => ({ db: {} }));
+vi.mock('@/lib/users', async () => (await import('@/lib/testing/accounts')).usersModuleDouble);
 const mint = vi.hoisted(() =>
   vi.fn(async (_login: string) => ({ code: 'ABCD2345', expiresAt: new Date(0) })),
 );
 vi.mock('@/lib/mobile/auth', () => ({ createPairingCode: mint, revokeToken: vi.fn() }));
 
+import { accountSession, DISABLED_ID, OTHER_ID, OWNER_ID } from '@/lib/testing/accounts';
 import { POST } from './route';
 
 const sess = (login?: string) => ({ user: { login } });
@@ -35,8 +37,8 @@ describe('POST /api/mobile/pairing-codes', () => {
 
   it.each([
     ['mode none', 'none', null, 'local'],
-    ['allowed login', 'GitHub', sess('Owner'), 'Owner'],
-    ['allowed login, other casing', 'GitHub', sess('OWNER'), 'OWNER'],
+    ['the owner account', 'GitHub', accountSession(OWNER_ID, 'Owner'), 'Owner'],
+    ['another live account', 'GitHub', accountSession(OTHER_ID, 'mallory'), 'mallory'],
   ])('%s mints a code for %s', async (_n, mode, session, expected) => {
     h.mode = mode;
     h.session = session;
@@ -47,8 +49,10 @@ describe('POST /api/mobile/pairing-codes', () => {
   });
 
   it.each([
-    ['a non-allowed login', sess('mallory')],
+    ['a login-only session (before accounts)', sess('Owner')],
     ['a session without a login', sess(undefined)],
+    ['a disabled account', accountSession(DISABLED_ID, 'gone')],
+    ['a revoked session', accountSession(OWNER_ID, 'Owner', { sv: 1 })],
     ['no session', null],
   ])('refuses %s', async (_n, session) => {
     h.session = session;
@@ -58,11 +62,11 @@ describe('POST /api/mobile/pairing-codes', () => {
     expect(mint).not.toHaveBeenCalled();
   });
 
-  it('refuses the allowed login when ALLOWED_GITHUB_LOGIN is unset', async () => {
+  it('an account session does not depend on ALLOWED_GITHUB_LOGIN', async () => {
     delete process.env.ALLOWED_GITHUB_LOGIN;
-    h.session = sess('Owner');
+    h.session = accountSession(OWNER_ID, 'Owner');
     const res = await POST();
-    expect(res.status).toBe(401);
-    expect(mint).not.toHaveBeenCalled();
+    expect(res.status).toBe(200);
+    expect(mint).toHaveBeenCalledWith('Owner');
   });
 });

@@ -4,18 +4,19 @@ import { AUTH_MODE, auth } from '@/auth';
 import { resolveWebLogin } from '@/core/identity/login';
 import { db } from '@/db/client';
 import { mobileTokens } from '@/db/schema';
+import { sharedUserStore } from '@/lib/users';
 import { revokeToken } from './auth';
 import { type DeviceView, shapeDevices } from './pairing-ui';
 
 /**
- * Web-session login (`local` under AUTH_MODE=none), or null when signed out or signed in as a login that is not
- * the allowed GitHub account. Never accepts the API key.
+ * Web-session login (`local` under AUTH_MODE=none), or null when signed out or when the session's account is
+ * missing, disabled or signed out everywhere. Never accepts the API key.
  */
 export async function currentWebLogin(): Promise<string | null> {
   const resolved = await resolveWebLogin({
     authMode: AUTH_MODE,
-    allowedLogin: process.env.ALLOWED_GITHUB_LOGIN ?? '',
     session: () => auth(),
+    loadUser: (id) => sharedUserStore().loadUser(id),
   });
   return resolved?.login ?? null;
 }

@@ -21,6 +21,9 @@ vi.mock('@/auth', () => ({
     return h.session;
   },
 }));
+vi.mock('@/lib/users', async () => (await import('@/lib/testing/accounts')).usersModuleDouble);
+
+import { accountSession, DISABLED_ID, legacySession, OTHER_ID, OWNER_ID } from '@/lib/testing/accounts';
 
 const MASTER = 'qk_test_master';
 const RESEARCH = 'qk_r_test_research';
@@ -30,14 +33,19 @@ const DEVICE = `dEv1ce_${'x'.repeat(36)}`;
 const NA = { 'next-action': '0'.repeat(40) };
 
 const sess = (login?: string) => ({ user: { login }, expires: '2099-01-01T00:00:00.000Z' });
+// A session admits its live account whatever the login; a login-only session predates accounts (signed out).
+const OWNER_SESSION = accountSession(OWNER_ID, ALLOWED);
 
 type Cred = { id: string; headers: Record<string, string>; session: unknown };
 const CREDS: Cred[] = [
   { id: 'none', headers: {}, session: null },
   { id: 'master', headers: { authorization: `Bearer ${MASTER}` }, session: null },
   { id: 'research', headers: { authorization: `Bearer ${RESEARCH}` }, session: null },
-  { id: 'jwt-ok', headers: {}, session: sess(ALLOWED) },
-  { id: 'jwt-other', headers: {}, session: sess(OTHER) },
+  { id: 'jwt-ok', headers: {}, session: OWNER_SESSION },
+  { id: 'jwt-other', headers: {}, session: accountSession(OTHER_ID, OTHER) },
+  { id: 'jwt-legacy', headers: {}, session: legacySession(ALLOWED) },
+  { id: 'jwt-disabled', headers: {}, session: accountSession(DISABLED_ID, OTHER) },
+  { id: 'jwt-revoked', headers: {}, session: accountSession(OWNER_ID, ALLOWED, { sv: -1 }) },
   { id: 'device', headers: { authorization: `Bearer ${DEVICE}` }, session: null },
   { id: 'master+na', headers: { authorization: `Bearer ${MASTER}`, ...NA }, session: null },
   { id: 'research+na', headers: { authorization: `Bearer ${RESEARCH}`, ...NA }, session: null },
@@ -71,11 +79,11 @@ const MODES: { label: string; mode: string | undefined }[] = [
 ];
 
 const MODE_EXPECTED = `
-mode             | none  | master  | research | jwt-ok      | jwt-other | device | master+na | research+na
-AUTH_MODE=none   | local | local   | local    | local       | local     | local  | local     | local
-AUTH_MODE unset  | local | local   | local    | local       | local     | local  | local     | local
-AUTH_MODE=github | throw | api-key | throw    | login:Owner | throw     | throw  | api-key   | throw
-AUTH_MODE=GitHub | throw | api-key | throw    | login:Owner | throw     | throw  | api-key   | throw
+mode             | none  | master  | research | jwt-ok      | jwt-other     | jwt-legacy | jwt-disabled | jwt-revoked | device | master+na | research+na
+AUTH_MODE=none   | local | local   | local    | local       | local         | local      | local        | local       | local  | local     | local
+AUTH_MODE unset  | local | local   | local    | local       | local         | local      | local        | local       | local  | local     | local
+AUTH_MODE=github | throw | api-key | throw    | login:Owner | login:mallory | throw      | throw        | throw       | throw  | api-key   | throw
+AUTH_MODE=GitHub | throw | api-key | throw    | login:Owner | login:mallory | throw      | throw        | throw       | throw  | api-key   | throw
 `;
 
 function setMode(mode: string | undefined) {
@@ -135,13 +143,21 @@ type Edge = {
 const bearer = (k: string) => ({ authorization: `Bearer ${k}` });
 const EDGES: Edge[] = [
   { label: 'master bearer + jwt-other session', headers: bearer(MASTER), session: sess(OTHER) },
-  { label: 'master bearer + jwt-ok session', headers: bearer(MASTER), session: sess(ALLOWED) },
-  { label: 'research bearer + jwt-ok session', headers: bearer(RESEARCH), session: sess(ALLOWED) },
-  { label: 'device bearer + jwt-ok session', headers: bearer(DEVICE), session: sess(ALLOWED) },
-  { label: "jwt login 'OWNER' (allowed 'Owner')", session: sess('OWNER') },
+  { label: 'master bearer + jwt-ok session', headers: bearer(MASTER), session: OWNER_SESSION },
+  { label: 'research bearer + jwt-ok session', headers: bearer(RESEARCH), session: OWNER_SESSION },
+  { label: 'device bearer + jwt-ok session', headers: bearer(DEVICE), session: OWNER_SESSION },
+  { label: "login-only session 'OWNER' (before accounts)", session: sess('OWNER') },
+  { label: 'account session without a login', session: accountSession(OTHER_ID, '') },
+  { label: 'account session, uid in upper case', session: accountSession(OWNER_ID.toUpperCase(), ALLOWED) },
+  {
+    label: 'account session, unknown account',
+    session: accountSession('d1c2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d', ALLOWED),
+  },
+  { label: 'account session, uid not a uuid', session: { user: { uid: 'u1', sv: 0, login: ALLOWED } } },
+  { label: 'account session, sv missing', session: { user: { uid: OWNER_ID, login: ALLOWED } } },
   { label: 'session {user:{}} (no login)', session: { user: {} } },
   { label: 'session {expires} (no user)', session: { expires: 'x' } },
-  { label: "jwt-ok, ALLOWED_GITHUB_LOGIN=''", session: sess(ALLOWED), env: { ALLOWED_GITHUB_LOGIN: '' } },
+  { label: "jwt-ok, ALLOWED_GITHUB_LOGIN=''", session: OWNER_SESSION, env: { ALLOWED_GITHUB_LOGIN: '' } },
   {
     label: "login '' and ALLOWED_GITHUB_LOGIN=''",
     session: sess(''),
@@ -149,7 +165,7 @@ const EDGES: Edge[] = [
   },
   {
     label: 'jwt-ok, ALLOWED_GITHUB_LOGIN unset',
-    session: sess(ALLOWED),
+    session: OWNER_SESSION,
     env: { ALLOWED_GITHUB_LOGIN: undefined },
   },
   {
@@ -169,21 +185,26 @@ const EDGES: Edge[] = [
 // Note: the trailing-space row is `api-key` because the Headers API trims trailing whitespace from values
 // before requireSession reads it (plan predicted throw; the code is the truth).
 const EDGE_EXPECTED = `
-scenario                                  | outcome
-master bearer + jwt-other session         | api-key
-master bearer + jwt-ok session            | api-key
-research bearer + jwt-ok session          | login:Owner
-device bearer + jwt-ok session            | login:Owner
-jwt login 'OWNER' (allowed 'Owner')       | login:OWNER
-session {user:{}} (no login)              | throw
-session {expires} (no user)               | throw
-jwt-ok, ALLOWED_GITHUB_LOGIN=''           | throw
-login '' and ALLOWED_GITHUB_LOGIN=''      | throw
-jwt-ok, ALLOWED_GITHUB_LOGIN unset        | throw
-'Bearer ' with QUIRE_API_KEY=''           | throw
-'Bearer ' with QUIRE_API_KEY unset        | throw
-'bearer <master>' (lowercase scheme)      | throw
-'Bearer <master> ' (trailing space)       | api-key
+scenario                                     | outcome
+master bearer + jwt-other session            | api-key
+master bearer + jwt-ok session               | api-key
+research bearer + jwt-ok session             | login:Owner
+device bearer + jwt-ok session               | login:Owner
+login-only session 'OWNER' (before accounts) | throw
+account session without a login              | login:b1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d
+account session, uid in upper case           | login:Owner
+account session, unknown account             | throw
+account session, uid not a uuid              | throw
+account session, sv missing                  | throw
+session {user:{}} (no login)                 | throw
+session {expires} (no user)                  | throw
+jwt-ok, ALLOWED_GITHUB_LOGIN=''              | login:Owner
+login '' and ALLOWED_GITHUB_LOGIN=''         | throw
+jwt-ok, ALLOWED_GITHUB_LOGIN unset           | login:Owner
+'Bearer ' with QUIRE_API_KEY=''              | throw
+'Bearer ' with QUIRE_API_KEY unset           | throw
+'bearer <master>' (lowercase scheme)         | throw
+'Bearer <master> ' (trailing space)          | api-key
 `;
 
 describe('requireSession edge scenarios (AUTH_MODE=github)', () => {

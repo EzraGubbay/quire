@@ -10,12 +10,15 @@ const h = vi.hoisted(() => ({
 vi.mock('@/auth', () => ({
   auth: async () => h.session,
 }));
+vi.mock('@/lib/users', async () => (await import('@/lib/testing/accounts')).usersModuleDouble);
 vi.mock('next/headers', () => ({
   headers: async () => {
     h.headersCalled++;
     return new Headers(h.authz ? { authorization: h.authz } : {});
   },
 }));
+
+import { accountSession, DISABLED_ID, OTHER_ID, OWNER_ID } from '@/lib/testing/accounts';
 
 async function load() {
   vi.resetModules();
@@ -43,14 +46,26 @@ describe('requireSession', () => {
     await expect(requireSession()).resolves.toBe('local');
     expect(h.headersCalled).toBe(0);
   });
-  it('allows the allowed login, case-insensitively', async () => {
-    h.session = { user: { login: 'EZRA' } };
+  it('allows a live account and returns its login', async () => {
+    h.session = accountSession(OWNER_ID, 'Owner');
     const { requireSession } = await load();
-    await expect(requireSession()).resolves.toBe('EZRA');
+    await expect(requireSession()).resolves.toBe('Owner');
   });
-  it('rejects another login', async () => {
-    h.session = { user: { login: 'mallory' } };
+  it('allows any live account, not only the configured login', async () => {
+    h.session = accountSession(OTHER_ID, 'mallory');
+    const { requireSession } = await load();
+    await expect(requireSession()).resolves.toBe('mallory');
+  });
+  it('rejects a login-only session from before accounts, even for the configured login', async () => {
+    h.session = { user: { login: 'Ezra' } };
     const { requireSession, UnauthorizedError } = await load();
+    await expect(requireSession()).rejects.toBeInstanceOf(UnauthorizedError);
+  });
+  it('rejects a disabled account and a revoked session', async () => {
+    const { requireSession, UnauthorizedError } = await load();
+    h.session = accountSession(DISABLED_ID, 'gone');
+    await expect(requireSession()).rejects.toBeInstanceOf(UnauthorizedError);
+    h.session = accountSession(OWNER_ID, 'Owner', { sv: 1 });
     await expect(requireSession()).rejects.toBeInstanceOf(UnauthorizedError);
   });
   it('rejects no session', async () => {
