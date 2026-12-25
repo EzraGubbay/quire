@@ -1,4 +1,4 @@
-// Thin client for Quire's Lemida API, ported from tools/lemida-agent/src/quire.js.
+// Thin client for Quire's Lemida API, ported from the former lemida-agent's src/quire.js.
 //
 // Auth model (decided): instead of a bearer key, every request goes through the DEFAULT session's
 // `fetch`, so the GitHub/NextAuth cookie the main window signed in with is sent automatically. No secret

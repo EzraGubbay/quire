@@ -23,3 +23,6 @@ apps/web/data/
 
 # Local hosting data lives outside the repo; the env file next to it is per machine
 infra/local/local.env
+
+# The removed lemida-agent kept its browser profile, session and seen-list here; keep any local copy out of git
+tools/lemida-agent/
