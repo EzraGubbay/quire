@@ -10,7 +10,7 @@ import { getProjectById, projectMeta } from '@/lib/projects';
 import { getSession } from '@/lib/sessions';
 import { IMAGE_TOKENS_HIGH, renderPageImages, slideDataUrl } from '@/lib/slides';
 import { indexOwner } from './index';
-import { assertBudget, estimateTokens, recordUsage } from './ledger';
+import { assertBudget, estimateTokens, recordFailure, recordUsage } from './ledger';
 import { buildSynthesisPrompt } from './prompts/synthesis';
 import { type ContentPart, chat, ProviderError } from './provider';
 import { costFor, getAiSettings } from './settings';
@@ -235,14 +235,7 @@ export async function runSynthesis(projectId: string, targetId: string): Promise
     // Keep the synthesized edge: syncLinks only rewrites wiki edges.
   } catch (err) {
     const message = err instanceof ProviderError ? `${err.kind}: ${err.message}` : (err as Error).message;
-    await recordUsage({
-      projectId,
-      task: 'synthesize',
-      model,
-      usage: { input: 0, cached: 0, output: 0 },
-      ok: false,
-      error: message,
-    }).catch(() => {});
+    await recordFailure({ projectId, task: 'synthesize', model, error: message });
     await fail(message);
   }
 }
