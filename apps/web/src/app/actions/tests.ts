@@ -1,20 +1,22 @@
 'use server';
 
 import type { TestResult } from '@quire/shared';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { after } from 'next/server';
 import { z } from 'zod';
+import { JobQueueFullError } from '@/core/jobs/queue';
 import { db } from '@/db/client';
 import { rereadItems, testQuestions, tests } from '@/db/schema';
-import { projectOr404 } from '@/lib/action-helpers';
+import { ownedProjectOr404 } from '@/lib/action-helpers';
 import { retryGrading } from '@/lib/ai/grading';
 import { estimateQuickTest, runQuickTestGeneration, startQuickTest } from '@/lib/ai/quick-tests';
 import { estimateTest, runReread, runTestGeneration, startTest, type TestEstimate } from '@/lib/ai/tests';
 import { removeStoredFile } from '@/lib/files';
 import { projectBase } from '@/lib/projects';
 import { requireSession } from '@/lib/require-session';
+import { requireViewer } from '@/lib/require-viewer';
 import {
   type AnswerInput,
   answerInput,
@@ -30,13 +32,18 @@ export interface ActionState {
   ok?: boolean;
 }
 
+/** The message of an error meant for the user (a refused submission, a full job queue), else undefined. */
+function userRefusal(err: unknown): string | undefined {
+  return err instanceof SubmissionError || err instanceof JobQueueFullError ? err.message : undefined;
+}
+
 export async function estimateTestAction(
   slug: string,
   kind: 'weekly' | 'triweekly',
   sessionIds: string[],
 ): Promise<TestEstimate> {
-  await requireSession();
-  const project = await projectOr404(slug);
+  const viewer = await requireViewer();
+  const project = await ownedProjectOr404(viewer, slug);
   return estimateTest(project.id, { kind, sessionIds });
 }
 
@@ -45,8 +52,8 @@ export async function startTestAction(
   kind: 'weekly' | 'triweekly',
   sessionIds: string[],
 ): Promise<ActionState & { testId?: string }> {
-  await requireSession();
-  const project = await projectOr404(slug);
+  const viewer = await requireViewer();
+  const project = await ownedProjectOr404(viewer, slug);
   try {
     const row = await startTest(project.id, { kind, sessionIds });
     after(() => runTestGeneration(project.id, row.id));
@@ -58,8 +65,8 @@ export async function startTestAction(
 }
 
 export async function estimateQuickTestAction(slug: string, sessionIds: string[]): Promise<TestEstimate> {
-  await requireSession();
-  const project = await projectOr404(slug);
+  const viewer = await requireViewer();
+  const project = await ownedProjectOr404(viewer, slug);
   return estimateQuickTest(project.id, sessionIds);
 }
 
@@ -67,8 +74,8 @@ export async function startQuickTestAction(
   slug: string,
   sessionIds: string[],
 ): Promise<ActionState & { testId?: string }> {
-  await requireSession();
-  const project = await projectOr404(slug);
+  const viewer = await requireViewer();
+  const project = await ownedProjectOr404(viewer, slug);
   try {
     const row = await startQuickTest(project.id, sessionIds);
     after(() => runQuickTestGeneration(project.id, row.id));
@@ -85,8 +92,8 @@ export async function markQuestionAction(
   questionId: string,
   result: TestResult | null,
 ) {
-  await requireSession();
-  const project = await projectOr404(slug);
+  const viewer = await requireViewer();
+  const project = await ownedProjectOr404(viewer, slug);
   const t = await getTest(project.id, testId);
   if (!t) return;
   await db
@@ -98,8 +105,8 @@ export async function markQuestionAction(
 
 /** Every question marked: close the test and pick what to re-read in the background. */
 export async function finishMarkingAction(slug: string, testId: string): Promise<ActionState> {
-  await requireSession();
-  const project = await projectOr404(slug);
+  const viewer = await requireViewer();
+  const project = await ownedProjectOr404(viewer, slug);
   const t = await getTest(project.id, testId);
   if (!t) return { error: 'Not found' };
   if (t.questions.some((q) => !q.result)) return { error: 'Mark every question first.' };
@@ -115,16 +122,21 @@ export async function finishMarkingAction(slug: string, testId: string): Promise
 }
 
 export async function toggleRereadAction(slug: string, itemId: string, done: boolean): Promise<void> {
-  await requireSession();
-  const project = await projectOr404(slug);
-  await db.update(rereadItems).set({ done }).where(eq(rereadItems.id, itemId));
+  const viewer = await requireViewer();
+  const project = await ownedProjectOr404(viewer, slug);
+  // Only an item of one of this project's tests.
+  const projectTests = db.select({ id: tests.id }).from(tests).where(eq(tests.projectId, project.id));
+  await db
+    .update(rereadItems)
+    .set({ done })
+    .where(and(eq(rereadItems.id, itemId), inArray(rereadItems.testId, projectTests)));
   revalidatePath(`${projectBase(project)}/overview`);
   revalidatePath(`${projectBase(project)}/tests`, 'layout');
 }
 
 export async function deleteTestAction(slug: string, testId: string): Promise<void> {
-  await requireSession();
-  const project = await projectOr404(slug);
+  const viewer = await requireViewer();
+  const project = await ownedProjectOr404(viewer, slug);
   const t = await getTest(project.id, testId);
   if (!t) return;
   await db.delete(tests).where(eq(tests.id, testId));
@@ -139,10 +151,12 @@ export async function saveQuickAnswerAction(
   testId: string,
   answer: AnswerInput,
 ): Promise<ActionState> {
+  const viewer = await requireViewer();
+  // The login the submission row records; a viewer carries none.
   const login = await requireSession();
   const parsed = answerInput.safeParse(answer);
   if (!parsed.success) return { error: 'Invalid answer.' };
-  const project = await projectOr404(slug);
+  const project = await ownedProjectOr404(viewer, slug);
   try {
     await saveDraftAnswer({ projectId: project.id, testId, login, answer: parsed.data });
     return { ok: true };
@@ -157,14 +171,22 @@ export async function submitQuickTestAction(
   testId: string,
   answers: AnswerInput[],
 ): Promise<ActionState> {
+  const viewer = await requireViewer();
+  // The login the submission row and the grading job record; a viewer carries none.
   const login = await requireSession();
   const parsed = z.array(answerInput).max(20).safeParse(answers);
   if (!parsed.success) return { error: 'Invalid answers.' };
-  const project = await projectOr404(slug);
+  const project = await ownedProjectOr404(viewer, slug);
   try {
-    await submitQuickTest({ projectId: project.id, testId, login, answers: parsed.data });
+    await submitQuickTest({
+      projectId: project.id,
+      testId,
+      login,
+      userId: viewer.userId,
+      answers: parsed.data,
+    });
   } catch (err) {
-    return { error: err instanceof SubmissionError ? err.message : 'Could not submit.' };
+    return { error: userRefusal(err) ?? 'Could not submit.' };
   }
   const base = projectBase(project);
   revalidatePath(`${base}/tests`);
@@ -174,12 +196,14 @@ export async function submitQuickTestAction(
 
 /** Re-queue a failed grading; the submitted answers are untouched. */
 export async function retryGradingAction(slug: string, testId: string): Promise<ActionState> {
+  const viewer = await requireViewer();
+  // The login the grading job records; a viewer carries none.
   const login = await requireSession();
-  const project = await projectOr404(slug);
+  const project = await ownedProjectOr404(viewer, slug);
   try {
-    await retryGrading(project.id, testId, login);
+    await retryGrading(project.id, testId, login, viewer.userId);
   } catch (err) {
-    return { error: err instanceof SubmissionError ? err.message : 'Could not retry.' };
+    return { error: userRefusal(err) ?? 'Could not retry.' };
   }
   const base = projectBase(project);
   revalidatePath(`${base}/tests`);
