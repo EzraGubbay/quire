@@ -1,6 +1,6 @@
 import { gateIndex, type TypedIndex } from '@quire/shared';
 import { describe, expect, it } from 'vitest';
-import { indexUnits, walkEntries, walkMarkdown, whereHref, whereLabel } from './index-entries';
+import { indexUnits, walkEntries, walkMarkdown, whereHref } from './index-entries';
 
 const item = (title: string, body: string) => ({ type: 'theorem' as const, title, body });
 const tree: TypedIndex = {
@@ -138,12 +138,6 @@ describe('where-taught links', () => {
 
   it('links a recitation to the recitations route', () => {
     expect(whereHref({ kind: 'recitation', number: 2 }, targets)).toBe('/c/algo/recitations/rec-2');
-  });
-
-  it('formats the label', () => {
-    expect(whereLabel({ kind: 'lecture', number: 3 })).toBe('Lecture 3');
-    expect(whereLabel({ kind: 'lecture', number: 3, fileId: docA, page: 12 })).toBe('Lecture 3, p. 12');
-    expect(whereLabel({ kind: 'recitation', number: 1 })).toBe('Recitation 1');
   });
 });
 

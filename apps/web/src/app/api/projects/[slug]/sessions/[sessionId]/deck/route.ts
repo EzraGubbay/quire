@@ -1,4 +1,4 @@
-// Background deck attach for an existing session: the route-handler twin of dropSessionFilesAction's sessionId path.
+// Background deck attach for an existing session.
 import { revalidatePath } from 'next/cache';
 import { ingest } from '@/core/intake/ingest';
 import type { Document } from '@/db/schema';

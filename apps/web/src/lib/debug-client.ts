@@ -29,7 +29,6 @@ const session =
     ? crypto.randomUUID()
     : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
-export const debugSession = (): string => session;
 export const isDebug = (): boolean => enabled;
 
 export function setDebug(on: boolean): void {
