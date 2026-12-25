@@ -42,6 +42,15 @@ Paths are relative to `apps/web/src/`. "Absorbs" names existing code that moves 
 | Chat | Get-or-create document thread, idempotent messages | `core/chat/*`, `chat_messages.client_key`; `lib/chat-turn.ts` | E7 |
 | Changes | Change feed for offline sync | table `change_log` and `GET /api/mobile/v1/changes` | S8.3 |
 
+## Multi-user
+
+Quire is moving from a single owner to many users on the same single deployment. The model and the reasons are in [`adr/0002-multi-user.md`](adr/0002-multi-user.md). This is also a **target**: it lands story by story (epic #185).
+
+- **Identity.** Every transport resolves its caller to an explicit `Viewer` (web session, personal API key, mobile device token, MCP OAuth).
+- **Ownership.** Each project has one owner. Projects are resolved only through viewer-bound functions, child ids are checked against the resolved project, and another user's data answers like missing data.
+- **Background work.** Jobs record the requesting user. System work uses a separate identity that transports may not use.
+- **AI and settings.** Each user connects their own AI providers; credentials are encrypted at rest and usage is recorded per user. Settings are split into one admin-only system row and per-user rows.
+
 ## Rules
 
 - **The fence.** `src/core/**` imports no Next, React, `@/app`, `@/components` or `@/auth`, and calls no Next request or response function. A vitest guard enforces it.

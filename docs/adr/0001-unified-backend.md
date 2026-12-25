@@ -1,6 +1,6 @@
 # ADR 0001: Unified backend: a modular monolith with a fenced core
 
-Status: Accepted (2026-11-28, owner).
+Status: Accepted (2026-11-28, owner). The single-tenant clause of decision 5 is superseded by [ADR 0002](0002-multi-user.md).
 Issue: #52 · Epic: #98
 
 ## Context
