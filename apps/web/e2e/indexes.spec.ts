@@ -528,7 +528,8 @@ test.describe('phone', () => {
     await context.addCookies([
       { name: 'quire.platform', value: 'phone', url: baseURL ?? 'http://localhost:3000' },
     ]);
-    const slug = await sharedCourse(page, 'open');
+    // A course of its own: the page-overflow check below measures this index alone, not the shared course's chip row.
+    const slug = await createCourse(page, `E2E phone matrix ${Date.now()}`);
     await mcpCall(page.request, 'put_course_index', { course: slug, ...matrixIndex });
     await page.goto(`/c/${slug}/indexes/properties`);
     await hydrated(page);

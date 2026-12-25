@@ -27,7 +27,8 @@ async function clearMap(page: Page, rootLabel: string) {
   await page.getByTestId('mindmap-canvas').focus();
   await page.keyboard.press('Backspace');
   await expect(page.getByText('Delete node?')).toBeVisible();
-  await page.getByRole('button', { name: 'Delete', exact: true }).click();
+  // The confirm dialog's button: the map toolbar also has a Delete button while the root is selected.
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click();
   await expect(nodes).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Add a root node' })).toBeVisible();
 }
