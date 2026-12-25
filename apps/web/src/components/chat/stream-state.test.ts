@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isWorking, streamPhase } from './stream-state';
+import { streamPhase } from './stream-state';
 
 describe('streamPhase', () => {
   it('is thinking while pending before the first token', () => {
@@ -26,12 +26,5 @@ describe('streamPhase', () => {
     expect(streamPhase({ pending: true, content: 'half an answer', error: 'connection closed' })).toBe(
       'error',
     );
-  });
-
-  it('only animates while the answer is still coming', () => {
-    expect(isWorking('thinking')).toBe(true);
-    expect(isWorking('streaming')).toBe(true);
-    expect(isWorking('done')).toBe(false);
-    expect(isWorking('error')).toBe(false);
   });
 });

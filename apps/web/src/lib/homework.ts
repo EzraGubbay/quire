@@ -258,20 +258,6 @@ export async function removeSubmissionFile(id: string): Promise<AssignmentFile |
   return row;
 }
 
-/** Status derived from the parts: graded when scored, submitted when files or a repo are in, else by question progress. */
-export function deriveStatus(
-  a: Pick<Assignment, 'score' | 'repoUrl' | 'status'>,
-  files: number,
-  done: number,
-  total: number,
-): Assignment['status'] {
-  if (a.score != null) return 'graded';
-  if (a.status === 'submitted' || a.status === 'graded') return a.status;
-  if (files > 0 || a.repoUrl) return 'submitted';
-  if (done > 0 || total > 0) return done > 0 ? 'in_progress' : 'not_started';
-  return 'not_started';
-}
-
 /** The next unsubmitted assignments for the overview, soonest first (overdue included). */
 export async function nextDue(projectId: string, limit = 4): Promise<Assignment[]> {
   return db

@@ -1,4 +1,4 @@
-// Drop-a-deck-as-a-new-session: the streaming twin of dropSessionFilesAction's no-sessionId path. The session's number
+// Drop-a-deck-as-a-new-session. The session's number
 // and title come from the file name; the body is spooled to disk rather than buffered by a Server Action.
 import { SESSION_KINDS } from '@quire/shared';
 import { revalidatePath } from 'next/cache';

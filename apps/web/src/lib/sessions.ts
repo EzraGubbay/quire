@@ -1,5 +1,5 @@
 import type { LearnedThrough, SessionKind } from '@quire/shared';
-import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { checkAttach } from '@/core/sessions/attach';
 import { parseSessionName } from '@/core/sessions/naming';
 import { isSessionNumberConflict } from '@/core/sessions/unique';
@@ -62,20 +62,6 @@ export async function getSession(projectId: string, id: string): Promise<Session
     .where(eq(documents.sessionId, id))
     .orderBy(asc(documents.createdAt));
   return { ...row, documents: docs };
-}
-
-/** The most recent lecture by number, for the overview. */
-export async function latestSession(
-  projectId: string,
-  kind: SessionKind = 'lecture',
-): Promise<Session | undefined> {
-  const [row] = await db
-    .select()
-    .from(sessions)
-    .where(and(eq(sessions.projectId, projectId), eq(sessions.kind, kind)))
-    .orderBy(desc(sessions.number), desc(sessions.createdAt))
-    .limit(1);
-  return row;
 }
 
 /** Whether a session counts as learned under the marker. An unset marker for its kind means every session does. */

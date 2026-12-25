@@ -4,7 +4,6 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { after } from 'next/server';
 import { z } from 'zod';
-import { ingest } from '@/core/intake/ingest';
 import { documentMarkdown } from '@/core/markdown/document';
 import type { Document } from '@/db/schema';
 import { indexOwner, removeOwner } from '@/lib/ai/index';
@@ -17,17 +16,10 @@ import {
   deleteDocument,
   deleteFolder,
   moveDocument,
-  renameFolder,
   updateDocument,
 } from '@/lib/documents';
 import { downloadPdf, type PaperMeta, parseReference, resolveReference } from '@/lib/ingest';
-import { intakeDeps } from '@/lib/intake';
-import {
-  attachPdfErrorText,
-  ingestErrorText,
-  referenceErrorText,
-  requestEffects,
-} from '@/lib/intake-effects';
+import { attachPdfErrorText, referenceErrorText } from '@/lib/intake-effects';
 import { syncLinks } from '@/lib/notes';
 import { getProjectBySlug, projectBase } from '@/lib/projects';
 import { requireSession } from '@/lib/require-session';
@@ -50,36 +42,6 @@ const optionalUuid = z
   .uuid()
   .or(z.literal(''))
   .transform((v) => (v === '' ? null : v));
-
-export async function uploadPdfAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
-  await requireSession();
-  const slug = String(formData.get('slug') ?? '');
-  const folderId = optionalUuid.safeParse(formData.get('folderId') ?? '');
-  const file = formData.get('file');
-  if (!(file instanceof File) || file.size === 0) return { error: 'Choose a PDF file.' };
-  if (!/\.pdf$/i.test(file.name) && file.type !== 'application/pdf')
-    return { error: 'Only PDF files are accepted here.' };
-  if (file.size > MAX_PDF_BYTES) return { error: 'PDF is larger than 80 MB.' };
-  const project = await projectOr404(slug);
-  const data = new Uint8Array(await file.arrayBuffer());
-  let doc: Document;
-  try {
-    const result = await ingest(
-      {
-        projectId: project.id,
-        folderId: folderId.success ? folderId.data : null,
-        onDuplicate: 'create',
-        file: { kind: 'pdf', fileName: file.name, data },
-      },
-      intakeDeps(requestEffects(project)),
-    );
-    if (result.section !== 'documents') throw new Error('unexpected ingest result');
-    doc = result.document;
-  } catch (err) {
-    return { error: ingestErrorText(err) };
-  }
-  redirect(`${projectBase(project)}/documents/${doc.id}`);
-}
 
 const markdownSchema = z.object({
   slug: z.string().min(1),
@@ -125,15 +87,6 @@ export async function createFolderAction(_prev: ActionState, formData: FormData)
   await createFolder(project.id, parsed.data.name, parsed.data.parentId);
   revalidatePath(`${projectBase(project)}/documents`);
   return { ok: true };
-}
-
-export async function renameFolderAction(slug: string, folderId: string, name: string): Promise<void> {
-  await requireSession();
-  const project = await projectOr404(slug);
-  const clean = name.trim().slice(0, 80);
-  if (!clean) return;
-  await renameFolder(project.id, folderId, clean);
-  revalidatePath(`${projectBase(project)}/documents`);
 }
 
 export async function deleteFolderAction(slug: string, folderId: string): Promise<void> {
