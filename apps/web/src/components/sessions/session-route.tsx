@@ -4,7 +4,7 @@ import { listAnnotations } from '@/lib/annotations';
 import { mergedMacros } from '@/lib/macros';
 import { linkTargets, sessionNote } from '@/lib/notes';
 import { currentFeature } from '@/lib/platform-server';
-import { getProjectBySlug, requireKind } from '@/lib/projects';
+import { requireProject } from '@/lib/require-project';
 import { companionView } from '@/lib/session-companions';
 import { getSession, listSessions } from '@/lib/sessions';
 
@@ -19,9 +19,7 @@ export async function SessionRoute({
   /** `?doc=` picks one of several attached decks. */
   docId?: string;
 }) {
-  const project = await getProjectBySlug(slug);
-  if (!project) notFound();
-  requireKind(project, 'course');
+  const project = await requireProject(slug, 'course');
   const session = await getSession(project.id, sessionId);
   if (!session) notFound();
   const withFile = session.documents.filter((d) => d.filePath);
