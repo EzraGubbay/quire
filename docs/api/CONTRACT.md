@@ -32,9 +32,9 @@ the spec).
 - New response headers.
 - New named examples.
 - New push `type` values: clients drop an unknown `v` or `type`.
-- New error codes: Android maps an unknown code to `Unknown`. A new code needs an entry in `ERROR_CODES`,
+- New error codes: Android maps an unknown code to `Unknown`, and the iOS app must do the same. A new code needs an entry in `ERROR_CODES`,
   `ERROR_STATUS` and `ERROR_RETRYABLE`, a `components.responses` entry with an example (which produces `error.<code>.json`), a row in
-  the error table of `docs/mobile-api.md`, and a follow-up Android issue.
+  the error table of `docs/mobile-api.md`, and a follow-up issue in each app repository.
 
 ## 4. Not allowed in v1
 
@@ -42,8 +42,8 @@ the spec).
 - Making a response field optional or nullable when it was always present, or making a request field stricter.
 - Changing the status or the code of an existing condition.
 - Changing a parameter default.
-- Any change to the values of an existing enum (the closed enums below; `schema.test.ts` freezes them). Android
-  has no unknown-value fallback for these, so a new value breaks decoding.
+- Any change to the values of an existing enum (the closed enums below; `schema.test.ts` freezes them). Neither
+  app has an unknown-value fallback for these, so a new value breaks decoding.
 
 Exception: a value may be added only after an Android release and an iOS release that tolerate unknown values for
 that enum have shipped and are the minimum supported versions. Record both releases here, in the same pull request.
