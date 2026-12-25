@@ -417,7 +417,14 @@ export async function rewrapCredentials(
           kekId: next.kekId,
           fingerprint: next.fingerprint,
         })
-        .where(and(eq(aiCredentials.id, row.id), eq(aiCredentials.kekId, sealed.kekId)))
+        .where(
+          and(
+            eq(aiCredentials.id, row.id),
+            eq(aiCredentials.kekId, sealed.kekId),
+            // An instance still on the old ring can save again under the same key id.
+            eq(aiCredentials.wrappedDek, sealed.wrappedDek),
+          ),
+        )
         .returning({ id: aiCredentials.id });
       result.rewrapped += written.length;
     }

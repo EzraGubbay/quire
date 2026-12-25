@@ -228,6 +228,29 @@ describe.skipIf(!run)('credential store (integration)', () => {
       expect((await rewrapCredentials(ring, { db: tx })).rewrapped).toBe(0);
     }));
 
+  it('leaves a key saved again while it was being rewrapped', () =>
+    scoped(async ({ tx, a, deps, save }) => {
+      const saved = await save(a);
+      // Save again, still on k1, between the job's read and its write.
+      const racing = {
+        select: tx.select.bind(tx),
+        update: (table: typeof aiCredentials) => ({
+          set: (values: object) => ({
+            where: (condition: Parameters<ReturnType<ReturnType<Db['update']>['set']>['where']>[0]) => ({
+              returning: async () => {
+                await save(a, { secret: 'sk-test-store-saved-meanwhile' });
+                return tx.update(table).set(values).where(condition).returning({ id: table.id });
+              },
+            }),
+          }),
+        }),
+      } as unknown as Db;
+      const ring = loadKeyRing({ QUIRE_CREDENTIALS_KEYS: `${K2},${K1}` })!;
+      expect((await rewrapCredentials(ring, { db: racing })).rewrapped).toBe(0);
+      expect((await stored(tx, saved.id)).kekId).toBe('k1');
+      expect((await getCredentialForUse(a, saved.id, deps))?.secret).toBe('sk-test-store-saved-meanwhile');
+    }));
+
   it('counts rows it cannot move and leaves them alone', () =>
     scoped(async ({ tx, a, save }) => {
       const broken = await save(a);
