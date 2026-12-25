@@ -19,6 +19,7 @@ const job = (over: Partial<Job> = {}): Job => ({
   type: 'a',
   dedupeKey: null,
   payload: { n: 1 },
+  userId: null,
   status: 'running',
   attempts: 1,
   maxAttempts: 5,
