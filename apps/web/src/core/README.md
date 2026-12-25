@@ -31,7 +31,7 @@ Framework effects come in as deps (`revalidate`, `defer`), following `RunDeps` a
 
 - Core throws or returns domain errors. Each transport maps them to its own envelope: `notFound()` in pages, the mobile error JSON, the MCP tool error.
 - Core takes a project `kind` scope, never a caller identity.
-- The data is single-tenant.
+- Data is per user: every project has one owner, checked where the project is resolved (multi-user track).
 
 ## Strangler and shim rule
 
