@@ -24,11 +24,7 @@ vi.mock('next/server', () => ({ after: vi.fn() }));
 vi.mock('@/db/client', () => ({ db: {} }));
 vi.mock('@/lib/require-session', () => ({ requireSession: async () => ({ login: 'u' }) }));
 vi.mock('@/lib/require-viewer', () => ({
-  requireViewer: async () => ({
-    userId: '00000000-0000-4000-8000-00000000000a',
-    role: 'user',
-    via: 'session',
-  }),
+  requireViewer: async () => ({ userId: 'u1', role: 'user', via: 'session' }),
 }));
 vi.mock('@/lib/projects', () => ({
   getProjectBySlug: async () => ({ id: 'p1', slug: 'c', kind: 'course' }),

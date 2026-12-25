@@ -191,11 +191,23 @@ export async function updateAssignment(
     .where(and(eq(assignments.projectId, projectId), eq(assignments.id, id)));
 }
 
+/** The files of the deleted assignment, for the caller to remove from disk; none when it is not in the project. */
 export async function deleteAssignment(projectId: string, id: string): Promise<AssignmentFile[]> {
-  const files = await db.select().from(assignmentFiles).where(eq(assignmentFiles.assignmentId, id));
+  const files = await db
+    .select({ file: assignmentFiles })
+    .from(assignmentFiles)
+    .innerJoin(assignments, eq(assignments.id, assignmentFiles.assignmentId))
+    .where(and(eq(assignmentFiles.assignmentId, id), eq(assignments.projectId, projectId)));
   await db.delete(assignments).where(and(eq(assignments.projectId, projectId), eq(assignments.id, id)));
-  return files;
+  return files.map((r) => r.file);
 }
+
+/** Rows of the assignment `assignmentId` when it is in the project: scopes a child id by its parents. */
+const inAssignment = (projectId: string, assignmentId: string) =>
+  db
+    .select({ id: assignments.id })
+    .from(assignments)
+    .where(and(eq(assignments.projectId, projectId), eq(assignments.id, assignmentId)));
 
 export async function addQuestion(assignmentId: string, label: string): Promise<AssignmentQuestion> {
   const [row] = await db
@@ -210,18 +222,36 @@ export async function addQuestion(assignmentId: string, label: string): Promise<
   return q;
 }
 
+/** False, and a no-op, unless the question is in that assignment of that project. */
 export async function updateQuestion(
+  projectId: string,
+  assignmentId: string,
   id: string,
   patch: Partial<Pick<AssignmentQuestion, 'label' | 'status' | 'notes' | 'position'>>,
-): Promise<void> {
-  await db
+): Promise<boolean> {
+  const rows = await db
     .update(assignmentQuestions)
     .set({ ...patch, updatedAt: new Date() })
-    .where(eq(assignmentQuestions.id, id));
+    .where(
+      and(
+        eq(assignmentQuestions.id, id),
+        inArray(assignmentQuestions.assignmentId, inAssignment(projectId, assignmentId)),
+      ),
+    )
+    .returning({ id: assignmentQuestions.id });
+  return rows.length > 0;
 }
 
-export async function deleteQuestion(id: string): Promise<void> {
-  await db.delete(assignmentQuestions).where(eq(assignmentQuestions.id, id));
+/** A no-op unless the question is in that assignment of that project. */
+export async function deleteQuestion(projectId: string, assignmentId: string, id: string): Promise<void> {
+  await db
+    .delete(assignmentQuestions)
+    .where(
+      and(
+        eq(assignmentQuestions.id, id),
+        inArray(assignmentQuestions.assignmentId, inAssignment(projectId, assignmentId)),
+      ),
+    );
 }
 
 /** Submitted files live under <project>/assignments/<assignment>/<fileId>.<ext>. */
@@ -252,8 +282,21 @@ export async function addSubmissionFile(
   return { ...row, filePath: rel };
 }
 
-export async function removeSubmissionFile(id: string): Promise<AssignmentFile | undefined> {
-  const [row] = await db.delete(assignmentFiles).where(eq(assignmentFiles.id, id)).returning();
+/** Removes the file from disk only after its row was deleted, which needs it in that assignment of that project. */
+export async function removeSubmissionFile(
+  projectId: string,
+  assignmentId: string,
+  id: string,
+): Promise<AssignmentFile | undefined> {
+  const [row] = await db
+    .delete(assignmentFiles)
+    .where(
+      and(
+        eq(assignmentFiles.id, id),
+        inArray(assignmentFiles.assignmentId, inAssignment(projectId, assignmentId)),
+      ),
+    )
+    .returning();
   if (row) await removeStoredFile(row.filePath);
   return row;
 }
