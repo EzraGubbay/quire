@@ -1,12 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { type APIRequestContext, expect, type Page, test } from '@playwright/test';
+import { hydrated } from './helpers';
 
 const basePdf = readFileSync(fileURLToPath(new URL('./fixtures/sample.pdf', import.meta.url)));
 /** Distinct-but-valid PDF bytes (trailing bytes after %%EOF are ignored) so each import hashes differently. */
 const variant = (tag: string) => Buffer.concat([basePdf, Buffer.from(`\n% quire-e2e ${tag}\n`)]);
-
-const hydrated = (page: Page) => page.locator('html[data-hydrated="true"]').waitFor({ state: 'attached' });
 
 async function createCourse(page: Page, name: string): Promise<string> {
   await page.goto('/courses');

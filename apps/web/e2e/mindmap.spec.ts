@@ -1,19 +1,5 @@
-import { expect, type Page, test } from '@playwright/test';
-
-/** React is live (clicks before hydration are dropped, noticeably on a dev server). */
-const hydrated = (page: Page) => page.locator('html[data-hydrated="true"]').waitFor({ state: 'attached' });
-
-async function createCourse(page: Page, name: string) {
-  await page.goto('/courses');
-  await hydrated(page);
-  await page.getByRole('button', { name: 'New course' }).click();
-  await page.getByLabel('Name').fill(name);
-  await page.getByRole('button', { name: 'Create course' }).click();
-  await expect(page).toHaveURL(/\/c\/[^/]+\/overview$/);
-  const slug = page.url().match(/\/c\/([^/]+)\//)?.[1];
-  if (!slug) throw new Error('no course slug');
-  return slug;
-}
+import { expect, test } from '@playwright/test';
+import { createCourse, hydrated } from './helpers';
 
 /**
  * Deletes a root node (and its descendants) through the map's own Backspace shortcut, so the next flow starts on an

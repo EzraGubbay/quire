@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import { expect, type Page, test } from '@playwright/test';
+import { hydrated } from './helpers';
 
 const samplePdf = fileURLToPath(new URL('./fixtures/sample.pdf', import.meta.url));
 
@@ -16,9 +17,6 @@ async function createCourse(page: Page, name: string) {
   if (!slug) throw new Error('no course slug');
   return slug;
 }
-
-/** React is live (clicks before that are dropped during hydration, noticeably on a dev server). */
-const hydrated = (page: Page) => page.locator('html[data-hydrated="true"]').waitFor({ state: 'attached' });
 
 test('two sides: / remembers the last side, the switch moves between them', async ({ page }) => {
   await page.goto('/');
