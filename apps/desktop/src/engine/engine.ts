@@ -1,5 +1,5 @@
 // The Lemida engine: a poll loop that picks up commands the Quire panel queues, plus a passive session
-// probe. Ported from tools/lemida-agent/src/agent.js; the Playwright calls are now Electron ones (see
+// probe. Ported from the former lemida-agent's src/agent.js; the Playwright calls are now Electron ones (see
 // lemida-session.ts) and the `for(;;)` + sleep loop is re-homed onto a self-rescheduling timer so it
 // coexists with the Electron event loop and stops cleanly on quit.
 import path from 'node:path';
