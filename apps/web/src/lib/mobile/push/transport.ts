@@ -2,7 +2,7 @@
 // self-signed RS256 JWT (node:crypto, no dependency) and classifies failures by the FCM error detail, never by HTTP
 // status alone. Nothing here logs: not the JWT, the access token, OAuth/FCM response bodies, FCM tokens or
 // err.message. `errorCode` is an FCM/google.rpc code (sanitised to [A-Z0-9_]) or a fixed local code.
-import { sign } from 'node:crypto';
+import { buildServiceJwt, exchangeAssertion } from '@/lib/google-service-account';
 import type { FcmConfig } from './config';
 import type { PushPriority } from './events';
 
@@ -27,7 +27,6 @@ export interface PushTransport {
 }
 
 export const FCM_SCOPE = 'https://www.googleapis.com/auth/firebase.messaging';
-export const OAUTH_TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const fcmSendUrl = (projectId: string) =>
   `https://fcm.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/messages:send`;
 
@@ -100,25 +99,6 @@ export function classifyFcmError(
   return { ok: false, kind: 'fatal', errorCode: fallback };
 }
 
-const b64url = (s: string) => Buffer.from(s, 'utf8').toString('base64url');
-
-/** The self-signed RS256 assertion exchanged for an access token (Google service-account OAuth). */
-export function buildJwt(c: Pick<FcmConfig, 'clientEmail' | 'privateKey'>, nowSec: number): string {
-  const header = b64url(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));
-  const claims = b64url(
-    JSON.stringify({
-      iss: c.clientEmail,
-      scope: FCM_SCOPE,
-      aud: OAUTH_TOKEN_URL,
-      iat: nowSec,
-      exp: nowSec + 3600,
-    }),
-  );
-  const input = `${header}.${claims}`;
-  const sig = sign('RSA-SHA256', Buffer.from(input, 'utf8'), c.privateKey).toString('base64url');
-  return `${input}.${sig}`;
-}
-
 /** The FCM HTTP v1 request body for one message. */
 export function fcmRequestBody(m: PushMessage) {
   return {
@@ -156,21 +136,13 @@ export function fcmTransport(
     if (cached && now() < cached.expiresAtMs - TOKEN_SKEW_MS) return { ok: true, token: cached.token };
     let assertion: string;
     try {
-      assertion = buildJwt(config, Math.floor(now() / 1000));
+      assertion = buildServiceJwt(config, FCM_SCOPE, Math.floor(now() / 1000));
     } catch {
       return { ok: false, kind: 'config', errorCode: 'BAD_PRIVATE_KEY' };
     }
     let res: Response;
     try {
-      res = await doFetch(OAUTH_TOKEN_URL, {
-        method: 'POST',
-        headers: { 'content-type': 'application/x-www-form-urlencoded' },
-        body: new URLSearchParams({
-          grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
-          assertion,
-        }).toString(),
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-      });
+      res = await exchangeAssertion(doFetch, assertion, REQUEST_TIMEOUT_MS);
     } catch (e) {
       return networkFailure(e);
     }
