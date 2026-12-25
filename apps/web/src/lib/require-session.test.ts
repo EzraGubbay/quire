@@ -57,7 +57,7 @@ describe('requireSession', () => {
     await expect(requireSession()).resolves.toBe('mallory');
   });
   it('rejects a login-only session from before accounts, even for the configured login', async () => {
-    h.session = { user: { login: 'Ezra' } };
+    h.session = { user: { login: process.env.ALLOWED_GITHUB_LOGIN } };
     const { requireSession, UnauthorizedError } = await load();
     await expect(requireSession()).rejects.toBeInstanceOf(UnauthorizedError);
   });
