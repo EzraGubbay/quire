@@ -117,8 +117,6 @@ export function featureLevel(
   return row[platform];
 }
 
-export const isOn = (key: FeatureKey, platform: Platform): boolean => featureLevel(key, platform) !== 'off';
-
 /** Resolved matrix, for the flags table and for shipping to the client once. */
 export function featureMatrix(
   overrides: Overrides = envOverrides(),

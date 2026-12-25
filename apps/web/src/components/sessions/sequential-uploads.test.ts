@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { createSequentialQueue, runSequentially } from './sequential-uploads';
+import { createSequentialQueue } from './sequential-uploads';
 
-describe('runSequentially', () => {
+describe('a single batch', () => {
   it('starts the next item only after the previous one settles, in order', () => {
     const started: string[] = [];
     const settle = new Map<string, () => void>();
-    runSequentially(['week1.pdf', 'week2.pdf', 'week10.pdf'], (item, settled) => {
+    createSequentialQueue<string>()(['week1.pdf', 'week2.pdf', 'week10.pdf'], (item, settled) => {
       started.push(item);
       settle.set(item, settled);
     });
@@ -18,7 +18,7 @@ describe('runSequentially', () => {
 
   it('a start that throws synchronously counts as settled and the queue moves on', () => {
     const started: number[] = [];
-    runSequentially([1, 2, 3], (item, settled) => {
+    createSequentialQueue<number>()([1, 2, 3], (item, settled) => {
       started.push(item);
       if (item === 1) throw new Error('boom');
       settled();
@@ -29,7 +29,7 @@ describe('runSequentially', () => {
   it('a settle callback fired twice does not skip ahead', () => {
     const started: number[] = [];
     const settle: Array<() => void> = [];
-    runSequentially([1, 2, 3], (item, settled) => {
+    createSequentialQueue<number>()([1, 2, 3], (item, settled) => {
       started.push(item);
       settle.push(settled);
     });
@@ -40,7 +40,7 @@ describe('runSequentially', () => {
 
   it('keeps going when an earlier item fails (the caller settles on failure too)', () => {
     const started: number[] = [];
-    runSequentially([1, 2], (item, settled) => {
+    createSequentialQueue<number>()([1, 2], (item, settled) => {
       started.push(item);
       settled();
     });

@@ -36,8 +36,3 @@ export function createSequentialQueue<T>(): (
     if (!running) next();
   };
 }
-
-/** One-off run of a single batch through its own queue. */
-export function runSequentially<T>(items: T[], start: (item: T, settled: () => void) => void): void {
-  createSequentialQueue<T>()(items, start);
-}
