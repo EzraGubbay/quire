@@ -30,11 +30,8 @@ A release never changes the updater, so do this by hand after changing one of th
 git archive HEAD:infra pi backup | ssh researchpi 'd=$(mktemp -d); trap "rm -rf $d" EXIT; tar -C "$d" -xf - && "$d/pi/updater/install.sh"'
 ```
 
-The first install starts paused: it checks releases and says what it would do. To start it, set the repository variable
-`DEPLOY_MODE` to `pull` (`gh variable set DEPLOY_MODE --body pull`), wait until no Deploy run is active and the newest one
-is green (if its `release` job failed, use "Re-run failed jobs" first), then remove `/srv/quire/updater/PAUSED`. Without
-the variable, the old runner job still deploys every merge and pauses the updater again. To go back to the runner, delete
-the variable. A merge arrived through the updater only if `journalctl -t quire-update` says `INSTALLED` with its version.
+The first install starts paused: it checks releases and says what it would do. To start it, remove
+`/srv/quire/updater/PAUSED`.
 
 **Changing `infra/compose.yml`:** settings of `app` and `backup` (as quoted plain text, `LIMIT: "5"`) and new volumes for
 `app` need nothing special. For anything else (a new service, a port, another database image) CI fails until
@@ -64,8 +61,6 @@ On the Pi, with `u=/srv/quire/updater`:
     rm -f $u/pending.json && cd /srv/quire && docker compose up -d
   ```
 
-  Right after a switch from the runner that file does not exist yet. Then put the image named in
-  `/srv/quire/.previous_image` into the `image` line of `app` in `/srv/quire/compose.yml` instead.
   Remove `PAUSED` once the revert is merged. The database is not rolled back; see `infra/README.md` for that.
 - Try a failed deploy again: "Re-run all jobs" in GitHub, which makes a newer release.
 - Deploy a fix after a failed release: the fix waits until the failed run ends (up to 18 minutes). Once only the
@@ -76,8 +71,8 @@ On the Pi, with `u=/srv/quire/updater`:
   pbpaste | ssh researchpi 'python3 /srv/quire/updater/set_credential.py QUIRE_RESEARCH_API_KEY && cd /srv/quire && docker compose up -d'
   ```
 
-  Without a name, the command lists the ones it can change. This is for `DEPLOY_MODE` = `pull`, where the Actions
-  secrets no longer reach the Pi. Keep a copy of each credential in your password manager.
+  Without a name, the command lists the ones it can change. Credentials are only on the Pi, not in GitHub, so keep a
+  copy in your password manager.
 - Forget everything it knows (after repairing something by hand): remove `$u/state.json` and `$u/pending.json`. It then
   accepts any signed release once, older ones too.
 

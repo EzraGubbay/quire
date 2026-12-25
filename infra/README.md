@@ -7,8 +7,7 @@
 | `compose.dev.yml` | Local Postgres for development |
 | `.env.example` | Variables the production stack needs; copy to `/srv/quire/.env` |
 | `pi/bootstrap.sh` | One-time OS setup on a fresh Raspberry Pi OS Lite (Docker, firewall, upgrades) |
-| `pi/install-runner.sh` | Registers the GitHub Actions self-hosted runner as a service |
-| `pi/updater/` | Fetches signed releases and installs them on the Pi, instead of the runner |
+| `pi/updater/` | Fetches signed releases from GitHub and installs them on the Pi |
 | `cloudflared/README.md` | Tunnel setup and how to read its token from the CLI |
 | `backup/` | Nightly `pg_dump` + `rclone` sync of dumps and files to Backblaze B2, plus `restore.sh` |
 
@@ -16,18 +15,18 @@
 
 1. `scp infra/pi/*.sh researchpi:~/` then `ssh -t researchpi 'sudo ./bootstrap.sh'` (asks for your sudo password; piping the script over stdin would stop sudo from prompting), then reconnect.
 2. Follow `cloudflared/README.md` for the tunnel token; create a GitHub OAuth app (callback `https://quire.ezragubbay.com/api/auth/callback/github`); fill `/srv/quire/.env` from `.env.example`.
-3. Register the runner: `ssh -t researchpi "RUNNER_TOKEN=$(gh api -X POST repos/EzraGubbayInc/quire/actions/runners/registration-token -q .token) ./install-runner.sh"` (sudo prompts once for the service install).
-4. Push to `main`. The `deploy` workflow builds the image, and the runner on the Pi pulls it, runs migrations, and starts the stack.
+3. Install the updater as in [`pi/updater/README.md`](pi/updater/README.md), then `rm /srv/quire/updater/PAUSED`.
+4. Push to `main`. The `deploy` workflow builds and signs a release, and the updater on the Pi fetches it, runs migrations, and starts the stack.
 
 ## Day-to-day
 
 - Logs: `ssh researchpi 'cd /srv/quire && docker compose logs -f app'`
 - Manual backup: `docker compose exec backup backup.sh`
 - Restore: `docker compose exec backup restore.sh`
-- Pre-deploy dumps: when a deploy changes `apps/web/drizzle/`, the deploy workflow first writes `/backups/predeploy/quire-predeploy-*.dump` (newest 5, local only). Restore one with `docker compose exec backup restore.sh /backups/predeploy/<file>`; this discards writes made after the dump. A plain `restore.sh` only replaces objects that are in the dump, so tables a bad migration created afterwards stay (it prints a warning naming them); for that case follow [Restore after a bad migration](#restore-after-a-bad-migration).
+- Pre-deploy dumps: when a deploy changes `apps/web/drizzle/`, the updater first writes `/backups/predeploy/quire-predeploy-*.dump` (newest 5, local only). Restore one with `docker compose exec backup restore.sh /backups/predeploy/<file>`; this discards writes made after the dump. A plain `restore.sh` only replaces objects that are in the dump, so tables a bad migration created afterwards stay (it prints a warning naming them); for that case follow [Restore after a bad migration](#restore-after-a-bad-migration).
 - Deploys: the Pi fetches signed releases itself; see [`pi/updater/README.md`](pi/updater/README.md).
-- Roll back: see "Day to day" in [`pi/updater/README.md`](pi/updater/README.md). `QUIRE_IMAGE` in `.env` counts only for
-  versions that the old runner job deployed; the updater writes the exact images into `compose.yml`. The Pi keeps the newest five versions (`infra/pi/prune-images.sh`), or only the running one when less than 3 GiB is free before a deploy; older ones are pulled from GHCR again.
+- Roll back: see "Day to day" in [`pi/updater/README.md`](pi/updater/README.md). `QUIRE_IMAGE` in `.env` counts only until
+  the first release is installed; the updater writes the exact images into `compose.yml`. The Pi keeps the newest five versions (`infra/pi/prune-images.sh`), or only the running one when less than 3 GiB is free before a deploy; older ones are pulled from GHCR again.
 
 ## Backup retention
 
@@ -78,8 +77,7 @@ dump's rows; the leftover objects are what break the next boot. Use a fresh rest
    `docker compose stop app`. Then make sure `compose.yml` names a version from before the bad migration:
    - If `python3 updater/quire_update.py status` shows the bad version as installed, copy `updater/rollback-compose.yml`
      over `compose.yml`. If the updater already went back by itself, leave `compose.yml` as it is.
-   - If there is no `rollback-compose.yml` yet, put the image named in `.previous_image` into the `image` line of `app`.
-     For any other version, take a tag from `docker image ls ghcr.io/ezragubbayinc/quire`.
+   - For any other version, put a tag from `docker image ls ghcr.io/ezragubbayinc/quire` into the `image` line of `app`.
 
    Do not start the new image: it re-runs the bad migration at boot.
 3. Restore into a fresh database: `docker compose exec backup restore.sh --fresh --confirm quire /backups/predeploy/<file>`.

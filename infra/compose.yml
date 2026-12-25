@@ -40,7 +40,7 @@ services:
       QUIRE_API_KEY: ${QUIRE_API_KEY:-}
       # The only public ingress is cloudflared, and Cloudflare sets CF-Connecting-IP; the pairing limiter trusts it only here.
       QUIRE_TRUSTED_PROXY: ${QUIRE_TRUSTED_PROXY:-cloudflare}
-      # Research MCP connector key (/research/mcp only). Managed by deploy.yml from the QUIRE_RESEARCH_API_KEY secret.
+      # Research MCP connector key (/research/mcp only). Set it with infra/pi/updater/set_credential.py.
       QUIRE_RESEARCH_API_KEY: ${QUIRE_RESEARCH_API_KEY:-}
       # A second key for the same endpoint that reaches only the listed research projects (comma-separated ids).
       QUIRE_RESEARCH_LIMITED_KEY: ${QUIRE_RESEARCH_LIMITED_KEY:-}
@@ -64,10 +64,10 @@ services:
       # Durable jobs worker; set JOBS_ENABLED=0 in .env to stop it claiming.
       JOBS_ENABLED: ${JOBS_ENABLED:-1}
       GOTENBERG_URL: http://gotenberg:3000
-      # Firebase service-account JSON, base64 on one line; written into .env by deploy.yml. Empty = push disabled.
+      # Firebase service-account JSON, base64 on one line. Empty = push disabled.
       FCM_SERVICE_ACCOUNT_JSON_BASE64: ${FCM_SERVICE_ACCOUNT_JSON_BASE64:-}
       # Drive inbox for the MCP import_from_drive tool: read-only service-account JSON (base64, one line) and the
-      # "Quire Inbox" folder id; both written into .env by deploy.yml. Either empty = the Drive tools are not registered.
+      # "Quire Inbox" folder id. Either empty = the Drive tools are not registered.
       DRIVE_SERVICE_ACCOUNT_JSON_BASE64: ${DRIVE_SERVICE_ACCOUNT_JSON_BASE64:-}
       QUIRE_DRIVE_INBOX_FOLDER_ID: ${QUIRE_DRIVE_INBOX_FOLDER_ID:-}
       DRIVE_IMPORT_MAX_PDF_BYTES: ${DRIVE_IMPORT_MAX_PDF_BYTES:-83886080}

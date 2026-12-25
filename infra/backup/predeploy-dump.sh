@@ -1,5 +1,5 @@
 #!/bin/bash
-# Pre-deploy safety dump. deploy.yml pipes this file into the running backup container:
+# Pre-deploy safety dump. The updater on the Pi (infra/pi/updater) pipes this file into the running backup container:
 #   docker compose exec -T backup bash -s -- <from-sha> <to-sha> < infra/backup/predeploy-dump.sh
 # It writes /backups/predeploy/quire-predeploy-<utc>-<from>-to-<to>.dump and keeps the newest
 # PREDEPLOY_KEEP (default 5). Local only: the nightly backup.sh covers off-site copies. It exits non-zero on
