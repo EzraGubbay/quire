@@ -10,10 +10,12 @@ import {
   type SessionKind,
   slugify,
 } from '@quire/shared';
-import { and, desc, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, or, type SQL, sql } from 'drizzle-orm';
 import { notFound } from 'next/navigation';
+import { isAdmin, type Viewer } from '@/core/identity/viewer';
+import { UUID_RE } from '@/core/projects/resolve';
 import { db } from '@/db/client';
-import { folders, type Project, projects } from '@/db/schema';
+import { folders, type Project, projects, users } from '@/db/schema';
 import { baseFor } from '@/lib/side';
 
 export interface ListProjectsOptions {
@@ -44,6 +46,64 @@ export async function getProjectBySlug(slug: string): Promise<Project | undefine
 export async function getProjectById(id: string): Promise<Project | undefined> {
   const rows = await db.select().from(projects).where(eq(projects.id, id)).limit(1);
   return rows[0];
+}
+
+/** The rows a viewer may see; core's canAccessProject states the same rule. */
+function visibleTo(viewer: Viewer): SQL | undefined {
+  const mine = eq(projects.ownerUserId, viewer.userId);
+  return and(
+    // Transitional: rows the owner backfill has not reached are the admin's. Goes with the NOT NULL migration.
+    isAdmin(viewer) ? or(mine, isNull(projects.ownerUserId)) : mine,
+    // An empty restriction matches nothing; only an absent one means every owned project.
+    viewer.projectIds ? inArray(projects.id, [...viewer.projectIds]) : undefined,
+  );
+}
+
+export async function listOwnedProjects(viewer: Viewer, opts: ListProjectsOptions = {}): Promise<Project[]> {
+  const { kind, status = 'active' } = opts;
+  return db
+    .select()
+    .from(projects)
+    .where(
+      and(
+        visibleTo(viewer),
+        kind ? eq(projects.kind, kind) : undefined,
+        status === 'all' ? undefined : eq(projects.status, status),
+      ),
+    )
+    .orderBy(desc(projects.updatedAt));
+}
+
+/** Undefined for a missing project and for one the viewer may not see, so the two cannot be told apart. */
+export async function getOwnedProjectBySlug(viewer: Viewer, slug: string): Promise<Project | undefined> {
+  // Postgres text cannot hold NUL.
+  if (slug.includes('\0')) return undefined;
+  const rows = await db
+    .select()
+    .from(projects)
+    .where(and(eq(projects.slug, slug), visibleTo(viewer)))
+    .limit(1);
+  return rows[0];
+}
+
+/** As getOwnedProjectBySlug. A malformed id is a missing project, not a database error. */
+export async function getOwnedProjectById(viewer: Viewer, id: string): Promise<Project | undefined> {
+  if (!UUID_RE.test(id)) return undefined;
+  const rows = await db
+    .select()
+    .from(projects)
+    .where(and(eq(projects.id, id), visibleTo(viewer)))
+    .limit(1);
+  return rows[0];
+}
+
+/**
+ * No ownership check. Only for code that already holds a trusted id (from a resolved project or a job);
+ * lib/projects.guard.test.ts keeps it out of the transports.
+ */
+export async function getProjectByIdInternal(id: string): Promise<Project | undefined> {
+  if (!UUID_RE.test(id)) return undefined;
+  return getProjectById(id);
 }
 
 /** URL prefix for a workspace: research projects live under /p, courses under /c. */
@@ -81,11 +141,25 @@ async function freeSlug(base: string): Promise<string> {
   }
 }
 
-export async function createProject(input: ProjectCreate): Promise<Project> {
+/**
+ * The owner of a new row. Temporary: callers that do not pass one yet create for the oldest admin, or an unowned
+ * row (which only the admin sees) while there is no admin. The multi-user track removes the fallback.
+ */
+const ownerOrAdmin = (ownerUserId: string | undefined): string | SQL =>
+  ownerUserId ??
+  sql`(select ${users.id} from ${users} where ${users.role} = 'admin' order by ${users.createdAt}, ${users.id} limit 1)`;
+
+export async function createProject(input: ProjectCreate, ownerUserId?: string): Promise<Project> {
   const slug = await freeSlug(slugify(input.name));
   const [row] = await db
     .insert(projects)
-    .values({ name: input.name, description: input.description, slug, kind: 'research' })
+    .values({
+      name: input.name,
+      description: input.description,
+      slug,
+      kind: 'research',
+      ownerUserId: ownerOrAdmin(ownerUserId),
+    })
     .returning();
   if (!row) throw new Error('insert returned no row');
   return row;
@@ -103,7 +177,7 @@ export async function createBuiltinFolders(projectId: string): Promise<void> {
     .onConflictDoNothing();
 }
 
-export async function createCourse(input: CourseCreate): Promise<Project> {
+export async function createCourse(input: CourseCreate, ownerUserId?: string): Promise<Project> {
   const slug = await freeSlug(slugify(input.name));
   const meta: ProjectMeta = {
     type: input.type,
@@ -114,7 +188,14 @@ export async function createCourse(input: CourseCreate): Promise<Project> {
   };
   const [row] = await db
     .insert(projects)
-    .values({ name: input.name, description: input.description, slug, kind: 'course', meta })
+    .values({
+      name: input.name,
+      description: input.description,
+      slug,
+      kind: 'course',
+      meta,
+      ownerUserId: ownerOrAdmin(ownerUserId),
+    })
     .returning();
   if (!row) throw new Error('insert returned no row');
   await createBuiltinFolders(row.id);

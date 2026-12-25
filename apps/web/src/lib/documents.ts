@@ -72,13 +72,6 @@ export async function createFolder(
   return row;
 }
 
-export async function renameFolder(projectId: string, id: string, name: string): Promise<void> {
-  await db
-    .update(folders)
-    .set({ name, updatedAt: new Date() })
-    .where(and(eq(folders.id, id), eq(folders.projectId, projectId)));
-}
-
 /** Deletes a folder; its documents or notes and its subfolders move to its parent. Builtin folders stay. */
 export async function deleteFolder(projectId: string, id: string): Promise<void> {
   const [folder] = await db

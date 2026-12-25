@@ -23,7 +23,6 @@ vi.mock('@/lib/documents', () => ({
   deleteDocument: vi.fn(),
   deleteFolder: vi.fn(),
   moveDocument: vi.fn(),
-  renameFolder: vi.fn(),
   updateDocument: vi.fn(),
 }));
 vi.mock('@/lib/ingest', async (orig) => ({

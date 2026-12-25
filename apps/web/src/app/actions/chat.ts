@@ -5,20 +5,15 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { inDocumentScope } from '@/core/chat/document-thread';
 import type { ChatMessage, ChatThread } from '@/db/schema';
+import { projectOr404 } from '@/lib/action-helpers';
 import { reindexProject } from '@/lib/ai/index';
 import { clearProviderBlock, spendSummary } from '@/lib/ai/ledger';
 import { aiConfigured } from '@/lib/ai/provider';
 import { createThread, deleteThread, getThread, listMessages, listThreads, setThreadMode } from '@/lib/chat';
 import { listDocuments } from '@/lib/documents';
 import { deckNote } from '@/lib/notes';
-import { baseFromSlug, getProjectBySlug, projectBase } from '@/lib/projects';
+import { baseFromSlug, projectBase } from '@/lib/projects';
 import { requireSession } from '@/lib/require-session';
-
-async function projectOr404(slug: string) {
-  const project = await getProjectBySlug(slug);
-  if (!project) throw new Error('project not found');
-  return project;
-}
 
 export interface AskScope {
   documentId?: string | null;

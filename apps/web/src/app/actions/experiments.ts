@@ -4,6 +4,7 @@ import { RUN_STATUSES } from '@quire/shared';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
+import { projectOr404 } from '@/lib/action-helpers';
 import {
   addObservation,
   createRun,
@@ -15,18 +16,12 @@ import {
   updateExperiment,
   updateRun,
 } from '@/lib/experiments';
-import { getProjectBySlug, projectBase } from '@/lib/projects';
+import { projectBase } from '@/lib/projects';
 import { requireSession } from '@/lib/require-session';
 
 export interface ActionState {
   error?: string;
   ok?: boolean;
-}
-
-async function projectOr404(slug: string) {
-  const project = await getProjectBySlug(slug);
-  if (!project) throw new Error('project not found');
-  return project;
 }
 
 const expSchema = z.object({

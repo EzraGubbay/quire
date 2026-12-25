@@ -55,22 +55,6 @@ async function readCapped(req: Request, max: number): Promise<Capped> {
   return { ok: true, bytes };
 }
 
-export type RawPdf =
-  | { ok: true; bytes: Uint8Array }
-  | { ok: false; code: 'invalid_request' | 'too_large'; message: string };
-
-/** Reads the raw request body as the PDF, enforcing the content type and size ceiling while streaming. */
-export async function readRawPdf(req: Request, maxBytes: number = MAX_UPLOAD_BYTES): Promise<RawPdf> {
-  const type = (req.headers.get('content-type') ?? '').split(';')[0]?.trim().toLowerCase();
-  if (type !== 'application/pdf')
-    return { ok: false, code: 'invalid_request', message: 'Content-Type must be application/pdf' };
-  const r = await readCapped(req, maxBytes);
-  if (r.ok) return r;
-  return r.code === 'too_large'
-    ? { ok: false, code: 'too_large', message: 'Upload is larger than 100 MB' }
-    : { ok: false, code: 'invalid_request', message: 'Request body is empty' };
-}
-
 export type ReadUpload =
   | { ok: true; format: UploadFormat; target: UploadTarget; fileName: string; bytes: Uint8Array }
   | { ok: false; code: 'invalid_request' | 'too_large'; message: string };
