@@ -7,8 +7,9 @@
 import { randomUUID } from 'node:crypto';
 import { eq, sql } from 'drizzle-orm';
 import { afterAll, describe, expect, it } from 'vitest';
+import { JobQueueFullError, MAX_QUEUED_PER_USER } from '@/core/jobs/queue';
 import { type Db, db, getSql } from '@/db/client';
-import { documents, jobs, pageExtractions, projects } from '@/db/schema';
+import { documents, jobs, pageExtractions, projects, users } from '@/db/schema';
 import {
   cancelledError,
   cancelQueuedExtractions,
@@ -306,6 +307,27 @@ describe.runIf(run)('extract job enqueue (db)', () => {
       });
       expect((await jobFor(tx, running.id))?.status).toBe('running');
       expect((await jobFor(tx, other.id))?.status).toBe('queued');
+    }));
+
+  it('a course re-extract is not stopped by the per-user cap, while a single enqueue is', () =>
+    inRolledBackTx(async (tx) => {
+      const [u] = await tx
+        .insert(users)
+        .values({ displayName: `it-${RUN}` })
+        .returning({ id: users.id });
+      const userId = u?.id ?? '';
+      const waiting = Array.from({ length: MAX_QUEUED_PER_USER }, () => ({
+        type: `it-cap-${RUN}`,
+        payload: {},
+        userId,
+      }));
+      await tx.insert(jobs).values(waiting);
+      const pid = await newProject(tx);
+      const single = await newDoc(tx, pid);
+      await expect(enqueueExtraction(tx, single, { userId })).rejects.toThrow(JobQueueFullError);
+      const counts = await enqueueProjectExtractions(tx, [pid], { userId, maxPdfBytes: MAX_PDF });
+      expect(counts).toMatchObject({ queued: 1 });
+      expect((await jobFor(tx, single.id))?.userId).toBe(userId);
     }));
 
   it('finds the newest extract job per document', () =>
