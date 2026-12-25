@@ -1,6 +1,6 @@
 # quire-client
 
-Report experiment runs to a [Quire](https://github.com/EzraGubbay/quire) project from anywhere your code runs. Standard library only.
+Report experiment runs to a [Quire](https://github.com/EzraGubbayInc/quire) project from anywhere your code runs. Standard library only.
 
 ```sh
 pip install quire-client

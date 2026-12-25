@@ -21,6 +21,11 @@ describe('render smoke gate: decide', () => {
     expect(decide({ event: undefined, base: A, head: B, changed: ['docs/x.md'] }).run).toBe(true);
   });
 
+  it('gates a merge queue group like a pull request', () => {
+    expect(decide({ event: 'merge_group', base: A, head: B, changed: ['docs/x.md'] }).run).toBe(false);
+    expect(decide({ event: 'merge_group', base: A, head: B, changed: ['infra/Dockerfile'] }).run).toBe(true);
+  });
+
   it.each([
     ['missing base', { base: undefined }],
     ['missing head', { head: undefined }],
