@@ -285,6 +285,17 @@ describe('redact', () => {
     expect(out).not.toContain(K2.slice(0, 20));
   });
 
+  it('removes a key ring entry key whatever precedes its id', () => {
+    const unpadded = K1.replace(/=+$/, '');
+    const out = redact(`QUIRE_CREDENTIALS_KEYS_FROM_A_LONG_ENVIRONMENT_PREFIX_k1:${unpadded} end`);
+    expect(out).not.toContain(unpadded.slice(0, 20));
+  });
+
+  it('does not throw on a secret with a lone surrogate', () => {
+    const secret = 'abc\uD800def-token';
+    expect(redact(`x ${secret} y`, [secret])).toBe('x [redacted] y');
+  });
+
   it('leaves ordinary text, ids and content hashes alone', () => {
     const text = `task-list 3f2b8c1e-9a4d-4f6b-8e2a-1c5d7e9f0a3b sha ${'a1'.repeat(32)}`;
     expect(redact(text)).toBe(text);

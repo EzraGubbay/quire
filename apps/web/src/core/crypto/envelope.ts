@@ -217,8 +217,9 @@ const KEY_SHAPES: readonly RegExp[] = [
   /(?<=\bBearer\s+)[A-Za-z0-9._~+/-]{8,}=*/gi,
   /(?<![A-Za-z0-9])sk-[A-Za-z0-9_-]{16,}/g,
   /(?<![A-Za-z0-9])AIza[A-Za-z0-9_-]{35}/g,
-  // A key ring entry (`id:key`), padded or not, then a bare padded 32-byte base64 value.
-  /(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{1,32}:[A-Za-z0-9+/]{43}(?![A-Za-z0-9+/])=?/g,
+  // The key of a key ring entry (`id:key`), padded or not, whatever comes before the id; then a bare padded 32-byte
+  // base64 value.
+  /(?<=[A-Za-z0-9_-]:)[A-Za-z0-9+/]{43}(?![A-Za-z0-9+/])=?/g,
   /(?<![A-Za-z0-9+/])[A-Za-z0-9+/]{43}=(?!=)/g,
 ];
 
@@ -229,8 +230,17 @@ function encodings(secret: string): string[] {
     bytes.toString('base64'),
     bytes.toString('base64url'),
     bytes.toString('hex'),
-    encodeURIComponent(secret),
+    ...uriEncoded(secret),
   ];
+}
+
+// encodeURIComponent throws on a lone surrogate; redacting must never throw.
+function uriEncoded(secret: string): string[] {
+  try {
+    return [encodeURIComponent(secret)];
+  } catch {
+    return [];
+  }
 }
 
 /**
