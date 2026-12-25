@@ -1,22 +1,8 @@
 import { fileURLToPath } from 'node:url';
-import { expect, type Page, test } from '@playwright/test';
+import { expect, test } from '@playwright/test';
+import { createCourse, hydrated } from './helpers';
 
 const samplePdf = fileURLToPath(new URL('./fixtures/sample.pdf', import.meta.url));
-
-/** React is live (clicks before hydration are dropped, noticeably on a dev server). */
-const hydrated = (page: Page) => page.locator('html[data-hydrated="true"]').waitFor({ state: 'attached' });
-
-async function createCourse(page: Page, name: string) {
-  await page.goto('/courses');
-  await hydrated(page);
-  await page.getByRole('button', { name: 'New course' }).click();
-  await page.getByLabel('Name').fill(name);
-  await page.getByRole('button', { name: 'Create course' }).click();
-  await expect(page).toHaveURL(/\/c\/[^/]+\/overview$/);
-  const slug = page.url().match(/\/c\/([^/]+)\//)?.[1];
-  if (!slug) throw new Error('no course slug');
-  return slug;
-}
 
 // Moving a deck from the lectures list (warning + the target row's file count) is covered in session-check.spec.ts.
 test('moving the last deck off a session page shows the attach warning (#162)', async ({ page }) => {
