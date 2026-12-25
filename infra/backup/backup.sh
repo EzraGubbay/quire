@@ -10,14 +10,15 @@ offsite_days=365 # total age a dump reaches on B2 before it is deleted for good
 # is hidden when it is pruned here, so hidden versions have offsite_days - local_days left. rclone can only replace
 # all of a bucket's rules, so a rule is written only when there is none. Never fails the backup.
 apply_b2_retention() {
-  local days=$((offsite_days - local_days)) want rules
-  want="[{\"daysFromHidingToDeleting\":${days},\"daysFromUploadingToHiding\":null,\"fileNamePrefix\":\"\"}]"
+  local days=$((offsite_days - local_days)) rules
   if rules=$(rclone backend lifecycle "b2:${B2_BUCKET}" 2>/dev/null | tr -d ' \t\n'); then
     if [[ "$rules" == "[]" ]]; then
       rules=$(rclone backend lifecycle "b2:${B2_BUCKET}" -o "daysFromHidingToDeleting=${days}" 2>/dev/null |
         tr -d ' \t\n') || rules=""
     fi
-    if [[ "$rules" == "$want" ]]; then
+    # Match on the one setting that matters, not on rclone's exact JSON layout.
+    if [[ "$rules" == \[\{*\}\] && "$rules" != *'},{'* && "$rules" == *"\"daysFromHidingToDeleting\":${days}"[,}]* &&
+      "$rules" == *'"fileNamePrefix":""'* && "$rules" != *'"daysFromUploadingToHiding":'[0-9]* ]]; then
       echo "[backup] b2 retention: old versions are deleted ${days} days after they are hidden"
       return 0
     fi
