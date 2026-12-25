@@ -1,7 +1,7 @@
 // @vitest-environment node
 // The user store against a real, migrated Postgres. Opt-in, and serial: the bootstrap rules depend on whether
-// any admin exists anywhere in the database. Every case runs in a transaction that starts from no accounts and
-// is rolled back, so nothing is committed:
+// any admin exists anywhere in the database. Every case but the two races runs in a transaction that starts from
+// no accounts and is rolled back; the races commit and remove what they create:
 //   QUIRE_DB_TESTS=1 DATABASE_URL=postgres://… pnpm --filter web exec vitest run serial-db --no-file-parallelism
 import { eq, sql } from 'drizzle-orm';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -140,4 +140,83 @@ describe.skipIf(!run)('user store (real Postgres, serial)', () => {
       expect((await store.loadUser(user.id))?.sessionVersion).toBe(2);
       expect(await store.loadUser('not-a-uuid')).toBeNull();
     }));
+
+  it('does not keep a cached row longer when the clock steps back', () =>
+    onEmptyAccounts(async (tx) => {
+      let time = 3_600_000;
+      const store = userStore(tx, () => time);
+      const user = await store.createUser({ provider: 'github', accountId: '8', login: 'eight' });
+      await store.loadUser(user.id);
+      await tx.update(users).set({ disabledAt: new Date() }).where(eq(users.id, user.id));
+      time = 0;
+      expect((await store.loadUser(user.id))?.disabledAt).not.toBeNull();
+    }));
+});
+
+// These two commit, because a race needs two connections. Each removes what it created, so no admin is left
+// behind for the other serial files (the project owner fallback expects none on CI).
+describe.skipIf(!run)('user store races (real Postgres, serial, committed)', () => {
+  it('two concurrent binds of the bootstrap identity: exactly one wins', async () => {
+    const [admin] = await db.insert(users).values({ role: 'admin' }).returning();
+    if (!admin) throw new Error('no admin row');
+    try {
+      const [identity] = await db
+        .insert(userIdentities)
+        .values({ userId: admin.id, provider: 'github', login: 'race' })
+        .returning();
+      if (!identity) throw new Error('no identity row');
+      let release = () => {};
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      let locked = () => {};
+      const held = new Promise<void>((resolve) => {
+        locked = resolve;
+      });
+      // The first bind holds its row lock until the gate opens.
+      const first = db.transaction(async (tx) => {
+        const won = await userStore(tx as unknown as Db).bindBootstrap(identity.id, {
+          accountId: '1',
+          login: 'race',
+        });
+        locked();
+        await gate;
+        return won;
+      });
+      await held;
+      const second = userStore(db).bindBootstrap(identity.id, { accountId: '2', login: 'race' });
+      // Wait until the second is blocked on that lock, so it re-checks the row after the first commits.
+      for (let i = 0; i < 100; i++) {
+        const waiting = await db.execute(
+          sql`select 1 from pg_stat_activity where wait_event_type = 'Lock' and query ilike 'update "user_identities"%'`,
+        );
+        if (waiting.length > 0) break;
+        await new Promise((r) => setTimeout(r, 50));
+      }
+      release();
+      expect(await first).toBe(true);
+      expect(await second).toBe(false);
+      const [row] = await db.select().from(userIdentities).where(eq(userIdentities.id, identity.id));
+      expect(row?.providerAccountId).toBe('1');
+    } finally {
+      await db.delete(users).where(eq(users.id, admin.id));
+    }
+  });
+
+  it('two concurrent boots create one bootstrap admin', async (ctx) => {
+    const admins = await db.select().from(users).where(eq(users.role, 'admin'));
+    // A local database may hold a bootstrapped admin; CI's fresh database must not.
+    if (admins.length > 0 && !process.env.CI) ctx.skip();
+    expect(admins).toEqual([]);
+    try {
+      const created = await Promise.all([
+        userStore(db).ensureBootstrapAdmin('race'),
+        userStore(db).ensureBootstrapAdmin('race'),
+      ]);
+      expect(created.filter(Boolean)).toHaveLength(1);
+      expect(await db.select().from(users).where(eq(users.role, 'admin'))).toHaveLength(1);
+    } finally {
+      await db.delete(users).where(eq(users.role, 'admin'));
+    }
+  });
 });

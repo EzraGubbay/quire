@@ -149,6 +149,19 @@ describe.skipIf(!run)('owner backfill (real Postgres, serial)', () => {
       expect(await tx.select().from(userIdentities)).toHaveLength(2);
     }));
 
+  it('never maps a device whose login another account now carries (a reused login)', () =>
+    onEmptyData(async (tx) => {
+      const store = userStore(tx);
+      await store.ensureBootstrapAdmin('octo');
+      // The admin renamed on GitHub, but their identity still carries the old login; someone took that name.
+      await store.createUser({ provider: 'github', accountId: '9', login: 'Octo' });
+      await tx
+        .insert(mobileTokens)
+        .values({ ownerLogin: 'octo', deviceName: 'ambiguous', tokenHash: randomUUID() });
+      expect((await backfillOwner(tx)).mobileTokens).toBe(0);
+      expect((await unownedCounts(tx)).mobileTokens).toBe(1);
+    }));
+
   it('leaves usage written with a provider unowned (a deleted account, not legacy spend)', () =>
     onEmptyData(async (tx) => {
       await userStore(tx).ensureBootstrapAdmin('octo');

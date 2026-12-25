@@ -75,13 +75,17 @@ export async function backfillOwner(db: Db = defaultDb): Promise<OwnerCounts> {
       ? changed(sql`update ${table} set ${sql.identifier(column)} = ${admin.id} where ${where}`)
       : Promise.resolve(0);
   // Mobile rows name a login. Only the admin's is matched: these rows all date from the single-owner app, and
-  // a login can change hands later.
+  // a login can change hands later. A login that another account's identity also carries (the admin renamed
+  // and someone else took the old name) is ambiguous, so it is never matched: that row stays unowned.
   const ownByLogin = (table: PgTable) =>
     admin
       ? changed(sql`
           update ${table} as m set user_id = i.user_id from user_identities i
           where m.user_id is null and i.user_id = ${admin.id} and i.provider = 'github'
-            and lower(i.login) = lower(m.owner_login)`)
+            and lower(i.login) = lower(m.owner_login)
+            and not exists (
+              select 1 from user_identities o
+              where o.user_id <> i.user_id and o.provider = 'github' and lower(o.login) = lower(m.owner_login))`)
       : Promise.resolve(0);
 
   return {

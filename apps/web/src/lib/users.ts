@@ -145,7 +145,8 @@ export function userStore(db: Db = defaultDb, now: () => number = Date.now) {
       if (!UUID.test(id)) return null;
       const time = now();
       const hit = cache.get(id);
-      if (hit && time - hit.at < USER_CACHE_MS) return hit.row;
+      // A clock stepped back must not stretch a hit's life: a hit from the "future" is stale.
+      if (hit && hit.at <= time && time - hit.at < USER_CACHE_MS) return hit.row;
       const [found] = await db.select(userRow).from(users).where(eq(users.id, id));
       const row = found ?? null;
       if (cache.size >= USER_CACHE_MAX) cache.clear();
