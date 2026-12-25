@@ -56,10 +56,11 @@ export async function getSession(projectId: string, id: string): Promise<Session
     .where(and(eq(sessions.projectId, projectId), eq(sessions.id, id)))
     .limit(1);
   if (!row) return undefined;
+  // Scoped by project too: a document of another project that names this session must never be listed here.
   const docs = await db
     .select()
     .from(documents)
-    .where(eq(documents.sessionId, id))
+    .where(and(eq(documents.projectId, projectId), eq(documents.sessionId, id)))
     .orderBy(asc(documents.createdAt));
   return { ...row, documents: docs };
 }

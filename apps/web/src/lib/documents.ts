@@ -34,6 +34,17 @@ export async function builtinFolder(projectId: string, builtin: BuiltinFolder): 
   return row;
 }
 
+/** One of the project's folders, or undefined when the id is not one (another project's folder included). */
+export async function getFolder(projectId: string, id: string): Promise<Folder | undefined> {
+  if (!UUID_RE.test(id)) return undefined;
+  const [row] = await db
+    .select()
+    .from(folders)
+    .where(and(eq(folders.id, id), eq(folders.projectId, projectId)))
+    .limit(1);
+  return row;
+}
+
 export async function listDocuments(projectId: string): Promise<Document[]> {
   return db
     .select()
