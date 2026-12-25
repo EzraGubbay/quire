@@ -61,8 +61,10 @@ export async function enqueuePagesSync(
       counts.upToDate++;
       continue;
     }
+    // The pages switch is system maintenance: never stopped by the per-user cap.
     const { created } = await enqueueDocumentPagesSync(db, plan.documentId, opts.mode, opts.requestedBy, {
       userId: opts.userId,
+      maxQueued: Number.POSITIVE_INFINITY,
     });
     if (created) counts.queued++;
     else counts.alreadyQueued++;

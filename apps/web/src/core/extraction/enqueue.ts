@@ -137,7 +137,11 @@ export async function enqueueProjectExtractions(
         continue;
       }
     }
-    const r = await enqueueExtraction(db, doc, opts);
+    // A maintenance run over whole courses: never stopped by the per-user cap unless the caller sets one.
+    const r = await enqueueExtraction(db, doc, {
+      ...opts,
+      maxQueued: opts.maxQueued ?? Number.POSITIVE_INFINITY,
+    });
     if (!r.queued) counts.ineligible++;
     else if (r.created) counts.queued++;
     else counts.alreadyQueued++;
