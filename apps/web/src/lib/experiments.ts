@@ -241,6 +241,7 @@ export async function addObservation(runId: string, body: string): Promise<Obser
   return row;
 }
 
-export async function deleteObservation(id: string): Promise<void> {
-  await db.delete(observations).where(eq(observations.id, id));
+/** Deletes an observation of this run only; an id from another run deletes nothing. */
+export async function deleteObservation(runId: string, id: string): Promise<void> {
+  await db.delete(observations).where(and(eq(observations.id, id), eq(observations.runId, runId)));
 }

@@ -16,8 +16,8 @@ import { z } from 'zod';
 import {
   createCourse,
   createProject,
-  getProjectById,
-  getProjectBySlug,
+  getOwnedProjectById,
+  getOwnedProjectBySlug,
   homeFor,
   projectBase,
   setLearnedThrough,
@@ -25,7 +25,7 @@ import {
   setQuickTestSettings,
   updateProject,
 } from '@/lib/projects';
-import { requireSession } from '@/lib/require-session';
+import { requireViewer } from '@/lib/require-viewer';
 
 export interface ActionState {
   error?: string;
@@ -33,19 +33,19 @@ export interface ActionState {
 }
 
 export async function createProjectAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
-  await requireSession();
+  const viewer = await requireViewer();
   const parsed = projectCreateSchema.safeParse({
     name: formData.get('name'),
     description: formData.get('description') ?? '',
   });
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? 'Invalid input' };
-  const project = await createProject(parsed.data);
+  const project = await createProject(parsed.data, viewer.userId);
   revalidatePath('/research');
   redirect(`${projectBase(project)}/overview`);
 }
 
 export async function createCourseAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
-  await requireSession();
+  const viewer = await requireViewer();
   const parsed = courseCreateSchema.safeParse({
     name: formData.get('name'),
     description: formData.get('description') ?? '',
@@ -55,15 +55,15 @@ export async function createCourseAction(_prev: ActionState, formData: FormData)
     links: parseCourseLinks(String(formData.get('links') ?? '')),
   });
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? 'Invalid input' };
-  const course = await createCourse(parsed.data);
+  const course = await createCourse(parsed.data, viewer.userId);
   revalidatePath('/courses');
   redirect(`${projectBase(course)}/overview`);
 }
 
 /** Archive or restore. Purely a list filter: the workspace stays reachable by URL and editable. */
 export async function setProjectStatusAction(id: string, status: 'active' | 'archived'): Promise<void> {
-  await requireSession();
-  const project = await getProjectById(id);
+  const viewer = await requireViewer();
+  const project = await getOwnedProjectById(viewer, id);
   if (!project) return;
   await setProjectStatus(id, status);
   revalidatePath(homeFor(project.kind));
@@ -71,9 +71,9 @@ export async function setProjectStatusAction(id: string, status: 'active' | 'arc
 }
 
 export async function updateCourseMetaAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
-  await requireSession();
+  const viewer = await requireViewer();
   const id = String(formData.get('id') ?? '');
-  const project = await getProjectById(id);
+  const project = await getOwnedProjectById(viewer, id);
   if (!project) return { error: 'Course not found' };
   // learnedThrough, classifyFormat and gradingMode are not form fields: omit them so the merge in updateProject
   // keeps the stored values. They have dedicated actions.
@@ -107,12 +107,12 @@ export async function setLearnedThroughAction(
   kind: SessionKind,
   number: number | null,
 ): Promise<ActionState> {
-  await requireSession();
+  const viewer = await requireViewer();
   if (!SESSION_KINDS.includes(kind)) return { error: 'Unknown session kind' };
   if (number !== null && (!Number.isInteger(number) || number < 0 || number > 999)) {
     return { error: 'Invalid session number' };
   }
-  const project = await getProjectBySlug(slug);
+  const project = await getOwnedProjectBySlug(viewer, slug);
   if (!project || project.kind !== 'course') return { error: 'Course not found' };
   await setLearnedThrough(project.id, kind, number);
   revalidatePath(projectBase(project), 'layout');
@@ -134,10 +134,10 @@ const quickTestSettingsSchema = z
  * with access to it. A null classifyFormat clears the override so the course type's default applies again.
  */
 export async function setQuickTestSettingsAction(slug: string, patch: unknown): Promise<ActionState> {
-  await requireSession();
+  const viewer = await requireViewer();
   const parsed = quickTestSettingsSchema.safeParse(patch);
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? 'Invalid settings' };
-  const project = await getProjectBySlug(slug);
+  const project = await getOwnedProjectBySlug(viewer, slug);
   if (!project || project.kind !== 'course') return { error: 'Course not found' };
   await setQuickTestSettings(project.id, parsed.data);
   revalidatePath(projectBase(project), 'layout');

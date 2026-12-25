@@ -9,11 +9,17 @@ const h = vi.hoisted(() => ({
   getProjectBySlug: vi.fn(),
 }));
 
-vi.mock('@/lib/require-session', () => ({ requireSession: async () => 'tester' }));
+vi.mock('@/lib/require-viewer', () => ({
+  requireViewer: async () => ({
+    userId: '00000000-0000-4000-8000-00000000000a',
+    role: 'user',
+    via: 'session',
+  }),
+}));
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
 vi.mock('next/navigation', () => ({ redirect: vi.fn(), notFound: vi.fn() }));
 vi.mock('@/lib/projects', () => ({
-  getProjectBySlug: h.getProjectBySlug,
+  getOwnedProjectBySlug: (_viewer: unknown, slug: string) => h.getProjectBySlug(slug),
   baseFromSlug: vi.fn(),
   projectBase: () => '/c/algo',
 }));

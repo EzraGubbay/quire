@@ -4,7 +4,7 @@ import { RUN_STATUSES } from '@quire/shared';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
-import { projectOr404 } from '@/lib/action-helpers';
+import { ownedProjectOr404 } from '@/lib/action-helpers';
 import {
   addObservation,
   createRun,
@@ -12,12 +12,13 @@ import {
   deleteObservation,
   deleteRun,
   ensureExperiment,
+  getExperiment,
   getRun,
   updateExperiment,
   updateRun,
 } from '@/lib/experiments';
 import { projectBase } from '@/lib/projects';
-import { requireSession } from '@/lib/require-session';
+import { requireViewer } from '@/lib/require-viewer';
 
 export interface ActionState {
   error?: string;
@@ -31,14 +32,14 @@ const expSchema = z.object({
 });
 
 export async function createExperimentAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
-  await requireSession();
+  const viewer = await requireViewer();
   const parsed = expSchema.safeParse({
     slug: formData.get('slug'),
     name: formData.get('name'),
     description: formData.get('description') ?? '',
   });
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? 'Invalid input' };
-  const project = await projectOr404(parsed.data.slug);
+  const project = await ownedProjectOr404(viewer, parsed.data.slug);
   const exp = await ensureExperiment(project.id, parsed.data.name, parsed.data.description);
   if (parsed.data.description && !exp.description)
     await updateExperiment(project.id, exp.id, { description: parsed.data.description });
@@ -47,8 +48,8 @@ export async function createExperimentAction(_prev: ActionState, formData: FormD
 }
 
 export async function deleteExperimentAction(slug: string, id: string): Promise<void> {
-  await requireSession();
-  const project = await projectOr404(slug);
+  const viewer = await requireViewer();
+  const project = await ownedProjectOr404(viewer, slug);
   await deleteExperiment(project.id, id);
   revalidatePath(`${projectBase(project)}/experiments`);
   redirect(`${projectBase(project)}/experiments`);
@@ -64,7 +65,7 @@ const runSchema = z.object({
 
 /** Manual run creation from the UI; params are a JSON object or `key=value` lines. */
 export async function createRunAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
-  await requireSession();
+  const viewer = await requireViewer();
   const parsed = runSchema.safeParse({
     slug: formData.get('slug'),
     experimentId: formData.get('experimentId'),
@@ -75,7 +76,9 @@ export async function createRunAction(_prev: ActionState, formData: FormData): P
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? 'Invalid input' };
   const params = parseParams(parsed.data.params);
   if (params === null) return { error: 'Params must be JSON or key=value lines.' };
-  const project = await projectOr404(parsed.data.slug);
+  const project = await ownedProjectOr404(viewer, parsed.data.slug);
+  // The experiment must be this project's: a run is never added to another project's experiment.
+  if (!(await getExperiment(project.id, parsed.data.experimentId))) return { error: 'Experiment not found' };
   const run = await createRun(parsed.data.experimentId, {
     name: parsed.data.name || undefined,
     status: parsed.data.status,
@@ -114,8 +117,8 @@ export async function setRunStatusAction(
   runId: string,
   status: (typeof RUN_STATUSES)[number],
 ): Promise<void> {
-  await requireSession();
-  const project = await projectOr404(slug);
+  const viewer = await requireViewer();
+  const project = await ownedProjectOr404(viewer, slug);
   const found = await getRun(project.id, runId);
   if (!found) return;
   await updateRun(runId, { status });
@@ -123,8 +126,8 @@ export async function setRunStatusAction(
 }
 
 export async function updateRunNotesAction(slug: string, runId: string, notes: string): Promise<void> {
-  await requireSession();
-  const project = await projectOr404(slug);
+  const viewer = await requireViewer();
+  const project = await ownedProjectOr404(viewer, slug);
   const found = await getRun(project.id, runId);
   if (!found) return;
   await updateRun(runId, { notes: notes.slice(0, 20000) });
@@ -132,8 +135,8 @@ export async function updateRunNotesAction(slug: string, runId: string, notes: s
 }
 
 export async function deleteRunAction(slug: string, runId: string): Promise<void> {
-  await requireSession();
-  const project = await projectOr404(slug);
+  const viewer = await requireViewer();
+  const project = await ownedProjectOr404(viewer, slug);
   const found = await getRun(project.id, runId);
   if (!found) return;
   await deleteRun(runId);
@@ -142,8 +145,8 @@ export async function deleteRunAction(slug: string, runId: string): Promise<void
 }
 
 export async function addObservationAction(slug: string, runId: string, body: string): Promise<void> {
-  await requireSession();
-  const project = await projectOr404(slug);
+  const viewer = await requireViewer();
+  const project = await ownedProjectOr404(viewer, slug);
   const found = await getRun(project.id, runId);
   if (!found || !body.trim()) return;
   await addObservation(runId, body.trim().slice(0, 20000));
@@ -151,10 +154,10 @@ export async function addObservationAction(slug: string, runId: string, body: st
 }
 
 export async function deleteObservationAction(slug: string, runId: string, id: string): Promise<void> {
-  await requireSession();
-  const project = await projectOr404(slug);
+  const viewer = await requireViewer();
+  const project = await ownedProjectOr404(viewer, slug);
   const found = await getRun(project.id, runId);
   if (!found) return;
-  await deleteObservation(id);
+  await deleteObservation(runId, id);
   revalidatePath(`${projectBase(project)}/experiments/${found.experiment.id}/runs/${runId}`);
 }

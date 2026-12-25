@@ -5,15 +5,15 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { inDocumentScope } from '@/core/chat/document-thread';
 import type { ChatMessage, ChatThread } from '@/db/schema';
-import { projectOr404 } from '@/lib/action-helpers';
+import { ownedProjectOr404 } from '@/lib/action-helpers';
 import { reindexProject } from '@/lib/ai/index';
 import { clearProviderBlock, spendSummary } from '@/lib/ai/ledger';
 import { aiConfigured } from '@/lib/ai/provider';
 import { createThread, deleteThread, getThread, listMessages, listThreads, setThreadMode } from '@/lib/chat';
-import { listDocuments } from '@/lib/documents';
+import { getDocument, listDocuments } from '@/lib/documents';
 import { deckNote } from '@/lib/notes';
 import { baseFromSlug, projectBase } from '@/lib/projects';
-import { requireSession } from '@/lib/require-session';
+import { requireViewer } from '@/lib/require-viewer';
 
 export interface AskScope {
   documentId?: string | null;
@@ -28,12 +28,16 @@ export async function newThreadAction(
   documentId?: string | null,
   scope: AskScope = {},
 ): Promise<string> {
-  await requireSession();
-  const project = await projectOr404(slug);
+  const viewer = await requireViewer();
+  const project = await ownedProjectOr404(viewer, slug);
   const mode =
     scope.mode && (THREAD_MODES as readonly string[]).includes(scope.mode) ? scope.mode : 'default';
+  const scopedDocumentId = documentId ?? scope.documentId ?? null;
+  // A chat may only be scoped to a document of its own project; another project's document answers as missing.
+  if (scopedDocumentId && !(await getDocument(project.id, scopedDocumentId)))
+    throw new Error('document not found');
   const t = await createThread(project.id, {
-    documentId: documentId ?? scope.documentId ?? null,
+    documentId: scopedDocumentId,
     mode,
     assignmentQuestionId: scope.questionId ?? null,
   });
@@ -42,7 +46,7 @@ export async function newThreadAction(
 }
 
 export async function newThreadAndGoAction(slug: string, documentId?: string | null): Promise<void> {
-  await requireSession();
+  await requireViewer();
   const id = await newThreadAction(slug, documentId ?? null);
   redirect(`${await baseFromSlug(slug)}/chat/${id}`);
 }
@@ -66,8 +70,8 @@ export async function askContextAction(
   documentId?: string | null,
   scope: AskScope = {},
 ): Promise<AskContext> {
-  await requireSession();
-  const project = await projectOr404(slug);
+  const viewer = await requireViewer();
+  const project = await ownedProjectOr404(viewer, slug);
   const [summary, docs, all, working] = await Promise.all([
     spendSummary(),
     listDocuments(project.id),
@@ -94,16 +98,16 @@ export async function askContextAction(
 }
 
 export async function threadMessagesAction(slug: string, threadId: string): Promise<ChatMessage[]> {
-  await requireSession();
-  const project = await projectOr404(slug);
+  const viewer = await requireViewer();
+  const project = await ownedProjectOr404(viewer, slug);
   const thread = await getThread(project.id, threadId);
   if (!thread) throw new Error('thread not found');
   return listMessages(threadId);
 }
 
 export async function setThreadModeAction(slug: string, threadId: string, mode: ThreadMode): Promise<void> {
-  await requireSession();
-  const project = await projectOr404(slug);
+  const viewer = await requireViewer();
+  const project = await ownedProjectOr404(viewer, slug);
   const thread = await getThread(project.id, threadId);
   if (!thread) return;
   await setThreadMode(threadId, mode);
@@ -111,21 +115,21 @@ export async function setThreadModeAction(slug: string, threadId: string, mode: 
 }
 
 export async function deleteThreadAction(slug: string, id: string): Promise<void> {
-  await requireSession();
-  const project = await projectOr404(slug);
+  const viewer = await requireViewer();
+  const project = await ownedProjectOr404(viewer, slug);
   await deleteThread(project.id, id);
   revalidatePath(`${projectBase(project)}/chat`);
   redirect(`${projectBase(project)}/chat`);
 }
 
 export async function reindexAction(slug: string, force = false): Promise<{ indexed: number }> {
-  await requireSession();
-  const project = await projectOr404(slug);
+  const viewer = await requireViewer();
+  const project = await ownedProjectOr404(viewer, slug);
   return reindexProject(project.id, force);
 }
 
 export async function clearProviderBlockAction(): Promise<void> {
-  await requireSession();
+  await requireViewer();
   await clearProviderBlock();
   revalidatePath('/settings');
 }

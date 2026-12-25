@@ -9,7 +9,14 @@ import { db, getSql } from '@/db/client';
 import { projects, sessions } from '@/db/schema';
 
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
-vi.mock('@/lib/require-session', () => ({ requireSession: async () => 'user-a' }));
+// These courses have no owner, which the transitional resolver rule gives to an admin.
+vi.mock('@/lib/require-viewer', () => ({
+  requireViewer: async () => ({
+    userId: '00000000-0000-4000-8000-00000000000a',
+    role: 'admin',
+    via: 'session',
+  }),
+}));
 
 const run = process.env.QUIRE_DB_TESTS === '1' && !!process.env.DATABASE_URL;
 const RUN = randomUUID().slice(0, 8);

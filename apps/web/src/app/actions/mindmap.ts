@@ -3,10 +3,10 @@
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import type { MindMapNode, Project } from '@/db/schema';
-import { projectOr404 } from '@/lib/action-helpers';
+import { ownedProjectOr404 } from '@/lib/action-helpers';
 import { createMindMapNode, deleteMindMapNode, reparentMindMapNode, updateMindMapNode } from '@/lib/mindmap';
 import { projectBase } from '@/lib/projects';
-import { requireSession } from '@/lib/require-session';
+import { requireViewer } from '@/lib/require-viewer';
 import { actionErrorText } from '@/lib/user-error';
 
 /**
@@ -40,10 +40,10 @@ export async function createMindMapNodeAction(
   slug: string,
   input: z.input<typeof createSchema>,
 ): Promise<NodeResult> {
-  await requireSession();
+  const viewer = await requireViewer();
   const parsed = createSchema.safeParse(input);
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? 'Invalid input' };
-  const project = await projectOr404(slug);
+  const project = await ownedProjectOr404(viewer, slug);
   try {
     const node = await createMindMapNode(project.id, {
       parentId: parsed.data.parentId ?? null,
@@ -59,10 +59,10 @@ export async function createMindMapNodeAction(
 }
 
 export async function renameMindMapNodeAction(slug: string, id: string, label: string): Promise<NodeResult> {
-  await requireSession();
+  const viewer = await requireViewer();
   const clean = label.trim().slice(0, 200);
   if (!clean) return { error: 'A node needs a label.' };
-  const project = await projectOr404(slug);
+  const project = await ownedProjectOr404(viewer, slug);
   const node = await updateMindMapNode(project.id, id, { label: clean });
   if (node) revalidate(project);
   return node ? { node } : { error: 'Node not found' };
@@ -71,10 +71,10 @@ export async function renameMindMapNodeAction(slug: string, id: string, label: s
 const noteSchema = z.string().max(2_000_000);
 
 export async function updateMindMapNoteAction(slug: string, id: string, note: string): Promise<OkResult> {
-  await requireSession();
+  const viewer = await requireViewer();
   const parsed = noteSchema.safeParse(note);
   if (!parsed.success) return { error: 'Note too long' };
-  const project = await projectOr404(slug);
+  const project = await ownedProjectOr404(viewer, slug);
   const node = await updateMindMapNode(project.id, id, { note: parsed.data });
   if (node) revalidate(project);
   return node ? { ok: true } : { error: 'Node not found' };
@@ -89,10 +89,10 @@ export async function moveMindMapNodeAction(
   x: number,
   y: number,
 ): Promise<OkResult> {
-  await requireSession();
+  const viewer = await requireViewer();
   const parsed = posSchema.safeParse({ x, y });
   if (!parsed.success) return { error: 'Bad position' };
-  const project = await projectOr404(slug);
+  const project = await ownedProjectOr404(viewer, slug);
   const node = await updateMindMapNode(project.id, id, { x: parsed.data.x, y: parsed.data.y });
   if (node) revalidate(project);
   return node ? { ok: true } : { error: 'Node not found' };
@@ -100,8 +100,8 @@ export async function moveMindMapNodeAction(
 
 /** Clear a node's drag override so it snaps back to the computed auto-layout position. */
 export async function resetMindMapPositionAction(slug: string, id: string): Promise<OkResult> {
-  await requireSession();
-  const project = await projectOr404(slug);
+  const viewer = await requireViewer();
+  const project = await ownedProjectOr404(viewer, slug);
   const node = await updateMindMapNode(project.id, id, { x: null, y: null });
   if (node) revalidate(project);
   return node ? { ok: true } : { error: 'Node not found' };
@@ -112,8 +112,8 @@ export async function toggleMindMapCollapseAction(
   id: string,
   collapsed: boolean,
 ): Promise<OkResult> {
-  await requireSession();
-  const project = await projectOr404(slug);
+  const viewer = await requireViewer();
+  const project = await ownedProjectOr404(viewer, slug);
   const node = await updateMindMapNode(project.id, id, { collapsed });
   if (node) revalidate(project);
   return node ? { ok: true } : { error: 'Node not found' };
@@ -124,8 +124,8 @@ export async function reparentMindMapNodeAction(
   id: string,
   parentId: string | null,
 ): Promise<NodeResult> {
-  await requireSession();
-  const project = await projectOr404(slug);
+  const viewer = await requireViewer();
+  const project = await ownedProjectOr404(viewer, slug);
   try {
     const node = await reparentMindMapNode(project.id, id, parentId);
     if (node) revalidate(project);
@@ -136,8 +136,8 @@ export async function reparentMindMapNodeAction(
 }
 
 export async function deleteMindMapNodeAction(slug: string, id: string): Promise<OkResult> {
-  await requireSession();
-  const project = await projectOr404(slug);
+  const viewer = await requireViewer();
+  const project = await ownedProjectOr404(viewer, slug);
   await deleteMindMapNode(project.id, id);
   revalidate(project);
   return { ok: true };
