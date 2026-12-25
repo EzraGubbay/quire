@@ -38,6 +38,7 @@ vi.mock('./ledger', () => ({
   assertBudget: vi.fn(),
   estimateTokens: vi.fn(),
   recordUsage: vi.fn(async () => {}),
+  recordFailure: vi.fn(async () => {}),
 }));
 vi.mock('./prompts/synthesis', () => ({ buildSynthesisPrompt: vi.fn(() => ({ system: 's', user: 'u' })) }));
 vi.mock('./provider', () => ({

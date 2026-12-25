@@ -21,7 +21,7 @@ import { isLearned } from '@/lib/sessions';
 import { PRACTICE_EXAMS_REQUIRED, practiceExamCount } from '@/lib/tests';
 import { renderTestPdf } from '@/lib/tests-pdf';
 import { UserFacingError } from '@/lib/user-error';
-import { assertBudget, estimateTokens, recordUsage } from './ledger';
+import { assertBudget, estimateTokens, recordFailure, recordUsage } from './ledger';
 import { REREAD_SYSTEM, TRIWEEKLY_SYSTEM, TYPE_HINT, WEEKLY_SYSTEM } from './prompts/tests';
 import { chat, ProviderError } from './provider';
 import { costFor, getAiSettings } from './settings';
@@ -355,14 +355,7 @@ export async function runTestGeneration(projectId: string, testId: string): Prom
       .where(eq(tests.id, testId));
   } catch (err) {
     const message = err instanceof ProviderError ? `${err.kind}: ${err.message}` : (err as Error).message;
-    await recordUsage({
-      projectId,
-      task: `test-${row.kind}`,
-      model,
-      usage: { input: 0, cached: 0, output: 0 },
-      ok: false,
-      error: message,
-    }).catch(() => {});
+    await recordFailure({ projectId, task: `test-${row.kind}`, model, error: message });
     await fail(message);
   }
 }
@@ -481,14 +474,7 @@ export async function runReread(projectId: string, testId: string): Promise<void
     });
     if (values.length) await db.insert(rereadItems).values(values);
   } catch (err) {
-    await recordUsage({
-      projectId,
-      task: 'reread',
-      model,
-      usage: { input: 0, cached: 0, output: 0 },
-      ok: false,
-      error: (err as Error).message,
-    }).catch(() => {});
+    await recordFailure({ projectId, task: 'reread', model, error: (err as Error).message });
   }
 }
 
