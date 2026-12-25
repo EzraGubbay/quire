@@ -26,6 +26,41 @@
 - Pre-deploy dumps: when a deploy changes `apps/web/drizzle/`, the deploy workflow first writes `/backups/predeploy/quire-predeploy-*.dump` (newest 5, local only). Restore one with `docker compose exec backup restore.sh /backups/predeploy/<file>`; this discards writes made after the dump. A plain `restore.sh` only replaces objects that are in the dump, so tables a bad migration created afterwards stay (it prints a warning naming them); for that case follow [Restore after a bad migration](#restore-after-a-bad-migration).
 - Roll back: set `QUIRE_IMAGE=ghcr.io/ezragubbay/quire:<previous sha>` in `.env` and `docker compose up -d app`. The Pi keeps the newest five versions (`infra/pi/prune-images.sh`), or only the running one when less than 3 GiB is free before a deploy; older ones are pulled from GHCR again.
 
+## Backup retention
+
+| Where | What | Kept |
+|---|---|---|
+| Pi, `/backups/db` | Nightly database dumps | 14 days |
+| B2, `db/` | The same dumps | about one year |
+| B2, `files/` | Files that were deleted or replaced | about one year after that |
+| B2, `files/` | Current files | as long as they exist on the Pi |
+
+The pre-deploy dumps are separate (newest 5, on the Pi only).
+
+`rclone sync` only hides files on B2 (no `--b2-hard-delete`). After each sync, `backup.sh` makes sure the bucket has a
+lifecycle rule that deletes hidden versions 351 days (365 minus the 14 local days) after they are hidden. It writes
+the rule only when the bucket has none; a different rule is left alone and logged as a warning. The application key
+needs the `listBuckets` and `writeBuckets` capabilities on top of the read, write and delete file capabilities that
+sync uses. Without them the backup still runs, but it logs a warning and old versions are kept for ever. Check the log
+after changing the key.
+
+### Restore a dump older than 14 days
+
+The dump is a hidden version on B2, which `--b2-versions` makes visible. Its name gets a `-v<date>-<time>` suffix.
+Run these in the backup container (`docker compose exec backup bash`; the key also needs `listFiles` and `readFiles`):
+
+```bash
+export RCLONE_CONFIG_B2_TYPE=b2 RCLONE_CONFIG_B2_ACCOUNT="$B2_ACCOUNT_ID" RCLONE_CONFIG_B2_KEY="$B2_APPLICATION_KEY"
+rclone lsf --b2-versions "b2:${B2_BUCKET}/db"
+rclone copy --b2-versions --include "<name from the list>" "b2:${B2_BUCKET}/db" /backups/restore
+restore.sh "/backups/restore/<name from the list>"
+```
+
+Delete `/backups/restore` afterwards. Do not copy the dump into `/backups/db`: the next sync would upload it again, and
+a plain `restore.sh` could pick it up as the newest dump. This restores the database only; old versions of files are
+under `files/` in the bucket. Data that a user has deleted comes back with an old dump, so delete it again after
+restoring.
+
 ## Restore after a bad migration
 
 A migration that ran after the pre-deploy dump leaves its new tables, indexes and types behind when you restore with a
