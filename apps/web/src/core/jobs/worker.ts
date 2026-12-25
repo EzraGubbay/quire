@@ -22,6 +22,8 @@ export interface JobContext {
   /** Aborts on shutdown or when the lease was lost; checkpoint and throw. */
   signal: AbortSignal;
   workerId: string;
+  /** Who the job runs for (`jobs.user_id`). Null or absent means no user: never treat that as the admin. */
+  userId?: string | null;
   /** Extend the lease now (the worker also does this on its own every third of the lease). */
   heartbeat(): Promise<boolean>;
 }
@@ -95,7 +97,7 @@ export function createJobWorker(deps: WorkerDeps): JobWorker {
     }, leaseMs / 3);
     timer.unref();
     try {
-      await handler(job, { signal, workerId, heartbeat: beat });
+      await handler(job, { signal, workerId, userId: job.userId, heartbeat: beat });
       await queue.complete(job.id, workerId);
     } catch (err) {
       if (shutdown.signal.aborted) {

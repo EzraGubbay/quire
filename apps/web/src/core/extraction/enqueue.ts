@@ -25,6 +25,10 @@ const MAX_ATTEMPTS = 3;
 export interface EnqueueOpts {
   force?: boolean;
   requestedBy?: string;
+  /** Who the job runs for; omit when the caller has no user. */
+  userId?: string;
+  /** See `EnqueueOptions.maxQueued`. */
+  maxQueued?: number;
 }
 
 export type EnqueueResult =
@@ -47,6 +51,8 @@ export async function enqueueExtraction(
   const { id, created } = await jobQueue(db).enqueue(EXTRACT_JOB, payload, {
     dedupeKey: extractDedupeKey(doc.id, plan.extractor, plan.version),
     maxAttempts: MAX_ATTEMPTS,
+    userId: opts.userId,
+    maxQueued: opts.maxQueued,
   });
   return { queued: true, jobId: id, created };
 }

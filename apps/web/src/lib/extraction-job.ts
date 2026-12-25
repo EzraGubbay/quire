@@ -40,10 +40,13 @@ export function extractDeps(): ExtractDeps {
     writeIfCurrent: (doc, sets, expected) =>
       writeExtractionsIfCurrent(db, { read: readStoredFile, size: storedFileSize }, doc, sets, expected),
     // While search and AI chat read the v2 text, fresh rows go straight to document_pages (course documents only).
-    onExtracted: async (documentId, requestedBy) => {
+    onExtracted: async (documentId, requestedBy, userId) => {
       if ((await getExtractionPagesMode(db)) !== 'v2') return;
       if (await planPages(db, documentId, 'v2'))
-        await enqueueDocumentPagesSync(db, documentId, 'v2', requestedBy);
+        await enqueueDocumentPagesSync(db, documentId, 'v2', requestedBy, {
+          userId,
+          maxQueued: Number.POSITIVE_INFINITY,
+        });
     },
     maxPdfBytes: MAX_ON_THE_FLY_BYTES,
     log: (message) => console.warn(message),

@@ -15,11 +15,12 @@ export async function enqueueDocumentPagesSync(
   documentId: string,
   mode: ExtractionPagesMode,
   requestedBy = 'system',
+  opts: { userId?: string; maxQueued?: number } = {},
 ): Promise<{ id: string; created: boolean }> {
   return jobQueue(db).enqueue(
     PAGES_SYNC_JOB,
     { documentId, requestedBy },
-    { dedupeKey: pagesSyncDedupeKey(documentId, mode), maxAttempts: MAX_ATTEMPTS },
+    { ...opts, dedupeKey: pagesSyncDedupeKey(documentId, mode), maxAttempts: MAX_ATTEMPTS },
   );
 }
 
@@ -51,7 +52,7 @@ export interface PagesSyncCounts {
 export async function enqueuePagesSync(
   db: ExtractionDb,
   projectIds: readonly string[],
-  opts: { mode: ExtractionPagesMode; requestedBy?: string },
+  opts: { mode: ExtractionPagesMode; requestedBy?: string; userId?: string },
   deps: { embeddingsCurrent: EmbeddingsCheck },
 ): Promise<PagesSyncCounts> {
   const counts: PagesSyncCounts = { queued: 0, alreadyQueued: 0, upToDate: 0 };
@@ -60,7 +61,9 @@ export async function enqueuePagesSync(
       counts.upToDate++;
       continue;
     }
-    const { created } = await enqueueDocumentPagesSync(db, plan.documentId, opts.mode, opts.requestedBy);
+    const { created } = await enqueueDocumentPagesSync(db, plan.documentId, opts.mode, opts.requestedBy, {
+      userId: opts.userId,
+    });
     if (created) counts.queued++;
     else counts.alreadyQueued++;
   }

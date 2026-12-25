@@ -36,10 +36,11 @@ export class SubmissionError extends Error {
 }
 
 /** Queue grading of a submission; a no-op while a live job already holds the key. */
-export function enqueueGrading(ex: JobsExecutor, submissionId: string, requestedBy: string) {
+export function enqueueGrading(ex: JobsExecutor, submissionId: string, requestedBy: string, userId?: string) {
   return jobQueue(ex).enqueue(GRADE_TEST_JOB, { submissionId, requestedBy } satisfies GradeTestPayload, {
     dedupeKey: gradeDedupeKey(submissionId),
     maxAttempts: GRADE_MAX_ATTEMPTS,
+    userId,
   });
 }
 
@@ -125,6 +126,7 @@ export async function submitQuickTest(input: {
   projectId: string;
   testId: string;
   login: string;
+  userId?: string;
   answers: AnswerInput[];
 }): Promise<{ submissionId: string; gradingStatus: 'queued' | 'chat' }> {
   const test = await quickTestOr(input.projectId, input.testId);
@@ -148,7 +150,7 @@ export async function submitQuickTest(input: {
       .where(and(eq(testSubmissions.id, sub.id), isNull(testSubmissions.submittedAt)))
       .returning({ id: testSubmissions.id });
     if (frozen.length === 0) throw new SubmissionError('Already submitted.');
-    if (mode === 'queued') await enqueueGrading(tx, sub.id, input.login);
+    if (mode === 'queued') await enqueueGrading(tx, sub.id, input.login, input.userId);
     return { submissionId: sub.id, gradingStatus: mode };
   });
 }
