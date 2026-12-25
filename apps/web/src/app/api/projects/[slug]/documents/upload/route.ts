@@ -1,4 +1,4 @@
-// Background document upload: same server work as uploadPdfAction, but returns JSON so the client can use XHR
+// Background document upload: returns JSON so the client can use XHR
 // progress and keep the upload running across in-app navigation.
 import { ingest } from '@/core/intake/ingest';
 import { assertRouteCaller } from '@/lib/assert-caller';

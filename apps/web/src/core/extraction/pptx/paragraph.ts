@@ -186,11 +186,6 @@ export function explicitRtl(p: XNode): boolean | undefined {
   return undefined;
 }
 
-/** Paragraph direction: explicit a:pPr@rtl, else the first letter's script. */
-export function isRtl(p: XNode, text: string): boolean {
-  return explicitRtl(p) ?? letterRtl(text);
-}
-
 const on = (v: string | undefined): boolean => v === '1' || v === 'true';
 
 /** a:tbl -> 'a | b | c' rows. Horizontal merge continuations are skipped; a vertical one stays as an empty cell so columns line up. Empty rows dropped, cells in logical order. */

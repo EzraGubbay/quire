@@ -92,10 +92,6 @@ export async function getPassword(): Promise<string | undefined> {
   return (await read()).password;
 }
 
-export async function getTotpSecret(): Promise<string | undefined> {
-  return (await read()).totpSecret;
-}
-
 /** The current code from the *stored* secret (for the helper bar). Null if no secret is set. */
 export async function currentCode(): Promise<TotpCode | null> {
   const secret = (await read()).totpSecret;

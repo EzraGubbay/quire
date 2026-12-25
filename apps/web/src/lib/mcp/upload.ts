@@ -45,7 +45,6 @@ export const uploadLimits = () => ({
 export { mcpWriteEnabled };
 
 export const kb = (n: number) => `${Math.round(n / 1024)} KB`;
-export const mb = (n: number) => `${Math.round(n / (1024 * 1024))} MB`;
 const MAX_TITLE = 200;
 
 /** A failure whose message is written for the user/model. Anything else is an internal error: log it, show a generic text. */
