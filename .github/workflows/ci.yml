@@ -35,6 +35,18 @@ jobs:
       - name: Python client tests
         working-directory: clients/python
         run: pip install -q pytest && python -m pytest -q tests
+      - name: Pi updater tests
+        run: pip install -q pytest-xdist && python -m pytest -q -n auto infra/pi/updater/tests
+      - name: The Pi accepts infra/compose.yml
+        run: |
+          yq -o=json infra/compose.yml > "$RUNNER_TEMP/compose.json"
+          python infra/pi/updater/compose_guard.py "$RUNNER_TEMP/compose.json"
+      - name: The Pi trusts this repository's owner
+        run: |
+          grep -q "^OWNER = \"$GITHUB_REPOSITORY_OWNER\" " infra/pi/updater/release.py || {
+            echo "::error::The Pi would refuse every release: see 'Moving the repository' in infra/pi/updater/README.md"
+            exit 1
+          }
   db:
     # The DB lanes need Postgres but not the app build, so they run beside "Build and e2e" instead of in front of it.
     # Same commands as before; this job is a required check.

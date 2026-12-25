@@ -1,3 +1,5 @@
+# The updater on the Pi installs only releases that THIS file signed on main (infra/pi/updater/README.md). Its path, the
+# branch name and the repository name are part of that check: renaming one stops deploys until the updater is reinstalled.
 name: Deploy
 on:
   push:
@@ -12,6 +14,11 @@ on:
         description: 'Take the pre-deploy pg_dump even if this deploy changes no migrations (proves the dump path)'
         type: boolean
         default: false
+      drill:
+        description: 'Test the Pi: publish a release that it must refuse, or one that cannot start'
+        type: choice
+        options: [none, altered, unsigned, extra_rights, broken_start]
+        default: none
 concurrency:
   group: deploy
   cancel-in-progress: false
@@ -29,12 +36,18 @@ jobs:
     timeout-minutes: 30
     outputs:
       tag: ${{ steps.meta.outputs.tag }}
+      version: ${{ steps.meta.outputs.version }}
+      app: ${{ steps.app.outputs.digest }}
+      gotenberg: ${{ steps.gotenberg.outputs.digest }}
+      backup: ${{ steps.backup.outputs.digest }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: docker/setup-qemu-action@v3
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false # the build copies the whole folder, .git included
+      - uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3.7.0
         if: inputs.emulate
-      - uses: docker/setup-buildx-action@v3
-      - uses: docker/login-action@v3
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -46,9 +59,12 @@ jobs:
           echo "backup=${image}-backup" >> "$GITHUB_OUTPUT"
           echo "gotenberg=${image}-gotenberg" >> "$GITHUB_OUTPUT"
           echo "tag=${image}:${GITHUB_SHA::12}" >> "$GITHUB_OUTPUT"
-      - uses: docker/build-push-action@v6
+          echo "version=${GITHUB_SHA::12}-${GITHUB_RUN_ID}.${GITHUB_RUN_ATTEMPT}" >> "$GITHUB_OUTPUT"
+      - id: app
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           context: .
+          build-args: QUIRE_VERSION=${{ steps.meta.outputs.version }}
           file: infra/Dockerfile
           platforms: linux/arm64
           push: true
@@ -58,7 +74,8 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
       - name: Build and push Gotenberg image (fonts for course decks)
-        uses: docker/build-push-action@v6
+        id: gotenberg
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           context: infra/gotenberg
           platforms: linux/arm64
@@ -66,10 +83,13 @@ jobs:
           tags: |
             ${{ steps.meta.outputs.gotenberg }}:${{ github.sha }}
             ${{ steps.meta.outputs.gotenberg }}:latest
+          # Without the build record the digest changes only when the image does, so the Pi leaves an unchanged one alone.
+          provenance: false
           cache-from: type=gha,scope=gotenberg
           cache-to: type=gha,mode=max,scope=gotenberg
       - name: Build and push backup image
-        uses: docker/build-push-action@v6
+        id: backup
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           context: infra/backup
           platforms: linux/arm64
@@ -77,21 +97,102 @@ jobs:
           tags: |
             ${{ steps.meta.outputs.backup }}:${{ github.sha }}
             ${{ steps.meta.outputs.backup }}:latest
+          provenance: false
           cache-from: type=gha,scope=backup
           cache-to: type=gha,mode=max,scope=backup
+  release:
+    name: Sign and publish the release
+    needs: image
+    # The Pi looks for this release by itself, checks the signature and installs it. Nothing here can reach the Pi.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+      id-token: write # the signature says which workflow made it. No other job may have this.
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Write, sign and publish release.json
+        env:
+          VERSION: ${{ needs.image.outputs.version }}
+          APP_DIGEST: ${{ needs.image.outputs.app }}
+          BACKUP_DIGEST: ${{ needs.image.outputs.backup }}
+          GOTENBERG_DIGEST: ${{ needs.image.outputs.gotenberg }}
+          FORCE_DUMP: ${{ inputs.force_predeploy_dump && 'true' || 'false' }}
+          DRILL: ${{ inputs.drill || 'none' }}
+        run: |
+          set -euo pipefail
+          updater=$GITHUB_WORKSPACE/infra/pi/updater
+          export COMMIT=$GITHUB_SHA RUN_ID=$GITHUB_RUN_ID RUN_ATTEMPT=$GITHUB_RUN_ATTEMPT
+          MIGRATIONS=$(git rev-parse HEAD:apps/web/drizzle)
+          export MIGRATIONS
+          yq -o=json infra/compose.yml > "$RUNNER_TEMP/compose.json"
+          "$updater/get-cosign.sh" "$RUNNER_TEMP/cosign"
+          mkdir "$RUNNER_TEMP/release"
+          cd "$RUNNER_TEMP/release"
+          python3 "$updater/make_release.py" ../compose.json release.json
+          ../cosign sign-blob --yes --bundle release.sigstore.json release.json
+          case $DRILL in
+            altered) sed -i "s/$APP_DIGEST/$BACKUP_DIGEST/" release.json ;;
+            unsigned) echo '{}' > release.sigstore.json ;;
+          esac
+          # A plain single image with one layer: the updater reads nothing else.
+          image=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/quire
+          printf 'FROM scratch\nCOPY release.json release.sigstore.json /\n' |
+            docker buildx build --platform linux/arm64 --provenance=false --sbom=false --push \
+              -t "$image:release-$GITHUB_RUN_ID.$GITHUB_RUN_ATTEMPT" -t "$image:release" -f - .
+          cat release.json >> "$GITHUB_STEP_SUMMARY"
+  confirm:
+    name: The new version answers
+    needs: [image, release, deploy]
+    # `deploy` is skipped once the Pi fetches releases itself. A release that must be refused never answers.
+    if: >-
+      !cancelled() && needs.release.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.deploy.result)
+      && contains(fromJSON('["none", "broken_start"]'), inputs.drill || 'none')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions: {}
+    steps:
+      - name: Wait until quire.ezragubbay.com reports this version
+        env:
+          VERSION: ${{ needs.image.outputs.version }}
+        run: |
+          echo "Waiting for the Pi. The next deploy starts only when this run ends. If this version failed, cancel this"
+          echo "run to let a fix through: the release is already published, so nothing changes on the Pi."
+          while [ $SECONDS -lt 1080 ]; do
+            answer=$(curl -sS --max-time 10 https://quire.ezragubbay.com/api/health | jq -r '.version // empty' 2>/dev/null || true)
+            if [ "$answer" = "$VERSION" ]; then echo "running: $VERSION"; exit 0; fi
+            sleep 10
+          done
+          echo "::error title=The Pi does not run this version::It answers '${answer:-nothing}' instead of $VERSION. Look on the Pi: journalctl -t quire-update (infra/pi/updater/README.md). To try again, use 'Re-run all jobs' or merge a fix; re-running only the failed job publishes nothing."
+          exit 1
   deploy:
     name: Deploy on the Pi
     needs: image
+    # The way deploys worked before the updater. Set the repository variable DEPLOY_MODE to 'pull' to skip it.
+    if: vars.DEPLOY_MODE != 'pull' && github.ref == 'refs/heads/main' && (inputs.drill || 'none') == 'none'
     runs-on: [self-hosted, researchpi]
     environment: production
     steps:
+      - name: Pause the updater
+        run: |
+          set -euo pipefail
+          [ -d /srv/quire/updater ] || exit 0
+          touch /srv/quire/updater/PAUSED
+          flock -w 900 /srv/quire/updater/lock rm -f /srv/quire/updater/pending.json
       - uses: actions/checkout@v4
         with:
           # Full history so the pre-deploy dump step can diff the running image's commit against this one
           # (the repo is small).
           fetch-depth: 0
-      - name: Sync compose file
-        run: cp infra/compose.yml /srv/quire/compose.yml
       - name: Free disk before pull
         working-directory: /srv/quire
         # The Pi SD card runs near-full and the post-deploy prune only fires AFTER the pull, so a full disk used
@@ -295,12 +396,16 @@ jobs:
         run: |
           set -euo pipefail
           test -f .env || { echo "/srv/quire/.env missing (see infra/.env.example)"; exit 1; }
-          prev=$(grep -E '^QUIRE_IMAGE=' .env | cut -d= -f2- || true)
+          # The running image, because the updater on the Pi never writes QUIRE_IMAGE. Always with --format (secrets).
+          prev=$(docker inspect --format '{{.Config.Image}}' "$(docker compose ps -aq app)" 2>/dev/null || true)
+          prev=${prev:-$(grep -E '^QUIRE_IMAGE=' .env | cut -d= -f2- || true)}
+          # Download first: until it is complete, compose.yml and .env keep naming what runs.
+          QUIRE_IMAGE=$TAG docker compose --project-directory . -f "$GITHUB_WORKSPACE/infra/compose.yml" pull app backup gotenberg
+          cp "$GITHUB_WORKSPACE/infra/compose.yml" compose.yml
           echo "$TAG" > .previous_image_candidate
           echo "${prev:-}" > .previous_image
           sed -i "s#^QUIRE_IMAGE=.*#QUIRE_IMAGE=${TAG}#" .env
           grep -q '^QUIRE_IMAGE=' .env || echo "QUIRE_IMAGE=${TAG}" >> .env
-          docker compose pull app backup gotenberg
           docker compose up -d db
           docker compose up -d --remove-orphans
       - name: Health check
