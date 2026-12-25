@@ -1,6 +1,9 @@
 # ADR 0002: Multi-user Quire: users, ownership, bring-your-own AI
 
-Status: Accepted (2026-12-25, owner). Supersedes the single-tenant clause of decision 5 of
+Status: Accepted (2026-12-25). Open signup, no user cap, one owner per project, bring-your-own AI and the
+existing owner as first admin are owner decisions. Google as the second sign-in provider, the Claude subscription
+default in decision 9 and MCP OAuth for Claude's web and mobile apps are plan defaults the owner may still change.
+Supersedes the single-tenant clause of decision 5 of
 [ADR 0001](0001-unified-backend.md) ("the data stays single-tenant") and the "Multi-user support" line of its Out of
 scope list. Everything else in ADR 0001 stands.
 Epic: #185 · Issues: #186–#191
