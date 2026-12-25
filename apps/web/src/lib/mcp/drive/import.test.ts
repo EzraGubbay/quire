@@ -1,10 +1,11 @@
 import { createHash, generateKeyPairSync } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { OAUTH_TOKEN_URL } from '@/lib/google-service-account';
 import { InternalToolError } from '../safe-errors';
 import { UploadError } from '../upload';
 import type { DriveClient, DriveMeta } from './client';
 import type { EnabledDriveConfig } from './config';
-import { DriveError, OAUTH_TOKEN_URL } from './google-auth';
+import { DriveError } from './google-auth';
 
 const hoisted = vi.hoisted(() => ({
   ingestPdf: vi.fn(),
