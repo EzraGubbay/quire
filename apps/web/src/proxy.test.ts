@@ -27,7 +27,14 @@ function passes(method: string, path: string, headers: Record<string, string> = 
 }
 const hdr = (o: Record<string, string> = {}) => new Headers(o);
 
-const EXACT = ['/api/health', '/manifest.webmanifest', '/sw.js', '/offline', '/pdf.worker.min.mjs'];
+const EXACT = [
+  '/api/health',
+  '/manifest.webmanifest',
+  '/sw.js',
+  '/offline',
+  '/privacy',
+  '/pdf.worker.min.mjs',
+];
 const ASSETS = [
   '/icons/icon-192.png',
   '/icons/icon-512-maskable.png',
@@ -50,6 +57,8 @@ const LOOKALIKES = [
   '/sw.js/x/documents/y',
   '/offline/x/documents/y',
   '/offlinex',
+  '/privacyx',
+  '/privacy/x/documents/y',
   '/manifest.webmanifest/x/documents/y',
   '/pdf.worker.min.mjs/x/documents/y',
   '/api/health/documents/y',
