@@ -3,8 +3,10 @@
 import { type CompanionMark, markOpSchema } from '@quire/shared';
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
-import { getProjectBySlug, projectBase } from '@/lib/projects';
+import type { Viewer } from '@/core/identity/viewer';
+import { getOwnedProjectBySlug, projectBase } from '@/lib/projects';
 import { requireSession } from '@/lib/require-session';
+import { requireViewer } from '@/lib/require-viewer';
 import {
   CompanionInputError,
   changeMarks,
@@ -20,10 +22,13 @@ export interface CompanionActionResult {
 
 const idSchema = z.string().uuid();
 
-/** The course and session behind a slug and a session id, or the error to return. Never throws. */
-async function courseSession(slug: string, sessionId: string) {
+/**
+ * The viewer's course and session behind a slug and a session id, or the error to return. Another user's course
+ * reads as missing. Never throws.
+ */
+async function courseSession(viewer: Viewer, slug: string, sessionId: string) {
   if (!idSchema.safeParse(sessionId).success) return { error: 'Session not found' } as const;
-  const project = await getProjectBySlug(slug);
+  const project = await getOwnedProjectBySlug(viewer, slug);
   if (project?.kind !== 'course') return { error: 'Course not found' } as const;
   const session = await getSession(project.id, sessionId);
   if (!session) return { error: 'Session not found' } as const;
@@ -36,9 +41,11 @@ export async function setRecordingUrlAction(
   sessionId: string,
   url: string,
 ): Promise<CompanionActionResult> {
+  const viewer = await requireViewer();
+  // The row records who wrote it by login.
   const login = await requireSession();
   if (typeof url !== 'string' || url.length > 2048) return { error: 'The link is too long.' };
-  const found = await courseSession(slug, sessionId);
+  const found = await courseSession(viewer, slug, sessionId);
   if ('error' in found) return { error: found.error };
   try {
     await putCompanion(sessionId, { recordingUrl: url.trim() || null }, login);
@@ -68,10 +75,11 @@ export async function savePreQuestionAnswerAction(
   sessionId: string,
   input: unknown,
 ): Promise<CompanionActionResult> {
+  const viewer = await requireViewer();
   const login = await requireSession();
   const parsed = answerSchema.safeParse(input);
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? 'Invalid input' };
-  const found = await courseSession(slug, sessionId);
+  const found = await courseSession(viewer, slug, sessionId);
   if ('error' in found) return { error: found.error };
   const { index, q, answer } = parsed.data;
   const saved = await setPreQuestionAnswer(sessionId, index, q, answer, login);
@@ -92,10 +100,11 @@ export async function changeMarkAction(
   sessionId: string,
   op: unknown,
 ): Promise<MarkActionResult> {
+  const viewer = await requireViewer();
   const login = await requireSession();
   const parsed = markOpSchema.safeParse(op);
   if (!parsed.success) return { error: 'Invalid mark change' };
-  const found = await courseSession(slug, sessionId);
+  const found = await courseSession(viewer, slug, sessionId);
   if ('error' in found) return { error: found.error };
   try {
     return { marks: await changeMarks(sessionId, parsed.data, login) };

@@ -23,8 +23,16 @@ vi.mock('next/navigation', () => ({ redirect: vi.fn() }));
 vi.mock('next/server', () => ({ after: vi.fn() }));
 vi.mock('@/db/client', () => ({ db: {} }));
 vi.mock('@/lib/require-session', () => ({ requireSession: async () => ({ login: 'u' }) }));
+vi.mock('@/lib/require-viewer', () => ({
+  requireViewer: async () => ({
+    userId: '00000000-0000-4000-8000-00000000000a',
+    role: 'user',
+    via: 'session',
+  }),
+}));
 vi.mock('@/lib/projects', () => ({
   getProjectBySlug: async () => ({ id: 'p1', slug: 'c', kind: 'course' }),
+  getOwnedProjectBySlug: async () => ({ id: 'p1', slug: 'c', kind: 'course' }),
   projectBase: () => '/courses/c',
 }));
 vi.mock('@/lib/ai/ledger', () => ({ spendSummary: vi.fn(), assertBudget: vi.fn() }));

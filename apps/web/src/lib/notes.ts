@@ -2,8 +2,10 @@ import { type EntityKind, slugify } from '@quire/shared';
 import { and, asc, desc, eq, ilike, inArray, ne, or, sql } from 'drizzle-orm';
 import { sessionNote } from '@/core/notes/context';
 import { db } from '@/db/client';
-import { annotations, documents, links, type Note, notes, sessions, sources } from '@/db/schema';
+import { annotations, documents, folders, links, type Note, notes, sessions, sources } from '@/db/schema';
 import { extractWikiLinks } from './markdown';
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export async function listNotes(projectId: string): Promise<Note[]> {
   return db.select().from(notes).where(eq(notes.projectId, projectId)).orderBy(desc(notes.updatedAt));
@@ -46,7 +48,21 @@ export async function deckNote(
   return note?.body.trim() ? { note, sessionKind: d.kind } : undefined;
 }
 
+/** True when the folder is one of the project's notes folders. A folder of another project reads as missing. */
+export async function isNoteFolder(projectId: string, folderId: string): Promise<boolean> {
+  // A malformed id would reach the uuid column and come back as a database error.
+  if (!UUID_RE.test(folderId)) return false;
+  const [row] = await db
+    .select({ id: folders.id })
+    .from(folders)
+    .where(and(eq(folders.id, folderId), eq(folders.projectId, projectId), eq(folders.scope, 'notes')))
+    .limit(1);
+  return !!row;
+}
+
+/** Moves the note into one of its project's notes folders (or the top level). Any other folder is a no-op. */
 export async function moveNote(projectId: string, id: string, folderId: string | null): Promise<void> {
+  if (folderId !== null && !(await isNoteFolder(projectId, folderId))) return;
   await db
     .update(notes)
     .set({ folderId, updatedAt: new Date() })
@@ -261,6 +277,7 @@ export interface Backlink {
   href?: string;
 }
 
+/** Links into the entity. Their sources are read from this project only: a link naming another project's row shows nothing. */
 export async function backlinksTo(projectId: string, kind: EntityKind, id: string): Promise<Backlink[]> {
   const rows = await db
     .select({ fromKind: links.fromKind, fromId: links.fromId })
@@ -279,13 +296,16 @@ export async function backlinksTo(projectId: string, kind: EntityKind, id: strin
   const annoIds = rows.filter((r) => r.fromKind === 'annotation').map((r) => r.fromId);
   const [ns, ds, as] = await Promise.all([
     noteIds.length
-      ? db.select({ id: notes.id, title: notes.title }).from(notes).where(inArray(notes.id, noteIds))
+      ? db
+          .select({ id: notes.id, title: notes.title })
+          .from(notes)
+          .where(and(eq(notes.projectId, projectId), inArray(notes.id, noteIds)))
       : [],
     docIds.length
       ? db
           .select({ id: documents.id, title: documents.title })
           .from(documents)
-          .where(inArray(documents.id, docIds))
+          .where(and(eq(documents.projectId, projectId), inArray(documents.id, docIds)))
       : [],
     annoIds.length
       ? db
@@ -297,8 +317,11 @@ export async function backlinksTo(projectId: string, kind: EntityKind, id: strin
             docTitle: documents.title,
           })
           .from(annotations)
-          .leftJoin(documents, eq(documents.id, annotations.documentId))
-          .where(inArray(annotations.id, annoIds))
+          .leftJoin(
+            documents,
+            and(eq(documents.id, annotations.documentId), eq(documents.projectId, projectId)),
+          )
+          .where(and(eq(annotations.projectId, projectId), inArray(annotations.id, annoIds)))
       : [],
   ]);
   const titles = new Map<string, string>([

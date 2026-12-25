@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
   requireSession: vi.fn(),
+  requireViewer: vi.fn(),
+  viewer: { userId: '00000000-0000-4000-8000-00000000000a', role: 'user' as const, via: 'session' as const },
   editCourseIndex: vi.fn(),
   acceptCourseIndex: vi.fn(),
   getProjectBySlug: vi.fn(),
@@ -12,13 +14,18 @@ const h = vi.hoisted(() => ({
 }));
 
 vi.mock('@/lib/require-session', () => ({ requireSession: h.requireSession }));
+vi.mock('@/lib/require-viewer', () => ({ requireViewer: h.requireViewer }));
 vi.mock('@/core/indexes/store', () => ({
   editCourseIndex: h.editCourseIndex,
   acceptCourseIndex: h.acceptCourseIndex,
 }));
 vi.mock('@/db/client', () => ({ db: { marker: 'db' } }));
 vi.mock('@/lib/projects', () => ({
-  getProjectBySlug: h.getProjectBySlug,
+  // The viewer-bound lookup; `getProjectBySlug` stands for its answer, so the tests below read as before.
+  getOwnedProjectBySlug: (viewer: unknown, slug: string) => {
+    expect(viewer).toBe(h.viewer);
+    return h.getProjectBySlug(slug);
+  },
   projectBase: (p: { slug: string }) => `/c/${p.slug}`,
   projectMeta: () => ({ learnedThrough: h.marker }),
 }));
@@ -65,6 +72,7 @@ function storeRuns(status: 'saved' | 'unchanged' = 'saved') {
 beforeEach(() => {
   vi.clearAllMocks();
   h.marker.lecture = 2;
+  h.requireViewer.mockResolvedValue(h.viewer);
   h.requireSession.mockResolvedValue('ada');
   h.getProjectBySlug.mockResolvedValue({ id: 'p1', slug: 'algo', kind: 'course' });
   h.currentFeature.mockResolvedValue({ platform: 'desktop', level: 'on' });
@@ -78,6 +86,15 @@ const noStoreCall = () => {
 };
 
 describe('index actions: gatekeeping', () => {
+  it('throws before anything else when there is no viewer', async () => {
+    h.requireViewer.mockRejectedValue(new Error('unauthenticated'));
+    await expect(editIndexEntryAction('algo', 'alpha', 2, titleEdit)).rejects.toThrow('unauthenticated');
+    await expect(acceptIndexDraftAction('algo', 'alpha', 2)).rejects.toThrow('unauthenticated');
+    expect(h.requireSession).not.toHaveBeenCalled();
+    expect(h.getProjectBySlug).not.toHaveBeenCalled();
+    noStoreCall();
+  });
+
   it('throws before anything else when unauthenticated', async () => {
     h.requireSession.mockRejectedValue(new Error('unauthenticated'));
     await expect(editIndexEntryAction('algo', 'alpha', 2, titleEdit)).rejects.toThrow('unauthenticated');
