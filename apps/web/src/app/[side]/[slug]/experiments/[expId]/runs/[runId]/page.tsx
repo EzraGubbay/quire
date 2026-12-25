@@ -2,7 +2,7 @@ import { notFound } from 'next/navigation';
 import { RunView } from '@/components/experiments/run-view';
 import { getArtifacts, getLogs, getMetrics, getRun, listObservations } from '@/lib/experiments';
 import { renderMarkdown } from '@/lib/markdown';
-import { getProjectBySlug, requireKind } from '@/lib/projects';
+import { requireProject } from '@/lib/require-project';
 
 export const dynamic = 'force-dynamic';
 
@@ -12,9 +12,7 @@ export default async function RunPage({
   params: Promise<{ slug: string; expId: string; runId: string }>;
 }) {
   const { slug, runId } = await params;
-  const project = await getProjectBySlug(slug);
-  if (!project) notFound();
-  requireKind(project, 'research');
+  const project = await requireProject(slug, 'research');
   const found = await getRun(project.id, runId);
   if (!found) notFound();
   const [metrics, logs, artifacts, observations] = await Promise.all([

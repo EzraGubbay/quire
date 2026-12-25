@@ -18,7 +18,7 @@ import {
   SubmissionError,
 } from '@/lib/test-submissions';
 import { getTest } from '@/lib/tests';
-import { assertBudget, BudgetError, estimateTokens, recordUsage } from './ledger';
+import { assertBudget, BudgetError, estimateTokens, recordFailure, recordUsage } from './ledger';
 import { GRADE_SYSTEM, TYPE_HINT } from './prompts/tests';
 import { chat, ProviderError } from './provider';
 import { type AiSettings, costFor, getAiSettings } from './settings';
@@ -240,14 +240,7 @@ export async function gradeSubmission(
     });
   } catch (err) {
     if (!(err instanceof PermanentJobError) && !opts.signal?.aborted) {
-      await recordUsage({
-        projectId,
-        task: 'test-grade',
-        model,
-        usage: { input: 0, cached: 0, output: 0 },
-        ok: false,
-        error: messageOf(err),
-      }).catch(() => {});
+      await recordFailure({ projectId, task: 'test-grade', model, error: messageOf(err) });
     }
     throw err;
   }

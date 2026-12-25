@@ -2,6 +2,9 @@ import type { NextConfig } from 'next';
 
 const nextConfig: NextConfig = {
   output: 'standalone',
+  // CI's e2e build sets NEXT_SKIP_TYPECHECK=1 because the same PR's check job runs tsc and its image-build job runs
+  // the full typed build. Every other build, the deploy image's included, type-checks as usual.
+  typescript: { ignoreBuildErrors: process.env.NEXT_SKIP_TYPECHECK === '1' },
   transpilePackages: ['@ezragubbay/core', '@ezragubbay/folio', '@quire/shared'],
   // pdf.js resolves its worker relative to its own file and needs @napi-rs/canvas at runtime; keep both unbundled.
   serverExternalPackages: ['pdfjs-dist', '@napi-rs/canvas'],

@@ -6,7 +6,7 @@ import NextLink from 'next/link';
 import { useActionState, useState, useTransition } from 'react';
 import { type ActionState, createRunAction, deleteExperimentAction } from '@/app/actions/experiments';
 import { useProject } from '@/components/project-context';
-import { Dialog, DialogActions } from '@/components/ui/dialog';
+import { Dialog, FormActions } from '@/components/ui/dialog';
 import { Field, Input, Textarea } from '@/components/ui/field';
 import type { Experiment, Run } from '@/db/schema';
 import s from './experiments.module.css';
@@ -123,14 +123,9 @@ export function ExperimentView({
           <Field label="Params" hint="JSON, or key=value lines.">
             <Textarea name="params" rows={4} placeholder={'lambda=0.1\nseq=32768'} />
           </Field>
-          <DialogActions>
-            <Button type="button" variant="secondary" onClick={() => setOpen(false)}>
-              Cancel
-            </Button>
-            <Button type="submit" variant="primary" disabled={pending}>
-              Create run
-            </Button>
-          </DialogActions>
+          <FormActions onCancel={() => setOpen(false)} disabled={pending}>
+            Create run
+          </FormActions>
         </form>
       </Dialog>
     </div>

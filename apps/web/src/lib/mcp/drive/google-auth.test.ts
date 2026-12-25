@@ -1,6 +1,7 @@
 import { generateKeyPairSync, verify } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
-import { buildServiceJwt, DRIVE_READONLY_SCOPE, DriveError, serviceTokenSource } from './google-auth';
+import { buildServiceJwt } from '@/lib/google-service-account';
+import { DRIVE_READONLY_SCOPE, DriveError, serviceTokenSource } from './google-auth';
 
 const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
 const pem = privateKey.export({ type: 'pkcs8', format: 'pem' }) as string;

@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import { expect, type Page, test } from '@playwright/test';
+import { hydrated } from './helpers';
 
 const samplePdf = fileURLToPath(new URL('./fixtures/sample.pdf', import.meta.url));
 
@@ -17,13 +18,12 @@ async function createCourse(page: Page, name: string) {
   return slug;
 }
 
-/** React is live (clicks before that are dropped during hydration, noticeably on a dev server). */
-const hydrated = (page: Page) => page.locator('html[data-hydrated="true"]').waitFor({ state: 'attached' });
-
 test('two sides: / remembers the last side, the switch moves between them', async ({ page }) => {
   await page.goto('/');
   await expect(page).toHaveURL(/\/research$/);
   await expect(page.getByRole('heading', { name: 'Projects' })).toBeVisible();
+  // The shell renders the theme toggle.
+  await expect(page.getByRole('button', { name: /switch to (dark|light) mode/i })).toBeVisible();
   await hydrated(page);
   await page.getByRole('radio', { name: 'Courses' }).click();
   await expect(page).toHaveURL(/\/courses$/);
@@ -321,8 +321,9 @@ test('course lifecycle: create, archive with undo, lectures, notes, synthesis, h
     const questions = page.getByTestId('test-question');
     await expect(questions).toHaveCount(5, { timeout: 30_000 });
 
-    // The first grading attempt fails and the job waits out its backoff, so "grading…" is deterministic.
-    await page.getByLabel('Answer to question 1').fill('MOCK_FAIL_ONCE the definition');
+    // The first grading attempt fails and the job waits out its backoff, so "grading…" is deterministic. The mock's
+    // fail-once memory is per server process, so the answer is unique per run (a retry must fail once again too).
+    await page.getByLabel('Answer to question 1').fill(`MOCK_FAIL_ONCE the definition ${Date.now()}`);
     await expect(questions.nth(0).locator('[data-status="saved"]')).toBeVisible({ timeout: 10_000 });
     await questions.nth(3).getByRole('radio', { name: 'False' }).check();
     await expect(questions.nth(3).locator('[data-status="saved"]')).toBeVisible({ timeout: 10_000 });

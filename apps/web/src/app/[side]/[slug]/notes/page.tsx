@@ -1,10 +1,9 @@
-import { notFound } from 'next/navigation';
 import s from '@/components/notes/notes.module.css';
 import { NotesRail } from '@/components/notes/notes-rail';
 import { listFolders } from '@/lib/documents';
 import { listNotes } from '@/lib/notes';
 import { currentFeature } from '@/lib/platform-server';
-import { getProjectBySlug } from '@/lib/projects';
+import { requireProject } from '@/lib/require-project';
 
 export const dynamic = 'force-dynamic';
 
@@ -17,8 +16,7 @@ export default async function NotesPage({
 }) {
   const { slug } = await params;
   const { new: openNew } = await searchParams;
-  const project = await getProjectBySlug(slug);
-  if (!project) notFound();
+  const project = await requireProject(slug);
   const [notes, folders, read] = await Promise.all([
     listNotes(project.id),
     listFolders(project.id, 'notes'),

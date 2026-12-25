@@ -11,7 +11,6 @@ import {
   slugify,
 } from '@quire/shared';
 import { and, desc, eq, inArray, isNull, or, type SQL, sql } from 'drizzle-orm';
-import { notFound } from 'next/navigation';
 import { isAdmin, type Viewer } from '@/core/identity/viewer';
 import { UUID_RE } from '@/core/projects/resolve';
 import { db } from '@/db/client';
@@ -114,11 +113,6 @@ export const sideFor = (kind: ProjectKind): 'p' | 'c' => (kind === 'course' ? 'c
 
 /** Home page for a kind. */
 export const homeFor = (kind: ProjectKind): string => (kind === 'course' ? '/courses' : '/research');
-
-/** Pages that exist for one kind only (experiments for research, lectures for courses) call this. */
-export function requireKind(project: Project, kind: ProjectKind): void {
-  if (project.kind !== kind) notFound();
-}
 
 /** Course details with defaults applied; research projects get the defaults too, harmlessly. */
 export function projectMeta(p: Pick<Project, 'meta'>): ProjectMeta {

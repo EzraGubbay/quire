@@ -1,23 +1,9 @@
 import { fileURLToPath } from 'node:url';
 import { expect, type Page, test } from '@playwright/test';
+import { createCourse, hydrated } from './helpers';
 
 const samplePdf = fileURLToPath(new URL('./fixtures/sample.pdf', import.meta.url));
 const tenPagesPdf = fileURLToPath(new URL('./fixtures/ten-pages.pdf', import.meta.url));
-
-/** React is live (clicks before hydration are dropped, noticeably on a dev server). */
-const hydrated = (page: Page) => page.locator('html[data-hydrated="true"]').waitFor({ state: 'attached' });
-
-async function createCourse(page: Page, name: string) {
-  await page.goto('/courses');
-  await hydrated(page);
-  await page.getByRole('button', { name: 'New course' }).click();
-  await page.getByLabel('Name').fill(name);
-  await page.getByRole('button', { name: 'Create course' }).click();
-  await expect(page).toHaveURL(/\/c\/[^/]+\/overview$/);
-  const slug = page.url().match(/\/c\/([^/]+)\//)?.[1];
-  if (!slug) throw new Error('no course slug');
-  return slug;
-}
 
 /** Submits the new-lecture dialog and returns it, without waiting for the outcome. */
 async function submitLecture(page: Page, slug: string, number: string) {
@@ -35,7 +21,9 @@ async function addLecture(page: Page, slug: string, number: string) {
   await page.waitForURL(new RegExp(`/c/${slug}/lectures/[^/]+$`), { timeout: 30_000 });
 }
 
-test('session check refuses a duplicate number and lists a mismatched deck', async ({ page }) => {
+test('session check refuses a duplicate number, moves a deck from the list and lists the mismatch', async ({
+  page,
+}) => {
   const slug = await createCourse(page, `E2E session check ${Date.now()}`);
 
   // A new course has nothing to report.
@@ -59,9 +47,11 @@ test('session check refuses a duplicate number and lists a mismatched deck', asy
   await expect(refused).toBeVisible();
   await addLecture(page, slug, '5');
 
-  // Move the deck into Lecture 5; the dialog warns and still moves.
+  // Move the deck into Lecture 5 from the list; the dialog warns and still moves.
   await page.goto(`/c/${slug}/lectures`);
   await hydrated(page);
+  const targetRow = page.getByTestId('session-row').filter({ hasText: 'Lecture 5' });
+  await expect(targetRow).toContainText('no files');
   await page
     .getByTestId('lectures-list')
     .getByRole('button', { name: /^Move / })
@@ -71,7 +61,11 @@ test('session check refuses a duplicate number and lists a mismatched deck', asy
   await dialog.getByRole('radio', { name: /Lecture 5\b/ }).check();
   await dialog.getByTestId('move-deck-go').click();
   await expect(dialog.getByTestId('move-deck-warning')).toBeVisible();
+  // The dropped sample.pdf is titled "Lecture 1 — sample", so moving it to another lecture warns.
+  await expect(dialog.getByTestId('move-deck-warning')).toContainText('looks like Lecture 1');
   await dialog.getByTestId('move-deck-done').click();
+  // The deck now lives under the formerly empty lecture.
+  await expect(targetRow).toContainText('1 file');
 
   await page.goto(`/c/${slug}/settings`);
   await hydrated(page);

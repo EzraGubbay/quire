@@ -3,10 +3,12 @@ on:
   pull_request:
   # Post-merge runs only when the lockfile changes: they write the main-scoped pnpm cache that PR runs restore from
   # (setup-node has no restore-keys), and give dependency bumps a post-merge signal. Other merges are covered by the
-  # PR run: main is up-to-date-strict and the deploy builds the same tree.
+  # PR run: main is up-to-date-strict and the deploy builds the same tree. A change to this file also runs on main,
+  # so the main-scoped Playwright browser and font caches (keyed on the Playwright version) are written as soon as
+  # their keys or paths change.
   push:
     branches: [main]
-    paths: ['pnpm-lock.yaml']
+    paths: ['pnpm-lock.yaml', '.github/workflows/ci.yml']
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -26,14 +28,17 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
       - run: pnpm typecheck
-      - run: pnpm test
+      # --parallel: no workspace test depends on another's, so web's suite doesn't wait for desktop's build and smokes.
+      - run: pnpm -r --parallel test
       - uses: actions/setup-python@v5
         with: { python-version: '3.12' }
       - name: Python client tests
         working-directory: clients/python
         run: pip install -q pytest && python -m pytest -q tests
-  e2e:
-    name: Build and e2e
+  db:
+    # The DB lanes need Postgres but not the app build, so they run beside "Build and e2e" instead of in front of it.
+    # Same commands as before; this job is a required check.
+    name: DB tests
     runs-on: ubuntu-latest
     services:
       db:
@@ -72,8 +77,113 @@ jobs:
         run: pnpm --filter web exec vitest run serial-db --no-file-parallelism
         env:
           QUIRE_DB_TESTS: '1'
+  e2e:
+    name: Build and e2e
+    runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: postgres://quire:quire@localhost:5432/quire
+      FILES_DIR: ${{ github.workspace }}/data/files
+      AUTH_MODE: none
+      AI_MOCK: '1'
+      # Push without a credential: the fake transport records and logs instead of calling FCM.
+      PUSH_TRANSPORT: fake
+    steps:
+      # Not a service container: those block the job until the image is pulled and healthy (15-19 s). Started here
+      # in the background, the pull overlaps checkout, install and build; "Wait for Postgres" gates the migration.
+      - name: Start Postgres in the background
+        run: |
+          nohup docker run -d --name db -p 5432:5432 \
+            -e POSTGRES_USER=quire -e POSTGRES_PASSWORD=quire -e POSTGRES_DB=quire \
+            pgvector/pgvector:pg17 > "$RUNNER_TEMP/db-start.log" 2>&1 &
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - name: Playwright cache keys
+        id: pw
+        run: |
+          echo "version=$(node -p "require('./apps/web/node_modules/@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+          echo "image=${ImageOS:-unknown}" >> "$GITHUB_OUTPUT"
+      # Chromium's headless shell (the suite never runs headed), cached per Playwright version. On a hit the install
+      # below is a no-op; on a miss it downloads as before.
+      - name: Restore Playwright browser
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-browser-${{ runner.os }}-${{ runner.arch }}-${{ steps.pw.outputs.version }}
+      # The system packages `install --with-deps` adds to this image are fonts, and its `apt-get update` against the
+      # Ubuntu mirror is the slow, erratic part (p95 64 s, max 573 s). The .debs it had to install are cached and
+      # installed with dpkg, no mirror involved.
+      - name: Restore Playwright system packages
+        id: pw-debs
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/pw-debs
+          key: playwright-debs-${{ steps.pw.outputs.image }}-${{ runner.arch }}-${{ steps.pw.outputs.version }}
+      - name: Install Playwright browser and system packages
+        id: pw-install
+        working-directory: apps/web
+        shell: bash
+        run: |
+          set -euo pipefail
+          pnpm exec playwright install --only-shell chromium
+          debs="$HOME/.cache/pw-debs"
+          if compgen -G "$debs/*.deb" >/dev/null; then sudo dpkg -i "$debs"/*.deb >/dev/null; fi
+          # Playwright's own check (apt-get install -s): it lists every package it would install or upgrade.
+          report=$(pnpm exec playwright install-deps --dry-run chromium 2>&1 || true)
+          printf '%s\n' "$report"
+          missing=()
+          # A report in neither known shape means the check itself failed: fall back to the full install.
+          printf '%s\n' "$report" | grep -qE '^(All system dependencies are installed|Missing system dependencies)' \
+            || missing=(unknown)
+          for p in $(printf '%s\n' "$report" | sed -n 's/^  \([a-z0-9][a-z0-9.+:-]*\)$/\1/p'); do
+            # An older version already installed is enough; only packages absent from the image need installing.
+            dpkg-query -W -f='${Status}' "${p%%:*}" 2>/dev/null | grep -q 'install ok installed' || missing+=("$p")
+          done
+          if [ "${#missing[@]}" -eq 0 ]; then
+            echo "All Playwright system packages present"
+            echo "fallback=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "Not installed: ${missing[*]}. Running the full install-deps in the background."
+          printf '%s\n' "${missing[@]}" > "$RUNNER_TEMP/pw-missing.txt"
+          echo "fallback=true" >> "$GITHUB_OUTPUT"
+          nohup bash -c 'pnpm exec playwright install-deps chromium; echo $? > "$RUNNER_TEMP/pw-deps.exit"' \
+            > "$RUNNER_TEMP/pw-deps.log" 2>&1 &
+      # Next's type check is skipped here only (NEXT_SKIP_TYPECHECK, see next.config.ts): the check job runs tsc and
+      # "Image build (deploy parity)" runs the full typed `next build` on every PR.
       - run: pnpm build
-      - run: pnpm --filter web exec playwright install --with-deps chromium
+        env:
+          NEXT_SKIP_TYPECHECK: '1'
+      - name: Wait for Postgres
+        run: |
+          # Over TCP: the image's init-time server listens on the socket only, so this answers once the real one is up.
+          for i in $(seq 1 60); do
+            if docker exec db pg_isready -h 127.0.0.1 -U quire >/dev/null 2>&1; then echo "Postgres ready"; exit 0; fi
+            sleep 2
+          done
+          cat "$RUNNER_TEMP/db-start.log"; docker logs db || true
+          exit 1
+      - run: pnpm db:migrate
+      - name: Wait for Playwright system packages
+        if: steps.pw-install.outputs.fallback == 'true'
+        id: pw-wait
+        shell: bash
+        run: |
+          set -euo pipefail
+          for i in $(seq 1 300); do [ -f "$RUNNER_TEMP/pw-deps.exit" ] && break; sleep 2; done
+          cat "$RUNNER_TEMP/pw-deps.log"
+          [ "$(cat "$RUNNER_TEMP/pw-deps.exit" 2>/dev/null)" = 0 ] || { echo "::error::playwright install-deps failed"; exit 1; }
+          mkdir -p "$HOME/.cache/pw-debs"
+          while read -r p; do cp /var/cache/apt/archives/"${p%%:*}"_*.deb "$HOME/.cache/pw-debs/" 2>/dev/null || true; done < "$RUNNER_TEMP/pw-missing.txt"
+          if compgen -G "$HOME/.cache/pw-debs/*.deb" >/dev/null; then echo "save=true" >> "$GITHUB_OUTPUT"; fi
+      - name: Save Playwright system packages
+        if: steps.pw-wait.outputs.save == 'true' && steps.pw-debs.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.cache/pw-debs
+          key: playwright-debs-${{ steps.pw.outputs.image }}-${{ runner.arch }}-${{ steps.pw.outputs.version }}
       - run: pnpm --filter web test:e2e
         working-directory: apps/web
       - uses: actions/upload-artifact@v4

@@ -298,8 +298,7 @@
   gap: 8px 10px;
   padding: 10px 12px;
 }
-.layout[data-phone="true"] .bar .title,
-.layout[data-phone="true"] .bar .titleInput {
+.layout[data-phone="true"] .bar .title {
   flex: 1 1 200px;
   white-space: normal;
 }

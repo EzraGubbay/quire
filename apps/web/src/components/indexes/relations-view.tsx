@@ -1,23 +1,16 @@
 'use client';
 
-import { ArrowRight, Check, CircleHelp, Maximize2, ZoomIn, ZoomOut } from 'lucide-react';
-import { type KeyboardEvent, type ReactNode, useId, useMemo, useRef, useState } from 'react';
+import { ArrowRight, Check, CircleHelp } from 'lucide-react';
+import { type ReactNode, useId, useMemo, useState } from 'react';
 import { relationKey, relNodeKey } from '@/lib/index-entries';
 import { EditEntryButton } from './edit-button';
+import { IndexMap } from './index-map';
 import { EntryHtml, IndexText, UnitBadge, WhereLink } from './index-text';
 import s from './indexes.module.css';
 import type { ViewProps } from './indexes-view';
 import { Reveal } from './recall';
 import { matchesFilter, type RelationFilter, RelationList, TYPE_TEXT } from './relation-list';
-import {
-  bounds,
-  type Direction,
-  nextNodeInDirection,
-  nodeBox,
-  type RelationType,
-  relationShapes,
-} from './relations-geometry';
-import { usePanZoom } from './use-pan-zoom';
+import { nodeBox, type RelationType, relationShapes } from './relations-geometry';
 
 type RelationsIndex = Extract<ViewProps['view']['index'], { kind: 'relations' }>;
 type RelNode = RelationsIndex['data']['nodes'][number];
@@ -34,13 +27,6 @@ const LINE_CLASS: Record<RelationType, string> = {
   open: s.lineOpen ?? '',
   conditional: s.lineConditional ?? '',
 };
-const ARROWS: Record<string, Direction> = {
-  ArrowLeft: 'left',
-  ArrowRight: 'right',
-  ArrowUp: 'up',
-  ArrowDown: 'down',
-};
-
 /** Type chip with an icon and text, so the type never relies on colour. */
 function TypeChip({ type }: { type: RelationType }) {
   const Icon = TYPE_ICON[type];
@@ -167,141 +153,59 @@ export function RelationsView({ view }: ViewProps) {
     () => relationShapes(nodes, relations).filter((sh) => matchesFilter(sh.type, filter)),
     [nodes, relations, filter],
   );
-  const content = useMemo(() => bounds(boxes), [boxes]);
-  const pz = usePanZoom(content);
   const [selected, setSelection] = useState<Selection>(null);
-  const [focusId, setFocusId] = useState<string | null>(null);
-  const nodeEls = useRef(new Map<string, HTMLButtonElement>());
-  const helpId = useId();
   if (index.kind !== 'relations') return null;
 
-  // Roving tabindex: one node is the tab stop; it falls back to the first node if the focused one was gated away.
-  const tabStop = focusId && nodes.some((n) => n.id === focusId) ? focusId : (nodes[0]?.id ?? null);
   // A relation hidden by the filter cannot stay selected.
   const selection =
     selected?.kind === 'relation' && !shapes.some((sh) => sh.id === selected.id) ? null : selected;
   const typeOf = new Map(relations.map((r) => [r.id, r.type]));
   const titleOf = new Map(relations.map((r) => [r.id, r.title]));
 
-  const moveTo = (id: string) => {
-    setFocusId(id);
-    setSelection({ kind: 'node', id });
-    const box = boxes.find((b) => b.id === id);
-    if (box) pz.reveal(box);
-    nodeEls.current.get(id)?.focus({ preventScroll: true });
-  };
-  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    const from = (e.target as HTMLElement).closest<HTMLElement>('[data-node-id]')?.dataset.nodeId;
-    const dir = ARROWS[e.key];
-    if (dir && from && !e.ctrlKey && !e.metaKey && !e.altKey) {
-      e.preventDefault();
-      const to = nextNodeInDirection(boxes, from, dir);
-      if (to) moveTo(to);
-    } else if (e.key === 'Escape') {
-      setSelection(null);
-    } else {
-      pz.onKeyDown(e);
-    }
-  };
-
   return (
     <div className={s.mapLayout} data-testid="relation-map">
       <div className={s.mapColumn}>
-        <p id={helpId} className={s.srOnly}>
-          Use the arrow keys to move between nodes, Enter to open one, Escape to clear the selection, and
-          plus, minus and 0 to zoom in, zoom out and fit the map.
-        </p>
-        <div className={s.mapControls}>
-          <button type="button" className={s.control} aria-label="Zoom in" onClick={pz.zoomIn}>
-            <ZoomIn size={14} aria-hidden="true" />
-          </button>
-          <button type="button" className={s.control} aria-label="Zoom out" onClick={pz.zoomOut}>
-            <ZoomOut size={14} aria-hidden="true" />
-          </button>
-          <button type="button" className={s.control} aria-label="Fit map to view" onClick={pz.refit}>
-            <Maximize2 size={14} aria-hidden="true" />
-          </button>
-          <span dir="ltr" className={s.zoomLevel} data-testid="zoom-level">
-            {Math.round(pz.view.k * 100)}%
-          </span>
-        </div>
-        <div
-          ref={pz.canvasRef}
-          className={s.canvas}
-          role="group"
-          aria-label={`Relation map, ${nodes.length} nodes, ${relations.length} relations`}
-          aria-describedby={helpId}
-          onKeyDown={onKeyDown}
-          {...pz.pointerHandlers}
+        <IndexMap
+          nodes={nodes}
+          boxes={boxes}
+          label={`Relation map, ${nodes.length} nodes, ${relations.length} relations`}
+          selectedNode={selection?.kind === 'node' ? selection.id : null}
+          onSelectNode={(id) => setSelection(id === null ? null : { kind: 'node', id })}
+          lines={shapes.flatMap((sh) =>
+            sh.paths.map((d, i) => (
+              <path
+                // biome-ignore lint/suspicious/noArrayIndexKey: spokes of one hub have no id of their own
+                key={`${sh.id}:${i}`}
+                d={d}
+                fill="none"
+                className={`${LINE_CLASS[sh.type]} ${selection?.kind === 'relation' && selection.id === sh.id ? s.lineSelected : ''}`}
+                data-type={sh.type}
+                data-relation={sh.id}
+              />
+            )),
+          )}
         >
-          <div
-            className={s.world}
-            style={{ transform: `translate(${pz.view.tx}px, ${pz.view.ty}px) scale(${pz.view.k})` }}
-          >
-            <svg className={s.lines} aria-hidden="true" focusable="false">
-              {shapes.flatMap((sh) =>
-                sh.paths.map((d, i) => (
-                  <path
-                    // biome-ignore lint/suspicious/noArrayIndexKey: spokes of one hub have no id of their own
-                    key={`${sh.id}:${i}`}
-                    d={d}
-                    fill="none"
-                    className={`${LINE_CLASS[sh.type]} ${selection?.kind === 'relation' && selection.id === sh.id ? s.lineSelected : ''}`}
-                    data-type={sh.type}
-                    data-relation={sh.id}
-                  />
-                )),
-              )}
-            </svg>
-            {nodes.map((n) => {
-              const b = nodeBox(n);
-              const selected = selection?.kind === 'node' && selection.id === n.id;
-              return (
-                <button
-                  key={n.id}
-                  type="button"
-                  ref={(el) => {
-                    if (el) nodeEls.current.set(n.id, el);
-                    else nodeEls.current.delete(n.id);
-                  }}
-                  className={s.mapNode}
-                  style={{ left: b.x, top: b.y, width: b.w, height: b.h }}
-                  tabIndex={n.id === tabStop ? 0 : -1}
-                  aria-pressed={selected}
-                  data-node-id={n.id}
-                  onFocus={() => setFocusId(n.id)}
-                  onClick={() => {
-                    setFocusId(n.id);
-                    setSelection({ kind: 'node', id: n.id });
-                  }}
-                >
-                  <IndexText text={n.label} className={s.nodeLabel} />
-                  {n.sub && <IndexText text={n.sub} className={s.nodeSub} />}
-                </button>
-              );
-            })}
-            {shapes.map((sh) => {
-              const Icon = TYPE_ICON[sh.type];
-              const selected = selection?.kind === 'relation' && selection.id === sh.id;
-              return (
-                <button
-                  key={sh.id}
-                  type="button"
-                  tabIndex={-1}
-                  className={s.badgeButton}
-                  style={{ left: sh.badge.x, top: sh.badge.y }}
-                  aria-label={`${TYPE_TEXT[typeOf.get(sh.id) ?? sh.type]} relation: ${titleOf.get(sh.id) ?? ''}`}
-                  aria-pressed={selected}
-                  data-type={sh.type}
-                  data-relation-badge={sh.id}
-                  onClick={() => setSelection({ kind: 'relation', id: sh.id })}
-                >
-                  <Icon size={12} aria-hidden="true" />
-                </button>
-              );
-            })}
-          </div>
-        </div>
+          {shapes.map((sh) => {
+            const Icon = TYPE_ICON[sh.type];
+            const selected = selection?.kind === 'relation' && selection.id === sh.id;
+            return (
+              <button
+                key={sh.id}
+                type="button"
+                tabIndex={-1}
+                className={s.badgeButton}
+                style={{ left: sh.badge.x, top: sh.badge.y }}
+                aria-label={`${TYPE_TEXT[typeOf.get(sh.id) ?? sh.type]} relation: ${titleOf.get(sh.id) ?? ''}`}
+                aria-pressed={selected}
+                data-type={sh.type}
+                data-relation-badge={sh.id}
+                onClick={() => setSelection({ kind: 'relation', id: sh.id })}
+              >
+                <Icon size={12} aria-hidden="true" />
+              </button>
+            );
+          })}
+        </IndexMap>
         <RelationList
           view={view}
           relations={relations}
