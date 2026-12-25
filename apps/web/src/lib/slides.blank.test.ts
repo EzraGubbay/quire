@@ -131,24 +131,6 @@ describe('renderPages blank guard', () => {
   });
 });
 
-describe('isFlat', () => {
-  let isFlat: typeof import('./slides').isFlat;
-  beforeAll(async () => {
-    ({ isFlat } = await import('./slides'));
-  });
-  const px = (...rgb: number[][]) => Uint8ClampedArray.from(rgb.flatMap(([r, g, b]) => [r, g, b, 255]));
-  it('is true for one colour', () => {
-    expect(isFlat(px([255, 255, 255], [255, 255, 255]))).toBe(true);
-    expect(isFlat(px([10, 20, 200], [10, 20, 200]))).toBe(true);
-  });
-  it('is false when one pixel is 7 levels off in a channel', () => {
-    expect(isFlat(px([255, 255, 255], [255, 248, 255]))).toBe(false);
-  });
-  it('tolerates a difference of 6', () => {
-    expect(isFlat(px([255, 255, 255], [255, 249, 255]))).toBe(true);
-  });
-});
-
 describe('isFlatWhite', () => {
   let isFlatWhite: typeof import('./slides').isFlatWhite;
   beforeAll(async () => {

@@ -132,32 +132,6 @@ type PdfDoc = Awaited<ReturnType<typeof import('pdfjs-dist/legacy/build/pdf.mjs'
 type CreateCanvas = typeof import('@napi-rs/canvas').createCanvas;
 
 /**
- * Whether RGBA pixels are one flat colour: per channel (R, G, B), max minus min is within `tolerance`. A
- * render that failed to paint comes out exactly flat; a real slide with only a page number does not.
- */
-export function isFlat(data: Uint8ClampedArray | Uint8Array, tolerance = 6): boolean {
-  let loR = 255;
-  let hiR = 0;
-  let loG = 255;
-  let hiG = 0;
-  let loB = 255;
-  let hiB = 0;
-  for (let i = 0; i < data.length; i += 4) {
-    const r = data[i] as number;
-    const g = data[i + 1] as number;
-    const b = data[i + 2] as number;
-    if (r < loR) loR = r;
-    if (r > hiR) hiR = r;
-    if (g < loG) loG = g;
-    if (g > hiG) hiG = g;
-    if (b < loB) loB = b;
-    if (b > hiB) hiB = b;
-    if (hiR - loR > tolerance || hiG - loG > tolerance || hiB - loB > tolerance) return false;
-  }
-  return true;
-}
-
-/**
  * Whether RGBA pixels are flat white: every channel within `tolerance` of 255 (which also makes them flat). The
  * render canvas is pre-filled white, so a page that failed to paint comes out exactly this; a page that is
  * legitimately one solid colour (a coloured title slide) does not.

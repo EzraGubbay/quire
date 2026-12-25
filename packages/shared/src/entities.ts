@@ -25,22 +25,18 @@ export const BUILTIN_FOLDERS = ['raw', 'synthesized', 'practice_exams'] as const
 export type BuiltinFolder = (typeof BUILTIN_FOLDERS)[number];
 
 export const NOTE_STATUSES = ['ready', 'generating', 'failed'] as const;
-export type NoteStatus = (typeof NOTE_STATUSES)[number];
 
 export const SESSION_KINDS = ['lecture', 'recitation'] as const;
 export type SessionKind = (typeof SESSION_KINDS)[number];
 
 export const ASSIGNMENT_STATUSES = ['not_started', 'in_progress', 'submitted', 'graded'] as const;
-export type AssignmentStatus = (typeof ASSIGNMENT_STATUSES)[number];
 
 export const QUESTION_STATUSES = ['todo', 'working', 'done', 'stuck'] as const;
 export type QuestionStatus = (typeof QUESTION_STATUSES)[number];
 
 export const TEST_KINDS = ['weekly', 'triweekly'] as const;
-export type TestKind = (typeof TEST_KINDS)[number];
 
 export const TEST_STATUSES = ['generating', 'ready', 'marked', 'failed'] as const;
-export type TestStatus = (typeof TEST_STATUSES)[number];
 
 export const TEST_RESULTS = ['pass', 'partial', 'fail'] as const;
 export type TestResult = (typeof TEST_RESULTS)[number];
@@ -106,7 +102,6 @@ export type EntityKind = (typeof ENTITY_KINDS)[number];
 
 /** Edge kinds in the single links table. `synthesized` points from a synthesized note to its raw note. */
 export const LINK_KINDS = ['wiki', 'mention', 'belongs', 'suggested', 'synthesized'] as const;
-export type LinkKind = (typeof LINK_KINDS)[number];
 
 /** Semantic type a file pulled from Lemida is placed as. `unknown` lands in the review queue. */
 export const LEMIDA_KINDS = [
