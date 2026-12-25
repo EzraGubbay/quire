@@ -17,7 +17,7 @@ import {
   UNKNOWN_PAGE_CAP,
 } from './content';
 import { type FileFormat, type ResolvedFile, readFileBytes, resolveFile } from './courses';
-import { COURSE_SCOPE, type McpScope } from './scope';
+import type { McpScope } from './scope';
 
 export const MAX_INLINE_BYTES = Number(process.env.MCP_MAX_INLINE_BYTES ?? 10 * 1024 * 1024);
 const PUBLIC_BASE = (process.env.QUIRE_PUBLIC_URL ?? 'https://quire.ezragubbay.com').replace(/\/+$/, '');
@@ -105,19 +105,7 @@ export async function textToolResult(
         (doc.originalPath ? ' The original upload is available with format="original" (raw binary).' : ''),
     );
   }
-  const content = await loadPageContent(doc, pages, undefined, { scope });
-  const result = buildTextResult({
-    title: doc.title,
-    courseName,
-    pageCount: content.pageCount,
-    pageTexts: (n) => content.texts.get(n) ?? '',
-    wanted: content.wanted,
-    figurePages: (n) => content.figures.has(n),
-    mathPages: (n) => content.math.has(n),
-    pageHeading: (n) => content.headings.get(n),
-    pastEnd: pastEnd(pages, content.pageCount),
-  });
-  return { content: [{ type: 'text', text: result.text }] };
+  return text(await pageText(doc, courseName, pages, scope));
 }
 
 export async function imagesToolResult(
@@ -179,7 +167,17 @@ export async function imagesToolResult(
 /** First budget's worth of a PDF's page text, for resources/read. */
 export async function pagesAsText(course: string, fileId: string, scope: McpScope): Promise<string> {
   const { doc, courseName } = await loadDoc(course, fileId, scope);
-  const content = await loadPageContent(doc, undefined, undefined, { scope });
+  return pageText(doc, courseName, undefined, scope);
+}
+
+/** The requested pages' text with its header and notes, within one reply's budget. */
+async function pageText(
+  doc: Awaited<ReturnType<typeof loadDoc>>['doc'],
+  courseName: string,
+  pages: string | undefined,
+  scope: McpScope,
+): Promise<string> {
+  const content = await loadPageContent(doc, pages, undefined, { scope });
   return buildTextResult({
     title: doc.title,
     courseName,
@@ -189,6 +187,7 @@ export async function pagesAsText(course: string, fileId: string, scope: McpScop
     figurePages: (n) => content.figures.has(n),
     mathPages: (n) => content.math.has(n),
     pageHeading: (n) => content.headings.get(n),
+    pastEnd: pastEnd(pages, content.pageCount),
   }).text;
 }
 

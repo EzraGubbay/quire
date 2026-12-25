@@ -2,21 +2,20 @@
 // Same chain as lib/chat-prune-job.ts: the handler schedules the next slot first, then sweeps, so a failing sweep
 // keeps the chain alive. Deletion is fenced by the planner (name regex, real dirs only, grace window, per-run caps)
 // and by filePath(), which refuses any path outside FILES_DIR.
+
 import { lstat, readdir, readFile, rm } from 'node:fs/promises';
 import { inArray } from 'drizzle-orm';
-import { scheduleDaily } from '@/core/jobs/daily';
-import { jobQueue } from '@/core/jobs/queue';
 import { CACHE_DIR_RE, type CacheDoc, type GcDeps, sweepRenderCaches } from '@/core/jobs/render-cache-gc';
-import { type JobHandler, jobsEnabled, registerJobHandler } from '@/core/jobs/worker';
+import type { JobHandler } from '@/core/jobs/worker';
 import { db } from '@/db/client';
 import { documents } from '@/db/schema';
+import { registerDailyJob, type ScheduleNext } from '@/lib/daily-job';
 import { filePath } from './files';
 import { MCP_IMAGE_CACHE, slidesStamp } from './slides';
 
 export const RENDER_CACHE_GC_JOB = 'render-cache-gc';
 /** 02:00 UTC: after the empty-thread prune (01:00) and clear of the 03:15 UTC backup cron. */
 export const RENDER_CACHE_GC_HOUR_UTC = 2;
-const MAX_ATTEMPTS = 3;
 const MCP_VERSION = Number(/\d+/.exec(MCP_IMAGE_CACHE)?.[0]);
 
 async function lookupDocsFromDb(ids: string[]): Promise<Map<string, CacheDoc>> {
@@ -63,7 +62,7 @@ export function realDeps(lookupDocs: GcDeps['lookupDocs'] = lookupDocsFromDb): G
 }
 
 export interface RenderCacheGcJobDeps {
-  scheduleNext(slot?: Date): Promise<unknown>;
+  scheduleNext: ScheduleNext;
   sweep(signal: AbortSignal): Promise<unknown>;
 }
 
@@ -75,30 +74,20 @@ export function createRenderCacheGcHandler(deps: RenderCacheGcJobDeps): JobHandl
   };
 }
 
-// Base the next slot on this run's own slot too, so a clock stepped back cannot re-pick the same slot.
-const scheduleNext = (slot?: Date) =>
-  scheduleDaily(jobQueue(db), RENDER_CACHE_GC_JOB, {
-    hourUtc: RENDER_CACHE_GC_HOUR_UTC,
-    now: new Date(Math.max(Date.now(), slot?.getTime() ?? 0)),
-    maxAttempts: MAX_ATTEMPTS,
-  });
-
 export function registerRenderCacheGcJob(): void {
-  registerJobHandler(
-    RENDER_CACHE_GC_JOB,
-    createRenderCacheGcHandler({
-      scheduleNext,
-      sweep: (signal) =>
-        sweepRenderCaches(realDeps(), {
-          now: Date.now(),
-          signal,
-          currentMcpVersion: MCP_VERSION,
-          slidesStamp,
-        }),
-    }),
-  );
-  if (!jobsEnabled()) return;
-  scheduleNext().catch((err) =>
-    console.warn('[gc] render cache schedule failed', (err as Error)?.name ?? 'Error'),
-  );
+  registerDailyJob(RENDER_CACHE_GC_JOB, {
+    hourUtc: RENDER_CACHE_GC_HOUR_UTC,
+    failText: '[gc] render cache schedule failed',
+    handler: (scheduleNext) =>
+      createRenderCacheGcHandler({
+        scheduleNext,
+        sweep: (signal) =>
+          sweepRenderCaches(realDeps(), {
+            now: Date.now(),
+            signal,
+            currentMcpVersion: MCP_VERSION,
+            slidesStamp,
+          }),
+      }),
+  });
 }
