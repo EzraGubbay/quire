@@ -7,7 +7,9 @@ import { describe, expect, it } from 'vitest';
 // Request-handling code resolves projects for a Viewer (lib/projects.ts, getOwned…/listOwnedProjects). The
 // trusted lookups and the SYSTEM actor are for jobs and backfills, so no transport may name them.
 const SRC = path.resolve(__dirname, '..');
-const TRANSPORTS = ['app/actions', 'app/api', 'app/[side]', 'lib/mcp', 'lib/mcp-research', 'lib/mobile'];
+// All of app/ (actions, API and MCP routes, pages), plus the helper the action files share.
+const TRANSPORTS = ['app', 'lib/mcp', 'lib/mcp-research', 'lib/mobile'];
+const TRANSPORT_FILES = ['lib/action-helpers.ts'];
 /** Files excused from the guard, each with its reason. Empty: keep it that way. */
 const ALLOWLIST: Record<string, string> = {};
 
@@ -41,7 +43,7 @@ const files = TRANSPORTS.flatMap((dir) =>
   readdirSync(path.join(SRC, dir), { recursive: true, encoding: 'utf8' })
     .filter((f) => /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f))
     .map((f) => `${dir}/${f.split(path.sep).join('/')}`),
-);
+).concat(TRANSPORT_FILES);
 
 describe('transports resolve projects for a viewer', () => {
   it.each([
@@ -70,6 +72,13 @@ describe('transports resolve projects for a viewer', () => {
         files.some((f) => f.startsWith(`${dir}/`)),
         dir,
       ).toBe(true);
+    for (const dir of ['app/actions', 'app/api', 'app/[side]', 'app/mcp', 'app/research/mcp'])
+      expect(
+        files.some((f) => f.startsWith(`${dir}/`)),
+        dir,
+      ).toBe(true);
+    for (const f of TRANSPORT_FILES)
+      expect(readFileSync(path.join(SRC, f), 'utf8')).toContain('projectOr404');
   });
 
   it('no transport uses a trusted lookup or the system actor', () => {

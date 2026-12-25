@@ -37,8 +37,11 @@ describe.skipIf(!run)('createProject owner fallback (integration)', () => {
     await getSql().end();
   });
 
-  it('leaves the owner empty while no admin exists', async () => {
-    expect(await db.select().from(users).where(eq(users.role, 'admin'))).toEqual([]);
+  it('leaves the owner empty while no admin exists', async (ctx) => {
+    const admins = await db.select().from(users).where(eq(users.role, 'admin'));
+    // A local database may hold a bootstrapped admin; CI's fresh database must not, or this case is lost.
+    if (admins.length > 0 && !process.env.CI) ctx.skip();
+    expect(admins).toEqual([]);
     expect((await create('research')).ownerUserId).toBeNull();
     expect((await create('course')).ownerUserId).toBeNull();
   });
