@@ -1,11 +1,10 @@
 'use client';
 
-import { Button } from '@ezragubbay/folio';
 import { useRouter } from 'next/navigation';
 import { useActionState, useEffect } from 'react';
 import { createFolderAction } from '@/app/actions/documents';
 import { createNoteFolderAction } from '@/app/actions/notes';
-import { Dialog, DialogActions } from '@/components/ui/dialog';
+import { Dialog, FormActions } from '@/components/ui/dialog';
 import { Field, Input } from '@/components/ui/field';
 import type { Folder } from '@/db/schema';
 import s from './ui.module.css';
@@ -57,14 +56,9 @@ export function NewFolderDialog({
             ))}
           </select>
         </Field>
-        <DialogActions>
-          <Button type="button" variant="secondary" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button type="submit" variant="primary" disabled={pending}>
-            Create folder
-          </Button>
-        </DialogActions>
+        <FormActions onCancel={onClose} disabled={pending}>
+          Create folder
+        </FormActions>
       </form>
     </Dialog>
   );

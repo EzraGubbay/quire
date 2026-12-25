@@ -9,6 +9,7 @@ import { Field, Input } from '@/components/ui/field';
 import type { SpendSummary } from '@/lib/ai/ledger';
 import type { AiSettings } from '@/lib/ai/settings';
 import s from './settings.module.css';
+import { SpendMeter } from './spend-panel';
 
 export function AiPanel({
   settings,
@@ -41,25 +42,7 @@ export function AiPanel({
         Month-to-date spend is counted from every call; calls are refused once the cap is reached.
       </p>
       <div className={s.spend} data-testid="spend">
-        <div className={s.spendBig}>
-          <span>${summary.monthToDate.toFixed(2)}</span>
-          <span className={s.help}>
-            of ${summary.cap.toFixed(2)} this month · resets {summary.resetsOn}
-          </span>
-        </div>
-        <div
-          className={s.meter}
-          role="meter"
-          aria-valuemin={0}
-          aria-valuemax={1}
-          aria-valuenow={Math.min(1, summary.fraction)}
-        >
-          <div
-            className={s.meterFill}
-            data-state={summary.state}
-            style={{ width: `${Math.min(100, summary.fraction * 100)}%` }}
-          />
-        </div>
+        <SpendMeter summary={summary} />
         {summary.state === 'blocked' && (
           <p className={s.help}>
             The provider refused for budget reasons: {summary.blockedMessage}.{' '}

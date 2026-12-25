@@ -5,7 +5,7 @@ import { useActionState, useRef, useState } from 'react';
 import { type ActionState, createMarkdownAction, importReferenceAction } from '@/app/actions/documents';
 import { usePlatform } from '@/components/platform';
 import { useProject } from '@/components/project-context';
-import { Dialog, DialogActions } from '@/components/ui/dialog';
+import { Dialog, FormActions } from '@/components/ui/dialog';
 import { Field, Input } from '@/components/ui/field';
 import { useUploads } from '@/components/uploads/upload-provider';
 import type { Folder } from '@/db/schema';
@@ -157,14 +157,9 @@ function UploadForm({
         </label>
       </div>
       <FolderSelect folders={folders} defaultFolderId={defaultFolderId} />
-      <DialogActions>
-        <Button type="button" variant="secondary" onClick={onCancel}>
-          Cancel
-        </Button>
-        <Button type="submit" variant="primary" disabled={!fileName}>
-          Add PDF
-        </Button>
-      </DialogActions>
+      <FormActions onCancel={onCancel} disabled={!fileName}>
+        Add PDF
+      </FormActions>
     </form>
   );
 }
@@ -194,14 +189,9 @@ function MarkdownForm({
         />
       </Field>
       <FolderSelect folders={folders} defaultFolderId={defaultFolderId} />
-      <DialogActions>
-        <Button type="button" variant="secondary" onClick={onCancel}>
-          Cancel
-        </Button>
-        <Button type="submit" variant="primary" disabled={pending}>
-          Create document
-        </Button>
-      </DialogActions>
+      <FormActions onCancel={onCancel} disabled={pending}>
+        Create document
+      </FormActions>
     </form>
   );
 }
@@ -243,14 +233,9 @@ function ReferenceForm({
         />
       </Field>
       <FolderSelect folders={folders} defaultFolderId={defaultFolderId} />
-      <DialogActions>
-        <Button type="button" variant="secondary" onClick={onCancel}>
-          Cancel
-        </Button>
-        <Button type="submit" variant="primary" disabled={pending || !ref}>
-          {pending ? 'Fetching…' : 'Add'}
-        </Button>
-      </DialogActions>
+      <FormActions onCancel={onCancel} disabled={pending || !ref}>
+        {pending ? 'Fetching…' : 'Add'}
+      </FormActions>
     </form>
   );
 }

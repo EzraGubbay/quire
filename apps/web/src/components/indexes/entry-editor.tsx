@@ -335,55 +335,31 @@ export function EntryEditor({
 
   const renderField = (f: FieldSpec): ReactNode => {
     const error = errorFor(errors, f.name);
+    const text = {
+      value: String(form[f.name] ?? ''),
+      onChange: (e: { target: { value: string } }) => setField(f.name, e.target.value),
+    };
+    const field = (control: ReactNode) => (
+      <Field key={f.name} label={f.label} error={error}>
+        {control}
+      </Field>
+    );
     switch (f.kind) {
       case 'text':
-        return (
-          <Field key={f.name} label={f.label} error={error}>
-            <Input
-              dir="auto"
-              maxLength={f.max}
-              value={String(form[f.name] ?? '')}
-              onChange={(e) => setField(f.name, e.target.value)}
-            />
-          </Field>
-        );
+        return field(<Input dir="auto" maxLength={f.max} {...text} />);
       case 'markdown':
-        return (
-          <Field key={f.name} label={f.label} error={error}>
-            <Textarea
-              dir="auto"
-              maxLength={f.max}
-              value={String(form[f.name] ?? '')}
-              onChange={(e) => setField(f.name, e.target.value)}
-            />
-          </Field>
-        );
+        return field(<Textarea dir="auto" maxLength={f.max} {...text} />);
       case 'unit':
-        return (
-          <Field key={f.name} label={f.label} error={error}>
-            <Input
-              dir="ltr"
-              inputMode="numeric"
-              value={String(form[f.name] ?? '')}
-              onChange={(e) => setField(f.name, e.target.value)}
-            />
-          </Field>
-        );
+        return field(<Input dir="ltr" inputMode="numeric" {...text} />);
       case 'select':
-        return (
-          <Field key={f.name} label={f.label} error={error}>
-            <select
-              className={s.editSelect}
-              value={String(form[f.name] ?? '')}
-              onChange={(e) => setField(f.name, e.target.value)}
-            >
-              {f.options?.map((o) => (
-                <option key={o} value={o}>
-                  {o}
-                </option>
-              ))}
-            </select>
-          </Field>
+        return field(
+          <select className={s.editSelect} {...text}>
+            {f.options?.map((o) => (
+              <option key={o} value={o}>
+                {o}
+              </option>
+            ))}
+          </select>,
         );
       case 'where':
         return (
