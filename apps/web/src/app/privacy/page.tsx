@@ -92,16 +92,20 @@ export default function PrivacyPage() {
         </p>
         <p>Copies in backups last longer:</p>
         <ul>
-          <li>Nightly database backups are deleted after 14 days.</li>
+          <li>Database backups on the server are deleted after 14 days.</li>
           <li>
             A few safety copies taken just before an upgrade stay on the server until newer ones replace them,
             so they can be older than that.
           </li>
           <li>
-            The off-site copy is updated every night, which removes deleted files from it. The storage service
-            may keep old versions for a while.
+            The off-site copy keeps database backups, and files you deleted or replaced, for up to one year,
+            then deletes them permanently.
           </li>
         </ul>
+        <p>
+          So what you delete leaves the live system at once and is fully gone from the server&rsquo;s nightly
+          backups and the off-site copy within a year. The safety copies above are the exception.
+        </p>
       </section>
 
       <p>

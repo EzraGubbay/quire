@@ -25,5 +25,6 @@ describe('privacy page', () => {
     const { container } = render(<PrivacyPage />);
     expect(container).toHaveTextContent('direct access to the database and files');
     expect(container).toHaveTextContent('deleted after 14 days');
+    expect(container).toHaveTextContent('for up to one year, then deletes them permanently');
   });
 });
