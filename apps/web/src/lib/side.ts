@@ -4,8 +4,6 @@ import type { ProjectKind } from '@quire/shared';
 export const SIDE_COOKIE = 'quire.side';
 export type Side = 'courses' | 'research';
 
-export const sideOfKind = (kind: ProjectKind): Side => (kind === 'course' ? 'courses' : 'research');
-
 /** URL prefix for a workspace (client-safe; lib/projects re-exports it for server code). */
 export const baseFor = (kind: ProjectKind, slug: string): string =>
   `/${kind === 'course' ? 'c' : 'p'}/${slug}`;

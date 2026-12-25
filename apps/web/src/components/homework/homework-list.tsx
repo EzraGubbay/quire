@@ -6,7 +6,7 @@ import NextLink from 'next/link';
 import { useActionState, useState } from 'react';
 import { type ActionState, createAssignmentAction } from '@/app/actions/homework';
 import { useProject } from '@/components/project-context';
-import { Dialog, DialogActions } from '@/components/ui/dialog';
+import { Dialog, FormActions } from '@/components/ui/dialog';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Field, Input, Textarea } from '@/components/ui/field';
 import type { AssignmentWithProgress } from '@/lib/homework';
@@ -148,14 +148,9 @@ function NewAssignmentDialog({
         <Field label="Questions" hint="Optional, one per line (Q1, Q2a, …). You can add more later.">
           <Textarea name="questions" placeholder={'Q1\nQ2a\nQ2b\nQ3'} />
         </Field>
-        <DialogActions>
-          <Button type="button" variant="secondary" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button type="submit" variant="primary" disabled={pending}>
-            {pending ? 'Creating…' : 'Create assignment'}
-          </Button>
-        </DialogActions>
+        <FormActions onCancel={onClose} disabled={pending}>
+          {pending ? 'Creating…' : 'Create assignment'}
+        </FormActions>
       </form>
     </Dialog>
   );

@@ -32,7 +32,7 @@ import {
   type TestFormat,
   type Verdict,
 } from '@quire/shared';
-import { relations, sql } from 'drizzle-orm';
+import { sql } from 'drizzle-orm';
 import {
   type AnyPgColumn,
   bigint,
@@ -262,7 +262,6 @@ export const pageExtractions = pgTable(
     primaryKey({ name: 'page_extractions_pk', columns: [t.documentId, t.extractor, t.version, t.pageNo] }),
   ],
 );
-export type PageExtractionRow = typeof pageExtractions.$inferSelect;
 export type NewPageExtractionRow = typeof pageExtractions.$inferInsert;
 
 export const annotations = pgTable(
@@ -933,36 +932,11 @@ export const courseIndexes = pgTable(
 );
 export type CourseIndexRow = typeof courseIndexes.$inferSelect;
 
-export const projectRelations = relations(projects, ({ many }) => ({
-  folders: many(folders),
-  documents: many(documents),
-}));
-export const folderRelations = relations(folders, ({ one, many }) => ({
-  project: one(projects, { fields: [folders.projectId], references: [projects.id] }),
-  documents: many(documents),
-}));
-export const documentRelations = relations(documents, ({ one, many }) => ({
-  project: one(projects, { fields: [documents.projectId], references: [projects.id] }),
-  folder: one(folders, { fields: [documents.folderId], references: [folders.id] }),
-  pages: many(documentPages),
-  annotations: many(annotations),
-}));
-export const documentPageRelations = relations(documentPages, ({ one }) => ({
-  document: one(documents, { fields: [documentPages.documentId], references: [documents.id] }),
-}));
-export const annotationRelations = relations(annotations, ({ one }) => ({
-  document: one(documents, { fields: [annotations.documentId], references: [documents.id] }),
-}));
-
 export type Project = typeof projects.$inferSelect;
-export type NewProject = typeof projects.$inferInsert;
 export type Folder = typeof folders.$inferSelect;
 export type Document = typeof documents.$inferSelect;
-export type NewDocument = typeof documents.$inferInsert;
-export type DocumentPage = typeof documentPages.$inferSelect;
 export type Annotation = typeof annotations.$inferSelect;
 export type Note = typeof notes.$inferSelect;
-export type Link = typeof links.$inferSelect;
 export type Macro = typeof macros.$inferSelect;
 export type Source = typeof sources.$inferSelect;
 export type Experiment = typeof experiments.$inferSelect;
@@ -971,12 +945,9 @@ export type RunMetric = typeof runMetrics.$inferSelect;
 export type RunLog = typeof runLogs.$inferSelect;
 export type RunArtifact = typeof runArtifacts.$inferSelect;
 export type Observation = typeof observations.$inferSelect;
-export type Embedding = typeof embeddings.$inferSelect;
 export type ChatThread = typeof chatThreads.$inferSelect;
 export type ChatMessage = typeof chatMessages.$inferSelect;
-export type AiUsage = typeof aiUsage.$inferSelect;
 export type ClientLog = typeof clientLogs.$inferSelect;
-export type NewAnnotation = typeof annotations.$inferInsert;
 export type Session = typeof sessions.$inferSelect;
 export type SessionCompanion = typeof sessionCompanions.$inferSelect;
 export type Assignment = typeof assignments.$inferSelect;
@@ -988,13 +959,9 @@ export type RereadItem = typeof rereadItems.$inferSelect;
 export type TestSubmission = typeof testSubmissions.$inferSelect;
 export type TestAnswer = typeof testAnswers.$inferSelect;
 export type LemidaCourse = typeof lemidaCourses.$inferSelect;
-export type NewLemidaCourse = typeof lemidaCourses.$inferInsert;
 export type LemidaFile = typeof lemidaFiles.$inferSelect;
-export type NewLemidaFile = typeof lemidaFiles.$inferInsert;
 export type LemidaCommand = typeof lemidaCommands.$inferSelect;
 export type MindMapNode = typeof mindMapNodes.$inferSelect;
-export type NewMindMapNode = typeof mindMapNodes.$inferInsert;
-export type NewLemidaCommand = typeof lemidaCommands.$inferInsert;
 
 /** Per-device mobile API tokens (`/api/mobile/v1`). Only the SHA-256 of the token is stored, never the token. */
 export const mobileTokens = pgTable('mobile_tokens', {
@@ -1073,7 +1040,6 @@ export const mobilePushRegistrations = pgTable('mobile_push_registrations', {
   /** Last non-retryable error code (an enum, never a raw message). */
   lastError: text('last_error'),
 });
-export type MobilePushRegistration = typeof mobilePushRegistrations.$inferSelect;
 
 /**
  * Push outbox (ADR 0003 §1, §3.2): one row per (event, registration). The dispatcher freezes due rows into a batch
@@ -1113,7 +1079,6 @@ export const mobilePushOutbox = pgTable(
     index('mobile_push_outbox_batch_idx').on(t.batchId),
   ],
 );
-export type MobilePushOutboxRow = typeof mobilePushOutbox.$inferSelect;
 
 export type JobStatus = 'queued' | 'running' | 'failed' | 'done' | 'dead';
 
@@ -1172,7 +1137,6 @@ export const sessionRepairs = pgTable(
   },
   (t) => [index('session_repairs_project_idx').on(t.projectId, t.appliedAt)],
 );
-export type SessionRepair = typeof sessionRepairs.$inferSelect;
 
 /**
  * Course-scope change feed (S8.3). Rows are written by Postgres triggers (`change_log_capture`), so every
@@ -1195,4 +1159,3 @@ export const changeLog = pgTable(
   },
   (t) => [index('change_log_created_idx').on(t.createdAt)],
 );
-export type ChangeLogRow = typeof changeLog.$inferSelect;

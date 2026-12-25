@@ -1,17 +1,16 @@
-import { notFound } from 'next/navigation';
 import { GraphView } from '@/components/graph/graph-view';
 import { Unavailable } from '@/components/ui/unavailable';
 import { getGraph } from '@/lib/graph';
 import { currentFeature } from '@/lib/platform-server';
-import { getProjectBySlug, projectBase } from '@/lib/projects';
+import { projectBase } from '@/lib/projects';
+import { requireProject } from '@/lib/require-project';
 import s from './graph-page.module.css';
 
 export const dynamic = 'force-dynamic';
 
 export default async function GraphPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const project = await getProjectBySlug(slug);
-  if (!project) notFound();
+  const project = await requireProject(slug);
   const base = projectBase(project);
   const { platform, level } = await currentFeature('graph');
   if (level === 'off')

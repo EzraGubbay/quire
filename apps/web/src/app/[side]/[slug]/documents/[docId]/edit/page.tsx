@@ -4,7 +4,8 @@ import { Unavailable } from '@/components/ui/unavailable';
 import { getDocument, listDocuments } from '@/lib/documents';
 import { mergedMacros } from '@/lib/macros';
 import { currentFeature } from '@/lib/platform-server';
-import { getProjectBySlug, projectBase } from '@/lib/projects';
+import { projectBase } from '@/lib/projects';
+import { requireProject } from '@/lib/require-project';
 
 export const dynamic = 'force-dynamic';
 
@@ -14,8 +15,7 @@ export default async function EditDocumentPage({
   params: Promise<{ slug: string; docId: string }>;
 }) {
   const { slug, docId } = await params;
-  const project = await getProjectBySlug(slug);
-  if (!project) notFound();
+  const project = await requireProject(slug);
   const base = projectBase(project);
   const doc = await getDocument(project.id, docId);
   if (!doc) notFound();

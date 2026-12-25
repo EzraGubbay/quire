@@ -6,7 +6,7 @@ import { Download, ExternalLink, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useActionState, useEffect, useMemo, useState, useTransition } from 'react';
 import { type ActionState, deleteSourceAction, saveSourceAction } from '@/app/actions/sources';
-import { Dialog, DialogActions } from '@/components/ui/dialog';
+import { Dialog, FormActions } from '@/components/ui/dialog';
 import { Field, Input, Textarea } from '@/components/ui/field';
 import type { Source } from '@/db/schema';
 import s from './sources.module.css';
@@ -231,14 +231,9 @@ function SourceDialog({
           <input type="checkbox" name="snapshot" defaultChecked={!source} /> Capture the page text for search
           and AI
         </label>
-        <DialogActions>
-          <Button type="button" variant="secondary" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button type="submit" variant="primary" disabled={pending}>
-            {pending ? 'Saving…' : source ? 'Save' : 'Add source'}
-          </Button>
-        </DialogActions>
+        <FormActions onCancel={onClose} disabled={pending}>
+          {pending ? 'Saving…' : source ? 'Save' : 'Add source'}
+        </FormActions>
       </form>
     </Dialog>
   );

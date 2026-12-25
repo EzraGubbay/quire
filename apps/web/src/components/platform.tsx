@@ -99,7 +99,3 @@ export function usePlatform(): Ctx {
   if (!ctx) throw new Error('usePlatform outside PlatformProvider');
   return ctx;
 }
-
-export function useFeature(key: FeatureKey): Level {
-  return usePlatform().feature(key);
-}

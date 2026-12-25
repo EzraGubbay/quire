@@ -10,13 +10,7 @@ import {
   repairEffect,
   simulateRepair,
 } from './repair';
-import {
-  NEW_SESSION,
-  type RepairChoice,
-  type RepairOp,
-  repairChoiceSchema,
-  repairOpSchema,
-} from './repair-ops';
+import { type RepairChoice, type RepairOp, repairChoiceSchema, repairOpSchema } from './repair-ops';
 
 /** Seeded generator: a failing seed is reproducible. */
 function rng(seed: number) {

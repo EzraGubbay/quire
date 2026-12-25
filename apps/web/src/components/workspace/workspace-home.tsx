@@ -12,7 +12,7 @@ import {
   createProjectAction,
   setProjectStatusAction,
 } from '@/app/actions/projects';
-import { Dialog, DialogActions } from '@/components/ui/dialog';
+import { Dialog, FormActions } from '@/components/ui/dialog';
 import { Field, Input, Textarea } from '@/components/ui/field';
 import { useToast } from '@/components/ui/toast';
 import type { Project } from '@/db/schema';
@@ -202,14 +202,9 @@ function NewProjectDialog({ open, onClose }: { open: boolean; onClose: () => voi
         <Field label="Description" hint="Optional. One or two lines about what this project is for.">
           <Textarea name="description" maxLength={2000} />
         </Field>
-        <DialogActions>
-          <Button type="button" variant="secondary" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button type="submit" variant="primary" disabled={pending}>
-            {pending ? 'Creating…' : 'Create project'}
-          </Button>
-        </DialogActions>
+        <FormActions onCancel={onClose} disabled={pending}>
+          {pending ? 'Creating…' : 'Create project'}
+        </FormActions>
       </form>
     </Dialog>
   );
@@ -255,14 +250,9 @@ function NewCourseDialog({ open, onClose }: { open: boolean; onClose: () => void
             placeholder={'Moodle | https://lemida.biu.ac.il/...\nRecordings | https://...'}
           />
         </Field>
-        <DialogActions>
-          <Button type="button" variant="secondary" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button type="submit" variant="primary" disabled={pending}>
-            {pending ? 'Creating…' : 'Create course'}
-          </Button>
-        </DialogActions>
+        <FormActions onCancel={onClose} disabled={pending}>
+          {pending ? 'Creating…' : 'Create course'}
+        </FormActions>
       </form>
     </Dialog>
   );

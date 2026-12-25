@@ -5,7 +5,7 @@ import { getDocument, listPracticeExams } from '@/lib/documents';
 import { renderMarkdown } from '@/lib/markdown';
 import { linkTargets } from '@/lib/notes';
 import { currentFeature } from '@/lib/platform-server';
-import { getProjectBySlug } from '@/lib/projects';
+import { requireProject } from '@/lib/require-project';
 
 export const dynamic = 'force-dynamic';
 
@@ -18,8 +18,7 @@ export default async function DocumentPage({
 }) {
   const { slug, docId } = await params;
   const { page } = await searchParams;
-  const project = await getProjectBySlug(slug);
-  if (!project) notFound();
+  const project = await requireProject(slug);
   const doc = await getDocument(project.id, docId);
   if (!doc) notFound();
   const [annotations, html, targets, exams] = await Promise.all([

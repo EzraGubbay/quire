@@ -22,6 +22,7 @@ import { PollWhile } from '@/components/ui/poll-while';
 import { useToast } from '@/components/ui/toast';
 import type { CommandView } from '@/lib/lemida/command-view';
 import type { LemidaState } from '@/lib/lemida/state';
+import { ago } from './ago';
 import { CommandStatus } from './command-status';
 import s from './lemida-panel.module.css';
 
@@ -90,18 +91,6 @@ const KIND_LABEL: Record<LemidaKind, string> = {
   book: 'Course material',
   other: 'Document',
   unknown: 'Unsorted',
-};
-
-const ago = (iso: string | null): string => {
-  if (!iso) return 'never';
-  const d = Date.parse(iso);
-  if (!Number.isFinite(d)) return 'never';
-  const mins = Math.round((Date.now() - d) / 60000);
-  if (mins < 1) return 'just now';
-  if (mins < 60) return `${mins}m ago`;
-  const hrs = Math.round(mins / 60);
-  if (hrs < 24) return `${hrs}h ago`;
-  return `${Math.round(hrs / 24)}d ago`;
 };
 
 export function LemidaPanel(props: LemidaPanelProps) {
