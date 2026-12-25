@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { FailureLimiter, FixedWindowLimiter } from './limiter';
+import { FailureLimiter, FixedWindowLimiter, takeAll } from './limiter';
 
 const clockAt = (start = 0) => {
   const clock = { t: start, now: () => clock.t };
@@ -68,6 +68,61 @@ describe('FixedWindowLimiter', () => {
     expect(l.take('a').allowed).toBe(false);
     vi.setSystemTime(100);
     expect(l.take('a').allowed).toBe(true);
+  });
+});
+
+describe('FixedWindowLimiter.check', () => {
+  it('answers like take without counting', () => {
+    const clock = clockAt();
+    const l = new FixedWindowLimiter(1, 100, { now: clock.now });
+    expect(l.check('a')).toEqual({ allowed: true });
+    expect(l.check('a')).toEqual({ allowed: true });
+    l.take('a');
+    clock.t = 30;
+    expect(l.check('a')).toEqual({ allowed: false, retryAfterMs: 70 });
+  });
+});
+
+describe('takeAll', () => {
+  it('counts nothing anywhere when one limiter rejects', () => {
+    const clock = clockAt();
+    const hour = new FixedWindowLimiter(3, 100, { now: clock.now });
+    const day = new FixedWindowLimiter(1, 1000, { now: clock.now });
+    expect(takeAll([hour, 'ip'], [day, 'ip'])).toEqual({ allowed: true });
+    clock.t = 10;
+    expect(takeAll([hour, 'ip'], [day, 'ip'])).toEqual({ allowed: false, retryAfterMs: 990 });
+    // The rejected call left the hourly window at 1 of 3.
+    expect(hour.take('ip')).toEqual({ allowed: true });
+    expect(hour.take('ip')).toEqual({ allowed: true });
+    expect(hour.take('ip').allowed).toBe(false);
+  });
+
+  it('returns the longest wait among the rejecting limiters', () => {
+    const clock = clockAt();
+    const short = new FixedWindowLimiter(1, 100, { now: clock.now });
+    const long = new FixedWindowLimiter(1, 500, { now: clock.now });
+    takeAll([short, 'k'], [long, 'k']);
+    expect(takeAll([short, 'k'], [long, 'k'])).toEqual({ allowed: false, retryAfterMs: 500 });
+  });
+
+  it('a global limiter caps callers that evict each other from the per-key limiter', () => {
+    const clock = clockAt();
+    const perIp = new FixedWindowLimiter(1, 1000, { maxKeys: 2, now: clock.now });
+    const global = new FixedWindowLimiter(3, 1000, { now: clock.now });
+    const allowed = ['a', 'b', 'c', 'a', 'b', 'c'].filter(
+      (ip) => takeAll([perIp, ip], [global, '*']).allowed,
+    );
+    expect(allowed).toEqual(['a', 'b', 'c']);
+  });
+});
+
+describe('limits are validated', () => {
+  it.each([0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY])('rejects %s as a count or window', (bad) => {
+    expect(() => new FixedWindowLimiter(bad, 100)).toThrow(RangeError);
+    expect(() => new FixedWindowLimiter(1, bad)).toThrow(RangeError);
+    expect(() => new FixedWindowLimiter(1, 100, { maxKeys: bad })).toThrow(RangeError);
+    expect(() => new FailureLimiter(bad, 100)).toThrow(RangeError);
+    expect(() => new FailureLimiter(1, 100, { globalMax: bad })).toThrow(RangeError);
   });
 });
 

@@ -13,6 +13,12 @@ export interface FailureLimiterOptions extends LimiterOptions {
   globalMax?: number;
 }
 
+/** Throws unless `value` is a whole number of at least 1. A NaN or zero limit would otherwise let everything through. */
+function requireCount(name: string, value: number): void {
+  if (!Number.isInteger(value) || value < 1)
+    throw new RangeError(`${name} must be a whole number of at least 1, got ${value}`);
+}
+
 /** Keys in insertion order, oldest first, with the expiry rule its owner gives it. */
 class BoundedKeys<V> {
   private map = new Map<string, V>();
@@ -24,6 +30,8 @@ class BoundedKeys<V> {
     /** The value's still-live part, or undefined once all of it has expired. */
     private live: (value: V, now: number) => V | undefined,
   ) {
+    requireCount('windowMs', windowMs);
+    requireCount('maxKeys', maxKeys);
     this.maxKeys = maxKeys;
   }
 
@@ -66,7 +74,12 @@ class BoundedKeys<V> {
 
 export type LimitResult = { allowed: true } | { allowed: false; retryAfterMs: number };
 
-/** At most `max` requests per key in each window; a key's window starts with its first request. */
+/**
+ * At most `max` requests per key in each window; a key's window starts with its first request.
+ * Past `maxKeys` the oldest window is evicted and that key starts afresh, so per-key limits alone do not hold
+ * against a caller with more than `maxKeys` addresses: pair them with a global limiter (one constant key, its own
+ * instance) through `takeAll`.
+ */
 export class FixedWindowLimiter {
   private windows: BoundedKeys<{ start: number; count: number }>;
   private clock: () => number;
@@ -75,6 +88,7 @@ export class FixedWindowLimiter {
     private windowMs: number,
     opts: LimiterOptions = {},
   ) {
+    requireCount('max', max);
     this.clock = opts.now ?? (() => Date.now());
     this.windows = new BoundedKeys(windowMs, opts.maxKeys, (w, now) =>
       now - w.start < windowMs ? w : undefined,
@@ -83,6 +97,14 @@ export class FixedWindowLimiter {
 
   get size(): number {
     return this.windows.size;
+  }
+
+  /** What `take` would answer, without counting anything. */
+  check(key: string, now = this.clock()): LimitResult {
+    const window = this.windows.get(key, now);
+    if (window && window.count >= this.max)
+      return { allowed: false, retryAfterMs: window.start + this.windowMs - now };
+    return { allowed: true };
   }
 
   /** Counts one request if the key has room. A rejected request is not counted. */
@@ -99,6 +121,23 @@ export class FixedWindowLimiter {
   }
 }
 
+/**
+ * Takes one request from each limiter for its key, or from none: if any would reject, nothing is counted and the
+ * longest wait is returned. Use it to stack windows (3 an hour and 10 a day) or add a global ceiling. Each
+ * limiter and key pair must appear once.
+ */
+export function takeAll(...entries: ReadonlyArray<readonly [FixedWindowLimiter, string]>): LimitResult {
+  let rejected: { allowed: false; retryAfterMs: number } | undefined;
+  for (const [limiter, key] of entries) {
+    const result = limiter.check(key);
+    if (!result.allowed && (!rejected || result.retryAfterMs > rejected.retryAfterMs)) rejected = result;
+  }
+  if (rejected) return rejected;
+  // Synchronous, so nothing can count in between; a window can only expire, which never turns allowed into rejected.
+  for (const [limiter, key] of entries) limiter.take(key);
+  return { allowed: true };
+}
+
 /** Blocks a key after `max` recorded failures inside a sliding window. Successes cost nothing. */
 export class FailureLimiter {
   private hits: BoundedKeys<number[]>;
@@ -110,7 +149,9 @@ export class FailureLimiter {
     private windowMs: number,
     opts: FailureLimiterOptions = {},
   ) {
+    requireCount('max', max);
     this.globalMax = opts.globalMax ?? Number.POSITIVE_INFINITY;
+    if (opts.globalMax !== undefined) requireCount('globalMax', opts.globalMax);
     this.clock = opts.now ?? (() => Date.now());
     this.hits = new BoundedKeys(windowMs, opts.maxKeys, (times, now) => {
       const live = times.filter((t) => now - t < windowMs);
