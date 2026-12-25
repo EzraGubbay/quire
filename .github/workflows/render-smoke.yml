@@ -1,6 +1,7 @@
 name: Render smoke
 on:
   pull_request:
+  merge_group:
   workflow_dispatch:
 concurrency:
   group: render-smoke-${{ github.ref }}
@@ -26,8 +27,8 @@ jobs:
         continue-on-error: true
         env:
           EVENT: ${{ github.event_name }}
-          BASE: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
         run: node apps/web/scripts/render-smoke/gate.mjs --event "$EVENT" --base "$BASE" --head "$HEAD_SHA"
       - name: Report skip
         if: steps.gate.outputs.run == 'false'

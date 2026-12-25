@@ -1,6 +1,8 @@
 name: CI
 on:
   pull_request:
+  # The merge queue tests main plus the queued PRs on a temporary gh-readonly-queue/main/... branch before main moves.
+  merge_group:
   # Post-merge runs only when the lockfile changes: they write the main-scoped pnpm cache that PR runs restore from
   # (setup-node has no restore-keys), and give dependency bumps a post-merge signal. Other merges are covered by the
   # PR run: main is up-to-date-strict and the deploy builds the same tree. A change to this file also runs on main,
@@ -206,9 +208,9 @@ jobs:
     # against a wider lib than the image (#69/#70: a desktop-only transitive `type-fest@0.13.1` carries
     # `/// <reference lib="esnext"/>` into the web program via mermaid's phantom import), so only this job sees what
     # the deploy will see. It builds natively on arm64 like the deploy, so arm64-only dependency breakage is caught too.
-    # PR-only: on push to main the Deploy workflow builds the real image anyway. No push, no gha cache (so the
+    # PRs and merge queue groups only: on push to main the Deploy workflow builds the real image anyway. No push, no gha cache (so the
     # deploy's cache scope is never touched).
-    if: github.event_name == 'pull_request'
+    if: github.event_name != 'push'
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 20
     steps:

@@ -18,7 +18,7 @@ services:
     shm_size: 256mb
 
   app:
-    image: ${QUIRE_IMAGE:-ghcr.io/ezragubbay/quire:latest}
+    image: ${QUIRE_IMAGE:-ghcr.io/ezragubbayinc/quire:latest}
     restart: unless-stopped
     # On SIGTERM Next.js finishes in-flight requests and pending after() callbacks before exiting; Docker's
     # default 10 s can cut that short on deploy. https://nextjs.org/docs/app/guides/self-hosting#after
@@ -81,7 +81,7 @@ services:
   gotenberg:
     # Converts lecture decks (.pptx) to PDF and renders test PDFs. LibreOffice starts on first use and stops when
     # idle, so it costs little memory between conversions.
-    image: ${QUIRE_GOTENBERG_IMAGE:-ghcr.io/ezragubbay/quire-gotenberg:latest}
+    image: ${QUIRE_GOTENBERG_IMAGE:-ghcr.io/ezragubbayinc/quire-gotenberg:latest}
     restart: unless-stopped
     command:
       - gotenberg
@@ -102,7 +102,7 @@ services:
       - app
 
   backup:
-    image: ${QUIRE_BACKUP_IMAGE:-ghcr.io/ezragubbay/quire-backup:latest}
+    image: ${QUIRE_BACKUP_IMAGE:-ghcr.io/ezragubbayinc/quire-backup:latest}
     restart: unless-stopped
     depends_on:
       db:

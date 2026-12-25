@@ -24,7 +24,7 @@
       "shm_size": "256mb"
     },
     "app": {
-      "image": "${QUIRE_IMAGE:-ghcr.io/ezragubbay/quire:latest}",
+      "image": "${QUIRE_IMAGE:-ghcr.io/ezragubbayinc/quire:latest}",
       "restart": "unless-stopped",
       "stop_grace_period": "30s",
       "depends_on": {
@@ -77,7 +77,7 @@
       ]
     },
     "gotenberg": {
-      "image": "${QUIRE_GOTENBERG_IMAGE:-ghcr.io/ezragubbay/quire-gotenberg:latest}",
+      "image": "${QUIRE_GOTENBERG_IMAGE:-ghcr.io/ezragubbayinc/quire-gotenberg:latest}",
       "restart": "unless-stopped",
       "command": [
         "gotenberg",
@@ -102,7 +102,7 @@
       ]
     },
     "backup": {
-      "image": "${QUIRE_BACKUP_IMAGE:-ghcr.io/ezragubbay/quire-backup:latest}",
+      "image": "${QUIRE_BACKUP_IMAGE:-ghcr.io/ezragubbayinc/quire-backup:latest}",
       "restart": "unless-stopped",
       "depends_on": {
         "db": {

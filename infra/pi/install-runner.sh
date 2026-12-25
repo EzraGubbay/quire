@@ -1,10 +1,10 @@
 #!/bin/bash
 # Install the GitHub Actions self-hosted runner as a systemd service on the Pi.
 # Run as the deploy user (not root), after scp:   ssh -t researchpi 'RUNNER_TOKEN=<token> ./install-runner.sh'
-# Needs a registration token: gh api -X POST repos/ezragubbay/quire/actions/runners/registration-token -q .token
+# Needs a registration token: gh api -X POST repos/EzraGubbayInc/quire/actions/runners/registration-token -q .token
 set -euo pipefail
 : "${RUNNER_TOKEN:?export RUNNER_TOKEN=<registration token> first}"
-REPO_URL=${REPO_URL:-https://github.com/ezragubbay/quire}
+REPO_URL=${REPO_URL:-https://github.com/EzraGubbayInc/quire}
 cd /srv/quire/runner
 if [[ ! -f run.sh ]]; then
   ver=$(curl -fsSL https://api.github.com/repos/actions/runner/releases/latest | jq -r .tag_name | sed 's/^v//')

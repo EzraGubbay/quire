@@ -36,7 +36,9 @@ const oddPath = (p) => Array.from(p).some((ch) => ch.charCodeAt(0) <= 0x20 || ch
 
 /** @param {{ event?: string, base?: string, head?: string, changed?: string[], error?: unknown }} input */
 export function decide({ event, base, head, changed, error }) {
-  if (event !== 'pull_request') return { run: true, reason: 'not a pull_request event' };
+  // A merge queue group diffs the same way: base = main, head = main plus the queued PRs.
+  if (event !== 'pull_request' && event !== 'merge_group')
+    return { run: true, reason: 'not a pull_request or merge_group event' };
   for (const sha of [base, head]) {
     if (typeof sha !== 'string' || !SHA.test(sha) || /^0+$/.test(sha)) {
       return { run: true, reason: 'base or head SHA missing or invalid' };

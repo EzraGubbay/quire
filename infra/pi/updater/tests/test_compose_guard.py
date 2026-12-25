@@ -8,9 +8,9 @@ from compose_guard import Refused, check, render
 
 DIGEST = "sha256:" + "a" * 64
 IMAGES = {
-    "app": "ghcr.io/ezragubbay/quire@" + DIGEST,
-    "backup": "ghcr.io/ezragubbay/quire-backup@" + DIGEST,
-    "gotenberg": "ghcr.io/ezragubbay/quire-gotenberg@" + DIGEST,
+    "app": "ghcr.io/ezragubbayinc/quire@" + DIGEST,
+    "backup": "ghcr.io/ezragubbayinc/quire-backup@" + DIGEST,
+    "gotenberg": "ghcr.io/ezragubbayinc/quire-gotenberg@" + DIGEST,
 }
 
 

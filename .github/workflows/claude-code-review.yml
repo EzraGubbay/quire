@@ -3,6 +3,9 @@ name: Claude Code Review
 on:
   pull_request:
     types: [opened, synchronize, ready_for_review, reopened]
+  # claude-review is a required check, so it must report on merge queue groups too. There it is skipped (the PR was
+  # already reviewed), and a skipped job counts as passing.
+  merge_group:
     # Optional: Only run on specific file changes
     # paths:
     #   - "src/**/*.ts"
@@ -12,6 +15,7 @@ on:
 
 jobs:
   claude-review:
+    if: github.event_name == 'pull_request'
     # Optional: Filter by PR author
     # if: |
     #   github.event.pull_request.user.login == 'external-contributor' ||

@@ -31,7 +31,7 @@ def test_the_updater_reads_what_was_made(baseline):
     assert made.commit == ENVIRONMENT["COMMIT"]
     assert made.version == ENVIRONMENT["VERSION"]
     assert made.sequence == (51066346879, 2)
-    assert made.images["gotenberg"] == "ghcr.io/ezragubbay/quire-gotenberg@sha256:" + "c" * 64
+    assert made.images["gotenberg"] == "ghcr.io/ezragubbayinc/quire-gotenberg@sha256:" + "c" * 64
     assert made.migrations == ENVIRONMENT["MIGRATIONS"]
     assert made.force_dump is False
     assert made.compose == baseline
