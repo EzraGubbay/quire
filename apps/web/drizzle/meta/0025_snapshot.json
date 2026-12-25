@@ -1,5 +1,5 @@
 {
-  "id": "c568d02a-850b-4199-85e5-46b3119d3792",
+  "id": "3fce1f75-73b4-415b-983c-06cc42860443",
   "prevId": "1b06dbae-092b-44fa-99db-a9461bae42c3",
   "version": "7",
   "dialect": "postgresql",
@@ -378,6 +378,27 @@
         "ai_usage_created_idx": {
           "name": "ai_usage_created_idx",
           "columns": [
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "ai_usage_user_created_idx": {
+          "name": "ai_usage_user_created_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
             {
               "expression": "created_at",
               "isExpression": false,
@@ -1146,6 +1167,21 @@
           "columns": [
             {
               "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "audit_log_actor_idx": {
+          "name": "audit_log_actor_idx",
+          "columns": [
+            {
+              "expression": "actor_user_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -6367,7 +6403,7 @@
           "name": "login",
           "type": "text",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
         "email": {
           "name": "email",
@@ -6407,6 +6443,22 @@
             }
           ],
           "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "user_identities_unbound_uq": {
+          "name": "user_identities_unbound_uq",
+          "columns": [
+            {
+              "expression": "provider",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"user_identities\".\"provider_account_id\" is null",
           "concurrently": false,
           "method": "btree",
           "with": {}

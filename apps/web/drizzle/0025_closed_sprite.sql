@@ -94,7 +94,7 @@ CREATE TABLE "user_identities" (
 	"user_id" uuid NOT NULL,
 	"provider" text NOT NULL,
 	"provider_account_id" text,
-	"login" text NOT NULL,
+	"login" text,
 	"email" text,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"last_login_at" timestamp with time zone
@@ -146,7 +146,9 @@ CREATE INDEX "account_exports_user_idx" ON "account_exports" USING btree ("user_
 CREATE UNIQUE INDEX "ai_credentials_user_provider_label_uq" ON "ai_credentials" USING btree ("user_id","provider","label");--> statement-breakpoint
 CREATE INDEX "api_keys_user_idx" ON "api_keys" USING btree ("user_id");--> statement-breakpoint
 CREATE INDEX "audit_log_created_idx" ON "audit_log" USING btree ("created_at");--> statement-breakpoint
+CREATE INDEX "audit_log_actor_idx" ON "audit_log" USING btree ("actor_user_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "user_identities_provider_account_uq" ON "user_identities" USING btree ("provider","provider_account_id");--> statement-breakpoint
+CREATE UNIQUE INDEX "user_identities_unbound_uq" ON "user_identities" USING btree ("provider") WHERE "user_identities"."provider_account_id" is null;--> statement-breakpoint
 CREATE INDEX "user_identities_user_idx" ON "user_identities" USING btree ("user_id");--> statement-breakpoint
 ALTER TABLE "ai_usage" ADD CONSTRAINT "ai_usage_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "client_logs" ADD CONSTRAINT "client_logs_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
@@ -157,5 +159,6 @@ ALTER TABLE "mobile_pairing_codes" ADD CONSTRAINT "mobile_pairing_codes_user_id_
 ALTER TABLE "mobile_tokens" ADD CONSTRAINT "mobile_tokens_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "mobile_upload_jobs" ADD CONSTRAINT "mobile_upload_jobs_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "projects" ADD CONSTRAINT "projects_owner_user_id_users_id_fk" FOREIGN KEY ("owner_user_id") REFERENCES "public"."users"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+CREATE INDEX "ai_usage_user_created_idx" ON "ai_usage" USING btree ("user_id","created_at");--> statement-breakpoint
 CREATE INDEX "jobs_user_idx" ON "jobs" USING btree ("user_id");--> statement-breakpoint
 CREATE INDEX "projects_owner_idx" ON "projects" USING btree ("owner_user_id");

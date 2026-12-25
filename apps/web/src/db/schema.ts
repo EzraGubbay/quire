@@ -115,13 +115,16 @@ export const userIdentities = pgTable(
       .references(() => users.id, { onDelete: 'cascade' }),
     provider: text('provider').notNull(),
     providerAccountId: text('provider_account_id'),
-    login: text('login').notNull(),
+    /** Null for providers without a login handle (Google). */
+    login: text('login'),
     email: text('email'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     lastLoginAt: timestamp('last_login_at', { withTimezone: true }),
   },
   (t) => [
     uniqueIndex('user_identities_provider_account_uq').on(t.provider, t.providerAccountId),
+    /** At most one unbound (bootstrap) identity per provider; Postgres lets many NULLs past the index above. */
+    uniqueIndex('user_identities_unbound_uq').on(t.provider).where(sql`${t.providerAccountId} is null`),
     index('user_identities_user_idx').on(t.userId),
   ],
 );
@@ -600,7 +603,10 @@ export const aiUsage = pgTable(
     error: text('error'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index('ai_usage_created_idx').on(t.createdAt)],
+  (t) => [
+    index('ai_usage_created_idx').on(t.createdAt),
+    index('ai_usage_user_created_idx').on(t.userId, t.createdAt),
+  ],
 );
 
 /** Client-side debug log (debug mode only): errors, console warnings, viewer events, heartbeats. */
@@ -1405,5 +1411,5 @@ export const auditLog = pgTable(
     meta: jsonb('meta').$type<Record<string, unknown>>().notNull().default({}),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index('audit_log_created_idx').on(t.createdAt)],
+  (t) => [index('audit_log_created_idx').on(t.createdAt), index('audit_log_actor_idx').on(t.actorUserId)],
 );

@@ -70,13 +70,25 @@ describe.skipIf(!run)('multi-user schema (integration)', () => {
       await refused(tx, (sp) => sp.insert(users).values({ role: 'owner' as never }));
     }));
 
-  it('keys an identity by provider and account id, allowing unbound bootstrap rows', () =>
+  it('keys an identity by provider and account id, allowing one unbound bootstrap row per provider', () =>
     rolledBack(async (tx) => {
       const u = await newUser(tx);
       const identity = { userId: u.id, provider: `it-${randomUUID()}`, login: 'someone' };
       await tx.insert(userIdentities).values({ ...identity, providerAccountId: '1' });
       await refused(tx, (sp) => sp.insert(userIdentities).values({ ...identity, providerAccountId: '1' }));
-      await tx.insert(userIdentities).values([identity, identity]);
+      await tx.insert(userIdentities).values(identity);
+      await refused(tx, (sp) => sp.insert(userIdentities).values({ ...identity, login: 'other' }));
+      await tx.insert(userIdentities).values({ ...identity, provider: `it-${randomUUID()}` });
+    }));
+
+  it('stores an identity without a login, as Google sign-in has none', () =>
+    rolledBack(async (tx) => {
+      const u = await newUser(tx);
+      const [row] = await tx
+        .insert(userIdentities)
+        .values({ userId: u.id, provider: `it-${randomUUID()}`, providerAccountId: 'sub-1' })
+        .returning();
+      expect(row?.login).toBeNull();
     }));
 
   it('checks key kind and scope, and keeps token hashes unique', () =>
