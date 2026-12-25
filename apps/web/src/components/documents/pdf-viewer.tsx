@@ -58,7 +58,6 @@ export interface PdfViewerProps {
   maxCanvasPixels?: number;
   /** Touch pinch and double-tap zoom, single-tap callback. */
   pinch?: boolean;
-  onZoomChange?: (zoom: number) => void;
   onTap?: () => void;
   /** User-initiated scrolling (programmatic scrolls are filtered out). */
   onScroll?: () => void;
@@ -102,7 +101,6 @@ export function PdfViewer({
   fitPadding = 48,
   maxCanvasPixels = 16_000_000,
   pinch = false,
-  onZoomChange,
   onTap,
   onScroll,
   ref,
@@ -213,7 +211,6 @@ export function PdfViewer({
     },
     [minZoom, maxZoom, fit, zoom],
   );
-  useEffect(() => onZoomChange?.(zoom), [zoom, onZoomChange]);
   useLayoutEffect(() => {
     const el = viewerRef.current;
     const p = pendingScroll.current;

@@ -190,11 +190,6 @@
   color: var(--eg-muted);
   margin: 0;
 }
-.inlineForm {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-}
 
 /* Phone: the folder picker trigger docks just above the tab bar (thumb reach; the sheet rises from the same edge). */
 .folderDock {
