@@ -98,13 +98,6 @@ export async function updateCourseMetaAction(_prev: ActionState, formData: FormD
   return { ok: true };
 }
 
-/** Kept for callers that still want the old redirecting behaviour. */
-export async function archiveProjectAction(id: string): Promise<void> {
-  await requireSession();
-  await setProjectStatusAction(id, 'archived');
-  redirect('/');
-}
-
 /**
  * Sets (or, with null, clears) the "learned through" marker for one session kind. Dedicated action so the
  * course-details form never has to carry the marker.
