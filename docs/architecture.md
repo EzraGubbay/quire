@@ -1,14 +1,14 @@
 # Architecture
 
-Quire's backend is one Next.js process (`apps/web`) that serves the web app, the Electron desktop app, the Android app, Claude via MCP, and a small Python client. This page maps the target layout of that backend to code. The decisions behind it are recorded in [`adr/0001-unified-backend.md`](adr/0001-unified-backend.md).
+Quire's backend is one Next.js process (`apps/web`) that serves the web app, the Electron desktop app, the Android and iOS apps, Claude via MCP, and a small Python client. This page maps the target layout of that backend to code. The decisions behind it are recorded in [`adr/0001-unified-backend.md`](adr/0001-unified-backend.md).
 
 This is the **target** layout. As of this change, `apps/web/src/core/` holds only the fence (see its [README](../apps/web/src/core/README.md)). The pieces below land story by story under epic #98.
 
 ## Layers
 
 ```
-Clients:  Web (RSC + Actions) | Electron (web + Lemida engine) | Android | Claude via MCP | Python
-              |                      |                         |            |              |
+Clients:  Web (RSC + Actions) | Electron (web + Lemida engine) | Android | Claude via MCP | Python | iOS
+              |                      |                         |            |              |        |
 L3 Transports (thin: authenticate -> call core -> map errors to own envelope -> revalidate/after)
    app/actions/*  app/api/projects/**  app/api/lemida/**  app/api/mobile/v1/**  app/mcp, app/research/mcp
               |
@@ -20,7 +20,7 @@ L1 Core (fenced, no Next)  apps/web/src/core/**
    chat/{document-thread,idempotency}  changes/
               |
 L0 Platform  db/ (Drizzle)  lib/files.ts  core/http/file-response.ts  core/jobs/{queue,worker}  core/pdf/open.ts  settings table
-Contract     docs/api/mobile-v1.openapi.yaml + lib/mobile/schema.ts + docs/api/fixtures/mobile-v1/{*.json,INDEX.json} -> Android drift check
+Contract     docs/api/mobile-v1.openapi.yaml + lib/mobile/schema.ts + docs/api/fixtures/mobile-v1/{*.json,INDEX.json} -> Android and iOS drift checks
 ```
 
 ## Pieces
