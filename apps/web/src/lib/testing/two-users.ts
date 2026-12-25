@@ -590,15 +590,13 @@ export type Snapshot = Record<string, string[]>;
  * was added, changed or removed.
  */
 export async function snapshot(user: UserFixture): Promise<Snapshot> {
-  const sql = getSql();
-  const out: Snapshot = {};
-  for (const [table, where] of Object.entries(OWNED_ROWS)) {
-    const rows = await sql.unsafe(
-      `select to_jsonb(t)::text as row from "${table}" t where ${where} order by 1`,
-      [user.viewer.userId],
-    );
-    out[table] = rows.map((r) => r.row as string);
-  }
+  // One statement: one round trip, and every table read at the same instant.
+  const parts = Object.entries(OWNED_ROWS).map(
+    ([table, where]) => `select '${table}' as tbl, to_jsonb(t)::text as row from "${table}" t where ${where}`,
+  );
+  const rows = await getSql().unsafe(`${parts.join('\nunion all\n')}\norder by 1, 2`, [user.viewer.userId]);
+  const out: Snapshot = Object.fromEntries(Object.keys(OWNED_ROWS).map((table) => [table, [] as string[]]));
+  for (const r of rows) out[r.tbl as string]?.push(r.row as string);
   for (const project of [user.course, user.research])
     out[`files of ${project.slug}`] = await fileHashes(filePath(project.id));
   return out;

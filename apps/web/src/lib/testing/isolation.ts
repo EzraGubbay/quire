@@ -18,6 +18,16 @@
 //
 // A control that deletes uses up A's row for the rows after it, which then fail their control: put destructive
 // rows last, or seed a world of their own.
+//
+// Adding rows for a surface story:
+// - Seed once per file with `seedTwoUsers()` in beforeAll and `cleanup()` in afterAll; set FILES_DIR first (see
+//   two-users.ts).
+// - One row per surface and id-taking argument; for a child id, add the "(own project, their child)" variant.
+// - Lists, search and dashboards take no id: use a ListRow with `expectOwnOnly`.
+// - There is no sign-in helper yet: rows get `viewer` and the surface story wires it into the call (a session
+//   mock, a key or a device token) until the auth stories provide one.
+// - Enumerate the surfaces from the code and assert `uncovered(...)` is empty, so a new surface without a row fails.
+// - A new user-owned table goes into OWNED_ROWS and is seeded in two-users.ts; the fixture test fails otherwise.
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { expect } from 'vitest';
@@ -53,7 +63,10 @@ export function missingFixture(like: UserFixture): UserFixture {
     return Object.fromEntries(Object.entries(value as object).map(([k, v]) => [k, fake(v)]));
   };
   const { viewer, marker, course, research, account } = like;
-  return { viewer, ...(fake({ marker, course, research, account }) as Omit<UserFixture, 'viewer'>) };
+  const faked = fake({ marker, course, research, account }) as Omit<UserFixture, 'viewer'>;
+  // The viewer too: a row that reads `target.viewer` must not name the real user in the missing run.
+  const projectIds = viewer.projectIds?.map(() => randomUUID());
+  return { viewer: { ...viewer, userId: faked.account.userId, ...(projectIds && { projectIds }) }, ...faked };
 }
 
 /** Every string in a fixture with a name for where it sits, such as `course.questionId`. */
@@ -64,24 +77,48 @@ function namedStrings(user: UserFixture): [string, string][] {
   return out;
 }
 
+/** A response as plain data. Headers too: a redirect's Location or a download's filename can leak with no body. */
+async function responseOf(res: Response) {
+  const headers = [...res.headers].filter(([k]) => k !== 'date').sort(([x], [y]) => (x < y ? -1 : 1));
+  return { status: res.status, headers, body: await res.text() };
+}
+
 /** What a caller can observe of one call, as plain data. */
 export async function outcomeOf(call: () => unknown): Promise<unknown> {
   try {
     const value = await call();
-    if (value instanceof Response) return { status: value.status, body: await value.text() };
+    if (value instanceof Response) return await responseOf(value);
     return { returned: value };
   } catch (e) {
-    const err = e as Error & { digest?: unknown; code?: unknown };
+    if (e instanceof Response) return { thrown: await responseOf(e) };
+    const err = e as Error & { digest?: unknown; code?: unknown; status?: unknown };
     // notFound() and redirect() are told apart by their digest.
-    return { threw: err?.name, message: err?.message, digest: err?.digest, code: err?.code };
+    return {
+      threw: err?.name,
+      class: err?.constructor?.name,
+      message: err?.message,
+      digest: err?.digest,
+      code: err?.code,
+      status: err?.status,
+    };
   }
+}
+
+/** An outcome as text. JSON.stringify alone writes a Map, a Set and an Error as {}, which would hide what they hold. */
+function serialize(outcome: unknown): string {
+  return JSON.stringify(outcome ?? null, (_k, v) => {
+    if (v === undefined) return '<undefined>';
+    if (typeof v === 'bigint') return `${v}n`;
+    if (v instanceof Map) return { Map: [...v] };
+    if (v instanceof Set) return { Set: [...v] };
+    if (v instanceof Error) return { Error: v.constructor.name, name: v.name, message: v.message };
+    return v;
+  });
 }
 
 /** The outcome as text, with the named fixture's ids replaced, so two targets can be compared. */
 export function normalize(outcome: unknown, target: UserFixture): string {
-  let text = JSON.stringify(outcome, (_k, v) =>
-    v === undefined ? '<undefined>' : typeof v === 'bigint' ? `${v}n` : v,
-  );
+  let text = serialize(outcome);
   // Longest first: a slug may contain the marker.
   for (const [name, value] of namedStrings(target).sort((x, y) => y[1].length - x[1].length))
     text = text.replaceAll(value, `<${name}>`);
@@ -123,7 +160,7 @@ export async function expectIsolated(users: TwoUsers, row: IsolationRow): Promis
 export async function expectOwnOnly(users: TwoUsers, row: ListRow): Promise<void> {
   const { a, b } = users;
   const before = await snapshot(b);
-  const text = JSON.stringify((await outcomeOf(() => row.list(a.viewer))) ?? null);
+  const text = serialize(await outcomeOf(() => row.list(a.viewer)));
   const has = (user: UserFixture) => namedStrings(user).filter(([, value]) => text.includes(value));
   expect(has(b), `${row.surface}: lists B's data`).toEqual([]);
   expect(has(a).length, `${row.surface}: lists nothing of A's, so this row proves nothing`).toBeGreaterThan(

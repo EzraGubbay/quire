@@ -66,9 +66,12 @@ const ownedExports = Object.keys(projectsLib).filter((name) => /^(get|list)Owned
 describe.skipIf(!run)('two-user isolation harness (integration)', () => {
   let users: TwoUsers;
 
+  // Seeding is about a hundred inserts; a loaded CI runner needs more than the default hook timeout.
+  const SEED_TIMEOUT = 30_000;
+
   beforeAll(async () => {
     users = await seedTwoUsers();
-  });
+  }, SEED_TIMEOUT);
 
   afterAll(async () => {
     await users?.cleanup();
@@ -105,15 +108,19 @@ describe.skipIf(!run)('two-user isolation harness (integration)', () => {
         expect(value).not.toBe(users.b.course[key as keyof typeof ghost.course]);
     });
 
-    it('removes everything it made', async () => {
-      const other = await seedTwoUsers();
-      await projectsLib.createProject(
-        { name: `extra ${other.a.marker}`, description: '' },
-        other.a.viewer.userId,
-      );
-      await other.cleanup();
-      for (const user of [other.a, other.b]) expect(Object.values(await snapshot(user)).flat()).toEqual([]);
-    });
+    it(
+      'removes everything it made',
+      async () => {
+        const other = await seedTwoUsers();
+        await projectsLib.createProject(
+          { name: `extra ${other.a.marker}`, description: '' },
+          other.a.viewer.userId,
+        );
+        await other.cleanup();
+        for (const user of [other.a, other.b]) expect(Object.values(await snapshot(user)).flat()).toEqual([]);
+      },
+      SEED_TIMEOUT,
+    );
   });
 
   describe('owned project resolver', () => {
@@ -129,7 +136,7 @@ describe.skipIf(!run)('two-user isolation harness (integration)', () => {
     let world: TwoUsers;
     beforeAll(async () => {
       world = await seedTwoUsers();
-    });
+    }, SEED_TIMEOUT);
     afterAll(async () => {
       await world?.cleanup();
     });
@@ -170,6 +177,45 @@ describe.skipIf(!run)('two-user isolation harness (integration)', () => {
           },
         }),
       ).rejects.toThrow("B's rows changed");
+    });
+
+    it('catches a leak through a side effect only, into the caller’s own rows', async () => {
+      await expect(
+        expectIsolated(world, {
+          surface: 'leaky copy',
+          call: async ({ own, target }) => {
+            const [note] = await db
+              .select()
+              .from(schema.notes)
+              .where(eq(schema.notes.id, target.course.noteId));
+            if (note)
+              await db
+                .insert(schema.notes)
+                .values({ projectId: own.course.id, title: note.title, slug: randomUUID(), body: note.body });
+          },
+        }),
+      ).rejects.toThrow("naming B's ids changed A's rows");
+    });
+
+    it('catches a redirect that tells B’s rows from missing ones only by its Location', async () => {
+      await expect(
+        expectIsolated(world, {
+          surface: 'leaky redirect',
+          call: async ({ target }) => {
+            const found = await getProjectBySlug(target.course.slug);
+            return new Response(null, { status: 307, headers: { location: found ? `/c/${found.id}` : '/' } });
+          },
+        }),
+      ).rejects.toThrow('do not answer like missing ones');
+    });
+
+    it('catches B’s data returned inside a Map', async () => {
+      await expect(
+        expectIsolated(world, {
+          surface: 'leaky map',
+          call: async ({ target }) => new Map([['project', await getProjectBySlug(target.course.slug)]]),
+        }),
+      ).rejects.toThrow('do not answer like missing ones');
     });
 
     it('rejects a row whose call does nothing even for the caller', async () => {
