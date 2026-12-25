@@ -10,6 +10,7 @@ import { MAX_TITLE } from '@/core/intake/title';
 import { type RenameNoteResult, renameNote } from '@/core/notes/rename';
 import { db } from '@/db/client';
 import type { Note } from '@/db/schema';
+import { folderSchema, optionalUuid, projectOr404 } from '@/lib/action-helpers';
 import { indexOwner, removeOwner } from '@/lib/ai/index';
 import {
   estimateSynthesis,
@@ -38,22 +39,10 @@ import { getProjectBySlug, projectBase } from '@/lib/projects';
 import { requireSession } from '@/lib/require-session';
 import { actionErrorText } from '@/lib/user-error';
 
-async function projectOr404(slug: string) {
-  const project = await getProjectBySlug(slug);
-  if (!project) throw new Error('project not found');
-  return project;
-}
-
 export interface ActionState {
   error?: string;
   ok?: boolean;
 }
-
-const optionalUuid = z
-  .string()
-  .uuid()
-  .or(z.literal(''))
-  .transform((v) => (v === '' ? null : v));
 
 const createSchema = z.object({
   slug: z.string().min(1),
@@ -121,12 +110,6 @@ export async function uploadNoteAction(
     ...(result.status === 'duplicate' ? { duplicate: true } : {}),
   };
 }
-
-const folderSchema = z.object({
-  slug: z.string().min(1),
-  name: z.string().trim().min(1).max(80),
-  parentId: optionalUuid,
-});
 
 export async function createNoteFolderAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
   await requireSession();

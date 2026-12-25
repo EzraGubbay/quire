@@ -6,6 +6,7 @@ import { after } from 'next/server';
 import { z } from 'zod';
 import { documentMarkdown } from '@/core/markdown/document';
 import type { Document } from '@/db/schema';
+import { folderSchema, optionalUuid, projectOr404 } from '@/lib/action-helpers';
 import { indexOwner, removeOwner } from '@/lib/ai/index';
 import {
   attachPdf,
@@ -21,7 +22,7 @@ import {
 import { downloadPdf, type PaperMeta, parseReference, resolveReference } from '@/lib/ingest';
 import { attachPdfErrorText, referenceErrorText } from '@/lib/intake-effects';
 import { syncLinks } from '@/lib/notes';
-import { getProjectBySlug, projectBase } from '@/lib/projects';
+import { projectBase } from '@/lib/projects';
 import { requireSession } from '@/lib/require-session';
 
 export interface ActionState {
@@ -30,18 +31,6 @@ export interface ActionState {
 }
 
 const MAX_PDF_BYTES = 80 * 1024 * 1024;
-
-async function projectOr404(slug: string) {
-  const project = await getProjectBySlug(slug);
-  if (!project) throw new Error('project not found');
-  return project;
-}
-
-const optionalUuid = z
-  .string()
-  .uuid()
-  .or(z.literal(''))
-  .transform((v) => (v === '' ? null : v));
 
 const markdownSchema = z.object({
   slug: z.string().min(1),
@@ -68,12 +57,6 @@ export async function createMarkdownAction(_prev: ActionState, formData: FormDat
   revalidatePath(`${projectBase(project)}/documents`);
   redirect(`${projectBase(project)}/documents/${doc.id}`);
 }
-
-const folderSchema = z.object({
-  slug: z.string().min(1),
-  name: z.string().trim().min(1).max(80),
-  parentId: optionalUuid,
-});
 
 export async function createFolderAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
   await requireSession();

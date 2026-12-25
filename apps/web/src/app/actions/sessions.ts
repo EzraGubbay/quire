@@ -6,10 +6,11 @@ import { redirect } from 'next/navigation';
 import { after } from 'next/server';
 import { z } from 'zod';
 import type { Note, Session } from '@/db/schema';
+import { projectOr404 } from '@/lib/action-helpers';
 import { indexOwner, removeOwner } from '@/lib/ai/index';
 import { builtinFolder, deleteDocument, getDocument } from '@/lib/documents';
 import { clearSessionNote, createNote, getNote, listNotes, sessionNote, updateNote } from '@/lib/notes';
-import { getProjectBySlug, projectBase } from '@/lib/projects';
+import { projectBase } from '@/lib/projects';
 import { requireSession } from '@/lib/require-session';
 import {
   attachDocumentToSession,
@@ -27,12 +28,6 @@ export interface ActionState {
   ok?: boolean;
   /** A non-blocking note, e.g. a file name that points at a different session than the one it landed in. */
   warning?: string;
-}
-
-async function projectOr404(slug: string) {
-  const project = await getProjectBySlug(slug);
-  if (!project) throw new Error('project not found');
-  return project;
 }
 
 const kindSchema = z.enum(SESSION_KINDS);
