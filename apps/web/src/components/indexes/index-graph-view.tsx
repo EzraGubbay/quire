@@ -1,29 +1,20 @@
 'use client';
-
-import { Maximize2, ZoomIn, ZoomOut } from 'lucide-react';
-import { type KeyboardEvent, type ReactNode, useId, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useId, useMemo, useState } from 'react';
 import { edgeKey } from '@/lib/index-entries';
 import { EdgeList } from './edge-list';
 import { EditEntryButton } from './edit-button';
 import { edgeShapes } from './graph-geometry';
+import { IndexMap } from './index-map';
 import { EntryHtml, IndexText, UnitBadge, WhereLink } from './index-text';
 import s from './indexes.module.css';
 import type { ViewProps } from './indexes-view';
 import { Reveal, useRecall } from './recall';
-import { bounds, type Direction, nextNodeInDirection, nodeBox } from './relations-geometry';
-import { usePanZoom } from './use-pan-zoom';
+import { nodeBox } from './relations-geometry';
 
 type GraphIndex = Extract<ViewProps['view']['index'], { kind: 'graph' }>;
 type GraphNode = GraphIndex['data']['nodes'][number];
 type GraphEdge = GraphIndex['data']['edges'][number];
 type Selection = { kind: 'node' | 'edge'; id: string } | null;
-
-const ARROWS: Record<string, Direction> = {
-  ArrowLeft: 'left',
-  ArrowRight: 'right',
-  ArrowUp: 'up',
-  ArrowDown: 'down',
-};
 
 interface KeyedEdge {
   id: string;
@@ -174,79 +165,27 @@ export function GraphView({ view }: ViewProps) {
       ),
     [boxes, edges],
   );
-  const content = useMemo(() => bounds(boxes), [boxes]);
-  const pz = usePanZoom(content);
   const recall = useRecall();
   const [selection, setSelection] = useState<Selection>(null);
-  const [focusId, setFocusId] = useState<string | null>(null);
-  const nodeEls = useRef(new Map<string, HTMLButtonElement>());
-  const helpId = useId();
   const markerId = `${useId().replace(/:/g, '')}-arrow`;
   if (index.kind !== 'graph') return null;
 
   const labelOf = new Map(nodes.map((n) => [n.id, n.label]));
   const byId = new Map(edges.map((e) => [e.id, e.edge]));
-  // Roving tabindex: one node is the tab stop; it falls back to the first node if the focused one was gated away.
-  const tabStop = focusId && nodes.some((n) => n.id === focusId) ? focusId : (nodes[0]?.id ?? null);
-
-  const moveTo = (id: string) => {
-    setFocusId(id);
-    setSelection({ kind: 'node', id });
-    const box = boxes.find((b) => b.id === id);
-    if (box) pz.reveal(box);
-    nodeEls.current.get(id)?.focus({ preventScroll: true });
-  };
-  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    const from = (e.target as HTMLElement).closest<HTMLElement>('[data-node-id]')?.dataset.nodeId;
-    const dir = ARROWS[e.key];
-    if (dir && from && !e.ctrlKey && !e.metaKey && !e.altKey) {
-      e.preventDefault();
-      const to = nextNodeInDirection(boxes, from, dir);
-      if (to) moveTo(to);
-    } else if (e.key === 'Escape') {
-      setSelection(null);
-    } else {
-      pz.onKeyDown(e);
-    }
-  };
 
   return (
     <div data-testid="index-graph">
       <div className={s.mapLayout} data-testid="graph-map">
         <div className={s.mapColumn}>
-          <p id={helpId} className={s.srOnly}>
-            Use the arrow keys to move between nodes, Enter to open one, Escape to clear the selection, and
-            plus, minus and 0 to zoom in, zoom out and fit the map. Arrows between nodes are listed under
-            Connections.
-          </p>
-          <div className={s.mapControls}>
-            <button type="button" className={s.control} aria-label="Zoom in" onClick={pz.zoomIn}>
-              <ZoomIn size={14} aria-hidden="true" />
-            </button>
-            <button type="button" className={s.control} aria-label="Zoom out" onClick={pz.zoomOut}>
-              <ZoomOut size={14} aria-hidden="true" />
-            </button>
-            <button type="button" className={s.control} aria-label="Fit map to view" onClick={pz.refit}>
-              <Maximize2 size={14} aria-hidden="true" />
-            </button>
-            <span dir="ltr" className={s.zoomLevel} data-testid="zoom-level">
-              {Math.round(pz.view.k * 100)}%
-            </span>
-          </div>
-          <div
-            ref={pz.canvasRef}
-            className={s.canvas}
-            role="group"
-            aria-label={`Graph map, ${nodes.length} nodes, ${edges.length} connections`}
-            aria-describedby={helpId}
-            onKeyDown={onKeyDown}
-            {...pz.pointerHandlers}
-          >
-            <div
-              className={s.world}
-              style={{ transform: `translate(${pz.view.tx}px, ${pz.view.ty}px) scale(${pz.view.k})` }}
-            >
-              <svg className={s.lines} aria-hidden="true" focusable="false">
+          <IndexMap
+            nodes={nodes}
+            boxes={boxes}
+            label={`Graph map, ${nodes.length} nodes, ${edges.length} connections`}
+            help="Arrows between nodes are listed under Connections."
+            selectedNode={selection?.kind === 'node' ? selection.id : null}
+            onSelectNode={(id) => setSelection(id === null ? null : { kind: 'node', id })}
+            lines={
+              <>
                 <defs>
                   <marker
                     id={markerId}
@@ -273,62 +212,36 @@ export function GraphView({ view }: ViewProps) {
                     data-edge={sh.id}
                   />
                 ))}
-              </svg>
-              {nodes.map((n, i) => {
-                const b = boxes[i];
-                if (!b) return null;
-                const selected = selection?.kind === 'node' && selection.id === n.id;
-                return (
-                  <button
-                    key={n.id}
-                    type="button"
-                    ref={(el) => {
-                      if (el) nodeEls.current.set(n.id, el);
-                      else nodeEls.current.delete(n.id);
-                    }}
-                    className={s.mapNode}
-                    style={{ left: b.x, top: b.y, width: b.w, height: b.h }}
-                    tabIndex={n.id === tabStop ? 0 : -1}
-                    aria-pressed={selected}
-                    data-node-id={n.id}
-                    onFocus={() => setFocusId(n.id)}
-                    onClick={() => {
-                      setFocusId(n.id);
-                      setSelection({ kind: 'node', id: n.id });
-                    }}
-                  >
-                    <IndexText text={n.label} className={s.nodeLabel} />
-                  </button>
-                );
-              })}
-              {shapes.map((sh) => {
-                const edge = byId.get(sh.id);
-                if (!edge) return null;
-                const selected = selection?.kind === 'edge' && selection.id === sh.id;
-                const shown = recall.isShown(sh.id);
-                const ends = `${labelOf.get(edge.from) ?? edge.from} → ${labelOf.get(edge.to) ?? edge.to}`;
-                return (
-                  <button
-                    key={sh.id}
-                    type="button"
-                    tabIndex={-1}
-                    className={s.edgeChip}
-                    style={{ left: sh.label.x, top: sh.label.y }}
-                    // With recall on the label never reaches the DOM or an attribute until it is revealed.
-                    aria-label={shown ? `${edge.label}, ${ends}` : `Show the idea for ${ends}`}
-                    aria-pressed={selected}
-                    data-edge-chip={sh.id}
-                    onClick={() => {
-                      setSelection({ kind: 'edge', id: sh.id });
-                      if (!shown) recall.toggle(sh.id);
-                    }}
-                  >
-                    {shown ? <IndexText text={edge.label} /> : '?'}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+              </>
+            }
+          >
+            {shapes.map((sh) => {
+              const edge = byId.get(sh.id);
+              if (!edge) return null;
+              const selected = selection?.kind === 'edge' && selection.id === sh.id;
+              const shown = recall.isShown(sh.id);
+              const ends = `${labelOf.get(edge.from) ?? edge.from} → ${labelOf.get(edge.to) ?? edge.to}`;
+              return (
+                <button
+                  key={sh.id}
+                  type="button"
+                  tabIndex={-1}
+                  className={s.edgeChip}
+                  style={{ left: sh.label.x, top: sh.label.y }}
+                  // With recall on the label never reaches the DOM or an attribute until it is revealed.
+                  aria-label={shown ? `${edge.label}, ${ends}` : `Show the idea for ${ends}`}
+                  aria-pressed={selected}
+                  data-edge-chip={sh.id}
+                  onClick={() => {
+                    setSelection({ kind: 'edge', id: sh.id });
+                    if (!shown) recall.toggle(sh.id);
+                  }}
+                >
+                  {shown ? <IndexText text={edge.label} /> : '?'}
+                </button>
+              );
+            })}
+          </IndexMap>
         </div>
         <GraphDetail view={view} nodes={nodes} edges={edges} selection={selection} onSelect={setSelection} />
       </div>
