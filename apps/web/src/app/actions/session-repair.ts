@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
+import type { Viewer } from '@/core/identity/viewer';
 import {
   planRepair,
   type RepairOption,
@@ -13,8 +14,9 @@ import {
 import { applyRepair, RepairConflictError, undoRepair } from '@/core/sessions/repair-apply';
 import { type RepairChoice, type RepairOp, repairChoiceSchema } from '@/core/sessions/repair-ops';
 import { db } from '@/db/client';
-import { getProjectBySlug, projectBase } from '@/lib/projects';
+import { getOwnedProjectBySlug, projectBase } from '@/lib/projects';
 import { requireSession } from '@/lib/require-session';
+import { requireViewer } from '@/lib/require-viewer';
 import { loadRepairState } from '@/lib/session-repair';
 
 export interface PreviewResult {
@@ -47,8 +49,9 @@ const anomalyIdSchema = z
 const digestSchema = z.string().regex(/^[0-9a-f]{64}$/);
 const repairIdSchema = z.string().uuid();
 
-async function courseOr(slug: string) {
-  const project = await getProjectBySlug(slug);
+async function courseOr(viewer: Viewer, slug: string) {
+  // Another user's course answers exactly like a missing one.
+  const project = await getOwnedProjectBySlug(viewer, slug);
   if (!project) return { error: 'Course not found' } as const;
   if (project.kind !== 'course') return { error: 'Session repair is for courses only.' } as const;
   return { project } as const;
@@ -110,11 +113,12 @@ export async function previewSessionRepairAction(
   anomalyId: string,
   choice?: unknown,
 ): Promise<PreviewResult> {
+  const viewer = await requireViewer();
   const actor = await requireSession();
   const id = anomalyIdSchema.safeParse(anomalyId);
   const c = parseChoice(choice);
   if (!id.success || 'error' in c) return { error: 'Invalid input' };
-  const found = await courseOr(slug);
+  const found = await courseOr(viewer, slug);
   if ('error' in found) return found;
   try {
     const { state, plan: p } = await plan(found.project.id, id.data, c.choice, actor);
@@ -146,12 +150,13 @@ export async function applySessionRepairAction(
   choice: unknown,
   digest: string,
 ): Promise<RepairActionResult> {
+  const viewer = await requireViewer();
   const actor = await requireSession();
   const id = anomalyIdSchema.safeParse(anomalyId);
   const c = parseChoice(choice);
   const d = digestSchema.safeParse(digest);
   if (!id.success || 'error' in c || !d.success) return { error: 'Invalid input' };
-  const found = await courseOr(slug);
+  const found = await courseOr(viewer, slug);
   if ('error' in found) return found;
   try {
     const { plan: p } = await plan(found.project.id, id.data, c.choice, actor);
@@ -166,13 +171,14 @@ export async function applySessionRepairAction(
 }
 
 export async function undoSessionRepairAction(slug: string, repairId: string): Promise<RepairActionResult> {
-  await requireSession();
+  const viewer = await requireViewer();
+  const actor = await requireSession();
   const id = repairIdSchema.safeParse(repairId);
   if (!id.success) return { error: 'Invalid input' };
-  const found = await courseOr(slug);
+  const found = await courseOr(viewer, slug);
   if ('error' in found) return found;
   try {
-    const { inverse } = await undoRepair(db, found.project.id, id.data);
+    const { inverse } = await undoRepair(db, found.project.id, id.data, actor);
     revalidateRepair(projectBase(found.project), inverse);
     return { ok: true };
   } catch (err) {

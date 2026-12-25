@@ -12,9 +12,11 @@ const h = vi.hoisted(() => ({
   }),
 }));
 
-vi.mock('@/lib/require-session', () => ({ requireSession: vi.fn(async () => ({})) }));
+vi.mock('@/lib/require-viewer', () => ({
+  requireViewer: vi.fn(async () => ({ userId: 'u1', role: 'user', via: 'session' })),
+}));
 vi.mock('@/lib/projects', () => ({
-  getProjectBySlug: vi.fn(async () => ({ id: 'p1', slug: 'algo', kind: 'course' })),
+  getOwnedProjectBySlug: vi.fn(async () => ({ id: 'p1', slug: 'algo', kind: 'course' })),
   projectBase: () => '/c/algo',
 }));
 vi.mock('@/lib/documents', () => ({
@@ -112,8 +114,12 @@ describe('moveDeckToSessionAction warnings', () => {
 
 describe('research projects have no sessions', () => {
   it('createSessionAction refuses them without creating anything', async () => {
-    const { getProjectBySlug } = await import('@/lib/projects');
-    vi.mocked(getProjectBySlug).mockResolvedValue({ id: 'p2', slug: 'paper', kind: 'research' } as never);
+    const { getOwnedProjectBySlug } = await import('@/lib/projects');
+    vi.mocked(getOwnedProjectBySlug).mockResolvedValue({
+      id: 'p2',
+      slug: 'paper',
+      kind: 'research',
+    } as never);
     const fd = new FormData();
     fd.set('slug', 'paper');
     fd.set('kind', 'lecture');

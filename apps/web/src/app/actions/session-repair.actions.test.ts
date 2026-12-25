@@ -3,17 +3,19 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
   order: [] as string[],
+  requireViewer: vi.fn(),
   requireSession: vi.fn(),
-  getProjectBySlug: vi.fn(),
+  getOwnedProjectBySlug: vi.fn(),
   loadRepairState: vi.fn(),
   applyRepair: vi.fn(),
   undoRepair: vi.fn(),
   revalidatePath: vi.fn(),
 }));
 
+vi.mock('@/lib/require-viewer', () => ({ requireViewer: h.requireViewer }));
 vi.mock('@/lib/require-session', () => ({ requireSession: h.requireSession }));
 vi.mock('@/lib/projects', () => ({
-  getProjectBySlug: h.getProjectBySlug,
+  getOwnedProjectBySlug: h.getOwnedProjectBySlug,
   projectBase: () => '/c/algo',
 }));
 vi.mock('@/lib/session-repair', () => ({ loadRepairState: h.loadRepairState }));
@@ -47,16 +49,21 @@ const emptyState = () => ({
   notes: [],
 });
 const ANOMALY = `empty_session:${SESSION_ID}`;
+const VIEWER = { userId: 'u1', role: 'user', via: 'session' };
 
 beforeEach(() => {
   vi.clearAllMocks();
   h.order.length = 0;
+  h.requireViewer.mockImplementation(async () => {
+    h.order.push('requireViewer');
+    return VIEWER;
+  });
   h.requireSession.mockImplementation(async () => {
     h.order.push('requireSession');
     return 'tester';
   });
-  h.getProjectBySlug.mockImplementation(async () => {
-    h.order.push('getProjectBySlug');
+  h.getOwnedProjectBySlug.mockImplementation(async () => {
+    h.order.push('getOwnedProjectBySlug');
     return { id: 'p1', slug: 'algo', kind: 'course' };
   });
   h.loadRepairState.mockImplementation(async () => emptyState());
@@ -65,13 +72,32 @@ beforeEach(() => {
 });
 
 describe('session repair actions', () => {
-  it('calls requireSession before anything else', async () => {
+  it("calls requireViewer before anything else and resolves the course among the viewer's own", async () => {
     await previewSessionRepairAction('algo', ANOMALY);
     await applySessionRepairAction('algo', ANOMALY, undefined, 'a'.repeat(64));
     await undoSessionRepairAction('algo', SESSION_ID);
-    expect(h.order[0]).toBe('requireSession');
+    expect(h.order[0]).toBe('requireViewer');
+    expect(h.order.filter((x) => x === 'requireViewer')).toHaveLength(3);
     expect(h.order.filter((x) => x === 'requireSession')).toHaveLength(3);
-    expect(h.order.indexOf('requireSession')).toBeLessThan(h.order.indexOf('getProjectBySlug'));
+    expect(h.order.indexOf('requireSession')).toBeLessThan(h.order.indexOf('getOwnedProjectBySlug'));
+    expect(h.getOwnedProjectBySlug).toHaveBeenCalledWith(VIEWER, 'algo');
+  });
+
+  it('undo records who undid it', async () => {
+    expect(await undoSessionRepairAction('algo', SESSION_ID)).toEqual({ ok: true });
+    expect(h.undoRepair).toHaveBeenCalledWith({ marker: 'db' }, 'p1', SESSION_ID, 'tester');
+  });
+
+  it("another user's course answers like a missing one", async () => {
+    h.getOwnedProjectBySlug.mockResolvedValue(undefined);
+    for (const r of [
+      await previewSessionRepairAction('theirs', ANOMALY),
+      await applySessionRepairAction('theirs', ANOMALY, undefined, 'a'.repeat(64)),
+      await undoSessionRepairAction('theirs', SESSION_ID),
+    ])
+      expect(r).toEqual({ error: 'Course not found' });
+    expect(h.loadRepairState).not.toHaveBeenCalled();
+    expect(h.undoRepair).not.toHaveBeenCalled();
   });
 
   it('previews a plan with ops and a digest as plain JSON', async () => {
@@ -123,7 +149,7 @@ describe('session repair actions', () => {
   });
 
   it('refuses research projects', async () => {
-    h.getProjectBySlug.mockResolvedValue({ id: 'p2', slug: 'r', kind: 'research' });
+    h.getOwnedProjectBySlug.mockResolvedValue({ id: 'p2', slug: 'r', kind: 'research' });
     for (const r of [
       await previewSessionRepairAction('r', ANOMALY),
       await applySessionRepairAction('r', ANOMALY, undefined, 'a'.repeat(64)),

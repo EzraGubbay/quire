@@ -10,9 +10,11 @@ const h = vi.hoisted(() => ({
   redirect: vi.fn(),
 }));
 
-vi.mock('@/lib/require-session', () => ({ requireSession: vi.fn(async () => ({})) }));
+vi.mock('@/lib/require-viewer', () => ({
+  requireViewer: vi.fn(async () => ({ userId: 'u1', role: 'user', via: 'session' })),
+}));
 vi.mock('@/lib/projects', () => ({
-  getProjectBySlug: vi.fn(async () => ({ id: 'p1', slug: 'algo', kind: 'course' })),
+  getOwnedProjectBySlug: vi.fn(async () => ({ id: 'p1', slug: 'algo', kind: 'course' })),
   projectBase: () => '/c/algo',
 }));
 vi.mock('@/lib/documents', () => ({

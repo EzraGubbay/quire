@@ -305,11 +305,13 @@ export async function applyRepair(
  * wrote. Sessions it created, renumbered or retitled must also be unedited since (`updated_at` compared in
  * SQL, because JS dates drop microseconds). Documents and notes get the field check only: their `updated_at`
  * also moves on reading progress and note autosave, which must not block an undo.
+ * `undoneBy` is who undid it, recorded on the history row (null for the system).
  */
 export async function undoRepair(
   db: RepairDb,
   projectId: string,
   repairId: string,
+  undoneBy?: string,
 ): Promise<{ inverse: RepairOp[] }> {
   return db.transaction(async (tx) => {
     const at = await lockProject(tx, projectId);
@@ -328,7 +330,10 @@ export async function undoRepair(
     const inverse = repairOpSchema.array().parse(row.inverse);
     const ctx: Ctx = { projectId, at, undoOf: repairId };
     for (const [i, op] of inverse.entries()) await exec(tx, ctx, op, i);
-    await tx.execute(sql`UPDATE session_repairs SET undone_at = ${stamp(ctx)} WHERE id = ${repairId}::uuid`);
+    await tx.execute(
+      sql`UPDATE session_repairs SET undone_at = ${stamp(ctx)}, undone_by = ${undoneBy ?? null}
+          WHERE id = ${repairId}::uuid AND project_id = ${projectId}::uuid`,
+    );
     return { inverse };
   });
 }
