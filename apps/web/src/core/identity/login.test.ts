@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   authBootRefusal,
+  authBootWarning,
   resolveViewer,
   resolveWebLogin,
   sessionClaims,
@@ -258,5 +259,34 @@ describe('authBootRefusal', () => {
     ],
   ])('%s', (_n, env, refused) => {
     expect(authBootRefusal(env) !== null).toBe(refused);
+  });
+});
+
+describe('authBootWarning', () => {
+  it.each([
+    [
+      'development, auth off',
+      { NODE_ENV: 'development', AUTH_MODE: 'none', QUIRE_ALLOW_NO_AUTH: '1' },
+      false,
+    ],
+    [
+      'production, github, flag set',
+      { NODE_ENV: 'production', AUTH_MODE: 'github', QUIRE_ALLOW_NO_AUTH: '1' },
+      false,
+    ],
+    ['production, auth off, no flag (refused instead)', { NODE_ENV: 'production', AUTH_MODE: 'none' }, false],
+    [
+      'production, auth off, flag set',
+      { NODE_ENV: 'production', AUTH_MODE: 'none', QUIRE_ALLOW_NO_AUTH: '1' },
+      true,
+    ],
+    ['production, AUTH_MODE unset, flag set', { NODE_ENV: 'production', QUIRE_ALLOW_NO_AUTH: '1' }, true],
+    [
+      'production, test users, flag set',
+      { NODE_ENV: 'production', AUTH_MODE: 'github', QUIRE_TEST_AUTH: '1', QUIRE_ALLOW_NO_AUTH: '1' },
+      true,
+    ],
+  ])('%s', (_n, env, warns) => {
+    expect(authBootWarning(env) !== null).toBe(warns);
   });
 });

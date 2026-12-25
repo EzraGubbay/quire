@@ -120,3 +120,14 @@ export function authBootRefusal(env: AuthBootEnv): string | null {
   if (env.QUIRE_TEST_AUTH) return 'QUIRE_TEST_AUTH is refused in production.';
   return null;
 }
+
+/**
+ * The warning a production build logs at boot when `QUIRE_ALLOW_NO_AUTH=1` lets it run with auth off or test
+ * users, or null. Loud on purpose: such a server admits anyone who can reach it.
+ */
+export function authBootWarning(env: AuthBootEnv): string | null {
+  if (env.NODE_ENV !== 'production' || env.QUIRE_ALLOW_NO_AUTH !== '1') return null;
+  const off = (env.AUTH_MODE ?? 'none') === 'none';
+  if (!off && !env.QUIRE_TEST_AUTH) return null;
+  return `QUIRE_ALLOW_NO_AUTH=1: this production server runs with ${off ? 'auth off' : 'test users on'} and admits anyone who can reach it. Never expose it.`;
+}
