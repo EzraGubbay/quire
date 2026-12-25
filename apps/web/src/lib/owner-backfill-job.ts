@@ -104,6 +104,9 @@ async function runOwnerBackfill(): Promise<void> {
   if (await userStore().ensureBootstrapAdmin(process.env.ALLOWED_GITHUB_LOGIN ?? '')) {
     console.warn('[owner] created the bootstrap admin');
   }
+  // Auth off (never production): requests act for an admin, so make one now (with no sign-in identity) and let
+  // the backfill below give it the unowned rows. A no-op when any admin exists.
+  if ((process.env.AUTH_MODE ?? 'none') === 'none') await userStore().ensureLocalAdmin();
   const total = Object.values(await backfillOwner()).reduce((a, b) => a + b, 0);
   if (total > 0) console.warn(`[owner] gave ${total} unowned row(s) to the admin`);
 }

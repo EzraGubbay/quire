@@ -46,6 +46,8 @@ jobs:
       DATABASE_URL: postgres://quire:quire@localhost:5432/quire
       FILES_DIR: ${{ github.workspace }}/data/files
       AUTH_MODE: none
+      # The e2e server is a production build: allow auth off for it explicitly (refused at boot otherwise).
+      QUIRE_ALLOW_NO_AUTH: '1'
       AI_MOCK: '1'
       # Push without a credential: the fake transport records and logs instead of calling FCM.
       PUSH_TRANSPORT: fake

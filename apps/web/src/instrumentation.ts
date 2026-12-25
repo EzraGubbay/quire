@@ -3,6 +3,10 @@
 // push loop and the durable jobs worker start on every nodejs boot, after migrations when they run, including under SKIP_MIGRATIONS=1.
 export async function register() {
   if (process.env.NEXT_RUNTIME !== 'nodejs') return;
+  // Auth off and test users must never serve a production build: refuse to start (a thrown register stops boot).
+  const { authBootRefusal } = await import('./core/identity/login');
+  const refusal = authBootRefusal(process.env);
+  if (refusal) throw new Error(refusal);
   if (process.env.SKIP_MIGRATIONS !== '1') await migrateAndCleanUp();
   try {
     const { startPushLoop } = await import('./lib/mobile/push/scheduler');
