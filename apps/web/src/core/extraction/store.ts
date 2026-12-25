@@ -5,7 +5,7 @@
 // - Writers call `writeExtraction(db, docId, extractor, version, pages, { sourceHash })`. `pageNo` is the 1-based
 //   PDF page, the same numbering as `document_pages`; PPTX writers map each slide to its PDF page and skip hidden
 //   slides.
-// - Readers call `latestExtraction(db, docId, ['pptx-v1', 'pdf-v2'])`, and should use the result only when its
+// - Readers call `readExtraction(db, docId, extractor)`, and should use the result only when its
 //   `sourceHash` is null, the document's content hash is null, or the two are equal; otherwise fall back to the
 //   legacy path.
 import { and, asc, eq, inArray, max, sql } from 'drizzle-orm';
@@ -197,17 +197,4 @@ export async function readExtraction(
       return page;
     }),
   };
-}
-
-/** The highest version of the first extractor in `prefer` that has rows; undefined when none do. */
-export async function latestExtraction(
-  db: ExtractionDb,
-  documentId: string,
-  prefer: Extractor | readonly Extractor[],
-): Promise<Extraction | undefined> {
-  for (const e of typeof prefer === 'string' ? [prefer] : prefer) {
-    const got = await readExtraction(db, documentId, e);
-    if (got) return got;
-  }
-  return undefined;
 }

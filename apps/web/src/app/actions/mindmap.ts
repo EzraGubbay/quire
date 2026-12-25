@@ -3,16 +3,11 @@
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import type { MindMapNode, Project } from '@/db/schema';
+import { projectOr404 } from '@/lib/action-helpers';
 import { createMindMapNode, deleteMindMapNode, reparentMindMapNode, updateMindMapNode } from '@/lib/mindmap';
-import { getProjectBySlug, projectBase } from '@/lib/projects';
+import { projectBase } from '@/lib/projects';
 import { requireSession } from '@/lib/require-session';
 import { actionErrorText } from '@/lib/user-error';
-
-async function projectOr404(slug: string) {
-  const project = await getProjectBySlug(slug);
-  if (!project) throw new Error('project not found');
-  return project;
-}
 
 /**
  * Invalidate the client router cache for this project's mind-map route so a later visit re-reads the forest. The
