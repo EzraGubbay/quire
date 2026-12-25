@@ -8,11 +8,12 @@ import { after } from 'next/server';
 import { z } from 'zod';
 import { db } from '@/db/client';
 import { rereadItems, testQuestions, tests } from '@/db/schema';
+import { projectOr404 } from '@/lib/action-helpers';
 import { retryGrading } from '@/lib/ai/grading';
 import { estimateQuickTest, runQuickTestGeneration, startQuickTest } from '@/lib/ai/quick-tests';
 import { estimateTest, runReread, runTestGeneration, startTest, type TestEstimate } from '@/lib/ai/tests';
 import { removeStoredFile } from '@/lib/files';
-import { getProjectBySlug, projectBase } from '@/lib/projects';
+import { projectBase } from '@/lib/projects';
 import { requireSession } from '@/lib/require-session';
 import {
   type AnswerInput,
@@ -27,12 +28,6 @@ import { actionErrorText } from '@/lib/user-error';
 export interface ActionState {
   error?: string;
   ok?: boolean;
-}
-
-async function projectOr404(slug: string) {
-  const project = await getProjectBySlug(slug);
-  if (!project) throw new Error('project not found');
-  return project;
 }
 
 export async function estimateTestAction(

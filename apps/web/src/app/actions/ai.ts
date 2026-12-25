@@ -2,16 +2,10 @@
 
 import { revalidatePath } from 'next/cache';
 import { ProviderError } from '@/lib/ai/errors';
-import { type SpendSummary, spendSummary } from '@/lib/ai/ledger';
 import { aiConfigured, listModels } from '@/lib/ai/provider';
 import { type AiSettings, getAiSettings, saveAiSettings } from '@/lib/ai/settings';
 import { requireSession } from '@/lib/require-session';
 import { actionErrorText } from '@/lib/user-error';
-
-export async function spendSummaryAction(): Promise<{ summary: SpendSummary; configured: boolean }> {
-  await requireSession();
-  return { summary: await spendSummary(), configured: aiConfigured() };
-}
 
 export interface ActionState {
   error?: string;

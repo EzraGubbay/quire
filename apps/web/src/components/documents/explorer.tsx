@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import NextLink from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useMemo, useState, useTransition } from 'react';
+import { useMemo, useState, useTransition } from 'react';
 import { deleteFolderAction, moveDocumentAction, updateDocumentAction } from '@/app/actions/documents';
 import { usePlatform } from '@/components/platform';
 import { useProject } from '@/components/project-context';
@@ -34,13 +34,11 @@ export interface ExplorerProps {
   slug: string;
   folders: Folder[];
   documents: Document[];
-  /** Currently open document, if any; the rail highlights its folder. */
-  activeDocumentId?: string;
   /** Open the add-document dialog on mount (from the command palette). */
   openAdd?: boolean;
 }
 
-export function Explorer({ slug, folders, documents, activeDocumentId, openAdd = false }: ExplorerProps) {
+export function Explorer({ slug, folders, documents, openAdd = false }: ExplorerProps) {
   const router = useRouter();
   const { base } = useProject();
   const { platform } = usePlatform();
@@ -54,11 +52,6 @@ export function Explorer({ slug, folders, documents, activeDocumentId, openAdd =
   const [pickerOpen, setPickerOpen] = useState(false);
   const [dragOver, setDragOver] = useState<string | null>(null);
   const [, startTransition] = useTransition();
-
-  const activeDoc = documents.find((d) => d.id === activeDocumentId);
-  useEffect(() => {
-    if (activeDoc) setFolderId(activeDoc.folderId ?? null);
-  }, [activeDoc]);
 
   const tree = useMemo(() => buildTree(folders), [folders]);
   const counts = useMemo(() => {

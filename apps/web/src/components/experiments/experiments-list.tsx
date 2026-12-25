@@ -6,7 +6,7 @@ import NextLink from 'next/link';
 import { useActionState, useState } from 'react';
 import { type ActionState, createExperimentAction } from '@/app/actions/experiments';
 import { useProject } from '@/components/project-context';
-import { Dialog, DialogActions } from '@/components/ui/dialog';
+import { Dialog, FormActions } from '@/components/ui/dialog';
 import { Field, Input, Textarea } from '@/components/ui/field';
 import type { ExperimentWithCounts } from '@/lib/experiments';
 import s from './experiments.module.css';
@@ -93,14 +93,9 @@ export function ExperimentsList({
           <Field label="Description">
             <Textarea name="description" rows={3} />
           </Field>
-          <DialogActions>
-            <Button type="button" variant="secondary" onClick={() => setOpen(false)}>
-              Cancel
-            </Button>
-            <Button type="submit" variant="primary" disabled={pending}>
-              Create experiment
-            </Button>
-          </DialogActions>
+          <FormActions onCancel={() => setOpen(false)} disabled={pending}>
+            Create experiment
+          </FormActions>
         </form>
       </Dialog>
     </div>

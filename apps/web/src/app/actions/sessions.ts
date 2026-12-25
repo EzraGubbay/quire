@@ -5,14 +5,12 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { after } from 'next/server';
 import { z } from 'zod';
-import { ingest } from '@/core/intake/ingest';
 import type { Note, Session } from '@/db/schema';
+import { projectOr404 } from '@/lib/action-helpers';
 import { indexOwner, removeOwner } from '@/lib/ai/index';
 import { builtinFolder, deleteDocument, getDocument } from '@/lib/documents';
-import { intakeDeps } from '@/lib/intake';
-import { deckErrorText, requestEffects } from '@/lib/intake-effects';
 import { clearSessionNote, createNote, getNote, listNotes, sessionNote, updateNote } from '@/lib/notes';
-import { getProjectBySlug, projectBase } from '@/lib/projects';
+import { projectBase } from '@/lib/projects';
 import { requireSession } from '@/lib/require-session';
 import {
   attachDocumentToSession,
@@ -22,30 +20,14 @@ import {
   getSession,
   SESSION_LABEL,
   SessionNumberTakenError,
-  sessionFromFileName,
-  sessionTitle,
   updateSession,
 } from '@/lib/sessions';
 
 export interface ActionState {
   error?: string;
   ok?: boolean;
-  created?: number;
   /** A non-blocking note, e.g. a file name that points at a different session than the one it landed in. */
   warning?: string;
-}
-
-// Keep this at/under the server-side ceilings (next.config `serverActions.bodySizeLimit` and
-// `proxyClientMaxBodySize`, both 100 MB) so an oversized deck is refused with a clear message instead of
-// being truncated by the proxy into an "Unexpected end of form" 500. Streaming uploads (tracked separately)
-// would let this grow without buffering the whole file in memory.
-const MAX_DECK_BYTES = 100 * 1024 * 1024;
-const DECK_EXT = /\.(pdf|pptx?|key|odp)$/i;
-
-async function projectOr404(slug: string) {
-  const project = await getProjectBySlug(slug);
-  if (!project) throw new Error('project not found');
-  return project;
 }
 
 const kindSchema = z.enum(SESSION_KINDS);
@@ -90,84 +72,6 @@ export async function createSessionAction(_prev: ActionState, formData: FormData
   const tab = parsed.data.kind === 'lecture' ? 'lectures' : 'recitations';
   revalidatePath(`${projectBase(project)}/${tab}`);
   redirect(`${projectBase(project)}/${tab}/${s.id}`);
-}
-
-/**
- * Drop one or many files on the Lectures/Recitations tab. Each file becomes a session (number and title parsed from
- * its name, date today) with the file attached; `sessionId` attaches every file to an existing session instead.
- */
-export async function dropSessionFilesAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
-  await requireSession();
-  const slug = String(formData.get('slug') ?? '');
-  const kind = kindSchema.safeParse(formData.get('kind'));
-  if (!kind.success) return { error: 'Unknown session kind' };
-  const sessionId = String(formData.get('sessionId') ?? '') || null;
-  const files = formData.getAll('files').filter((f): f is File => f instanceof File && f.size > 0);
-  if (files.length === 0) return { error: 'Drop a PDF or PowerPoint file.' };
-  for (const f of files) {
-    if (!DECK_EXT.test(f.name)) return { error: `${f.name}: only PDF, PPTX, KEY or ODP files are accepted.` };
-    if (f.size > MAX_DECK_BYTES) return { error: `${f.name} is larger than 100 MB.` };
-  }
-  const project = await projectOr404(slug);
-  if (project.kind !== 'course') return { error: 'Sessions belong to courses.' };
-  const base = projectBase(project);
-  let created = 0;
-  let firstId: string | null = null;
-  const existing = sessionId ? await getSession(project.id, sessionId) : null;
-  const warnings: string[] = [];
-  // Larger numbers first so "Lecture 10" and "Lecture 2" dropped together land in order either way.
-  const sorted = [...files].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
-  for (const file of sorted) {
-    const data = new Uint8Array(await file.arrayBuffer());
-    let target = sessionId;
-    let title: string | undefined;
-    let attached: Pick<Session, 'kind' | 'number'> | null | undefined = existing;
-    if (!target) {
-      const parsed = sessionFromFileName(file.name);
-      let s: Session;
-      try {
-        s = await createSession(project.id, {
-          kind: kind.data,
-          number: parsed.number,
-          title: parsed.title,
-          date: todayIso(),
-        });
-      } catch (err) {
-        if (!(err instanceof SessionNumberTakenError)) throw err;
-        const taken = `${SESSION_LABEL[err.kind].one} ${err.number}`;
-        return { error: `${file.name}: ${err.message} Drop the file on ${taken} to add it there.`, created };
-      }
-      target = s.id;
-      attached = s;
-      title = sessionTitle(s);
-      created++;
-      firstId ??= s.id;
-    }
-    try {
-      await ingest(
-        {
-          projectId: project.id,
-          folderId: null,
-          sessionId: target,
-          onDuplicate: 'create',
-          file: { kind: 'deck', fileName: file.name, data, title },
-        },
-        intakeDeps(requestEffects(project)),
-      );
-    } catch (err) {
-      return { error: deckErrorText(err, file.name), created };
-    }
-    const w = attached ? attachWarning(attached, file.name) : undefined;
-    if (w) warnings.push(w);
-  }
-  const tab = kind.data === 'lecture' ? 'lectures' : 'recitations';
-  revalidatePath(`${base}/${tab}`);
-  revalidatePath(`${base}/documents`);
-  if (sessionId) revalidatePath(`${base}/${tab}/${sessionId}`);
-  // A warning would be lost on redirect, so a flagged single drop stays on the list.
-  if (created === 1 && firstId && files.length === 1 && warnings.length === 0)
-    redirect(`${base}/${tab}/${firstId}`);
-  return { ok: true, created, ...(warnings.length ? { warning: warnings.join(' ') } : {}) };
 }
 
 const patchSchema = z.object({

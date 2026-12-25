@@ -5,7 +5,7 @@ import { TestView } from '@/components/tests/test-view';
 import { db } from '@/db/client';
 import { rereadItems } from '@/db/schema';
 import { renderMarkdown } from '@/lib/markdown';
-import { getProjectBySlug, requireKind } from '@/lib/projects';
+import { requireProject } from '@/lib/require-project';
 import { getSubmission } from '@/lib/test-submissions';
 import { getTest } from '@/lib/tests';
 
@@ -13,9 +13,7 @@ export const dynamic = 'force-dynamic';
 
 export default async function TestPage({ params }: { params: Promise<{ slug: string; testId: string }> }) {
   const { slug, testId } = await params;
-  const project = await getProjectBySlug(slug);
-  if (!project) notFound();
-  requireKind(project, 'course');
+  const project = await requireProject(slug, 'course');
   const test = await getTest(project.id, testId);
   if (!test) notFound();
   const quick = test.format === 'quick' ? await getSubmission(test.id) : null;

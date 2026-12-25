@@ -41,7 +41,7 @@ vi.mock('@/lib/sessions', async (importOriginal) => ({
   getSession: h.getSession,
 }));
 
-const { createSessionAction, dropSessionFilesAction, updateSessionAction } = await import('./sessions');
+const { createSessionAction, updateSessionAction } = await import('./sessions');
 const { SessionNumberTakenError } = await import('@/lib/sessions');
 
 const form = (fields: Record<string, string>) => {
@@ -61,18 +61,6 @@ describe('a taken session number', () => {
   it('createSessionAction returns the message and does not redirect', async () => {
     const res = await createSessionAction({}, form({ number: '2' }));
     expect(res).toEqual({ error: 'Lecture 2 already exists.' });
-    expect(h.redirect).not.toHaveBeenCalled();
-  });
-
-  it('dropSessionFilesAction names the file and says where to drop it', async () => {
-    const fd = form({});
-    fd.append('files', new File([new Uint8Array([1])], 'Lecture 2 - X.pdf', { type: 'application/pdf' }));
-    const res = await dropSessionFilesAction({}, fd);
-    expect(res).toEqual({
-      error: 'Lecture 2 - X.pdf: Lecture 2 already exists. Drop the file on Lecture 2 to add it there.',
-      created: 0,
-    });
-    expect(h.createDeckDocument).not.toHaveBeenCalled();
     expect(h.redirect).not.toHaveBeenCalled();
   });
 

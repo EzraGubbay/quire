@@ -15,12 +15,7 @@ import { sha256 } from '@/lib/files';
 import { createAssignment, nextAssignmentNumber, updateAssignment } from '@/lib/homework';
 import { intakeDeps } from '@/lib/intake';
 import { notifyFilesAdded } from '@/lib/mobile/push/triggers';
-import {
-  attachDocumentToSession,
-  createSession,
-  listSessions,
-  SessionNumberTakenError,
-} from '@/lib/sessions';
+import { createSession, listSessions, SessionNumberTakenError } from '@/lib/sessions';
 import { classifyLemidaFile, cleanTitle, homeworkNumber, parseDueDate } from './classify';
 import { markSynced } from './courses';
 
