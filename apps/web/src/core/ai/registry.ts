@@ -149,8 +149,14 @@ const openaiModels: EmbeddingModel[] = [
 /** The models known ahead of time. Compatible endpoints describe theirs with `customEmbeddingModel`. */
 export const EMBEDDING_MODELS: Readonly<Partial<Record<ProviderId, readonly EmbeddingModel[]>>> = {
   openai: openaiModels,
+  // Unconfirmed: Google's native API shortens this model with `output_dimensionality`, but its OpenAI-compatible
+  // endpoint does not document `dimensions`. If the parameter is ignored, a 3072-wide vector comes back and
+  // fitTo1536 refuses it, so this fails closed. MU28 must check it live before offering the model. Shortened output
+  // is not unit-length; that does not matter, because retrieval uses cosine distance. `gemini-embedding-2` is left
+  // out on purpose: it is a different vector space, and it merges a list of inputs into one vector.
   google: [{ family: 'google', model: 'gemini-embedding-001', nativeDims: 3072, canReduce: true }],
-  // Offered only when OpenRouter's own model list has them.
+  // OpenRouter serves these under `openai/` ids and accepts `dimensions`. Offer them only when its live model list
+  // has them.
   openrouter: openaiModels,
 };
 
@@ -169,6 +175,8 @@ export function customEmbeddingModel(model: string, nativeDims: number): Embeddi
 /**
  * The value stored in `embeddings.model`. Retrieval filters on it, so vectors from different spaces are never
  * compared. OpenAI 3-small keeps its bare model name, which is what rows written before this registry hold.
+ * Older rows hold whatever bare model name was configured, so a legacy setup on another model (3-large, or an
+ * OpenAI-compatible endpoint) does not map here. The owner-config backfill (MU32) and MU28 must map or re-embed those.
  */
 export function spaceId(m: EmbeddingModel): string {
   if (m.family === 'openai' && m.model === 'text-embedding-3-small') return m.model;
