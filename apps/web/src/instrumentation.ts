@@ -59,6 +59,12 @@ export async function register() {
     console.warn('[owner] backfill failed', (err as Error)?.name ?? 'Error');
   }
   try {
+    const { registerCredentialsRewrapJob } = await import('./lib/credentials-rewrap-job');
+    registerCredentialsRewrapJob();
+  } catch (err) {
+    console.warn('[credentials] rewrap job failed to register', (err as Error)?.name ?? 'Error');
+  }
+  try {
     const { startJobWorker } = await import('./core/jobs/worker');
     startJobWorker({ installSignalHandlers: true });
   } catch (err) {

@@ -5,8 +5,9 @@
 import { randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { afterAll, describe, expect, it } from 'vitest';
+import { MAX_QUEUED_PER_USER } from '@/core/jobs/queue';
 import { type Db, db, getSql } from '@/db/client';
-import { documentPages, documents, jobs, projects } from '@/db/schema';
+import { documentPages, documents, jobs, projects, users } from '@/db/schema';
 import { enqueueDocumentPagesSync, enqueuePagesSync } from './pages-enqueue';
 import { PAGES_SYNC_JOB } from './pages-sync';
 import { PPTX_READER_VERSION } from './pptx';
@@ -107,6 +108,27 @@ describe.skipIf(!run)('pages-sync enqueue (db)', () => {
       await newDoc(tx, course, 'old');
       const stale = { embeddingsCurrent: async () => false };
       expect(await enqueuePagesSync(tx, [course], { mode: 'v2' }, stale)).toMatchObject({ queued: 1 });
+    }));
+
+  it('the pages switch is not stopped by the per-user cap', () =>
+    inRolledBackTx(async (tx) => {
+      const [u] = await tx
+        .insert(users)
+        .values({ displayName: `it-${RUN}` })
+        .returning({ id: users.id });
+      const userId = u?.id ?? '';
+      const waiting = Array.from({ length: MAX_QUEUED_PER_USER }, () => ({
+        type: `it-cap-${RUN}`,
+        payload: {},
+        userId,
+      }));
+      await tx.insert(jobs).values(waiting);
+      const course = await newProject(tx);
+      const id = await newDoc(tx, course, 'new');
+      expect(await enqueuePagesSync(tx, [course], { mode: 'v2', userId }, current)).toMatchObject({
+        queued: 1,
+      });
+      expect((await jobsFor(tx, id))[0]?.userId).toBe(userId);
     }));
 
   it('keys a job by document and mode, so switching back is never swallowed by a live job', () =>

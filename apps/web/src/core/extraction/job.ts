@@ -84,7 +84,7 @@ export interface ExtractDeps {
    * Called once an extraction has been written, and for a deck over `maxPdfBytes` whose rows were already current.
    * It must not be needed for the job to count as done.
    */
-  onExtracted?(documentId: string, requestedBy: string): Promise<void>;
+  onExtracted?(documentId: string, requestedBy: string, userId?: string): Promise<void>;
   /** The baseline is skipped for a PDF over this many bytes (the content loader does not analyse it either). */
   maxPdfBytes: number;
   log(message: string): void;
@@ -138,7 +138,8 @@ export function createExtractHandler(deps: ExtractDeps): JobHandler<unknown> {
     const { documentId, force, requestedBy }: ExtractPayload = parsed.data;
     const announce = async () => {
       try {
-        await deps.onExtracted?.(documentId, requestedBy);
+        // The follow-up runs for the same user as this job.
+        await deps.onExtracted?.(documentId, requestedBy, ...(job.userId ? ([job.userId] as const) : []));
       } catch (err) {
         deps.log(`[extract] after-write hook failed (${(err as Error)?.name ?? 'Error'})`);
       }

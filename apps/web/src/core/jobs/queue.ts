@@ -2,7 +2,7 @@
 // Every time (lease, run_after, finished_at) is the database clock, never the app clock. Every outcome
 // write (heartbeat, complete, fail, release) is fenced by `locked_by`: a worker whose lease expired and
 // was re-claimed by another cannot overwrite the new holder's result.
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { Db } from '@/db/client';
 import { type Job, jobs } from '@/db/schema';
 
@@ -15,6 +15,8 @@ export const BACKOFF_BASE_MS = 30_000;
 export const BACKOFF_MAX_MS = 60 * 60_000;
 const MAX_ERROR_CHARS = 2_000;
 const MAX_EXHAUSTED_SKIPS = 10;
+/** Jobs one user may have waiting (queued or retrying). Jobs without a user are not capped. */
+export const MAX_QUEUED_PER_USER = 200;
 
 /** Delay before the retry that follows attempt number `attempts` (1-based): min(30 s * 2^(attempts-1), 1 h). */
 export function backoffMs(attempts: number): number {
@@ -30,7 +32,19 @@ export class PermanentJobError extends Error {
   }
 }
 
+/** A user already has the most waiting jobs allowed. The message is meant for that user. */
+export class JobQueueFullError extends Error {
+  constructor(limit: number) {
+    super(`You already have ${limit} jobs waiting. Try again after some of them finish.`);
+    this.name = 'JobQueueFullError';
+  }
+}
+
 export interface EnqueueOptions {
+  /** Who the job runs for (`jobs.user_id`); omit for system work. */
+  userId?: string;
+  /** Cap on this user's waiting jobs (default MAX_QUEUED_PER_USER). Pass Infinity for follow-up work. */
+  maxQueued?: number;
   dedupeKey?: string;
   runAfter?: Date;
   maxAttempts?: number;
@@ -53,6 +67,7 @@ export function jobQueue(db: JobsExecutor) {
       type,
       payload,
       dedupeKey: opts.dedupeKey,
+      userId: opts.userId,
       ...(opts.runAfter !== undefined ? { runAfter: opts.runAfter } : {}),
       ...(opts.maxAttempts !== undefined ? { maxAttempts: opts.maxAttempts } : {}),
     };
@@ -66,6 +81,25 @@ export function jobQueue(db: JobsExecutor) {
     return rows[0]?.id;
   }
 
+  /** The id of the live job of `type` holding `dedupeKey`. */
+  async function liveHolder(type: string, dedupeKey: string) {
+    const [held] = await db
+      .select({ id: jobs.id })
+      .from(jobs)
+      .where(and(eq(jobs.type, type), eq(jobs.dedupeKey, dedupeKey), live))
+      .limit(1);
+    return held?.id;
+  }
+
+  // Count then insert, so concurrent enqueues can overshoot by a few; this is abuse protection, not accounting.
+  async function isFull(userId: string, limit: number) {
+    const [r] = await db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(jobs)
+      .where(and(eq(jobs.userId, userId), inArray(jobs.status, ['queued', 'failed'])));
+    return (r?.n ?? 0) >= limit;
+  }
+
   return {
     /** Insert; with a dedupeKey that a live job of the same type holds, a no-op returning that job's id (`created: false`). */
     async enqueue(
@@ -77,21 +111,28 @@ export function jobQueue(db: JobsExecutor) {
         throw new Error('enqueue: dedupeKey must not be empty (omit it for no dedupe)');
       if (opts.maxAttempts !== undefined && !(Number.isInteger(opts.maxAttempts) && opts.maxAttempts >= 1))
         throw new Error('enqueue: maxAttempts must be an integer >= 1');
+      const limit = opts.maxQueued ?? MAX_QUEUED_PER_USER;
+      if (opts.userId !== undefined && (await isFull(opts.userId, limit))) {
+        const held = opts.dedupeKey !== undefined ? await liveHolder(type, opts.dedupeKey) : undefined;
+        if (held) return { id: held, created: false };
+        throw new JobQueueFullError(limit);
+      }
       for (let attempt = 0; attempt < 2; attempt++) {
         const id = await insert(type, payload, opts);
         if (id) return { id, created: true };
-        const [held] = await db
-          .select({ id: jobs.id })
-          .from(jobs)
-          .where(and(eq(jobs.type, type), eq(jobs.dedupeKey, opts.dedupeKey as string), live))
-          .limit(1);
-        if (held) return { id: held.id, created: false };
+        const held = await liveHolder(type, opts.dedupeKey as string);
+        if (held) return { id: held, created: false };
         // The live holder finished between the insert and the lookup: try the insert once more.
       }
       throw new Error('enqueue: dedupe conflict could not be resolved');
     },
 
-    /** Claim the oldest due job of `types` (or one whose lease expired) for `workerId`; undefined when none. */
+    /**
+     * Claim a due job of `types` (or one whose lease expired) for `workerId`; undefined when none. Fair across
+     * users: the user served longest ago goes first (never served before everyone), then their oldest due job.
+     * "Served" is the last write to any of the user's jobs that has used an attempt. Jobs without a user form
+     * one group of their own.
+     */
     async claimNext(
       workerId: string,
       types: readonly string[],
@@ -107,13 +148,18 @@ export function jobQueue(db: JobsExecutor) {
           update jobs set status = 'running', attempts = attempts + 1, locked_by = ${workerId},
                  lease_until = now() + (${leaseMs}::double precision * interval '1 millisecond'), updated_at = now()
           where id = (
-            select id from jobs
-            where type in (${typeList})
-              and ((status in ('queued', 'failed') and run_after <= now())
-                or (status = 'running' and lease_until < now()))
-            order by run_after, created_at
+            select c.id from jobs c
+            left join (
+              select user_id, max(updated_at) as served_at from jobs
+              where type in (${typeList}) and attempts > 0
+              group by user_id
+            ) s on s.user_id is not distinct from c.user_id
+            where c.type in (${typeList})
+              and ((c.status in ('queued', 'failed') and c.run_after <= now())
+                or (c.status = 'running' and c.lease_until < now()))
+            order by s.served_at asc nulls first, c.run_after, c.created_at, c.id
             limit 1
-            for update skip locked)
+            for update of c skip locked)
           returning id`);
         const id = claimed[0]?.id;
         if (!id) return undefined;

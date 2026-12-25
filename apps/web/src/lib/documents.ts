@@ -152,11 +152,17 @@ export async function createPdfDocument(projectId: string, upload: PdfUpload): P
   // Research PDFs (papers) are never extracted. Never lets a failure break the upload.
   try {
     const [project] = await db
-      .select({ kind: projects.kind })
+      .select({ kind: projects.kind, ownerUserId: projects.ownerUserId })
       .from(projects)
       .where(eq(projects.id, projectId))
       .limit(1);
-    if (project?.kind === 'course') await enqueueExtraction(db, stored);
+    // The job runs for the project's owner. Never capped: the upload is done, so the deck must not be dropped.
+    if (project?.kind === 'course') {
+      await enqueueExtraction(db, stored, {
+        userId: project.ownerUserId ?? undefined,
+        maxQueued: Number.POSITIVE_INFINITY,
+      });
+    }
   } catch (err) {
     console.warn('[extract] enqueue failed', (err as Error)?.name ?? 'Error');
   }
@@ -301,21 +307,26 @@ export async function attachPdf(projectId: string, id: string, data: Uint8Array)
   // Shadow extraction for a course PDF (a replaced rendering, a PDF attached to a document without one) and for any
   // deck with its original. Research papers are never extracted. Never lets a failure break the upload.
   try {
-    if (doc.originalPath || (await isCourseProject(projectId))) {
-      await enqueueExtraction(db, { ...doc, filePath: rel, pageCount: extracted.pageCount });
+    const project = await projectKindAndOwner(projectId);
+    if (doc.originalPath || project?.kind === 'course') {
+      await enqueueExtraction(
+        db,
+        { ...doc, filePath: rel, pageCount: extracted.pageCount },
+        { userId: project?.ownerUserId ?? undefined, maxQueued: Number.POSITIVE_INFINITY },
+      );
     }
   } catch (err) {
     console.warn('[extract] enqueue failed', (err as Error)?.name ?? 'Error');
   }
 }
 
-async function isCourseProject(projectId: string): Promise<boolean> {
+async function projectKindAndOwner(projectId: string) {
   const [project] = await db
-    .select({ kind: projects.kind })
+    .select({ kind: projects.kind, ownerUserId: projects.ownerUserId })
     .from(projects)
     .where(eq(projects.id, projectId))
     .limit(1);
-  return project?.kind === 'course';
+  return project;
 }
 
 export async function createMarkdownDocument(
