@@ -8,7 +8,8 @@ import { mergedMacros } from '@/lib/macros';
 import { renderMarkdown } from '@/lib/markdown';
 import { backlinksTo, getNote, getNoteBySlug, linkTargets, listNotes, unresolvedFrom } from '@/lib/notes';
 import { currentFeature } from '@/lib/platform-server';
-import { getProjectBySlug, projectBase } from '@/lib/projects';
+import { projectBase } from '@/lib/projects';
+import { requireProject } from '@/lib/require-project';
 
 export const dynamic = 'force-dynamic';
 
@@ -21,8 +22,7 @@ export default async function NotePage({
 }) {
   const { slug, noteSlug } = await params;
   const { edit } = await searchParams;
-  const project = await getProjectBySlug(slug);
-  if (!project) notFound();
+  const project = await requireProject(slug);
   const base = projectBase(project);
   const note = (await getNoteBySlug(project.id, noteSlug)) ?? (await getNote(project.id, noteSlug));
   const [editFeature, synthFeature] = await Promise.all([

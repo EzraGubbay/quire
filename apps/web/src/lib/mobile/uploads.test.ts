@@ -5,7 +5,6 @@ import { UploadJob } from './schema';
 import {
   decodeMarkdown,
   readIdempotencyKey,
-  readRawPdf,
   readUpload,
   runUploadJob,
   sanitizeUploadName,
@@ -30,33 +29,6 @@ describe('readIdempotencyKey', () => {
     expect(readIdempotencyKey(pdf('x'))).toBeNull();
     expect(readIdempotencyKey(pdf('x', { 'Idempotency-Key': '   ' }))).toBeNull();
     expect(readIdempotencyKey(pdf('x', { 'Idempotency-Key': 'k'.repeat(256) }))).toBeNull();
-  });
-});
-
-describe('readRawPdf', () => {
-  it('reads the raw body as bytes', async () => {
-    const r = await readRawPdf(pdf('%PDF-1.4\n'));
-    expect(r.ok && new TextDecoder().decode(r.bytes)).toBe('%PDF-1.4\n');
-  });
-  it('rejects a non-PDF content type', async () => {
-    const r = await readRawPdf(pdf('x', { 'Content-Type': 'multipart/form-data; boundary=a' }));
-    expect(r).toMatchObject({ ok: false, code: 'invalid_request' });
-  });
-  it('rejects an empty body', async () => {
-    expect(await readRawPdf(pdf(''))).toMatchObject({ ok: false, code: 'invalid_request' });
-  });
-  it('rejects a body over the limit with too_large', async () => {
-    expect(await readRawPdf(pdf('123456'), 5)).toMatchObject({ ok: false, code: 'too_large' });
-  });
-  it('enforces the limit on the stream even without a content-length', async () => {
-    const stream = new ReadableStream<Uint8Array>({
-      start(c) {
-        c.enqueue(new Uint8Array(4));
-        c.enqueue(new Uint8Array(4));
-        c.close();
-      },
-    });
-    expect(await readRawPdf(pdf(stream), 5)).toMatchObject({ ok: false, code: 'too_large' });
   });
 });
 
@@ -98,6 +70,19 @@ const md = (body: BodyInit | null, query = '', type = 'text/markdown; charset=ut
   pdf(body, { 'Content-Type': type }, query);
 
 describe('readUpload', () => {
+  it('caps a PDF at its limit, whole or streamed', async () => {
+    const limits = { pdf: 5, markdown: 5 };
+    const tooLarge = { ok: false, code: 'too_large', message: 'Upload is larger than 100 MB' };
+    expect(await readUpload(pdf('123456'), limits)).toMatchObject(tooLarge);
+    const stream = new ReadableStream<Uint8Array>({
+      start(c) {
+        c.enqueue(new Uint8Array(4));
+        c.enqueue(new Uint8Array(4));
+        c.close();
+      },
+    });
+    expect(await readUpload(pdf(stream), limits)).toMatchObject(tooLarge);
+  });
   it('defaults to a PDF document with the legacy file name (backward compatible)', async () => {
     const r = await readUpload(pdf('%PDF-1.4\n'));
     expect(r).toMatchObject({ ok: true, format: 'pdf', target: 'document', fileName: 'mobile-upload.pdf' });

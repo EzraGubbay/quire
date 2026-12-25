@@ -2,32 +2,22 @@ import { Card, CardRow, HighlightChip, Icon } from '@ezragubbay/folio';
 import { ANNOTATION_TYPE_LABEL } from '@quire/shared';
 import { FileText, FlaskConical, FolderOpen, StickyNote } from 'lucide-react';
 import NextLink from 'next/link';
-import { notFound } from 'next/navigation';
 import { GraphView } from '@/components/graph/graph-view';
 import { getGraph } from '@/lib/graph';
 import { listNotes } from '@/lib/notes';
 import { getCourseOverview, getOverview, recentRuns } from '@/lib/overview';
 import { currentFeature } from '@/lib/platform-server';
-import { getProjectBySlug, projectBase } from '@/lib/projects';
+import { projectBase } from '@/lib/projects';
+import { requireProject } from '@/lib/require-project';
 import { CourseOverview } from './course-overview';
+import { ago, fmt } from './dates';
 import s from './overview.module.css';
 
 export const dynamic = 'force-dynamic';
 
-const fmt = (d: Date) => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
-const ago = (d: Date) => {
-  const m = Math.round((Date.now() - d.getTime()) / 60000);
-  if (m < 2) return 'just now';
-  if (m < 60) return `${m} min ago`;
-  const h = Math.round(m / 60);
-  if (h < 36) return `${h} h ago`;
-  return fmt(d);
-};
-
 export default async function OverviewPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const project = await getProjectBySlug(slug);
-  if (!project) notFound();
+  const project = await requireProject(slug);
   const base = projectBase(project);
   if (project.kind === 'course') {
     const o = await getCourseOverview(project.id);

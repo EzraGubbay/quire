@@ -47,7 +47,6 @@ export const relationKey = (id: string) => `r:${id}`;
 export const edgeKey = (from: string, to: string, unit: number, nth: number) =>
   `e:${JSON.stringify([from, to, unit, nth])}`;
 export const cellKey = (row: string, col: string) => `x:${JSON.stringify([row, col])}`;
-export const colKey = (id: string) => `k:${id}`;
 /** `c:<unit>:<nth>`, with nth counted within the unit; all cards of a unit gate together. */
 export const cardKey = (unit: number, nth: number) => `c:${unit}:${nth}`;
 
@@ -162,12 +161,6 @@ export interface WhereTargets {
   sessions: Array<{ id: string; kind: IndexWhere['kind']; number: number }>;
   /** Ids of documents that exist in this course. */
   docIds: ReadonlySet<string>;
-}
-
-/** The text of a where link: `Lecture 3`, or `Lecture 3, p. 12` when the entry names a page. */
-export function whereLabel(where: IndexWhere): string {
-  const kind = where.kind === 'lecture' ? 'Lecture' : 'Recitation';
-  return where.page === undefined ? `${kind} ${where.number}` : `${kind} ${where.number}, p. ${where.page}`;
 }
 
 /**

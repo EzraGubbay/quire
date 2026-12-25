@@ -14,7 +14,7 @@ import { getProjectById, projectMeta } from '@/lib/projects';
 import { learnedSessions } from '@/lib/sessions';
 import { practiceExamCount } from '@/lib/tests';
 import { UserFacingError } from '@/lib/user-error';
-import { assertBudget, estimateTokens, recordUsage } from './ledger';
+import { assertBudget, estimateTokens, recordFailure, recordUsage } from './ledger';
 import { CLASSIFY_FORMAT_HINT, QUICK_SYSTEM, TYPE_HINT } from './prompts/tests';
 import { chat, ProviderError } from './provider';
 import { costFor, getAiSettings } from './settings';
@@ -182,14 +182,7 @@ export async function runQuickTestGeneration(projectId: string, testId: string):
     });
   } catch (err) {
     const message = err instanceof ProviderError ? `${err.kind}: ${err.message}` : (err as Error).message;
-    await recordUsage({
-      projectId,
-      task: 'test-quick',
-      model,
-      usage: { input: 0, cached: 0, output: 0 },
-      ok: false,
-      error: message,
-    }).catch(() => {});
+    await recordFailure({ projectId, task: 'test-quick', model, error: message });
     await db
       .update(tests)
       .set({ status: 'failed', error: message.slice(0, 2000), updatedAt: new Date() })

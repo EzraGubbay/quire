@@ -18,8 +18,8 @@ export const RULE_MIN_ASPECT = 3;
 /** Stop collecting here: a page of table borders or hatching must not cost unbounded memory. */
 export const RULE_MAX_COUNT = 4000;
 
-type Matrix = [number, number, number, number, number, number];
-const multiply = (m: Matrix, n: Matrix): Matrix => [
+export type Matrix = [number, number, number, number, number, number];
+export const multiply = (m: Matrix, n: Matrix): Matrix => [
   m[0] * n[0] + m[2] * n[1],
   m[1] * n[0] + m[3] * n[1],
   m[0] * n[2] + m[2] * n[3],

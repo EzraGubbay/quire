@@ -1,4 +1,3 @@
-import { notFound } from 'next/navigation';
 import s from '@/components/chat/chat.module.css';
 import { ChatRail } from '@/components/chat/chat-rail';
 import { SpendBanner } from '@/components/chat/spend-banner';
@@ -7,7 +6,7 @@ import { aiConfigured } from '@/lib/ai/provider';
 import { listThreads } from '@/lib/chat';
 import { getDocument } from '@/lib/documents';
 import { currentFeature } from '@/lib/platform-server';
-import { getProjectBySlug } from '@/lib/projects';
+import { requireProject } from '@/lib/require-project';
 
 export const dynamic = 'force-dynamic';
 
@@ -20,8 +19,7 @@ export default async function ChatPage({
 }) {
   const { slug } = await params;
   const { doc } = await searchParams;
-  const project = await getProjectBySlug(slug);
-  if (!project) notFound();
+  const project = await requireProject(slug);
   const scopeDoc = doc ? await getDocument(project.id, doc) : undefined;
   const scope = scopeDoc ? { documentId: scopeDoc.id, title: scopeDoc.title } : null;
   const [threads, summary, chat] = await Promise.all([

@@ -29,7 +29,7 @@ import { openPdfAnalyzer } from '@/lib/pdf';
 import { MCP_IMAGE_CACHE, renderPages } from '@/lib/slides';
 import { UserFacingError } from '@/lib/user-error';
 import { resolveInScope } from './resolve';
-import { COURSE_SCOPE, type McpScope } from './scope';
+import type { McpScope } from './scope';
 
 /**
  * Characters of page text per get_file call. Hebrew and math cost more tokens per character than English,

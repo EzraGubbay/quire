@@ -1,6 +1,5 @@
 import { gradingModeOf } from '@quire/shared';
 import NextLink from 'next/link';
-import { notFound } from 'next/navigation';
 import { CoursePanel } from '@/components/settings/course-panel';
 import { ExtractionPanel } from '@/components/settings/extraction-panel';
 import { MacrosPanel } from '@/components/settings/macros-panel';
@@ -11,7 +10,8 @@ import s from '@/components/settings/settings.module.css';
 import { loadExtractionOverview } from '@/lib/extraction-preview';
 import { listMacros } from '@/lib/macros';
 import { currentFeature } from '@/lib/platform-server';
-import { getProjectBySlug, projectBase, projectMeta } from '@/lib/projects';
+import { projectBase, projectMeta } from '@/lib/projects';
+import { requireProject } from '@/lib/require-project';
 import { loadSessionIntegrity } from '@/lib/session-integrity';
 import { listSessionRepairs } from '@/lib/session-repair';
 import { listSessions, sessionTitle } from '@/lib/sessions';
@@ -20,8 +20,7 @@ export const dynamic = 'force-dynamic';
 
 export default async function ProjectSettingsPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const project = await getProjectBySlug(slug);
-  if (!project) notFound();
+  const project = await requireProject(slug);
   const base = projectBase(project);
   const [own, global, full] = await Promise.all([
     listMacros(project.id),

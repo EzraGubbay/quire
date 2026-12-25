@@ -1,6 +1,6 @@
 // Server-side PDF text extraction with pdf.js (legacy build runs in Node without a DOM).
 import type { PdfV2Source } from '@/core/extraction/job';
-import { horizontalRules, type PdfRule } from '@/core/extraction/pdf-rules';
+import { horizontalRules, type Matrix, multiply, type PdfRule } from '@/core/extraction/pdf-rules';
 import type { FigurePlacement } from '@/core/extraction/pdf-v2';
 import { openPdf } from '@/core/pdf/open';
 import {
@@ -152,15 +152,6 @@ export function layoutItems(
   return { text: tidy(joinItems(items)), mathScore: 0 };
 }
 
-type Matrix = [number, number, number, number, number, number];
-const multiply = (m: Matrix, n: Matrix): Matrix => [
-  m[0] * n[0] + m[2] * n[1],
-  m[1] * n[0] + m[3] * n[1],
-  m[0] * n[2] + m[2] * n[3],
-  m[1] * n[2] + m[3] * n[3],
-  m[0] * n[4] + m[2] * n[5] + m[4],
-  m[1] * n[4] + m[3] * n[5] + m[5],
-];
 const scaleOf = (m: Matrix): number => Math.abs(m[0] * m[3] - m[1] * m[2]);
 
 const IMAGE_OPS = [

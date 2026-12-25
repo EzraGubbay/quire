@@ -25,7 +25,7 @@ import {
   updateSessionAction,
 } from '@/app/actions/sessions';
 import { useProject } from '@/components/project-context';
-import { Dialog, DialogActions } from '@/components/ui/dialog';
+import { Dialog, FormActions } from '@/components/ui/dialog';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Field, Input } from '@/components/ui/field';
 import { useUploads } from '@/components/uploads/upload-provider';
@@ -389,14 +389,9 @@ function EditSessionDialog({
         <Field label="Title" error={error} hint="The topic, e.g. SIMD.">
           <Input maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} autoFocus />
         </Field>
-        <DialogActions>
-          <Button type="button" variant="secondary" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button type="submit" variant="primary" disabled={pending}>
-            {pending ? 'Saving…' : 'Save'}
-          </Button>
-        </DialogActions>
+        <FormActions onCancel={onClose} disabled={pending}>
+          {pending ? 'Saving…' : 'Save'}
+        </FormActions>
       </form>
     </Dialog>
   );
@@ -436,14 +431,9 @@ function NewSessionDialog({
         <Field label="Title" error={state.error} hint="Optional; the topic, e.g. SIMD.">
           <Input name="title" maxLength={200} autoFocus />
         </Field>
-        <DialogActions>
-          <Button type="button" variant="secondary" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button type="submit" variant="primary" disabled={pending}>
-            {pending ? 'Creating…' : `Create ${label.one.toLowerCase()}`}
-          </Button>
-        </DialogActions>
+        <FormActions onCancel={onClose} disabled={pending}>
+          {pending ? 'Creating…' : `Create ${label.one.toLowerCase()}`}
+        </FormActions>
       </form>
     </Dialog>
   );

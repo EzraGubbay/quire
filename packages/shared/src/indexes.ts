@@ -45,16 +45,14 @@ export const indexWhereSchema = z
   });
 const where = indexWhereSchema.optional();
 
-type Dup = { path: (string | number)[]; message: string };
-/** Reports each value of `values` that already appeared earlier in the list. */
-function dups<T>(values: T[], what: string, at: (i: number) => (string | number)[]): Dup[] {
+/** Adds an issue for each value of `values` that already appeared earlier in the list. */
+function noDups<T>(ctx: z.RefinementCtx, values: T[], what: string, at: (i: number) => (string | number)[]) {
   const seen = new Set<T>();
-  const out: Dup[] = [];
   values.forEach((v, i) => {
-    if (seen.has(v)) out.push({ path: at(i), message: `duplicate ${what} ${JSON.stringify(v)}` });
+    if (seen.has(v))
+      ctx.addIssue({ code: 'custom', path: at(i), message: `duplicate ${what} ${JSON.stringify(v)}` });
     seen.add(v);
   });
-  return out;
 }
 
 // tree
@@ -70,12 +68,12 @@ const TREE_MAX_ITEMS = 3000;
 export const treeIndexSchema = z
   .strictObject({ units: z.array(treeUnit).min(1).max(100) })
   .superRefine((d, ctx) => {
-    for (const x of dups(
+    noDups(
+      ctx,
       d.units.map((u) => u.unit),
       'unit',
       (i) => ['units', i, 'unit'],
-    ))
-      ctx.addIssue({ code: 'custom', ...x });
+    );
     const total = d.units.reduce((n, u) => n + u.sections.reduce((m, s) => m + s.items.length, 0), 0);
     if (total > TREE_MAX_ITEMS)
       ctx.addIssue({
@@ -113,18 +111,18 @@ export const relationsIndexSchema = z
     relations: z.array(relation).max(1000),
   })
   .superRefine((d, ctx) => {
-    for (const x of dups(
+    noDups(
+      ctx,
       d.nodes.map((n) => n.id),
       'node id',
       (i) => ['nodes', i, 'id'],
-    ))
-      ctx.addIssue({ code: 'custom', ...x });
-    for (const x of dups(
+    );
+    noDups(
+      ctx,
       d.relations.map((r) => r.id),
       'relation id',
       (i) => ['relations', i, 'id'],
-    ))
-      ctx.addIssue({ code: 'custom', ...x });
+    );
     const ids = new Set(d.nodes.map((n) => n.id));
     d.relations.forEach((r, i) => {
       r.nodes.forEach((n, j) => {
@@ -167,12 +165,12 @@ export const graphIndexSchema = z
     edges: z.array(graphEdge).max(1000),
   })
   .superRefine((d, ctx) => {
-    for (const x of dups(
+    noDups(
+      ctx,
       d.nodes.map((n) => n.id),
       'node id',
       (i) => ['nodes', i, 'id'],
-    ))
-      ctx.addIssue({ code: 'custom', ...x });
+    );
     const ids = new Set(d.nodes.map((n) => n.id));
     d.edges.forEach((e, i) => {
       for (const end of ['from', 'to'] as const)
@@ -213,18 +211,18 @@ export const matrixIndexSchema = z
     cells: z.array(matrixCell).max(6000),
   })
   .superRefine((d, ctx) => {
-    for (const x of dups(
+    noDups(
+      ctx,
       d.rows.map((r) => r.id),
       'row id',
       (i) => ['rows', i, 'id'],
-    ))
-      ctx.addIssue({ code: 'custom', ...x });
-    for (const x of dups(
+    );
+    noDups(
+      ctx,
       d.cols.map((c) => c.id),
       'column id',
       (i) => ['cols', i, 'id'],
-    ))
-      ctx.addIssue({ code: 'custom', ...x });
+    );
     const rows = new Set(d.rows.map((r) => r.id));
     const cols = new Set(d.cols.map((c) => c.id));
     const seen = new Set<string>();

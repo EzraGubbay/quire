@@ -29,7 +29,7 @@ const OPTIONS = [
  * Courses | Research. Sits in the app bar next to the mark (and at the top of the phone More sheet). The segments
  * are links, so the switch works before hydration; once hydrated, clicks go through the client router.
  */
-export function SideSwitch({ size = 'sm', className }: { size?: 'sm' | 'md'; className?: string }) {
+export function SideSwitch({ size = 'sm' }: { size?: 'sm' | 'md' }) {
   const pathname = usePathname();
   const router = useRouter();
   const current = sideFromPath(pathname);
@@ -37,7 +37,6 @@ export function SideSwitch({ size = 'sm', className }: { size?: 'sm' | 'md'; cla
     <Segmented<Side>
       aria-label="Switch between courses and research"
       size={size}
-      className={className}
       value={current ?? 'research'}
       options={OPTIONS}
       onChange={(side, e) => {

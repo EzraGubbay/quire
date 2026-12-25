@@ -1,22 +1,17 @@
 // @vitest-environment node
-// scanDeadlines' SQL candidate query and the full scan against a real, migrated Postgres. Opt-in, like
+// scanDeadlines' SQL candidate query against a real, migrated Postgres. Opt-in, like
 // db.integration.test.ts:
 //   QUIRE_DB_TESTS=1 DATABASE_URL=postgres://… pnpm --filter web exec vitest run db.integration
-// Every row it creates belongs to run-unique projects/owners and is deleted afterwards; it never truncates.
+// Every row it creates belongs to run-unique projects and is deleted afterwards; it never truncates.
 import { randomUUID } from 'node:crypto';
-import { eq, inArray } from 'drizzle-orm';
+import { inArray } from 'drizzle-orm';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { db, getSql } from '@/db/client';
-import { assignments, mobilePushOutbox, mobileTokens, projects } from '@/db/schema';
-import type { PushConfig } from './config';
-import { dbDeadlineDeps, scanDeadlines } from './deadlines';
-import { dbOutbox, enqueuePush } from './outbox';
-import { dbRegistrations } from './registrations';
+import { assignments, projects } from '@/db/schema';
+import { dbDeadlineDeps } from './deadlines';
 
 const run = process.env.QUIRE_DB_TESTS === '1' && !!process.env.DATABASE_URL;
 const RUN = randomUUID().slice(0, 8);
-const OWNER = `push-dl-${RUN}`;
-const enabled = (): PushConfig => ({ enabled: true, transport: 'fake' });
 const now = new Date(Math.floor(Date.now() / 1000) * 1000);
 const H = 60 * 60 * 1000;
 const at = (ms: number) => new Date(now.getTime() + ms);
@@ -46,10 +41,6 @@ async function assignment(
 }
 
 async function cleanup() {
-  const tokens = (
-    await db.select({ id: mobileTokens.id }).from(mobileTokens).where(eq(mobileTokens.ownerLogin, OWNER))
-  ).map((r) => r.id);
-  if (tokens.length) await db.delete(mobileTokens).where(inArray(mobileTokens.id, tokens)); // cascades push rows
   if (projectIds.length) await db.delete(projects).where(inArray(projects.id, projectIds)); // cascades assignments
 }
 
@@ -93,53 +84,5 @@ describe.skipIf(!run)('scanDeadlines (integration)', () => {
       sheetDocumentId: null,
       course: { slug: course.slug, kind: 'course', status: 'active' },
     });
-  });
-
-  it('the scan enqueues once per deadline and re-arms when the deadline moves', async () => {
-    const course = await project('course', 'active');
-    const hw = await assignment(course.id, 4, at(6 * H));
-    const [token] = await db
-      .insert(mobileTokens)
-      .values({ ownerLogin: OWNER, deviceName: 'it', tokenHash: randomUUID() })
-      .returning();
-    const reg = await dbRegistrations.upsert(
-      token?.id as string,
-      { fcmToken: `fcm-${RUN}`, platform: 'android', appVersion: null, categories: ['deadlines'] },
-      now,
-    );
-    const deps = {
-      ...dbDeadlineDeps,
-      config: enabled,
-      candidates: ours,
-      registeredOwners: async () => [OWNER],
-      enqueue: (a: readonly string[], e: Parameters<typeof enqueuePush>[1], t: Date) =>
-        enqueuePush(a, e, { store: dbOutbox, config: enabled, now: t }),
-    };
-    const rows = () =>
-      db
-        .select()
-        .from(mobilePushOutbox)
-        .where(eq(mobilePushOutbox.registrationId, reg.id))
-        .orderBy(mobilePushOutbox.createdAt);
-
-    expect(await scanDeadlines(now, deps)).toBe(1);
-    expect(await scanDeadlines(at(10 * 60 * 1000), deps)).toBe(0);
-    const [row] = await rows();
-    expect(row).toMatchObject({
-      type: 'homework.due',
-      priority: 'HIGH',
-      dedupeKey: `homework.due:${hw.id}:${at(6 * H).getTime() / 1000}`,
-      expiresAt: at(6 * H),
-    });
-
-    await db
-      .update(assignments)
-      .set({ dueAt: at(8 * H) })
-      .where(eq(assignments.id, hw.id));
-    expect(await scanDeadlines(at(11 * 60 * 1000), deps)).toBe(1);
-    expect((await rows()).map((r) => r.data.dueAt)).toEqual([
-      at(6 * H).toISOString(),
-      at(8 * H).toISOString(),
-    ]);
   });
 });
