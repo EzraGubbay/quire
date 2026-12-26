@@ -71,7 +71,9 @@ On the Pi, with `u=/srv/quire/updater`:
   pbpaste | ssh researchpi 'python3 /srv/quire/updater/set_credential.py QUIRE_RESEARCH_API_KEY && cd /srv/quire && docker compose up -d'
   ```
 
-  Without a name, the command lists the ones it can change. Credentials are only on the Pi, not in GitHub, so keep a
+  Without a name, the command lists the ones it can change. To switch one off:
+  `ssh researchpi 'python3 /srv/quire/updater/set_credential.py --remove QUIRE_RESEARCH_LIMITED_KEY && cd /srv/quire && docker compose up -d'`.
+  Credentials are only on the Pi, not in GitHub, so keep a
   copy in your password manager.
 - Forget everything it knows (after repairing something by hand): remove `$u/state.json` and `$u/pending.json`. It then
   accepts any signed release once, older ones too.

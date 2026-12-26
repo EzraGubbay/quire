@@ -36,4 +36,4 @@ mkdir -p /etc/systemd/journald.conf.d
 printf '[Journal]\nSystemMaxUse=200M\n' > /etc/systemd/journald.conf.d/quire.conf
 systemctl restart systemd-journald
 
-echo "== done. Log out and back in for docker group membership. Next: infra/pi/updater/install.sh"
+echo "== done. Log out and back in for docker group membership. Next: step 2 of \"First deployment\" in infra/README.md"

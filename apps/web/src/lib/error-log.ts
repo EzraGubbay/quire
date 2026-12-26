@@ -1,6 +1,6 @@
 // The detailed log of internal errors, for whoever runs Quire. A client only ever gets the returned reference; the full
 // entry goes to $LOG_DIR/errors.jsonl (one JSON object per line), which outlives the container and is never served.
-// The console gets no content, because deploy.yml prints the container's console publicly when a deploy fails.
+// The console gets no content, because the updater on the Pi keeps a copy of it when a deploy fails.
 // Without LOG_DIR (local development, tests) the full error goes to the console instead.
 import { randomBytes } from 'node:crypto';
 import { appendFileSync, mkdirSync, renameSync, statSync } from 'node:fs';

@@ -15,8 +15,9 @@
 
 1. `scp infra/pi/*.sh researchpi:~/` then `ssh -t researchpi 'sudo ./bootstrap.sh'` (asks for your sudo password; piping the script over stdin would stop sudo from prompting), then reconnect.
 2. Follow `cloudflared/README.md` for the tunnel token; create a GitHub OAuth app (callback `https://quire.ezragubbay.com/api/auth/callback/github`); fill `/srv/quire/.env` from `.env.example`.
-3. Install the updater as in [`pi/updater/README.md`](pi/updater/README.md), then `rm /srv/quire/updater/PAUSED`.
-4. Push to `main`. The `deploy` workflow builds and signs a release, and the updater on the Pi fetches it, runs migrations, and starts the stack.
+3. Start the stack once by hand: `scp infra/compose.yml researchpi:/srv/quire/` then `ssh researchpi 'cd /srv/quire && docker compose up -d'`. The updater only replaces a running stack, because it dumps the database first.
+4. Install the updater as in [`pi/updater/README.md`](pi/updater/README.md), then `rm /srv/quire/updater/PAUSED`.
+5. Push to `main`. The `deploy` workflow builds and signs a release, and the updater on the Pi fetches it, runs migrations, and restarts the stack.
 
 ## Day-to-day
 

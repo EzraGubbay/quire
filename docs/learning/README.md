@@ -37,7 +37,7 @@ Each story below is a GitHub issue labelled `learning` and becomes one PR of abo
 2. Implementation in its own worktree. Each task is one commit with its own tests. Local gate: typecheck, lint and unit tests, plus DB integration tests when the story touches the DB.
 3. The PR to `main`. CI runs lint, typecheck, unit tests, Playwright e2e and the image build.
 4. An independent review against the spec. The fix loop runs at most three rounds.
-5. A squash-merge, after which `deploy.yml` deploys to the server and health-checks it with automatic rollback.
+5. A squash-merge, after which `deploy.yml` publishes a signed release. The server installs it, checks its health and rolls back by itself.
 6. A post-deploy smoke check. If the smoke check fails, the change is reverted.
 
 Migrations are expand-only. Only one migration PR is open at a time across the whole repo, shared with the backend refactor.

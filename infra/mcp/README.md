@@ -301,7 +301,7 @@ course server above never serves research projects, and this one never serves co
   but only for the projects in `QUIRE_RESEARCH_LIMITED_PROJECTS` (comma-separated project ids from `list_projects`).
   Give it to a client that should not see every research project. Listings leave the other projects out, and naming
   one answers exactly like a missing project. An empty list means no projects. Change the key or the list the
-  same way.
+  same way, and switch either off with `set_credential.py --remove`.
 - **Write flag:** `MCP_RESEARCH_WRITE_ENABLED=false` hides the write tools and makes research upload links 404.
   Independent of `MCP_WRITE_ENABLED`. Upload links and statuses are bound to the server that minted them.
 - **No Drive inbox:** the Drive inbox exists for clients that cannot run `curl` (claude.ai mobile/voice) and is

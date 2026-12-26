@@ -35,7 +35,6 @@ jobs:
     runs-on: ${{ inputs.emulate && 'ubuntu-latest' || 'ubuntu-24.04-arm' }}
     timeout-minutes: 30
     outputs:
-      tag: ${{ steps.meta.outputs.tag }}
       version: ${{ steps.meta.outputs.version }}
       app: ${{ steps.app.outputs.digest }}
       gotenberg: ${{ steps.gotenberg.outputs.digest }}
