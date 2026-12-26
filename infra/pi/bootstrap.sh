@@ -17,7 +17,7 @@ usermod -aG docker "$DEPLOY_USER"
 systemctl enable --now docker
 
 echo "== layout"
-install -d -o "$DEPLOY_USER" -g "$DEPLOY_USER" /srv/quire /srv/quire/runner
+install -d -o "$DEPLOY_USER" -g "$DEPLOY_USER" /srv/quire
 
 echo "== unattended upgrades"
 cat > /etc/apt/apt.conf.d/20auto-upgrades <<'CONF'
@@ -36,4 +36,4 @@ mkdir -p /etc/systemd/journald.conf.d
 printf '[Journal]\nSystemMaxUse=200M\n' > /etc/systemd/journald.conf.d/quire.conf
 systemctl restart systemd-journald
 
-echo "== done. Log out and back in for docker group membership. Next: infra/pi/install-runner.sh"
+echo "== done. Log out and back in for docker group membership. Next: step 2 of \"First deployment\" in infra/README.md"

@@ -1,6 +1,6 @@
 // Google service-account credentials from an env var, and the JWT they sign (node:crypto only, no googleapis
 // dependency). Shared by the Drive inbox and FCM push. Failures are a fixed enum, never an error message: a message
-// could quote the credential, and deploy.yml's rollback dumps app logs into the Actions log.
+// could quote the credential, and the updater on the Pi keeps the app's log when a deploy fails.
 import { createPrivateKey, sign } from 'node:crypto';
 
 export const OAUTH_TOKEN_URL = 'https://oauth2.googleapis.com/token';

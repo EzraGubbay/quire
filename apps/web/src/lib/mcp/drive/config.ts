@@ -1,5 +1,5 @@
 // Env -> Drive-inbox config. Mirrors lib/mobile/push/config.ts: a fixed-enum failure reason, never an error
-// message (a message could quote the credential, and deploy.yml's rollback dumps app logs into the Actions log).
+// message (a message could quote the credential, and the updater on the Pi keeps the app's log when a deploy fails).
 import { parseServiceAccount } from '@/lib/google-service-account';
 
 export type DriveConfig =

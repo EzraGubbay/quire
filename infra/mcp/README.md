@@ -202,8 +202,8 @@ claude.ai). `drive_inbox_status {}` lists what is in the Inbox and which files a
 
 **Setup** (one-off): create the
 Drive folder, create a service account with no project roles and a JSON key, share the folder with the service account
-as **Viewer**, then set the GitHub Actions **secret** `DRIVE_SERVICE_ACCOUNT_JSON_BASE64` (base64 of the key JSON, one
-line) and **variable** `QUIRE_DRIVE_INBOX_FOLDER_ID`. `deploy.yml` writes both into `/srv/quire/.env`. If either is
+as **Viewer**, then set `DRIVE_SERVICE_ACCOUNT_JSON_BASE64` (base64 of the key JSON, one line) and
+`QUIRE_DRIVE_INBOX_FOLDER_ID` on the Pi ("Change a credential" in `infra/pi/updater/README.md`). If either is
 missing or invalid, the Drive tools are not registered and the log shows one line `[drive] disabled: <reason>`
 (`missing`, `bad_base64`, `bad_json`, `wrong_type`, `missing_field:*`, `bad_private_key`, `missing_folder`,
 `bad_folder`). They are also off when `MCP_WRITE_ENABLED=false`.
@@ -295,14 +295,13 @@ course server above never serves research projects, and this one never serves co
 - **Auth:** its own key, `QUIRE_RESEARCH_API_KEY` (`qk_r_...`), sent as `Authorization: Bearer`. It is accepted
   **only** at exactly `/research/mcp` (never `/mcp`, `/api/**`, pages or Server Actions). The master
   `QUIRE_API_KEY` is **rejected** here: one credential per connector. An unset key closes the endpoint (401).
-  `AUTH_MODE=none` (local) is open. Provisioning: Keychain -> GitHub Actions secret -> the `deploy.yml` step
-  "Sync research MCP key into .env" -> `/srv/quire/.env`. Never commit or paste the key.
+  `AUTH_MODE=none` (local) is open. Provisioning: Keychain -> `set_credential.py` on the Pi ->
+  `/srv/quire/.env` ("Change a credential" in `infra/pi/updater/README.md`). Never commit or paste the key.
 - **Limited key (optional):** `QUIRE_RESEARCH_LIMITED_KEY` (`qk_rl_...`) opens the same endpoint with the same tools,
   but only for the projects in `QUIRE_RESEARCH_LIMITED_PROJECTS` (comma-separated project ids from `list_projects`).
   Give it to a client that should not see every research project. Listings leave the other projects out, and naming
-  one answers exactly like a missing project. An empty list means no projects. Both are Actions secrets, written to
-  `.env` by the `deploy.yml` step "Sync limited research MCP key into .env"; to change the key or the list, update the
-  secret and run that workflow by hand.
+  one answers exactly like a missing project. An empty list means no projects. Change the key or the list the
+  same way, and switch either off with `set_credential.py --remove`.
 - **Write flag:** `MCP_RESEARCH_WRITE_ENABLED=false` hides the write tools and makes research upload links 404.
   Independent of `MCP_WRITE_ENABLED`. Upload links and statuses are bound to the server that minted them.
 - **No Drive inbox:** the Drive inbox exists for clients that cannot run `curl` (claude.ai mobile/voice) and is

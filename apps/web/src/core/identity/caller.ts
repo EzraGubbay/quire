@@ -74,7 +74,7 @@ const UPLOAD_LINK_PUT = /^\/api\/upload-links\/[A-Za-z0-9_-]{43}$/;
 
 const PUBLIC_ANY_METHOD_PREFIXES = ['/api/auth/', '/api/mobile/v1/'];
 
-// GET/HEAD, exact paths only: health (probed over localhost by the deploy job), the PWA manifest, service
+// GET/HEAD, exact paths only: health (probed over localhost by the updater on the Pi), the PWA manifest, service
 // worker, offline page and the pdf.js worker.
 const PUBLIC_EXACT = new Set([
   '/api/health',

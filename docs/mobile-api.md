@@ -310,14 +310,12 @@ messages with an unknown `v` or `type`.
 ### Server setup and key rotation
 
 The server reads the Firebase service-account JSON, base64-encoded on one line, from
-`FCM_SERVICE_ACCOUNT_JSON_BASE64`. In production the Deploy workflow writes it into `/srv/quire/.env` from the
-Actions secret of the same name; nobody edits the Pi by hand. Without the variable, or with an invalid one,
+`FCM_SERVICE_ACCOUNT_JSON_BASE64`. In production it is in `/srv/quire/.env` on the Pi. Without the variable, or with an invalid one,
 push is disabled: the server logs `[push] disabled: <reason>` once, keeps accepting registrations and answers
 `POST /push/test` with 503 `push_unavailable`.
 
-**Rotating the key:** update the `FCM_SERVICE_ACCOUNT_JSON_BASE64` Actions secret, then run the Deploy
-workflow by hand (`workflow_dispatch`). The secret only reaches the Pi on a deploy; Compose then recreates
-the app container because its environment changed.
+**Rotating the key:** see "Change a credential" in [`infra/pi/updater/README.md`](../infra/pi/updater/README.md).
+Compose then recreates the app container because its environment changed.
 
 For local development and CI, `PUSH_TRANSPORT=fake` enables push without a credential: messages are recorded
 and logged as `[push:fake] sent type=<type> registration=<id>` instead of being sent.

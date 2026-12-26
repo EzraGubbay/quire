@@ -1,6 +1,6 @@
 // Push configuration (ADR 0003 §3.3, §5). Reads FCM_SERVICE_ACCOUNT_JSON_BASE64 once per process. The disabled
 // reason is a fixed enum and is the only thing ever logged: never `err.message` (a JSON.parse error quotes its
-// input, which is key material, and deploy.yml's rollback dumps app logs into the Actions log).
+// input, which is key material, and the updater on the Pi keeps the app's log when a deploy fails).
 import { parseServiceAccount, type ServiceAccountFailure } from '@/lib/google-service-account';
 
 const REQUIRED = ['project_id', 'client_email', 'private_key'] as const;
