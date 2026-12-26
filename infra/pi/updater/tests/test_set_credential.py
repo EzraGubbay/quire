@@ -20,8 +20,8 @@ def env(tmp_path):
     return path
 
 
-def put(env, name, value, home=None):
-    return subprocess.run([sys.executable, SCRIPT, name], input=value, capture_output=True, text=True,
+def put(env, name, value, home=None, options=()):
+    return subprocess.run([sys.executable, SCRIPT, *options, name], input=value, capture_output=True, text=True,
                           env={**os.environ, "QUIRE_DIR": str(home or env.parent)}, timeout=30)
 
 
@@ -82,3 +82,28 @@ def test_a_missing_env_file_is_not_created(env, tmp_path):
     other.mkdir()
     assert put(env, "QUIRE_RESEARCH_API_KEY", KEY, home=other).returncode == 1
     assert not (other / ".env").exists()
+
+
+def test_remove_drops_one_line_and_leaves_the_rest(env):
+    done = put(env, "QUIRE_RESEARCH_API_KEY", "", options=["--remove"])
+    assert done.returncode == 0, done.stderr
+    assert env.read_text() == "POSTGRES_PASSWORD=keep=me\nQUIRE_IMAGE=x\n"
+    assert stat.S_IMODE(env.stat().st_mode) == 0o600
+
+
+@pytest.mark.parametrize("name", ["POSTGRES_PASSWORD", "FCM_SERVICE_ACCOUNT_JSON_BASE64"])
+def test_remove_refuses_other_names_and_says_when_there_is_nothing_to_remove(env, name):
+    done = put(env, name, "", options=["--remove"])
+    assert done.returncode == 1
+    assert name == "POSTGRES_PASSWORD" or f"{name} is not set" in done.stderr
+    assert env.read_text() == OLD
+
+
+def test_remove_does_not_wait_for_a_value(env):
+    command = [sys.executable, SCRIPT, "--remove", "QUIRE_RESEARCH_API_KEY"]
+    process = subprocess.Popen(command, stdin=subprocess.PIPE, env={**os.environ, "QUIRE_DIR": str(env.parent)})
+    try:
+        assert process.wait(timeout=20) == 0
+    finally:
+        process.kill()
+        process.stdin.close()
