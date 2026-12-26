@@ -16,7 +16,7 @@ exec 9>>"$updater/lock"
 flock -w 900 9 || { echo "a deploy is still running; try again later" >&2; exit 1; }
 
 "$here/get-cosign.sh" "$updater/bin/cosign"
-for file in "$here"/{quire_update.py,registry.py,release.py,compose_guard.py,baseline.json} \
+for file in "$here"/{quire_update.py,registry.py,release.py,compose_guard.py,set_credential.py,baseline.json} \
   "$here/../prune-images.sh" "$here/../../backup/predeploy-dump.sh"; do
   cp "$file" "$updater/.new"
   mv "$updater/.new" "$updater/$(basename "$file")"
