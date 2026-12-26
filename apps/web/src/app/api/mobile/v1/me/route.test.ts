@@ -12,7 +12,14 @@ const NOW = new Date('2026-01-01T00:00:00.000Z');
 vi.mock('@/lib/mobile/auth', () => ({
   authenticate: vi.fn(async (r: Request) =>
     r.headers.get('authorization') === 'Bearer dev-token'
-      ? { login: 'local', tokenId: 'tok-1', deviceName: 'Phone', createdAt: NOW }
+      ? {
+          login: 'local',
+          userId: '0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d',
+          displayName: null,
+          tokenId: 'tok-1',
+          deviceName: 'Phone',
+          createdAt: NOW,
+        }
       : null,
   ),
 }));
@@ -34,6 +41,11 @@ describe('GET /me', () => {
     expect(res.status).toBe(200);
     const body = Me.parse(await res.json());
     expect(body.apiVersion).toBe(API_VERSION);
+    expect(body).toMatchObject({
+      login: 'local',
+      userId: '0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d',
+      displayName: null,
+    });
     expect(body.limits).toEqual({
       uploadPdfMaxBytes: UPLOAD_LIMITS.pdfMaxBytes,
       uploadMarkdownMaxBytes: UPLOAD_LIMITS.markdownMaxBytes,

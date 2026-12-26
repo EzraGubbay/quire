@@ -12,7 +12,7 @@ vi.mock('@/auth', () => ({
 vi.mock('@/db/client', () => ({ db: {} }));
 vi.mock('@/lib/users', async () => (await import('@/lib/testing/accounts')).usersModuleDouble);
 const mint = vi.hoisted(() =>
-  vi.fn(async (_login: string) => ({ code: 'ABCD2345', expiresAt: new Date(0) })),
+  vi.fn(async (_owner: unknown) => ({ code: 'ABCD2345', expiresAt: new Date(0) })),
 );
 vi.mock('@/lib/mobile/auth', () => ({ createPairingCode: mint, revokeToken: vi.fn() }));
 
@@ -36,9 +36,14 @@ describe('POST /api/mobile/pairing-codes', () => {
   });
 
   it.each([
-    ['mode none', 'none', null, 'local'],
-    ['the owner account', 'GitHub', accountSession(OWNER_ID, 'Owner'), 'Owner'],
-    ['another live account', 'GitHub', accountSession(OTHER_ID, 'mallory'), 'mallory'],
+    ['mode none', 'none', null, { userId: OWNER_ID, login: 'local' }],
+    ['the owner account', 'GitHub', accountSession(OWNER_ID, 'Owner'), { userId: OWNER_ID, login: 'Owner' }],
+    [
+      'another live account',
+      'GitHub',
+      accountSession(OTHER_ID, 'mallory'),
+      { userId: OTHER_ID, login: 'mallory' },
+    ],
   ])('%s mints a code for %s', async (_n, mode, session, expected) => {
     h.mode = mode;
     h.session = session;
@@ -67,6 +72,6 @@ describe('POST /api/mobile/pairing-codes', () => {
     h.session = accountSession(OWNER_ID, 'Owner');
     const res = await POST();
     expect(res.status).toBe(200);
-    expect(mint).toHaveBeenCalledWith('Owner');
+    expect(mint).toHaveBeenCalledWith({ userId: OWNER_ID, login: 'Owner' });
   });
 });

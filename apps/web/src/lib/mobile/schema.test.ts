@@ -232,6 +232,8 @@ describe('zod schemas', () => {
   it('Me requires a 1.x apiVersion', () => {
     const good = {
       login: 'local',
+      userId: '0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d',
+      displayName: null,
       apiVersion: '1.0.0',
       device: { id: 'd1', name: 'Pixel' },
       limits: { uploadPdfMaxBytes: 100, uploadMarkdownMaxBytes: 2 },
@@ -239,11 +241,15 @@ describe('zod schemas', () => {
     expect(Me.safeParse(good).success).toBe(true);
     expect(Me.safeParse({ ...good, apiVersion: '2.0.0' }).success).toBe(false);
     expect(Me.safeParse({ login: 'local' }).success).toBe(false);
+    expect(Me.safeParse({ ...good, userId: 'not-a-uuid' }).success).toBe(false);
+    expect(Me.safeParse({ ...good, displayName: 'Sample' }).success).toBe(true);
   });
 
   it('Me requires limits with positive integers (1.7.0)', () => {
     const good = {
       login: 'local',
+      userId: '0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d',
+      displayName: null,
       apiVersion: '1.7.0',
       device: { id: 'd1', name: 'Pixel' },
       limits: { uploadPdfMaxBytes: 100, uploadMarkdownMaxBytes: 2 },

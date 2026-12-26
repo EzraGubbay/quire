@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { PUSH_CATEGORIES } from './push/events';
 
 /** Semver of the v1 contract. Additive-only within v1; breaking changes ship as /v2. */
-export const API_VERSION = '1.11.0';
+export const API_VERSION = '1.12.0';
 
 // ── Error envelope ──────────────────────────────────────────────────────────────────────────────────
 
@@ -92,6 +92,9 @@ export type Limits = z.infer<typeof Limits>;
 
 export const Me = z.object({
   login: z.string().min(1),
+  /** The account's stable id; `login` can be renamed. From 1.12.0. */
+  userId: z.uuid(),
+  displayName: z.string().nullable(),
   apiVersion: z.string().regex(/^1\.\d+\.\d+$/),
   device: Device,
   limits: Limits,

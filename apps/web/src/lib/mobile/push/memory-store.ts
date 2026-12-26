@@ -208,7 +208,16 @@ export function memoryPushStore() {
     async auth(req: Request): Promise<Principal | null> {
       const m = /^Bearer (\S+)$/.exec(req.headers.get('authorization') ?? '');
       const d = m && devices.find((x) => x.bearer === m[1] && !x.revokedAt);
-      return d ? { login: d.ownerLogin, tokenId: d.id, deviceName: 'test', createdAt: new Date(0) } : null;
+      return d
+        ? {
+            login: d.ownerLogin,
+            userId: d.ownerLogin,
+            displayName: null,
+            tokenId: d.id,
+            deviceName: 'test',
+            createdAt: new Date(0),
+          }
+        : null;
     },
   };
 }

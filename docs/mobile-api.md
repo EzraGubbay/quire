@@ -34,7 +34,7 @@ short-lived, single-use pairing code, and is shown exactly once (only its hash i
 
    ```sh
    curl "$BASE/api/mobile/v1/me" -H "Authorization: Bearer $TOKEN"
-   # {"login":"local","apiVersion":"1.2.0","device":{...}}
+   # {"login":"local","userId":"<uuid>","displayName":null,"apiVersion":"1.12.0","device":{...}}
    ```
 
 4. Revoke the device (also possible from the web Settings page). Afterwards the token answers 401:
@@ -44,7 +44,8 @@ short-lived, single-use pairing code, and is shown exactly once (only its hash i
    ```
 
 Every operation except `POST /auth/pair` requires the bearer token and answers 401 `unauthorized`
-otherwise, in every deployment mode.
+otherwise, in every deployment mode. A device belongs to the account that generated its pairing code; its token
+also answers 401 once that account is disabled, deleted or signed out everywhere (from 1.12.0).
 
 ## Endpoints
 
@@ -54,7 +55,7 @@ Paths are relative to `/api/mobile/v1`. `{course}` is a course slug or UUID.
 |---|---|---|---|
 | POST | `/auth/pair` | Exchange a pairing code for a device token (public) | 200 |
 | DELETE | `/auth/token` | Revoke the calling device's token | 204 |
-| GET | `/me` | Principal, device, `apiVersion` and upload `limits` | 200 |
+| GET | `/me` | Account (`login`, `userId`, `displayName`), device, `apiVersion` and upload `limits` | 200 |
 | GET | `/courses` | Course summaries | 200 |
 | GET | `/courses/{course}` | Course detail with counts | 200 |
 | GET | `/courses/{course}/sessions` | Lectures and recitations with deck file ids | 200 |
