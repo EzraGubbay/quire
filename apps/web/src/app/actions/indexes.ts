@@ -2,6 +2,7 @@
 
 import { INDEX_KEY_RE } from '@quire/shared';
 import { revalidatePath } from 'next/cache';
+import type { Viewer } from '@/core/identity/viewer';
 import { acceptCourseIndex, editCourseIndex } from '@/core/indexes/store';
 import { db } from '@/db/client';
 import {
@@ -12,8 +13,9 @@ import {
   indexEditSchema,
 } from '@/lib/index-edit';
 import { currentFeature } from '@/lib/platform-server';
-import { getProjectBySlug, projectBase, projectMeta } from '@/lib/projects';
+import { getOwnedProjectBySlug, projectBase, projectMeta } from '@/lib/projects';
 import { requireSession } from '@/lib/require-session';
+import { requireViewer } from '@/lib/require-viewer';
 
 export type IndexActionResult =
   | { ok: true; revision: number; hiddenAfter?: boolean }
@@ -51,10 +53,10 @@ const MSG = {
 
 const validRevision = (n: unknown): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 1;
 
-/** The course, or an error message; only a course has indexes. */
-async function courseFor(slug: unknown) {
+/** The viewer's course, or null; only a course has indexes, and another user's course reads as missing. */
+async function courseFor(viewer: Viewer, slug: unknown) {
   if (typeof slug !== 'string') return null;
-  const project = await getProjectBySlug(slug);
+  const project = await getOwnedProjectBySlug(viewer, slug);
   return project && project.kind === 'course' ? project : null;
 }
 
@@ -108,12 +110,14 @@ export async function editIndexEntryAction(
   revision: number,
   edit: IndexEdit,
 ): Promise<IndexActionResult> {
+  const viewer = await requireViewer();
+  // The row records who wrote it by login.
   const login = await requireSession();
   const parsed = indexEditSchema.safeParse(edit);
   if (typeof key !== 'string' || !INDEX_KEY_RE.test(key) || !validRevision(revision) || !parsed.success)
     return fail(MSG.input);
   if ((await currentFeature('indexes.edit')).level === 'off') return fail(MSG.off);
-  const project = await courseFor(slug);
+  const project = await courseFor(viewer, slug);
   if (!project) return fail(MSG.course);
   const marker = projectMeta(project).learnedThrough.lecture;
 
@@ -159,10 +163,11 @@ export async function acceptIndexDraftAction(
   key: string,
   revision: number,
 ): Promise<IndexActionResult> {
+  const viewer = await requireViewer();
   const login = await requireSession();
   if (typeof key !== 'string' || !INDEX_KEY_RE.test(key) || !validRevision(revision)) return fail(MSG.input);
   if ((await currentFeature('indexes.edit')).level === 'off') return fail(MSG.off);
-  const project = await courseFor(slug);
+  const project = await courseFor(viewer, slug);
   if (!project) return fail(MSG.course);
   try {
     const r = await acceptCourseIndex(db, project.id, key, revision, { login });

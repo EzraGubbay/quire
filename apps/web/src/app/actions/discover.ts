@@ -6,8 +6,8 @@ import { type DiscoverResult, discover } from '@/lib/ai/discover';
 import { indexOwner } from '@/lib/ai/index';
 import { createPaperStub, createPdfDocument } from '@/lib/documents';
 import { downloadPdf } from '@/lib/ingest';
-import { getProjectBySlug, projectBase } from '@/lib/projects';
-import { requireSession } from '@/lib/require-session';
+import { getOwnedProjectBySlug, projectBase } from '@/lib/projects';
+import { requireViewer } from '@/lib/require-viewer';
 import { createSource } from '@/lib/sources';
 import { actionErrorText } from '@/lib/user-error';
 
@@ -15,8 +15,8 @@ export async function discoverAction(
   slug: string,
   query: string,
 ): Promise<DiscoverResult | { error: string }> {
-  await requireSession();
-  const project = await getProjectBySlug(slug);
+  const viewer = await requireViewer();
+  const project = await getOwnedProjectBySlug(viewer, slug);
   if (!project) return { error: 'project not found' };
   try {
     return await discover(project.id, query);
@@ -42,8 +42,8 @@ export async function addCandidateAction(
   c: AddCandidateInput,
   as: 'document' | 'source',
 ): Promise<{ ok: true; href: string } | { error: string }> {
-  await requireSession();
-  const project = await getProjectBySlug(slug);
+  const viewer = await requireViewer();
+  const project = await getOwnedProjectBySlug(viewer, slug);
   if (!project) return { error: 'project not found' };
   if (as === 'source') {
     const src = await createSource(project.id, {

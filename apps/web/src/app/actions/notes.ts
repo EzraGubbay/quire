@@ -10,7 +10,7 @@ import { MAX_TITLE } from '@/core/intake/title';
 import { type RenameNoteResult, renameNote } from '@/core/notes/rename';
 import { db } from '@/db/client';
 import type { Note } from '@/db/schema';
-import { folderSchema, optionalUuid, projectOr404 } from '@/lib/action-helpers';
+import { folderSchema, optionalUuid, ownedProjectOr404 } from '@/lib/action-helpers';
 import { indexOwner, removeOwner } from '@/lib/ai/index';
 import {
   estimateSynthesis,
@@ -29,20 +29,24 @@ import {
   createNote,
   deleteNote,
   getNote,
+  isNoteFolder,
   moveNote,
   resolveTarget,
   splitWikiName,
   syncLinks,
   updateNote,
 } from '@/lib/notes';
-import { getProjectBySlug, projectBase } from '@/lib/projects';
-import { requireSession } from '@/lib/require-session';
+import { getOwnedProjectBySlug, projectBase } from '@/lib/projects';
+import { requireViewer } from '@/lib/require-viewer';
 import { actionErrorText } from '@/lib/user-error';
 
 export interface ActionState {
   error?: string;
   ok?: boolean;
 }
+
+/** Also the answer for another project's folder, which must look like a missing one. */
+const FOLDER_NOT_FOUND = 'Folder not found.';
 
 const createSchema = z.object({
   slug: z.string().min(1),
@@ -51,14 +55,16 @@ const createSchema = z.object({
 });
 
 export async function createNoteAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
-  await requireSession();
+  const viewer = await requireViewer();
   const parsed = createSchema.safeParse({
     slug: formData.get('slug'),
     title: formData.get('title'),
     folderId: formData.get('folderId') ?? '',
   });
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? 'Invalid input' };
-  const project = await projectOr404(parsed.data.slug);
+  const project = await ownedProjectOr404(viewer, parsed.data.slug);
+  if (parsed.data.folderId && !(await isNoteFolder(project.id, parsed.data.folderId)))
+    return { error: FOLDER_NOT_FOUND };
   const note = await createNote(project.id, parsed.data.title, '', {
     folderId: parsed.data.folderId ?? null,
   });
@@ -74,7 +80,7 @@ export async function createNoteAction(_prev: ActionState, formData: FormData): 
 export async function uploadNoteAction(
   formData: FormData,
 ): Promise<ActionState & { noteSlug?: string; duplicate?: boolean }> {
-  await requireSession();
+  const viewer = await requireViewer();
   const folderId = optionalUuid.safeParse(formData.get('folderId') ?? '');
   const file = formData.get('file');
   if (!(file instanceof File)) return { error: 'Choose a Markdown file.' };
@@ -83,7 +89,9 @@ export async function uploadNoteAction(
   const text = decodeMarkdown(new Uint8Array(await file.arrayBuffer()));
   if (text === null) return { error: 'That file is not UTF-8 text.' };
   if (!text.trim()) return { error: 'That file is empty.' };
-  const project = await projectOr404(String(formData.get('slug') ?? ''));
+  const project = await ownedProjectOr404(viewer, String(formData.get('slug') ?? ''));
+  if (folderId.success && folderId.data && !(await isNoteFolder(project.id, folderId.data)))
+    return { error: FOLDER_NOT_FOUND };
   let result: IngestResult;
   try {
     result = await ingest(
@@ -112,22 +120,24 @@ export async function uploadNoteAction(
 }
 
 export async function createNoteFolderAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
-  await requireSession();
+  const viewer = await requireViewer();
   const parsed = folderSchema.safeParse({
     slug: formData.get('slug'),
     name: formData.get('name'),
     parentId: formData.get('parentId') ?? '',
   });
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? 'Invalid input' };
-  const project = await projectOr404(parsed.data.slug);
+  const project = await ownedProjectOr404(viewer, parsed.data.slug);
+  if (parsed.data.parentId && !(await isNoteFolder(project.id, parsed.data.parentId)))
+    return { error: FOLDER_NOT_FOUND };
   await createFolder(project.id, parsed.data.name, parsed.data.parentId, 'notes');
   revalidatePath(`${projectBase(project)}/notes`);
   return { ok: true };
 }
 
 export async function moveNoteAction(slug: string, noteId: string, folderId: string | null): Promise<void> {
-  await requireSession();
-  const project = await projectOr404(slug);
+  const viewer = await requireViewer();
+  const project = await ownedProjectOr404(viewer, slug);
   await moveNote(project.id, noteId, folderId);
   revalidatePath(`${projectBase(project)}/notes`);
 }
@@ -141,8 +151,8 @@ const patchSchema = z.object({
 
 /** When the note last changed (ISO string), for live read views polling from another device. */
 export async function noteVersionAction(slug: string, id: string): Promise<string | null> {
-  await requireSession();
-  const project = await getProjectBySlug(slug);
+  const viewer = await requireViewer();
+  const project = await getOwnedProjectBySlug(viewer, slug);
   if (!project) return null;
   const note = await getNote(project.id, id);
   return note ? note.updatedAt.toISOString() : null;
@@ -167,10 +177,10 @@ export async function updateNoteAction(
   id: string,
   patch: z.input<typeof patchSchema>,
 ): Promise<ActionState & { noteSlug?: string; titleError?: string }> {
-  await requireSession();
+  const viewer = await requireViewer();
   const parsed = patchSchema.safeParse(patch);
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? 'Invalid input' };
-  const project = await projectOr404(slug);
+  const project = await ownedProjectOr404(viewer, slug);
   const { title, ...rest } = parsed.data;
   const saved = await updateNote(project.id, id, rest);
   if (!saved) return { error: 'Note not found' };
@@ -184,8 +194,8 @@ export async function updateNoteAction(
 }
 
 export async function deleteNoteAction(slug: string, id: string): Promise<void> {
-  await requireSession();
-  const project = await projectOr404(slug);
+  const viewer = await requireViewer();
+  const project = await ownedProjectOr404(viewer, slug);
   await deleteNote(project.id, id);
   await removeOwner(project.id, 'note', id);
   revalidatePath(`${projectBase(project)}/notes`);
@@ -197,8 +207,8 @@ export async function deleteNoteAction(slug: string, id: string): Promise<void> 
  * `Name#14` opens a document at page 14; `Name#heading` jumps to that heading in a note.
  */
 export async function followWikiLinkAction(slug: string, raw: string): Promise<void> {
-  await requireSession();
-  const project = await projectOr404(slug);
+  const viewer = await requireViewer();
+  const project = await ownedProjectOr404(viewer, slug);
   const base = projectBase(project);
   const { name, anchor } = splitWikiName(raw);
   const target = await resolveTarget(project.id, name);
@@ -222,8 +232,8 @@ export async function followWikiLinkAction(slug: string, raw: string): Promise<v
 
 /** Turns a note into a Markdown document (same body), deleting the note. */
 export async function promoteNoteAction(slug: string, id: string): Promise<void> {
-  await requireSession();
-  const project = await projectOr404(slug);
+  const viewer = await requireViewer();
+  const project = await ownedProjectOr404(viewer, slug);
   const note = await getNote(project.id, id);
   if (!note) throw new Error('note not found');
   const doc = await createMarkdownDocument(project.id, note.title, note.body, null);
@@ -237,8 +247,8 @@ export async function promoteNoteAction(slug: string, id: string): Promise<void>
 }
 
 export async function estimateSynthesisAction(slug: string, rawNoteId: string): Promise<SynthesisEstimate> {
-  await requireSession();
-  const project = await projectOr404(slug);
+  const viewer = await requireViewer();
+  const project = await ownedProjectOr404(viewer, slug);
   return estimateSynthesis(project.id, rawNoteId);
 }
 
@@ -248,10 +258,10 @@ export async function synthesizeAction(
   rawNoteId: string,
   title: string,
 ): Promise<ActionState & { noteSlug?: string }> {
-  await requireSession();
+  const viewer = await requireViewer();
   const clean = title.trim().slice(0, 200);
   if (!clean) return { error: 'Give the synthesized note a title.' };
-  const project = await projectOr404(slug);
+  const project = await ownedProjectOr404(viewer, slug);
   let target: Note;
   try {
     target = await startSynthesis(project.id, rawNoteId, clean);
@@ -265,8 +275,8 @@ export async function synthesizeAction(
 
 /** Re-runs a failed synthesis into the same note (keeps the title). */
 export async function retrySynthesisAction(slug: string, noteId: string): Promise<ActionState> {
-  await requireSession();
-  const project = await projectOr404(slug);
+  const viewer = await requireViewer();
+  const project = await ownedProjectOr404(viewer, slug);
   const raw = await synthesizedFrom(project.id, noteId);
   if (!raw) return { error: 'This note has no source note to synthesize from.' };
   try {
@@ -288,8 +298,11 @@ export async function setSynthesizedFromAction(
   noteId: string,
   rawNoteId: string | null,
 ): Promise<void> {
-  await requireSession();
-  const project = await projectOr404(slug);
+  const viewer = await requireViewer();
+  const project = await ownedProjectOr404(viewer, slug);
+  // Both notes must be this project's: a link naming another project's note is never written.
+  if (!(await getNote(project.id, noteId))) return;
+  if (rawNoteId && !(await getNote(project.id, rawNoteId))) return;
   await setSynthesizedFrom(project.id, noteId, rawNoteId);
   revalidatePath(`${projectBase(project)}/notes`, 'layout');
 }

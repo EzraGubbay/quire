@@ -13,6 +13,14 @@ import { putCompanion } from '@/lib/session-companions';
 
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
 vi.mock('@/lib/require-session', () => ({ requireSession: async () => 'user-a' }));
+vi.mock('@/lib/require-viewer', () => ({
+  // An admin sees projects with no owner yet, which is what this file creates.
+  requireViewer: async () => ({
+    userId: '00000000-0000-4000-8000-0000000000ad',
+    role: 'admin',
+    via: 'local',
+  }),
+}));
 
 const run = process.env.QUIRE_DB_TESTS === '1' && !!process.env.DATABASE_URL;
 const RUN = randomUUID().slice(0, 8);
