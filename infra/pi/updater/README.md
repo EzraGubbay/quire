@@ -18,6 +18,7 @@ access to the Pi, and the Pi installs nothing that GitHub's `deploy.yml` on `mai
 | `registry.py`, `release.py`, `compose_guard.py` | Its parts: download, `release.json`, limits on the Compose file |
 | `baseline.json` | The Compose file this Pi accepts. Only the parts listed in `compose_guard.py` may differ |
 | `install.sh`, `get-cosign.sh` | Installs or updates all of this on the Pi |
+| `set_credential.py` | Changes one credential in `/srv/quire/.env` without showing it |
 | `make_release.py` | Runs on GitHub and writes `release.json` |
 
 ## Install or update it
@@ -69,8 +70,14 @@ On the Pi, with `u=/srv/quire/updater`:
 - Try a failed deploy again: "Re-run all jobs" in GitHub, which makes a newer release.
 - Deploy a fix after a failed release: the fix waits until the failed run ends (up to 18 minutes). Once only the
   `confirm` job is still running, cancel that run to let the fix through.
-- Change a credential: with `DEPLOY_MODE` set to `pull`, edit `/srv/quire/.env` on the Pi and run
-  `cd /srv/quire && docker compose up -d`. The Actions secrets then no longer reach the Pi.
+- Change a credential: copy the new value on the Mac, then run
+
+  ```bash
+  pbpaste | ssh researchpi 'python3 /srv/quire/updater/set_credential.py QUIRE_RESEARCH_API_KEY && cd /srv/quire && docker compose up -d'
+  ```
+
+  Without a name, the command lists the ones it can change. This is for `DEPLOY_MODE` = `pull`, where the Actions
+  secrets no longer reach the Pi. Keep a copy of each credential in your password manager.
 - Forget everything it knows (after repairing something by hand): remove `$u/state.json` and `$u/pending.json`. It then
   accepts any signed release once, older ones too.
 

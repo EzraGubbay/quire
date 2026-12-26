@@ -79,7 +79,7 @@ dump's rows; the leftover objects are what break the next boot. Use a fresh rest
    - If `python3 updater/quire_update.py status` shows the bad version as installed, copy `updater/rollback-compose.yml`
      over `compose.yml`. If the updater already went back by itself, leave `compose.yml` as it is.
    - If there is no `rollback-compose.yml` yet, put the image named in `.previous_image` into the `image` line of `app`.
-     For any other version, take a tag from `docker image ls ghcr.io/ezragubbay/quire`.
+     For any other version, take a tag from `docker image ls ghcr.io/ezragubbayinc/quire`.
 
    Do not start the new image: it re-runs the bad migration at boot.
 3. Restore into a fresh database: `docker compose exec backup restore.sh --fresh --confirm quire /backups/predeploy/<file>`.
